@@ -6078,8 +6078,10 @@ body.is-mobile .goko-actionbar button.goko-bar-button {
   margin-top: var(--hub-nav-h, 76px);
 }
 
-.goko-view:not(.is-hub-table) .goko-folder-back {
-  top: calc(var(--hub-nav-h, 76px) + 12px);
+/* Navigation between categories and nested subcategories happens via the left sidebar. */
+.goko-view button.goko-folder-back,
+.goko-view button.goko-folder-back.is-open {
+  display: none !important;
 }
 
 /* Wall view click-selection mode visual indicators */
