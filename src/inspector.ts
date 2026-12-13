@@ -5,7 +5,6 @@ import {
   INSPECTOR_MIN,
   clampInspectorWidth,
   fileFacts,
-  formatLabel,
   inspectorVisible,
   selectionLabel,
 } from "./core/inspector";
@@ -297,9 +296,6 @@ export class Inspector {
    */
   private paintPreview(model: TileModel): void {
     const frame = this.body.createDiv({ cls: "goko-inspector-frame" });
-
-    const format = formatLabel(model);
-    if (format) frame.createSpan({ cls: "goko-inspector-format", text: format });
 
     // The colours go directly under whatever they were read from, so the row
     // is held open for them rather than landing at the foot of whatever had
