@@ -1,4 +1,4 @@
-import { App, Modal, Setting } from "obsidian";
+import { App, Modal } from "obsidian";
 
 /**
  * Deleting notes is not undoable from inside the plugin, so it always asks
@@ -12,7 +12,7 @@ export class ConfirmDeleteModal extends Modal {
     private onConfirm: () => void,
     /**
      * The archived media that goes with them, already reference counted:
-     * anything a surviving clipping still points at is not in here.
+     * anything a surviving item still points at is not in here.
      */
     private media?: string
   ) {
@@ -23,15 +23,13 @@ export class ConfirmDeleteModal extends Modal {
     const { contentEl } = this;
     const count = this.titles.length;
 
-    this.setTitle(count === 1 ? "Delete this clipping?" : `Delete ${count} clippings?`);
+    this.setTitle(count === 1 ? "Delete this item?" : `Delete ${count} items?`);
 
-    const noun = count === 1 ? "The note" : `${count} notes`;
+    const noun = count === 1 ? "This item" : `${count} items`;
     contentEl.createEl("p", {
       text: this.media
         ? `${noun} will be moved to trash, along with ${this.media} of archived media nothing else uses.`
-        : `${noun} will be moved to trash. No archived media is used only by ${
-            count === 1 ? "it" : "them"
-          }.`,
+        : `${noun} will be moved to trash.`,
     });
 
     const list = contentEl.createEl("ul", { cls: "goko-confirm-list" });
@@ -42,20 +40,17 @@ export class ConfirmDeleteModal extends Modal {
       list.createEl("li", { text: `and ${count - 8} more…`, cls: "goko-confirm-more" });
     }
 
-    new Setting(contentEl)
-      .addButton((button) =>
-        button.setButtonText("Cancel").onClick(() => this.close())
-      )
-      .addButton((button) =>
-        button
-          .setButtonText(count === 1 ? "Delete note" : `Delete ${count} notes`)
-          .setDestructive()
-          .setCta()
-          .onClick(() => {
-            this.close();
-            this.onConfirm();
-          })
-      );
+    const footer = contentEl.createDiv({ cls: "hub-props-footer" });
+    const cancelBtn = footer.createEl("button", { text: "Cancel" });
+    cancelBtn.onclick = () => this.close();
+    const deleteBtn = footer.createEl("button", {
+      cls: "mod-warning",
+      text: count === 1 ? "Delete" : `Delete ${count} items`,
+    });
+    deleteBtn.onclick = () => {
+      this.close();
+      this.onConfirm();
+    };
   }
 
   onClose(): void {
@@ -65,11 +60,6 @@ export class ConfirmDeleteModal extends Modal {
 
 /**
  * Confirms a sweep of orphaned media.
- *
- * Separate from the note confirmation on purpose: this one is the plugin
- * proposing to delete files nothing pointed it at, which is a bigger claim
- * than removing what you just asked to remove. It names the folder, shows
- * what it found, and never runs without an answer.
  */
 export class ConfirmSweepModal extends Modal {
   constructor(
@@ -86,7 +76,7 @@ export class ConfirmSweepModal extends Modal {
 
     this.setTitle("Remove orphaned media?");
     contentEl.createEl("p", {
-      text: `${this.summary} in your attachment folder are no longer used by any clipping. They will be moved to trash.`,
+      text: `${this.summary} in your attachment folder are no longer used by any item. They will be moved to trash.`,
     });
 
     const list = contentEl.createEl("ul", { cls: "goko-confirm-list" });
@@ -100,18 +90,17 @@ export class ConfirmSweepModal extends Modal {
       });
     }
 
-    new Setting(contentEl)
-      .addButton((button) => button.setButtonText("Cancel").onClick(() => this.close()))
-      .addButton((button) =>
-        button
-          .setButtonText("Move to trash")
-          .setDestructive()
-          .setCta()
-          .onClick(() => {
-            this.close();
-            this.onConfirm();
-          })
-      );
+    const footer = contentEl.createDiv({ cls: "hub-props-footer" });
+    const cancelBtn = footer.createEl("button", { text: "Cancel" });
+    cancelBtn.onclick = () => this.close();
+    const sweepBtn = footer.createEl("button", {
+      cls: "mod-warning",
+      text: "Move to trash",
+    });
+    sweepBtn.onclick = () => {
+      this.close();
+      this.onConfirm();
+    };
   }
 
   onClose(): void {
@@ -120,13 +109,7 @@ export class ConfirmSweepModal extends Modal {
 }
 
 /**
- * Deleting a grid or removing a folder, and whether its clippings go too.
- *
- * Off by default, and said both ways under the box: a grid or a folder is a
- * way of looking at clippings, so the ordinary answer is that they return,
- * to the inbox from a grid and to the grid from a folder. Ticking the box is
- * the one way to be rid of a whole pile in one go, and what goes to the
- * trash with it is named, archived media included.
+ * Deleting a category or removing a nested category, and whether its items go too.
  */
 export class ConfirmRemovePlaceModal extends Modal {
   private withClippings = false;
@@ -137,7 +120,7 @@ export class ConfirmRemovePlaceModal extends Modal {
       kind: "grid" | "folder";
       name: string;
       members: number;
-      /** Where the clippings go when they stay: the inbox, or the folder's grid. */
+      /** Where the items go when they stay: Inbox, or the parent category. */
       returnsTo: string;
       smart: boolean;
       media?: string;
@@ -150,23 +133,23 @@ export class ConfirmRemovePlaceModal extends Modal {
   onOpen(): void {
     const { contentEl } = this;
     const { kind, name, members, returnsTo, smart } = this.place;
-    const kindLabel = kind === "grid" ? "category" : kind;
+    const kindLabel = "category";
     const verb = kind === "grid" ? "Delete" : "Remove";
     this.setTitle(smart ? `Delete the ${name} view?` : `${verb} ${name}?`);
 
-    let cta: { setButtonText: (text: string) => unknown } | null = null;
+    let ctaEl: HTMLButtonElement | null = null;
     const plain = smart ? "Delete view" : `${verb} ${kindLabel}`;
     const note = contentEl.createEl("p");
     const say = (): void => {
       if (smart) {
-        note.setText("Its rules are removed. No clipping is changed.");
+        note.setText("Its rules are removed. No items are changed.");
       } else if (members === 0) {
-        note.setText(`The ${kindLabel} is empty, so nothing moves.`);
+        note.setText(`This ${kindLabel} is empty, so nothing moves.`);
       } else if (this.withClippings) {
         const media = this.place.media ? `, along with ${this.place.media} of archived media nothing else uses` : "";
         note.setText(`The ${kindLabel} and its ${plural(members)} will be moved to trash${media}.`);
       } else {
-        note.setText(`Its ${plural(members)} will return to ${returnsTo}. No note is deleted.`);
+        note.setText(`Its ${plural(members)} will return to ${returnsTo}. No notes are deleted.`);
       }
     };
     say();
@@ -178,22 +161,20 @@ export class ConfirmRemovePlaceModal extends Modal {
       box.onchange = () => {
         this.withClippings = box.checked;
         say();
-        cta?.setButtonText(this.withClippings ? `${verb} ${kindLabel} and ${plural(members)}` : plain);
+        if (ctaEl) {
+          ctaEl.setText(this.withClippings ? `${verb} ${kindLabel} and ${plural(members)}` : plain);
+        }
       };
     }
 
-    new Setting(contentEl)
-      .addButton((button) => button.setButtonText("Cancel").onClick(() => this.close()))
-      .addButton((button) => {
-        cta = button;
-        button
-          .setButtonText(plain)
-          .setDestructive()
-          .onClick(() => {
-            this.close();
-            this.onConfirm(this.withClippings);
-          });
-      });
+    const footer = contentEl.createDiv({ cls: "hub-props-footer" });
+    const cancelBtn = footer.createEl("button", { text: "Cancel" });
+    cancelBtn.onclick = () => this.close();
+    ctaEl = footer.createEl("button", { cls: "mod-warning", text: plain });
+    ctaEl.onclick = () => {
+      this.close();
+      this.onConfirm(this.withClippings);
+    };
   }
 
   onClose(): void {
@@ -202,5 +183,5 @@ export class ConfirmRemovePlaceModal extends Modal {
 }
 
 function plural(count: number): string {
-  return count === 1 ? "1 clipping" : `${count} clippings`;
+  return count === 1 ? "1 item" : `${count} items`;
 }

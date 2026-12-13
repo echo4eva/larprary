@@ -3,7 +3,7 @@ import type { ButtonComponent, IconName, SettingDefinition, SettingDefinitionIte
 import { parseRules } from "./core/rules";
 import { CLI_MODELS, MAX_CONCURRENCY, clampConcurrency, modelAfterSwitch } from "./core/vision";
 import type { Effort, VisionProvider } from "./core/vision";
-import { slotCandidates, surveyProperties } from "./core/facet-catalog";
+import { surveyProperties } from "./core/facet-catalog";
 import { facetLabel } from "./core/filter";
 import {
   ARRIVAL_LABELS,
@@ -137,15 +137,6 @@ export class GokoSettingTab extends PluginSettingTab {
     this.update();
   }
 
-  /** Same shape as above: every open wall redraws its badges in place. */
-  private async commitTileSlot(key: "tileProperty", value: string): Promise<void> {
-    this.plugin.settings[key] = value;
-    await this.plugin.saveSettings();
-    for (const leaf of this.app.workspace.getLeavesOfType(VIEW_TYPE_GRID)) {
-      if (leaf.view instanceof GokoView) leaf.view.refreshTileProperties();
-    }
-  }
-
   /** Runs a button row's work once at a time, with its button off meanwhile. */
   private async runAction(id: string, work: () => Promise<void>): Promise<void> {
     if (this.running.has(id)) return;
@@ -195,20 +186,6 @@ export class GokoSettingTab extends PluginSettingTab {
     const before = this.plugin.settings.filterProperties.join("\n");
     await this.plugin.applyDomainRules();
     if (this.plugin.settings.filterProperties.join("\n") !== before) this.update();
-  }
-
-  /**
-   * Which properties a dropdown offers. Dates and everything else are
-   * separated by what the vault actually holds under each key, the same
-   * test the filter menu uses to decide a facet is a date. The current
-   * choice is always listed, so a key that has since left the vault still
-   * shows as chosen rather than silently reading as None.
-   */
-  private slotOptions(dates: boolean, current: string): Record<string, string> {
-    const keys = slotCandidates(this.plugin.index.records(), dates, current);
-    const options: Record<string, string> = { "": "None" };
-    for (const key of keys) options[key] = facetLabel(key);
-    return options;
   }
 
   /**
@@ -274,13 +251,13 @@ export class GokoSettingTab extends PluginSettingTab {
     const plan = this.installPlanNow();
     if (!plan) return;
     const what = toolList(plan.tools);
-    const working = new Notice(`Goko: installing ${what} with ${plan.manager}\u2026`, 0);
+    const working = new Notice(`Library: installing ${what} with ${plan.manager}\u2026`, 0);
     const result = await runInstall(plan);
     working.hide();
-    if (result.ok) new Notice(`Goko: ${what} installed`);
+    if (result.ok) new Notice(`Library: ${what} installed`);
     else {
       new Notice(
-        `Goko: ${plan.manager} could not install ${what} (${result.detail}). The command under each tool does the same in a terminal.`,
+        `Library: ${plan.manager} could not install ${what} (${result.detail}). The command under each tool does the same in a terminal.`,
         12000
       );
     }
@@ -395,7 +372,7 @@ export class GokoSettingTab extends PluginSettingTab {
         items: [
           {
             name: "Default view",
-            desc: "Open the hub in a Zotero-style compact table or Goko's visual wall.",
+            desc: "Open Library in a compact table or visual wall.",
             control: {
               type: "dropdown",
               key: "viewMode",
@@ -469,7 +446,7 @@ export class GokoSettingTab extends PluginSettingTab {
               type: "dropdown",
               key: "sharedClipTarget",
               options: {
-                "last-opened": "Last opened grid",
+                "last-opened": "Last opened category",
                 home: `${settings.homeGridName} (home)`,
                 ask: "Ask each time",
               },
@@ -481,7 +458,7 @@ export class GokoSettingTab extends PluginSettingTab {
           },
           this.buttonRow(COPY.rescan, "refresh-cw", "rescan", async () => {
             await this.plugin.index.rebuild();
-            new Notice("Goko: clippings rescanned");
+            new Notice("Library: rescanned");
           }),
         ],
       },
@@ -502,21 +479,6 @@ export class GokoSettingTab extends PluginSettingTab {
             // A phone's panel is a sheet along the bottom already.
             visible: () => !Platform.isMobile,
             control: { type: "dropdown", key: "detailStyle", options: DETAIL_STYLE_LABELS },
-          },
-          {
-            ...words(COPY.tileTitle),
-            control: { type: "toggle", key: "tileTitle" },
-          },
-          {
-            ...words(COPY.tileProperty),
-            render: (setting) => {
-              setting.addDropdown((dropdown) =>
-                dropdown
-                  .addOptions(this.slotOptions(false, settings.tileProperty))
-                  .setValue(settings.tileProperty)
-                  .onChange((value) => void this.commitTileSlot("tileProperty", value))
-              );
-            },
           },
           {
             ...words(COPY.gridsFollowFolders),
