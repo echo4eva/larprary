@@ -6812,6 +6812,34 @@ button.hub-progress-bar-btn:hover .hub-progress-track {
   white-space: nowrap;
 }
 
+.hub-fp-clear-btn {
+  display: none;
+  flex-shrink: 0;
+  height: 22px !important;
+  min-height: 22px !important;
+  padding: 0 7px !important;
+  border: none !important;
+  border-radius: var(--radius-s);
+  background: transparent !important;
+  background-image: none !important;
+  box-shadow: none !important;
+  color: var(--text-muted) !important;
+  font-family: var(--font-interface);
+  font-size: 11px !important;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.hub-fp-clear-btn.is-visible {
+  display: inline-flex;
+  align-items: center;
+}
+
+.hub-fp-clear-btn:hover {
+  background: var(--background-modifier-hover) !important;
+  color: var(--text-normal) !important;
+}
+
 .hub-fp-empty {
   padding: 14px 8px;
   font-size: 12px;

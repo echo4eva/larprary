@@ -1968,71 +1968,72 @@ export class HubTableView {
     const allFolders = this.handlers.getVaultFolders();
     const selected = new Set<string>(this.handlers.getScanFolders());
 
-    // Search input at top
+    // Search input at top (fixed height — never shifts the checklist below)
     const searchWrap = pop.createDiv({ cls: "hub-fp-search-wrap" });
     const sIcon = searchWrap.createSpan({ cls: "hub-fp-search-icon" });
     setIcon(sIcon, "search");
     const input = searchWrap.createEl("input", {
       cls: "hub-fp-search",
       type: "search",
-      placeholder: "Search folders to toggle...",
+      placeholder: "Search folders...",
+    });
+    const clearBtn = searchWrap.createEl("button", {
+      cls: "hub-fp-clear-btn",
+      text: "Clear",
+      attr: { type: "button", title: "Scan all vault folders" },
     });
 
-    // Selected chips bar
-    const chipsWrap = pop.createDiv({ cls: "hub-fp-chips" });
     // Filtered checkbox list
     const listWrap = pop.createDiv({ cls: "hub-fp-list" });
 
     let activeIdx = 0;
     let visibleFolders: string[] = [];
+    const rowByFolder = new Map<string, { row: HTMLElement; cb: HTMLInputElement }>();
+
+    const syncClearBtn = (): void => {
+      clearBtn.toggleClass("is-visible", selected.size > 0);
+    };
+
+    const syncActiveRow = (): void => {
+      for (let i = 0; i < listWrap.children.length; i++) {
+        listWrap.children[i].toggleClass("is-active", i === activeIdx);
+      }
+    };
 
     const commit = (): void => {
       const next = [...selected].sort((a, b) => a.localeCompare(b));
       this.handlers.onSetScanFolders(next);
       this.paintFolderButton(next);
+      syncClearBtn();
       this.renderBody();
-      paintChips();
-      paintList();
     };
 
     const toggle = (folder: string): void => {
       if (selected.has(folder)) selected.delete(folder);
       else selected.add(folder);
+      const item = rowByFolder.get(folder);
+      if (item) {
+        const checked = selected.has(folder);
+        item.cb.checked = checked;
+        item.row.toggleClass("is-checked", checked);
+      }
       commit();
     };
 
-    const paintChips = (): void => {
-      chipsWrap.empty();
-      if (selected.size === 0) {
-        chipsWrap.removeClass("is-showing");
-        return;
+    clearBtn.onclick = (ev) => {
+      ev.stopPropagation();
+      selected.clear();
+      for (const { row, cb } of rowByFolder.values()) {
+        cb.checked = false;
+        row.removeClass("is-checked");
       }
-      chipsWrap.addClass("is-showing");
-      for (const f of [...selected].sort((a, b) => a.localeCompare(b))) {
-        const chip = chipsWrap.createSpan({ cls: "hub-fp-chip" });
-        chip.createSpan({ text: f });
-        const rm = chip.createEl("span", { cls: "hub-fp-chip-x", text: "×" });
-        rm.onclick = (ev) => {
-          ev.stopPropagation();
-          toggle(f);
-          input.focus();
-        };
-      }
-      const clear = chipsWrap.createEl("a", {
-        cls: "hub-fp-clear",
-        text: "All vault",
-        attr: { href: "#" },
-      });
-      clear.onclick = (ev) => {
-        ev.preventDefault();
-        selected.clear();
-        commit();
-        input.focus();
-      };
+      commit();
+      input.focus();
     };
 
     const paintList = (): void => {
       listWrap.empty();
+      rowByFolder.clear();
       const q = input.value.trim().toLowerCase();
       visibleFolders = allFolders.filter((f) => !q || f.toLowerCase().includes(q));
       if (visibleFolders.length === 0) {
@@ -2044,24 +2045,25 @@ export class HubTableView {
       }
       activeIdx = Math.max(0, Math.min(activeIdx, visibleFolders.length - 1));
       visibleFolders.forEach((folder, idx) => {
+        const isChecked = selected.has(folder);
         const row = listWrap.createDiv({
-          cls: `hub-fp-row${idx === activeIdx ? " is-active" : ""}${selected.has(folder) ? " is-checked" : ""}`,
+          cls: `hub-fp-row${idx === activeIdx ? " is-active" : ""}${isChecked ? " is-checked" : ""}`,
         });
         const cb = row.createEl("input", { type: "checkbox" });
-        cb.checked = selected.has(folder);
+        cb.checked = isChecked;
         cb.onclick = (ev) => ev.stopPropagation();
         cb.onchange = () => {
           toggle(folder);
-          input.focus();
         };
         const icon = row.createSpan({ cls: "hub-fp-icon" });
         setIcon(icon, "folder");
         row.createSpan({ cls: "hub-fp-name", text: folder });
         row.onclick = () => {
           activeIdx = idx;
+          syncActiveRow();
           toggle(folder);
-          input.focus();
         };
+        rowByFolder.set(folder, { row, cb });
       });
     };
 
@@ -2074,12 +2076,12 @@ export class HubTableView {
       if (ev.key === "ArrowDown" && visibleFolders.length > 0) {
         ev.preventDefault();
         activeIdx = (activeIdx + 1) % visibleFolders.length;
-        paintList();
+        syncActiveRow();
         listWrap.children[activeIdx]?.scrollIntoView({ block: "nearest" });
       } else if (ev.key === "ArrowUp" && visibleFolders.length > 0) {
         ev.preventDefault();
         activeIdx = (activeIdx - 1 + visibleFolders.length) % visibleFolders.length;
-        paintList();
+        syncActiveRow();
         listWrap.children[activeIdx]?.scrollIntoView({ block: "nearest" });
       } else if (ev.key === "Enter" && visibleFolders[activeIdx]) {
         ev.preventDefault();
@@ -2089,7 +2091,7 @@ export class HubTableView {
       }
     };
 
-    paintChips();
+    syncClearBtn();
     paintList();
     window.setTimeout(() => input.focus(), 0);
 
