@@ -245,7 +245,7 @@ function rulesScreen(
     title: "Rules",
     filters: true,
     hints: RULE_HINTS,
-    cta: creating ? "Create grid" : "Save",
+    cta: creating ? "Create category" : "Save",
     note: () => {
       const n = world.matches(current);
       return `Matches ${n} ${plural(n, "clipping", "clippings")}`;
@@ -315,8 +315,8 @@ function gridEditorScreen(
   const smart = grid.rules !== undefined;
 
   return {
-    title: creating ? (smart ? "New smart view" : "New grid") : `Edit ${grid.name}`,
-    placeholder: smart ? "View name" : "Grid name",
+    title: creating ? (smart ? "New smart view" : "New category") : `Edit ${grid.name}`,
+    placeholder: smart ? "View name" : "Category name",
     value: grid.name,
     filters: false,
     active: iconIndex(grid.icon),
@@ -325,7 +325,7 @@ function gridEditorScreen(
     // and as rows the chosen one had nowhere to show itself.
     layout: "swatches",
     columns: SWATCH_COLUMNS,
-    cta: smart ? "Next: rules" : creating ? "Create grid" : "Save",
+    cta: smart ? "Next: rules" : creating ? "Create category" : "Save",
     rows: () => iconRows(grid.icon),
     onSubmit: (name, active) => {
       const reason =
@@ -333,7 +333,7 @@ function gridEditorScreen(
         // In folder mode the name becomes a directory, so it has the file
         // system's rules to answer to as well. Smart views are rules rather
         // than folders and keep only the first check.
-        (grids.byFolders?.() && !smart ? validatePathName(name, [], "grid name") : null);
+        (grids.byFolders?.() && !smart ? validatePathName(name, [], "category name") : null);
       if (reason) {
         // A Notice rather than an inline line: this surface has no room for
         // one that does not push the rows about as it appears and goes.
@@ -371,7 +371,7 @@ function gridEditorScreen(
       if (renamed && members > 0) {
         confirm(sheet, {
           title: `Rename to ${next.name}?`,
-          note: `${members} ${plural(members, "clipping carries", "clippings carry")} this grid and will be updated.`,
+          note: `${members} ${plural(members, "clipping carries", "clippings carry")} this category and will be updated.`,
           cta: "Rename",
           onConfirm: apply,
         });
@@ -446,7 +446,7 @@ function descriptionScreen(
 ): SheetScreen {
   return {
     title: `${grid.name} description`,
-    placeholder: "What this grid is for",
+    placeholder: "What this category is for",
     value: grid.description ?? "",
     filters: false,
     hints: EDIT_HINTS,
@@ -505,9 +505,9 @@ function confirmDelete(
         // there is nothing to move whatever is on screen.
         "Its rules are removed. No clipping is changed."
       : members === 0
-        ? "The grid is empty, so nothing moves."
+        ? "The category is empty, so nothing moves."
         : `${members} ${plural(members, "clipping", "clippings")} will return to ${home}. No notes are deleted and nothing is rewritten.`,
-    cta: smart ? "Delete view" : "Delete grid",
+    cta: smart ? "Delete view" : "Delete category",
     destructive: true,
     onConfirm: () => void grids.remove(index).then(after),
   });
@@ -624,7 +624,7 @@ function demoteScreen(
 ): SheetScreen {
   return {
     title: `Make ${grid.name} a folder on`,
-    placeholder: "Search grids…",
+    placeholder: "Search categories…",
     filters: true,
     hints: PICK_HINTS,
     rows: () =>
@@ -707,7 +707,7 @@ export function openGridsManager(
       {
         label: home.name,
         icon: home.icon,
-        heading: captioned ? "Grids" : undefined,
+        heading: captioned ? "Categories" : undefined,
         detail: String(grids.memberCount(home.name)),
         // Home has no position in the registry, so it can be renamed and
         // re-iconed but never moved or removed.
@@ -775,8 +775,8 @@ export function openGridsManager(
   };
 
   sheet.open({
-    title: "Manage grids",
-    placeholder: "Search grids…",
+    title: "Manage categories",
+    placeholder: "Search categories…",
     filters: true,
     hints: MANAGE_HINTS,
     rows: list,

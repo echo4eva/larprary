@@ -264,7 +264,7 @@ export class Sidebar {
 
     this.list.createDiv({ cls: "goko-sidebar-rule" });
 
-    if (model.grids.length > 0) this.caption("Grids");
+    if (model.grids.length > 0) this.caption("Categories");
     for (const grid of model.grids) this.row(grid, {});
 
     this.addRow();
@@ -288,7 +288,7 @@ export class Sidebar {
     const glyph = add.createSpan({ cls: "goko-sidebar-glyph" });
     setIcon(glyph, "plus");
     if (!this.creating) {
-      add.createSpan({ cls: "goko-sidebar-name", text: "New grid" });
+      add.createSpan({ cls: "goko-sidebar-name", text: "New category" });
       add.onclick = (event) => {
         event.stopPropagation();
         this.creating = { value: "" };
@@ -298,7 +298,7 @@ export class Sidebar {
     }
 
     const state = this.creating;
-    const input = add.createEl("input", { cls: "goko-sidebar-rename", type: "text", placeholder: "Grid name" });
+    const input = add.createEl("input", { cls: "goko-sidebar-rename", type: "text", placeholder: "Category name" });
     input.value = state.value;
     let settled = false;
     const finish = async (keep: boolean): Promise<void> => {

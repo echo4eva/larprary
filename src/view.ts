@@ -552,10 +552,10 @@ export class GokoView extends ItemView {
           folders.length > 0
             ? this.folderGridMoveRows(folders)
             : this.gridMoveRows(this.grid?.selectedIds() ?? []);
-        this.menu?.open(rows, x, y);
+        this.showNativeMenu(rows, x, y);
       },
       onMoveToFolder: (x, y) =>
-        this.menu?.open(this.folderMoveRows(this.grid?.selectedIds() ?? []), x, y),
+        this.showNativeMenu(this.folderMoveRows(this.grid?.selectedIds() ?? []), x, y),
       onDone: () => this.grid?.clearSelection(),
       onDescribe: () => this.plugin.vision.describe(this.grid?.selectedIds() ?? [], true),
       onFileSuggested: () => void this.fileSelectionAsSuggested(this.grid?.selectedIds() ?? []),
@@ -696,8 +696,8 @@ export class GokoView extends ItemView {
         onDescribe: (ids) => this.plugin.vision.describe(ids, true),
         onEditProperty: (ids, key, x, y) => this.editProperty(ids, key, x, y),
         onEditText: (id, key, value) => void this.setProperty(id, key, value ? [value] : []),
-        onMoveToGrid: (ids, x, y) => this.menu?.open(this.gridMoveRows(ids), x, y),
-        onMoveToFolder: (ids, x, y) => this.menu?.open(this.folderMoveRows(ids), x, y),
+        onMoveToGrid: (ids, x, y) => this.showNativeMenu(this.gridMoveRows(ids), x, y),
+        onMoveToFolder: (ids, x, y) => this.showNativeMenu(this.folderMoveRows(ids), x, y),
         onClear: () => {
           this.tableSelectedId = null;
           this.tableView?.setSelected(null);
@@ -1746,7 +1746,7 @@ export class GokoView extends ItemView {
     // second one rather than a list of nowhere to go.
     file.push({
       icon: "corner-up-right",
-      label: "Move to grid",
+      label: "Move to category",
       submenu: this.gridMoveRows(ids),
     });
 
@@ -1837,7 +1837,7 @@ export class GokoView extends ItemView {
       })),
       {
         icon: "plus",
-        label: "New grid\u2026",
+        label: "New category\u2026",
         divider: true,
         // Moved rather than followed: the clippings leave this wall, and the
         // notice says where they went, which is how every other move reads.
@@ -2292,7 +2292,7 @@ export class GokoView extends ItemView {
         this.offeredIdeas.add(idea.tag);
         const n = idea.paths.length;
         this.ruleStrip?.offer({
-          text: `${n} cards share \u201c${idea.tag}\u201d. Make a ${idea.name} grid for them?`,
+          text: `${n} cards share \u201c${idea.tag}\u201d. Make a ${idea.name} category for them?`,
           onYes: () => void this.createGridFromIdea(),
           onNo: () => undefined,
         });
@@ -3871,10 +3871,10 @@ export class GokoView extends ItemView {
       }
     });
 
-    // Move to collection (Grid)
+    // Move to category
     const manualGrids = this.plugin.settings.grids.filter((g) => !isSmartGrid(g));
     menu.addItem((item) => {
-      item.setTitle("Move to collection").setIcon("folder-input");
+      item.setTitle("Move to category").setIcon("folder-input");
       const sub = (item as unknown as { setSubmenu?: () => Menu }).setSubmenu?.();
       if (sub) {
         const homeName = this.plugin.settings.homeGridName;
@@ -3895,7 +3895,7 @@ export class GokoView extends ItemView {
           );
         }
       } else {
-        item.onClick(() => this.menu?.open(this.gridMoveRows([id]), x, y));
+        item.onClick(() => this.showNativeMenu(this.gridMoveRows([id]), x, y));
       }
     });
 
@@ -4158,7 +4158,7 @@ export class GokoView extends ItemView {
         this.detail?.refreshMeta(model);
       },
     });
-    this.menu?.open(items, x, y);
+    this.showNativeMenu(items, x, y);
   }
 
   private toggleInspector(): void {
@@ -4192,6 +4192,43 @@ export class GokoView extends ItemView {
    * a panel beside it, the colour in a submenu. The grid sheet in the middle
    * of the window is left for a phone, which has no rail to do it in.
    */
+  /** Renders any MenuItem[] tree using Obsidian's native Menu (zero dark dim, native submenus). */
+  private showNativeMenu(items: MenuItem[], x: number, y: number): void {
+    const populate = (menu: Menu, list: MenuItem[]): void => {
+      list.forEach((entry, idx) => {
+        if ((entry.divider || entry.heading) && idx > 0) menu.addSeparator();
+        menu.addItem((item) => {
+          item.setTitle(entry.label);
+          if (entry.icon) item.setIcon(entry.icon);
+          if (entry.disabled) item.setDisabled(true);
+          if (entry.detailIcon === "check") item.setChecked(true);
+          const itemInternal = item as unknown as {
+            dom?: HTMLElement;
+            iconEl?: HTMLElement;
+            setSubmenu?: () => Menu;
+          };
+          if (entry.destructive) {
+            itemInternal.dom?.addClass("is-warning");
+          }
+          if (entry.tint && itemInternal.iconEl) {
+            itemInternal.iconEl.style.color = entry.tint;
+            const svg = itemInternal.iconEl.querySelector("svg");
+            if (svg && entry.icon === "circle") svg.style.fill = entry.tint;
+          }
+          if (entry.submenu && entry.submenu.length > 0) {
+            const sub = itemInternal.setSubmenu?.();
+            if (sub) populate(sub, entry.submenu);
+          } else if (entry.onSelect) {
+            item.onClick(() => entry.onSelect?.(""));
+          }
+        });
+      });
+    };
+    const menu = new Menu();
+    populate(menu, items);
+    menu.showAtPosition({ x, y });
+  }
+
   private openRailGridMenu(name: string, x: number, y: number): void {
     const settings = this.plugin.settings;
     const home = name === settings.homeGridName;
@@ -4216,13 +4253,13 @@ export class GokoView extends ItemView {
       }
       items.push({
         icon: "trash-2",
-        label: smart ? "Delete view" : "Delete grid",
+        label: smart ? "Delete view" : "Delete category",
         divider: true,
         destructive: true,
         onSelect: () => this.confirmDeleteGrid(name),
       });
     }
-    this.menu?.open(items, x, y);
+    this.showNativeMenu(items, x, y);
   }
 
   /**
@@ -4289,7 +4326,7 @@ export class GokoView extends ItemView {
         if (!rect) return this.manageGrid(name);
         openTextPopover(doc, rect, {
           value: grid.description ?? "",
-          placeholder: "What this grid is for",
+          placeholder: "What this category is for",
           maxLength: MAX_GRID_DESCRIPTION,
           onSave: (value) => {
             const next: GridSpace = { ...grid };
@@ -4335,13 +4372,13 @@ export class GokoView extends ItemView {
       },
       {
         icon: "layout-grid",
-        label: "Make it a grid",
+        label: "Make it a category",
         divider: true,
         onSelect: () => void this.promoteFolder(gridKey, folder),
       },
       {
         icon: "corner-up-right",
-        label: "Move to grid",
+        label: "Move to category",
         submenu: this.folderGridMoveRows([entry]),
       },
       {
@@ -4352,7 +4389,7 @@ export class GokoView extends ItemView {
         onSelect: () => this.confirmRemoveFolders([entry]),
       },
     ];
-    this.menu?.open(items, x, y);
+    this.showNativeMenu(items, x, y);
   }
 
   /** The wall onto a grid chosen in the rail, as a click on its row does. */
@@ -4372,7 +4409,7 @@ export class GokoView extends ItemView {
     const isHome = grid.name === settings.homeGridName;
     const reason =
       validateGridName(next, others, isHome ? "" : settings.homeGridName, grid.name) ??
-      (this.byFolders && !isSmartGrid(grid) && !isHome ? validatePathName(next, [], "grid name") : null);
+      (this.byFolders && !isSmartGrid(grid) && !isHome ? validatePathName(next, [], "category name") : null);
     if (reason) {
       new Notice(`Goko: ${reason}`);
       return false;
@@ -4402,7 +4439,7 @@ export class GokoView extends ItemView {
     const settings = this.plugin.settings;
     const reason =
       validateGridName(name, settings.grids.map((g) => g.name), settings.homeGridName) ??
-      (this.byFolders ? validatePathName(name, [], "grid name") : null);
+      (this.byFolders ? validatePathName(name, [], "category name") : null);
     if (reason) {
       new Notice(`Goko: ${reason}`);
       return false;
@@ -4573,7 +4610,7 @@ export class GokoView extends ItemView {
           ]),
       {
         icon: "pencil",
-        label: "Edit grid",
+        label: "Edit category",
         divider: true,
         detail: active.name,
         // The same changes the grid's row offers, made in the rail beside it.
@@ -4592,10 +4629,10 @@ export class GokoView extends ItemView {
       },
       {
         icon: "trash-2",
-        label: "Delete grid",
+        label: "Delete category",
         // Shown rather than hidden, so the row does not appear and vanish
         // depending on where you are.
-        detail: isHome ? "Home grid" : undefined,
+        detail: isHome ? "Home category" : undefined,
         disabled: isHome,
         destructive: !isHome,
         onSelect: () => this.deleteActiveGrid(),
@@ -4607,9 +4644,9 @@ export class GokoView extends ItemView {
         : [
             {
               icon: "layers",
-              label: "Manage grids",
+              label: "Manage categories",
               divider: true,
-              detail: `${this.allGrids().length} grids`,
+              detail: `${this.allGrids().length} categories`,
               onSelect: () => this.manageGrids(),
             },
           ]),
@@ -4629,7 +4666,7 @@ export class GokoView extends ItemView {
         : []),
       {
         icon: "panel-left",
-        label: "Grids rail",
+        label: "Categories rail",
         heading: this.isInbox() && this.shownTiles.length > 0 ? undefined : "View",
         detailIcon: this.sidebar && !this.sidebar.isHidden ? "check" : undefined,
         onSelect: () => this.toggleSidebar(),
@@ -4765,7 +4802,7 @@ export class GokoView extends ItemView {
    * is on All grids: there is only one answer to show.
    */
   private mark(value: string, overridden: boolean): string {
-    return overridden ? `${value} \u00b7 this grid` : value;
+    return overridden ? `${value} \u00b7 this category` : value;
   }
 
   /** The properties a tile's tags can be drawn from, the one in force ticked,
@@ -4834,7 +4871,7 @@ export class GokoView extends ItemView {
     return [
       {
         icon: "undo-2",
-        label: "Follow all grids",
+        label: "Follow all categories",
         divider: true,
         disabled: !overridden,
         onSelect: () => void this.clearLookKey(key),
@@ -4919,7 +4956,7 @@ export class GokoView extends ItemView {
         ? [
             {
               icon: "undo-2",
-              label: "Follow all grids",
+              label: "Follow all categories",
               divider: true,
               disabled: this.plugin.settings.gridTileSizes[this.gridKey()] === undefined,
               onSelect: () => void this.clearTileSize(),
@@ -4953,7 +4990,7 @@ export class GokoView extends ItemView {
   }
 
   private openCreate(x: number, y: number): void {
-    this.menu?.open(
+    this.showNativeMenu(
       [
         {
           icon: "clipboard-paste",
@@ -4964,7 +5001,7 @@ export class GokoView extends ItemView {
         },
         {
           icon: "layers",
-          label: "New grid",
+          label: "New category",
           divider: true,
           onSelect: () => this.promptNewGrid(),
         },
@@ -5214,10 +5251,10 @@ export class GokoView extends ItemView {
       why: idea
         ? `${idea.paths.length} cards share \u201c${idea.tag}\u201d`
         : this.proposals.size === 0
-          ? "No suggestions yet. Grids learn from what you file on them."
+          ? "No suggestions yet. Categories learn from what you file on them."
           : "Drop a card here to dismiss its suggestion",
       pockets: [],
-      offer: idea ? { label: `New grid ${idea.name}` } : undefined,
+      offer: idea ? { label: `New category ${idea.name}` } : undefined,
     });
 
     const folders = this.plugin.settings.folders;
@@ -5672,7 +5709,7 @@ export class GokoView extends ItemView {
       })),
       {
         icon: "plus",
-        label: "New grid\u2026",
+        label: "New category\u2026",
         divider: true,
         onSelect: () =>
           this.promptNewGrid((saved) => void this.moveFoldersTo(folders, saved.name)),
@@ -6013,12 +6050,12 @@ export class GokoView extends ItemView {
       },
       {
         icon: "corner-up-right",
-        label: many ? `Move ${batch.length} folders to grid` : "Move to grid",
+        label: many ? `Move ${batch.length} folders to category` : "Move to category",
         submenu: this.folderGridMoveRows(batch),
       },
       {
         icon: "layout-grid",
-        label: "Make it a grid",
+        label: "Make it a category",
         // One folder at a time: each becomes a grid of its own, and a batch
         // would be a dozen grids from one click that nobody asked to line up.
         disabled: many,
@@ -6045,7 +6082,7 @@ export class GokoView extends ItemView {
         onSelect: () => this.confirmRemoveFolders(batch),
       },
     ];
-    this.menu?.open(items, x, y);
+    this.showNativeMenu(items, x, y);
   }
 
   private foldersController(): FoldersController {
@@ -6191,7 +6228,7 @@ export class GokoView extends ItemView {
     );
     if (!record) return;
     this.history.push({
-      label: `New grid ${space.name}`,
+      label: `New category ${space.name}`,
       undo: () => this.removeGridDef(settings.grids.indexOf(space), false),
       redo: () => this.createGridDef(space, false),
     });
@@ -6360,7 +6397,7 @@ export class GokoView extends ItemView {
     if (!folder) return;
     const refusal =
       promotionRefusal(folder, settings.grids, settings.homeGridName) ??
-      ((await this.plugin.placement.isFree(name)) ? null : `there is already a folder called ${name} beside the grids`);
+      ((await this.plugin.placement.isFree(name)) ? null : `there is already a folder called ${name} beside the categories`);
     if (refusal) {
       new Notice(`Goko: ${refusal}`);
       return;
@@ -6399,10 +6436,10 @@ export class GokoView extends ItemView {
 
     if (inside) this.activate(name);
     else this.refresh();
-    new Notice(`Goko: ${name} is a grid now`);
+    new Notice(`Content Hub: ${name} is a category now`);
     if (!record) return;
     this.history.push({
-      label: `Make ${name} a grid`,
+      label: `Make ${name} a category`,
       undo: async () => {
         settings.grids.splice(0, settings.grids.length, ...wasGrids);
         settings.folders.splice(0, settings.folders.length, ...wasFolders);

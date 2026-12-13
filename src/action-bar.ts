@@ -97,7 +97,7 @@ export class ActionBar {
 
     // Where the selection lives, beside what it is. Anchored to their own
     // buttons, as the property menu is, so the list rises out of the bar.
-    const grid = this.button("corner-up-right", "Move to grid", "", () => {
+    const grid = this.button("corner-up-right", "Move to category", "", () => {
       const { x, y } = anchorOf(grid);
       handlers.onMoveToGrid(x, y);
     });

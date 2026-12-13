@@ -603,7 +603,7 @@ export class Inspector {
       };
     };
 
-    row("Grid", grids, "Unfiled…", (x, y) => this.handlers.onMoveToGrid(ids, x, y));
+    row("Category", grids, "Unfiled…", (x, y) => this.handlers.onMoveToGrid(ids, x, y));
     row("Folder", folders, "Loose…", (x, y) => this.handlers.onMoveToFolder(ids, x, y));
   }
 

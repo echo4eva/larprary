@@ -150,20 +150,21 @@ export class ConfirmRemovePlaceModal extends Modal {
   onOpen(): void {
     const { contentEl } = this;
     const { kind, name, members, returnsTo, smart } = this.place;
+    const kindLabel = kind === "grid" ? "category" : kind;
     const verb = kind === "grid" ? "Delete" : "Remove";
     this.setTitle(smart ? `Delete the ${name} view?` : `${verb} ${name}?`);
 
     let cta: { setButtonText: (text: string) => unknown } | null = null;
-    const plain = smart ? "Delete view" : `${verb} ${kind}`;
+    const plain = smart ? "Delete view" : `${verb} ${kindLabel}`;
     const note = contentEl.createEl("p");
     const say = (): void => {
       if (smart) {
         note.setText("Its rules are removed. No clipping is changed.");
       } else if (members === 0) {
-        note.setText(`The ${kind} is empty, so nothing moves.`);
+        note.setText(`The ${kindLabel} is empty, so nothing moves.`);
       } else if (this.withClippings) {
         const media = this.place.media ? `, along with ${this.place.media} of archived media nothing else uses` : "";
-        note.setText(`The ${kind} and its ${plural(members)} will be moved to trash${media}.`);
+        note.setText(`The ${kindLabel} and its ${plural(members)} will be moved to trash${media}.`);
       } else {
         note.setText(`Its ${plural(members)} will return to ${returnsTo}. No note is deleted.`);
       }
@@ -177,7 +178,7 @@ export class ConfirmRemovePlaceModal extends Modal {
       box.onchange = () => {
         this.withClippings = box.checked;
         say();
-        cta?.setButtonText(this.withClippings ? `${verb} ${kind} and ${plural(members)}` : plain);
+        cta?.setButtonText(this.withClippings ? `${verb} ${kindLabel} and ${plural(members)}` : plain);
       };
     }
 
