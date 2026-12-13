@@ -119,6 +119,7 @@ export class Inspector {
   /** A repaint asked for this frame, so a marquee paints once rather than
       once per card it sweeps over. */
   private frame = 0;
+  private barObserver: ResizeObserver | null = null;
 
   constructor(
     private container: HTMLElement,
@@ -233,11 +234,17 @@ export class Inspector {
 
   /** Drops the contents of a drawer that is still shut when the slide ends. */
   private clearIfShut(): void {
-    if (!this.shown) this.body.empty();
+    if (!this.shown) {
+      this.barObserver?.disconnect();
+      this.barObserver = null;
+      this.body.empty();
+    }
   }
 
   private render(): void {
     if (this.isEditing()) return;
+    this.barObserver?.disconnect();
+    this.barObserver = null;
     this.body.empty();
     if (this.models.length === 1) this.renderOne(this.models[0]);
   }
@@ -476,19 +483,25 @@ export class Inspector {
   private paintBar(models: TileModel[]): void {
     const ids = models.map((model) => model.id);
     const bar = this.body.createDiv({ cls: "goko-inspector-bar" });
+    let openBtn: HTMLButtonElement | null = null;
+    let actionCount = 0;
 
     // Only for one card. A full screen of five is a lie about which one it
     // would show, and the reel already walks the wall from inside it.
     if (models.length === 1) {
-      const open = bar.createEl("button", { cls: "goko-inspector-open" });
-      const glyph = open.createSpan({ cls: "goko-inspector-open-glyph" });
+      openBtn = bar.createEl("button", { cls: "goko-inspector-open is-icon-only" });
+      const glyph = openBtn.createSpan({ cls: "goko-inspector-open-glyph" });
       setIcon(glyph, "book-open");
-      open.createSpan({ cls: "goko-inspector-open-label", text: "Reader" });
+      openBtn.createSpan({ cls: "goko-inspector-open-label", text: "Reader" });
       attachTip(
-        open,
+        openBtn,
         models[0].record.source ? "Open in Reader Mode" : "Open in Obsidian reader"
       );
-      open.onclick = () => {
+      openBtn.setAttribute(
+        "aria-label",
+        models[0].record.source ? "Open in Reader Mode" : "Open in Obsidian reader"
+      );
+      openBtn.onclick = () => {
         if (this.handlers.onReadInObsidian) {
           this.handlers.onReadInObsidian(ids[0]);
         } else {
@@ -504,6 +517,7 @@ export class Inspector {
       destructive = false,
       active = false
     ): void => {
+      actionCount++;
       const cls = [
         "goko-inspector-action",
         destructive ? "is-destructive" : "",
@@ -568,6 +582,21 @@ export class Inspector {
       }
     }
     button("trash-2", "Delete", () => this.handlers.onDelete(ids), true);
+
+    if (openBtn) {
+      const target = openBtn;
+      // Full button needs room for icon + "Reader" label + padding (~92px) plus every sibling action icon (~34px each).
+      const minFullWidth = actionCount * 34 + 92;
+      const syncOpenMode = (): void => {
+        const available = bar.clientWidth || Math.max(0, this.width - 32);
+        target.toggleClass("is-icon-only", available < minFullWidth);
+      };
+      syncOpenMode();
+      if (typeof ResizeObserver !== "undefined") {
+        this.barObserver = new ResizeObserver(syncOpenMode);
+        this.barObserver.observe(bar);
+      }
+    }
   }
 
   /** Completion pills (Unread / Reading / Done / Ref) + interactive % progress slider. */
@@ -682,6 +711,8 @@ export class Inspector {
 
   destroy(): void {
     this.soundOn = false;
+    this.barObserver?.disconnect();
+    this.barObserver = null;
     if (this.frame) window.cancelAnimationFrame(this.frame);
     this.frame = 0;
     this.root.remove();

@@ -4833,6 +4833,30 @@ button.goko-detail-chip.is-empty:hover {
   background: var(--background-modifier-hover);
 }
 
+/* Collapse Reader to a clean borderless icon button whenever the sidebar is too narrow for the full label */
+.goko-view button.goko-inspector-open.is-icon-only {
+  flex: 0 0 auto;
+  width: var(--goko-bar-btn);
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--text-muted);
+}
+
+.goko-view button.goko-inspector-open.is-icon-only:hover {
+  background: var(--background-modifier-hover);
+  color: var(--text-normal);
+}
+
+.goko-view button.goko-inspector-open.is-icon-only .goko-inspector-open-label {
+  display: none;
+}
+
+.goko-view button.goko-inspector-open.is-icon-only .svg-icon {
+  width: 15px;
+  height: 15px;
+}
+
 .goko-inspector-open-glyph {
   display: inline-flex;
   flex: 0 0 auto;
