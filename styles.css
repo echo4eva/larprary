@@ -163,15 +163,22 @@
 
   position: relative;
   height: 100%;
-  padding: 0;
-  /* clip, not hidden: hidden still leaves an element programmatically
-     scrollable, which is how focus, scrollIntoView and an overscrolling
-     child list kept dragging the whole stage around. clip makes it not a
-     scroll container at all, so the class of bug cannot recur. */
-  overflow: clip;
+  padding: 0 !important;
+  /* Override Obsidian's .workspace-leaf-content .view-content { overflow: auto }
+     so the outer Obsidian pane never spawns a duplicate scrollbar alongside the table. */
+  overflow: clip !important;
+  overflow-x: clip !important;
+  overflow-y: clip !important;
   background: var(--background-primary);
   display: flex;
   flex-direction: column;
+}
+
+.workspace-leaf-content .view-content.goko-view {
+  overflow: clip !important;
+  overflow-x: clip !important;
+  overflow-y: clip !important;
+  padding: 0 !important;
 }
 
 /* Obsidian carries the theme on the body, so the panels follow it with no
@@ -257,6 +264,7 @@
 .goko-sidebar-list {
   flex: 1 1 auto;
   padding: 10px 6px 16px;
+  overflow-x: hidden;
   overflow-y: auto;
   overscroll-behavior: contain;
   scrollbar-width: thin;
@@ -4666,6 +4674,7 @@ button.goko-detail-chip.is-empty:hover {
   /* The bottom padding grows by whatever Obsidian's navbar covers, so the
      last row can be scrolled clear of it rather than ending underneath. */
   padding: 10px 12px calc(16px + var(--goko-bottom-inset, 0px));
+  overflow-x: hidden;
   overflow-y: auto;
   overscroll-behavior: contain;
   scrollbar-width: thin;
@@ -6235,7 +6244,12 @@ body.is-mobile .goko-actionbar button.goko-bar-button {
   border-bottom: 1px solid var(--background-modifier-border);
   background: var(--background-primary);
   overflow-x: auto;
+  scrollbar-width: none;
   flex-shrink: 0;
+}
+
+.hub-status-bar::-webkit-scrollbar {
+  display: none;
 }
 
 .hub-filter-pill {
