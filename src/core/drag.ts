@@ -10,6 +10,9 @@
 /** The data type a wall drag carries. Paths, one per line. */
 export const DRAG_TYPE = "application/x-goko-clippings";
 
+/** External URLs dragged from From Notes onto a sidebar category or Inbox. */
+export const NOTE_LINK_DRAG_TYPE = "application/x-goko-note-links";
+
 /** The payload for a set of clipping paths. */
 export function dragPayload(ids: readonly string[]): string {
   return ids.join("\n");

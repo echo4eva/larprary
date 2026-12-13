@@ -45,6 +45,7 @@ import {
 import { CategoryModal } from "./category-modal";
 import { DetailView } from "./detail";
 import { Inspector } from "./inspector";
+import type { NoteLinkEntry } from "./core/note-links";
 import { HubTableView } from "./table-view";
 import { openHubItem, openInWebViewer, openNoteAtLine } from "./reader-router";
 import { readStatus } from "./core/reading";
@@ -679,6 +680,8 @@ export class GokoView extends ItemView {
         onFolderMenu: (grid, folder, x, y) => this.openRailFolderMenu(grid, folder, x, y),
         onCreateGrid: (name) => this.createGridNamed(name),
         onDrop: (ids, grid, folder) => void this.moveTo(ids, grid, folder),
+        onDropNoteLinks: (urls, grid, folder) =>
+          void this.fileNoteLinksToCategory(urls, grid, folder ?? ""),
         onRailDrop: (drop) => void this.onRailDrop(drop),
         onResize: (width) => {
           this.plugin.settings.sidebarWidth = width;
@@ -788,10 +791,9 @@ export class GokoView extends ItemView {
       },
       onJumpToNote: (notePath, line) => void openNoteAtLine(this.app, notePath, line),
       onSaveNoteLink: (url) => {
-        void this.plugin.capture.capture(url).then(() => {
-          void this.plugin.noteLinks.scanAll();
-        });
+        void this.fileNoteLinksToCategory([url], this.plugin.settings.homeGridName, "");
       },
+      onNoteLinksContextMenu: (entries, x, y) => this.openNativeNoteLinksMenu(entries, x, y),
       onSelectSavedClipping: (clippingPath) => {
         this.showingFromNotes = false;
         this.showAll = true;
@@ -3919,6 +3921,209 @@ export class GokoView extends ItemView {
     this.contentEl.toggleClass("is-hub-table", tableActive);
     this.tableView?.setVisible(true);
     this.tableView?.setLayoutMode(tableActive ? "table" : "wall");
+  }
+
+  /** One-shot clips/moves one or more From Notes URLs straight into a target category or nested category. */
+  private async fileNoteLinksToCategory(
+    urls: string[],
+    gridName: string,
+    folderName = ""
+  ): Promise<void> {
+    const unique = [...new Set(urls.filter(Boolean))];
+    if (unique.length === 0) return;
+
+    const batch = unique.length > 1;
+    const destLabel = folderName
+      ? gridName && gridName !== this.plugin.settings.homeGridName
+        ? `${gridName} / ${folderName}`
+        : folderName
+      : gridName;
+
+    if (batch) {
+      new Notice(`Library: adding ${unique.length} links to ${destLabel}…`);
+    }
+
+    let okCount = 0;
+    for (const url of unique) {
+      const ok = await this.plugin.assignUrlToCategory(url, gridName, folderName, batch);
+      if (ok) okCount++;
+    }
+
+    this.tableView?.clearNoteLinkSelection();
+    if (batch) {
+      new Notice(
+        okCount === 1
+          ? `Library: added 1 link to ${destLabel}`
+          : `Library: added ${okCount} links to ${destLabel}`
+      );
+    }
+  }
+
+  /** Native Obsidian right-click Menu for single or multi-selected From Notes links. */
+  private openNativeNoteLinksMenu(entries: NoteLinkEntry[], x: number, y: number): void {
+    if (entries.length === 0) return;
+    const single = entries.length === 1;
+    const first = entries[0];
+    const urls = entries.map((e) => e.url);
+    const menu = new Menu();
+
+    if (single) {
+      menu.addItem((item) =>
+        item
+          .setTitle("Open in Obsidian")
+          .setIcon("book-open")
+          .onClick(() => {
+            if (!this.plugin.settings.openWebInViewer) {
+              openInDefaultBrowser(first.url);
+              return;
+            }
+            void openInWebViewer(
+              this.app,
+              first.url,
+              this.plugin.settings.readerModeDomains ?? []
+            ).then((ok) => {
+              if (!ok) openInDefaultBrowser(first.url);
+            });
+          })
+      );
+
+      menu.addItem((item) =>
+        item
+          .setTitle("Open in default browser")
+          .setIcon("external-link")
+          .onClick(() => openInDefaultBrowser(first.url))
+      );
+
+      const firstOcc = first.occurrences[0];
+      if (firstOcc) {
+        menu.addItem((item) =>
+          item
+            .setTitle(`Open source note (${firstOcc.noteTitle})`)
+            .setIcon("file-text")
+            .onClick(() => void openNoteAtLine(this.app, firstOcc.notePath, firstOcc.line))
+        );
+      }
+
+      if (first.savedPath) {
+        const savedPath = first.savedPath;
+        menu.addItem((item) =>
+          item
+            .setTitle("View in Library")
+            .setIcon("library")
+            .onClick(() => {
+              this.showingFromNotes = false;
+              this.showAll = true;
+              this.tableSelectedIds = [savedPath];
+              this.refresh({ replace: true });
+            })
+        );
+      }
+
+      menu.addItem((item) =>
+        item
+          .setTitle("Copy URL")
+          .setIcon("copy")
+          .onClick(() => {
+            void navigator.clipboard.writeText(first.url);
+            new Notice("Library: URL copied");
+          })
+      );
+
+      menu.addSeparator();
+    }
+
+    // Unified Add to category submenu: Inbox + all categories + nested subcategories + New category…
+    const homeName = this.plugin.settings.homeGridName;
+    const manualGrids = this.plugin.settings.grids.filter((g) => !isSmartGrid(g));
+    menu.addItem((item) => {
+      item
+        .setTitle(single ? "Add to category" : `Add ${entries.length} links to category`)
+        .setIcon("folder-input");
+      const sub = (item as unknown as { setSubmenu?: () => Menu }).setSubmenu?.();
+      const populate = (targetMenu: Menu): void => {
+        const addTarget = (
+          gridName: string,
+          gridKey: string,
+          icon: string,
+          color?: string
+        ): void => {
+          targetMenu.addItem((s) => {
+            s.setTitle(gridName)
+              .setIcon(icon)
+              .onClick(() => void this.fileNoteLinksToCategory(urls, gridName, ""));
+            const tint = gridColorVar(color);
+            if (tint) {
+              const iconEl = (s as unknown as { iconEl?: HTMLElement }).iconEl;
+              if (iconEl) iconEl.style.color = tint;
+            }
+          });
+          const nested = orderFoldersTree(
+            this.plugin.settings.folders
+              .filter((f) => f.grid === gridKey)
+              .map((folder) => ({ folder }))
+          );
+          for (const { folder } of nested) {
+            const depth = folderDepth(folder.name);
+            const indent = "\u00a0\u00a0".repeat(depth);
+            targetMenu.addItem((s) => {
+              s.setTitle(`${indent}\u21b3 ${folderLeafName(folder.name)}`)
+                .setIcon(folder.icon || "folder")
+                .onClick(() => void this.fileNoteLinksToCategory(urls, gridName, folder.name));
+              const tint = gridColorVar(folder.color) || gridColorVar(color);
+              if (tint) {
+                const iconEl = (s as unknown as { iconEl?: HTMLElement }).iconEl;
+                if (iconEl) iconEl.style.color = tint;
+              }
+            });
+          }
+        };
+
+        addTarget(homeName, "", this.plugin.settings.homeGridIcon || "inbox");
+        for (const g of manualGrids) {
+          addTarget(g.name, g.name, g.icon || "layout-grid", g.color);
+        }
+        targetMenu.addSeparator();
+        targetMenu.addItem((s) =>
+          s
+            .setTitle("New category\u2026")
+            .setIcon("plus")
+            .onClick(() =>
+              this.promptNewGrid((saved) => void this.fileNoteLinksToCategory(urls, saved.name, ""))
+            )
+        );
+      };
+
+      if (sub) {
+        populate(sub);
+      } else {
+        item.onClick(() => {
+          const fallback = new Menu();
+          populate(fallback);
+          fallback.showAtPosition({ x, y });
+        });
+      }
+    });
+
+    if (!single) {
+      menu.addSeparator();
+      menu.addItem((item) =>
+        item
+          .setTitle(`Copy ${entries.length} URLs`)
+          .setIcon("copy")
+          .onClick(() => {
+            void navigator.clipboard.writeText(urls.join("\n"));
+            new Notice(`Library: copied ${entries.length} URLs`);
+          })
+      );
+      menu.addItem((item) =>
+        item
+          .setTitle("Clear selection")
+          .setIcon("x")
+          .onClick(() => this.tableView?.clearNoteLinkSelection())
+      );
+    }
+
+    menu.showAtPosition({ x, y });
   }
 
   /** Native Obsidian right-click Menu for single or multi-selected table rows. */

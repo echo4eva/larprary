@@ -1,5 +1,5 @@
 import { setIcon } from "obsidian";
-import { DRAG_TYPE } from "./core/drag";
+import { DRAG_TYPE, NOTE_LINK_DRAG_TYPE } from "./core/drag";
 import { matchesScanFolders } from "./core/note-links";
 import type { NoteLinkEntry } from "./core/note-links";
 import { nextStatus } from "./core/reading";
@@ -49,6 +49,7 @@ export interface TableViewHandlers {
   onOpenNoteLinkUrl: (url: string, external?: boolean) => void;
   onJumpToNote: (notePath: string, line: number) => void;
   onSaveNoteLink: (url: string) => void;
+  onNoteLinksContextMenu?: (entries: NoteLinkEntry[], x: number, y: number) => void;
   onSelectSavedClipping: (clippingPath: string) => void;
   onRefreshNotes: () => void;
   getScanFolders: () => string[];
@@ -92,6 +93,14 @@ export class HubTableView {
   private mode: "clippings" | "notes" = "clippings";
   private selectedIds: Set<string> = new Set();
   private selectionMode = false;
+  private selectedNoteUrls: Set<string> = new Set();
+  private notesSelectionMode = false;
+  private lastNoteAnchorUrl: string | null = null;
+  private visibleNoteUrls: string[] = [];
+  private visibleNoteByUrl = new Map<string, NoteLinkEntry>();
+  private notesSortCol: "recent" | "title" | "source" | "note" = "recent";
+  private notesSortDir: "asc" | "desc" = "desc";
+  private notesColWidths: Partial<Record<"link" | "source" | "note" | "action", number>> = {};
   private wallSelectionMode = false;
   private wallSelectedCount = 0;
   private wallTotalCount = 0;
@@ -277,6 +286,10 @@ export class HubTableView {
   }
 
   exitSelectionMode(): void {
+    if (this.mode === "notes") {
+      this.clearNoteLinkSelection();
+      return;
+    }
     if (!this.selectionMode && this.selectedIds.size <= 1) return;
     this.selectionMode = false;
     this.selectedIds.clear();
@@ -284,6 +297,17 @@ export class HubTableView {
     this.handlers.onSelect([]);
     this.renderStatusBar();
     this.renderBody();
+  }
+
+  clearNoteLinkSelection(): void {
+    if (!this.notesSelectionMode && this.selectedNoteUrls.size === 0) return;
+    this.notesSelectionMode = false;
+    this.selectedNoteUrls.clear();
+    this.lastNoteAnchorUrl = null;
+    if (this.mode === "notes") {
+      this.renderStatusBar();
+      this.renderBody();
+    }
   }
 
   setSearchValue(value: string): void {
@@ -316,6 +340,10 @@ export class HubTableView {
     this.selectionMode = false;
     this.selectedIds.clear();
     this.noteLinks = entries;
+    const validUrls = new Set(entries.map((e) => e.url));
+    for (const u of [...this.selectedNoteUrls]) {
+      if (!validUrls.has(u)) this.selectedNoteUrls.delete(u);
+    }
     this.headingEl.setText("From Notes");
     if (modeChanged) this.scroller.scrollTop = 0;
     this.renderStatusBar();
@@ -389,6 +417,39 @@ export class HubTableView {
         };
       }
 
+      const multiNotes = this.notesSelectionMode || this.selectedNoteUrls.size > 1;
+      if (multiNotes) {
+        const count = this.selectedNoteUrls.size;
+        this.statusBar.createSpan({
+          cls: "hub-sel-count hub-filter-right",
+          text:
+            count > 0
+              ? `${count} selected · right-click or drag to category`
+              : "Click links to select",
+        });
+
+        const allFilteredUrls = this.getFilteredNoteLinks().map((e) => e.url);
+        const allSelected =
+          allFilteredUrls.length > 0 && allFilteredUrls.every((u) => this.selectedNoteUrls.has(u));
+        const toggleAllBtn = this.statusBar.createEl("button", {
+          cls: "hub-filter-pill",
+          text: allSelected ? "Clear" : "Select all",
+        });
+        toggleAllBtn.onclick = () => {
+          if (allSelected) this.selectedNoteUrls.clear();
+          else this.selectedNoteUrls = new Set(allFilteredUrls);
+          this.renderStatusBar();
+          this.renderBody();
+        };
+
+        const doneBtn = this.statusBar.createEl("button", {
+          cls: "hub-filter-pill is-active",
+          text: "Done",
+        });
+        doneBtn.onclick = () => this.clearNoteLinkSelection();
+        return;
+      }
+
       const folderBtn = this.statusBar.createEl("button", {
         cls: `hub-filter-pill hub-filter-btn hub-filter-right${scanFolders.length > 0 ? " is-active" : ""}`,
       });
@@ -397,6 +458,18 @@ export class HubTableView {
       folderBtn.onclick = (e) => {
         e.stopPropagation();
         this.toggleFolderPicker(folderBtn);
+      };
+
+      const selectBtn = this.statusBar.createEl("button", {
+        cls: "hub-filter-pill hub-filter-btn",
+        attr: { title: "Select multiple links to add to a category or drag in bulk (or Shift+click rows)" },
+      });
+      setIcon(selectBtn.createSpan({ cls: "hub-filter-icon" }), "check-square");
+      selectBtn.createSpan({ text: "Select" });
+      selectBtn.onclick = () => {
+        this.notesSelectionMode = true;
+        this.renderStatusBar();
+        this.renderBody();
       };
 
       const rescan = this.statusBar.createEl("button", {
@@ -1240,7 +1313,7 @@ export class HubTableView {
     );
   }
 
-  private renderNoteLinksTable(preserveScrollTop = 0): void {
+  private getFilteredNoteLinks(): NoteLinkEntry[] {
     const q = this.searchQuery.trim().toLowerCase();
     const folderFiltered = this.applyFolderFilter(this.noteLinks, this.handlers.getScanFolders());
     const filtered = folderFiltered.filter((entry) => {
@@ -1257,6 +1330,30 @@ export class HubTableView {
         )
       );
     });
+    if (this.notesSortCol === "recent") return filtered;
+    const dir = this.notesSortDir === "asc" ? 1 : -1;
+    return [...filtered].sort((a, b) => {
+      let av = "";
+      let bv = "";
+      if (this.notesSortCol === "title") {
+        av = a.title.toLowerCase();
+        bv = b.title.toLowerCase();
+      } else if (this.notesSortCol === "source") {
+        av = a.domain.toLowerCase();
+        bv = b.domain.toLowerCase();
+      } else if (this.notesSortCol === "note") {
+        av = (a.occurrences[0]?.noteTitle ?? "").toLowerCase();
+        bv = (b.occurrences[0]?.noteTitle ?? "").toLowerCase();
+      }
+      return av.localeCompare(bv) * dir;
+    });
+  }
+
+  private renderNoteLinksTable(preserveScrollTop = 0): void {
+    const filtered = this.getFilteredNoteLinks();
+    this.visibleNoteUrls = filtered.map((e) => e.url);
+    this.visibleNoteByUrl = new Map(filtered.map((e) => [e.url, e]));
+    const showCheckboxes = this.notesSelectionMode || this.selectedNoteUrls.size > 1;
 
     this.countEl.setText(`${filtered.length} links across your notes`);
 
@@ -1273,33 +1370,262 @@ export class HubTableView {
       return;
     }
 
-    const table = this.scroller.createEl("table", { cls: "hub-table hub-notes-table" });
+    const hasCustomWidths = Object.keys(this.notesColWidths).length > 0;
+    const table = this.scroller.createEl("table", {
+      cls: [
+        "hub-table",
+        "hub-notes-table",
+        showCheckboxes ? "is-selecting" : "",
+        hasCustomWidths ? "has-custom-widths" : "",
+      ]
+        .filter(Boolean)
+        .join(" "),
+    });
+    const colgroup = table.createEl("colgroup");
     const thead = table.createEl("thead");
     const hrow = thead.createEl("tr");
-    hrow.createEl("th", { cls: "hub-col-title hub-th", text: "Link" });
-    hrow.createEl("th", { cls: "hub-col-source hub-th", text: "Source" });
-    hrow.createEl("th", { cls: "hub-col-note hub-th", text: "From Note" });
-    hrow.createEl("th", { cls: "hub-col-action hub-th", text: "Library" });
+
+    if (showCheckboxes) {
+      colgroup.createEl("col", { cls: "hub-col-check" });
+      const checkTh = hrow.createEl("th", { cls: "hub-col-check hub-th" });
+      const allChecked =
+        this.visibleNoteUrls.length > 0 &&
+        this.visibleNoteUrls.every((u) => this.selectedNoteUrls.has(u));
+      const someChecked =
+        !allChecked && this.visibleNoteUrls.some((u) => this.selectedNoteUrls.has(u));
+      const master = checkTh.createEl("input", {
+        type: "checkbox",
+        cls: "hub-row-check",
+        attr: { "aria-label": "Select all visible links" },
+      });
+      master.checked = allChecked;
+      master.indeterminate = someChecked;
+      master.onchange = () => {
+        if (master.checked) {
+          for (const u of this.visibleNoteUrls) this.selectedNoteUrls.add(u);
+        } else {
+          for (const u of this.visibleNoteUrls) this.selectedNoteUrls.delete(u);
+        }
+        this.renderStatusBar();
+        this.renderBody();
+      };
+    }
+
+    type NotesColId = "link" | "source" | "note" | "action";
+    const noteCols: Array<{
+      id: NotesColId;
+      label: string;
+      cls: string;
+      sortKey?: "title" | "source" | "note";
+    }> = [
+      { id: "link", label: "Link", cls: "hub-col-title", sortKey: "title" },
+      { id: "source", label: "Source", cls: "hub-col-source", sortKey: "source" },
+      { id: "note", label: "From Note", cls: "hub-col-note", sortKey: "note" },
+      { id: "action", label: "Library", cls: "hub-col-action" },
+    ];
+    const colEls = new Map<NotesColId, HTMLElement>();
+    const thEls = new Map<NotesColId, HTMLElement>();
+
+    for (const col of noteCols) {
+      const colEl = colgroup.createEl("col", { cls: col.cls });
+      const savedW = this.notesColWidths[col.id];
+      if (typeof savedW === "number" && savedW >= 64) colEl.style.width = `${savedW}px`;
+      colEls.set(col.id, colEl);
+
+      const th = hrow.createEl("th", { cls: `${col.cls} hub-th` });
+      if (typeof savedW === "number" && savedW >= 64) th.style.width = `${savedW}px`;
+      thEls.set(col.id, th);
+
+      const active = col.sortKey !== undefined && this.notesSortCol === col.sortKey;
+      const arrow = active ? (this.notesSortDir === "asc" ? " ↑" : " ↓") : "";
+      th.createSpan({ cls: "hub-th-label", text: `${col.label}${arrow}` });
+      if (active) th.addClass("is-sorted");
+      if (col.sortKey) {
+        const key = col.sortKey;
+        th.onclick = () => {
+          if (this.notesSortCol === key) {
+            if (this.notesSortDir === "asc") this.notesSortDir = "desc";
+            else this.notesSortCol = "recent";
+          } else {
+            this.notesSortCol = key;
+            this.notesSortDir = "asc";
+          }
+          this.renderBody();
+        };
+      }
+
+      const resizer = th.createSpan({
+        cls: "hub-col-resizer",
+        attr: { title: "Drag to resize column (double-click to reset)" },
+      });
+      resizer.onclick = (e) => e.stopPropagation();
+      resizer.ondblclick = (e) => {
+        e.stopPropagation();
+        e.preventDefault();
+        delete this.notesColWidths[col.id];
+        this.renderBody();
+      };
+      resizer.onpointerdown = (e: PointerEvent) => {
+        if (e.button !== 0) return;
+        e.preventDefault();
+        e.stopPropagation();
+        const doc = this.root.doc;
+        const startX = e.clientX;
+        const minW = col.id === "link" ? 140 : 64;
+        const maxW = 760;
+
+        for (const c of noteCols) {
+          const el = thEls.get(c.id);
+          const measured = Math.round(el?.getBoundingClientRect().width ?? 120);
+          const w = this.notesColWidths[c.id] ?? Math.max(c.id === "link" ? 140 : 64, measured);
+          this.notesColWidths[c.id] = w;
+          const colNode = colEls.get(c.id);
+          if (colNode) colNode.style.width = `${w}px`;
+          if (el) el.style.width = `${w}px`;
+        }
+        const startW = this.notesColWidths[col.id] ?? minW;
+        table.addClass("has-custom-widths");
+        resizer.addClass("is-resizing");
+        doc.body.addClass("hub-col-resizing");
+
+        let latestW = startW;
+        const onMove = (ev: PointerEvent): void => {
+          latestW = Math.max(minW, Math.min(maxW, Math.round(startW + (ev.clientX - startX))));
+          colEl.style.width = `${latestW}px`;
+          th.style.width = `${latestW}px`;
+        };
+        const onUp = (): void => {
+          doc.removeEventListener("pointermove", onMove, true);
+          doc.removeEventListener("pointerup", onUp, true);
+          doc.removeEventListener("pointercancel", onUp, true);
+          resizer.removeClass("is-resizing");
+          doc.body.removeClass("hub-col-resizing");
+          this.notesColWidths[col.id] = latestW;
+        };
+        doc.addEventListener("pointermove", onMove, true);
+        doc.addEventListener("pointerup", onUp, true);
+        doc.addEventListener("pointercancel", onUp, true);
+      };
+    }
 
     const tbody = table.createEl("tbody");
     this.mountVirtualTable(
       tbody,
       filtered.length,
-      4,
-      (i, targetBody) => this.paintNoteLinkRow(targetBody, filtered[i]),
+      4 + (showCheckboxes ? 1 : 0),
+      (i, targetBody) => this.paintNoteLinkRow(targetBody, filtered[i], showCheckboxes),
       preserveScrollTop
     );
   }
 
-  private paintNoteLinkRow(tbody: HTMLElement, entry: NoteLinkEntry): void {
+  private paintNoteLinkRow(tbody: HTMLElement, entry: NoteLinkEntry, showCheckboxes: boolean): void {
     const tr = tbody.createEl("tr", { cls: "hub-row" });
+    const isSelected = this.selectedNoteUrls.has(entry.url);
+    if (isSelected) tr.addClass("is-selected");
     const firstOcc = entry.occurrences[0];
     const tooltip = firstOcc?.context ? `${entry.url}\n${firstOcc.context}` : entry.url;
 
-    // Single-click opens the link cleanly (consistent with compact Zotero table density).
-    tr.onclick = (e) => {
-      this.handlers.onOpenNoteLinkUrl(entry.url, e.metaKey || e.ctrlKey || e.altKey || e.shiftKey);
+    // Drag single or multi-selected From Notes links straight onto any category, nested category, Inbox, or Library
+    tr.draggable = true;
+    tr.ondragstart = (e: DragEvent) => {
+      if (!e.dataTransfer) return;
+      const dragUrls =
+        this.selectedNoteUrls.has(entry.url) && this.selectedNoteUrls.size > 1
+          ? [...this.selectedNoteUrls]
+          : [entry.url];
+      e.dataTransfer.setData(NOTE_LINK_DRAG_TYPE, dragUrls.join("\n"));
+      e.dataTransfer.effectAllowed = "move";
+      tr.addClass("is-dragging");
+
+      // Same compact icon + title drag ghost used across Library
+      const ghost = this.root.doc.body.createDiv({ cls: "hub-drag-ghost" });
+      const ghostIcon = ghost.createSpan({ cls: "hub-drag-ghost-icon is-web" });
+      setIcon(ghostIcon, "globe");
+      ghost.createSpan({ cls: "hub-drag-ghost-title", text: entry.title });
+      if (dragUrls.length > 1) {
+        ghost.createSpan({
+          cls: "hub-drag-ghost-count",
+          text: `+${dragUrls.length - 1}`,
+        });
+      }
+      e.dataTransfer.setDragImage(ghost, 14, 16);
+      window.setTimeout(() => ghost.remove(), 0);
+      this.handlers.onDragLifted?.(true);
     };
+    tr.ondragend = () => {
+      tr.removeClass("is-dragging");
+      this.handlers.onDragLifted?.(false);
+    };
+
+    const toggleNoteRow = (range: boolean, additive: boolean): void => {
+      if (range && this.lastNoteAnchorUrl && this.visibleNoteUrls.includes(this.lastNoteAnchorUrl)) {
+        const a = this.visibleNoteUrls.indexOf(this.lastNoteAnchorUrl);
+        const b = this.visibleNoteUrls.indexOf(entry.url);
+        if (a !== -1 && b !== -1) {
+          const [start, end] = a < b ? [a, b] : [b, a];
+          if (!additive && !this.notesSelectionMode) this.selectedNoteUrls.clear();
+          for (let i = start; i <= end; i++) this.selectedNoteUrls.add(this.visibleNoteUrls[i]);
+        }
+      } else if (additive || this.notesSelectionMode) {
+        if (this.selectedNoteUrls.has(entry.url)) this.selectedNoteUrls.delete(entry.url);
+        else this.selectedNoteUrls.add(entry.url);
+        this.lastNoteAnchorUrl = entry.url;
+      } else {
+        this.selectedNoteUrls = new Set([entry.url]);
+        this.lastNoteAnchorUrl = entry.url;
+      }
+      this.renderStatusBar();
+      this.renderBody();
+    };
+
+    // Match Library Table 1-to-1: Cmd/Ctrl/Alt+click opens in Obsidian, plain click selects, Shift+click range-selects
+    tr.onclick = (e) => {
+      if (!this.notesSelectionMode && (e.metaKey || e.ctrlKey || e.altKey)) {
+        e.preventDefault();
+        this.handlers.onOpenNoteLinkUrl(entry.url, false);
+        return;
+      }
+      toggleNoteRow(e.shiftKey, false);
+    };
+
+    tr.ondblclick = (e) => {
+      if (this.notesSelectionMode) return;
+      e.preventDefault();
+      this.handlers.onOpenNoteLinkUrl(entry.url, e.metaKey || e.ctrlKey || e.altKey);
+    };
+
+    tr.oncontextmenu = (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      if (this.selectedNoteUrls.has(entry.url) && this.selectedNoteUrls.size > 1) {
+        const picked = [...this.selectedNoteUrls]
+          .map((u) => this.visibleNoteByUrl.get(u) ?? this.noteLinks.find((n) => n.url === u))
+          .filter((n): n is NoteLinkEntry => Boolean(n));
+        this.handlers.onNoteLinksContextMenu?.(picked.length > 0 ? picked : [entry], e.clientX, e.clientY);
+        return;
+      }
+      if (!this.notesSelectionMode) {
+        this.selectedNoteUrls = new Set([entry.url]);
+        this.lastNoteAnchorUrl = entry.url;
+        this.renderStatusBar();
+        this.renderBody();
+      }
+      this.handlers.onNoteLinksContextMenu?.([entry], e.clientX, e.clientY);
+    };
+
+    if (showCheckboxes) {
+      const checkTd = tr.createEl("td", { cls: "hub-col-check" });
+      const box = checkTd.createEl("input", {
+        type: "checkbox",
+        cls: "hub-row-check",
+        attr: { "aria-label": `Select ${entry.title}` },
+      });
+      box.checked = isSelected;
+      box.onclick = (e) => {
+        e.stopPropagation();
+        toggleNoteRow(e.shiftKey, true);
+      };
+    }
 
     // 1. Link title + inline hover Open button (no gray button chrome, exact 34px row height)
     const tdLink = tr.createEl("td", { cls: "hub-col-title" });
@@ -1314,8 +1640,10 @@ export class HubTableView {
     });
     linkEl.onclick = (e) => {
       e.preventDefault();
-      e.stopPropagation();
-      this.handlers.onOpenNoteLinkUrl(entry.url, e.metaKey || e.ctrlKey || e.altKey || e.shiftKey);
+      if (!this.notesSelectionMode && (e.metaKey || e.ctrlKey || e.altKey)) {
+        e.stopPropagation();
+        this.handlers.onOpenNoteLinkUrl(entry.url, false);
+      }
     };
     // Mobile-only compact subline
     const mobileMeta = stack.createDiv({ cls: "hub-mobile-sub" });

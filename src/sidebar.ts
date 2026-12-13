@@ -1,5 +1,5 @@
 import { Platform, setIcon, setTooltip } from "obsidian";
-import { DRAG_TYPE } from "./core/drag";
+import { DRAG_TYPE, NOTE_LINK_DRAG_TYPE } from "./core/drag";
 import type { RailDrop, RailItem, SidebarGrid, SidebarModel } from "./core/sidebar";
 import {
   RAIL_TYPE,
@@ -52,6 +52,8 @@ export interface SidebarHandlers {
   onCreateGrid: (name: string) => Promise<boolean>;
   /** Clippings dropped onto a row. */
   onDrop: (ids: string[], grid: string, folder?: string) => void;
+  /** External URLs dragged from From Notes straight onto a category, nested category, or Library/Inbox. */
+  onDropNoteLinks?: (urls: string[], grid: string, folder?: string) => void;
   /** A row dropped on another row: reordered, moved, or turned into the other kind. */
   onRailDrop: (drop: RailDrop) => void;
   /** A width the person dragged, to be remembered for this device. */
@@ -355,6 +357,29 @@ export class Sidebar {
       event.stopPropagation();
       this.handlers.onPickAll();
     };
+    const homeName = this.model?.home.grid.name;
+    if (homeName) {
+      row.addClass("is-droppable");
+      row.addEventListener("dragover", (event: DragEvent) => {
+        if (!event.dataTransfer?.types.includes(NOTE_LINK_DRAG_TYPE)) return;
+        event.preventDefault();
+        event.dataTransfer.dropEffect = "move";
+        row.addClass("is-target");
+      });
+      row.addEventListener("dragleave", (event: DragEvent) => {
+        if (event.relatedTarget instanceof Node && row.contains(event.relatedTarget)) return;
+        row.removeClass("is-target");
+      });
+      row.addEventListener("drop", (event: DragEvent) => {
+        row.removeClass("is-target");
+        const raw = event.dataTransfer?.getData(NOTE_LINK_DRAG_TYPE);
+        if (!raw) return;
+        event.preventDefault();
+        event.stopPropagation();
+        const urls = raw.split("\n").filter(Boolean);
+        if (urls.length > 0) this.handlers.onDropNoteLinks?.(urls, homeName);
+      });
+    }
   }
 
   /** Virtual feed of external URLs found across daily and regular notes. */
@@ -558,7 +583,8 @@ export class Sidebar {
     // take it says so, rather than each one waiting to be found.
     row.addClass("is-droppable");
     row.addEventListener("dragover", (event: DragEvent) => {
-      if (!event.dataTransfer?.types.includes(DRAG_TYPE)) return;
+      const types = event.dataTransfer?.types;
+      if (!types || (!types.includes(DRAG_TYPE) && !types.includes(NOTE_LINK_DRAG_TYPE))) return;
       event.preventDefault();
       event.dataTransfer.dropEffect = "move";
       row.addClass("is-target");
@@ -569,11 +595,21 @@ export class Sidebar {
     });
     row.addEventListener("drop", (event: DragEvent) => {
       row.removeClass("is-target");
-      const raw = event.dataTransfer?.getData(DRAG_TYPE);
-      if (!raw) return;
-      event.preventDefault();
-      const ids = raw.split("\n").filter(Boolean);
-      if (ids.length > 0) this.handlers.onDrop(ids, grid, folder);
+      const clipRaw = event.dataTransfer?.getData(DRAG_TYPE);
+      if (clipRaw) {
+        event.preventDefault();
+        event.stopPropagation();
+        const ids = clipRaw.split("\n").filter(Boolean);
+        if (ids.length > 0) this.handlers.onDrop(ids, grid, folder);
+        return;
+      }
+      const noteRaw = event.dataTransfer?.getData(NOTE_LINK_DRAG_TYPE);
+      if (noteRaw) {
+        event.preventDefault();
+        event.stopPropagation();
+        const urls = noteRaw.split("\n").filter(Boolean);
+        if (urls.length > 0) this.handlers.onDropNoteLinks?.(urls, grid, folder);
+      }
     });
   }
 

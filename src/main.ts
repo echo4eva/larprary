@@ -237,8 +237,9 @@ export default class GokoPlugin extends Plugin {
     this.webViewerCategoryBar = new WebViewerCategoryBar(this.app, this.index, {
       getSettings: () => this.settings,
       onCreateCategory: (space) => this.createCategory(space),
-      onAssignUrlToCategory: (url, gridName, folderName) =>
-        this.assignUrlToCategory(url, gridName, folderName),
+      onAssignUrlToCategory: async (url, gridName, folderName) => {
+        await this.assignUrlToCategory(url, gridName, folderName);
+      },
     });
     this.register(() => this.webViewerCategoryBar.dispose());
     this.index.onChange(() => this.webViewerCategoryBar.refreshStates());
@@ -914,7 +915,12 @@ export default class GokoPlugin extends Plugin {
    * Clips a live URL directly into a chosen category (or nested subcategory),
    * or moves the existing Library clipping there without creating a duplicate.
    */
-  async assignUrlToCategory(url: string, gridName: string, folderName = ""): Promise<void> {
+  async assignUrlToCategory(
+    url: string,
+    gridName: string,
+    folderName = "",
+    silent = false
+  ): Promise<boolean> {
     const findMatch = () => {
       const direct = this.index.bySource(url);
       if (direct) return direct;
@@ -941,8 +947,8 @@ export default class GokoPlugin extends Plugin {
         if (leaf.view instanceof GokoView) leaf.view.refresh();
       }
       this.webViewerCategoryBar.refreshStates();
-      new Notice(`Library: moved to ${destLabel}`);
-      return;
+      if (!silent) new Notice(`Library: moved to ${destLabel}`);
+      return true;
     }
 
     await this.capture.capture(url, gridName, { quiet: true });
@@ -953,13 +959,18 @@ export default class GokoPlugin extends Plugin {
       const file = this.app.vault.getAbstractFileByPath(normalizePath(nextPath));
       if (file instanceof TFile) await this.index.handleModify(file);
     }
+    if (created) {
+      const createdFile = this.app.vault.getAbstractFileByPath(normalizePath(created.path));
+      if (createdFile instanceof TFile) void this.noteLinks.onFileChanged(createdFile);
+    }
     for (const leaf of this.app.workspace.getLeavesOfType(VIEW_TYPE_GRID)) {
       if (leaf.view instanceof GokoView) leaf.view.refresh();
     }
     this.webViewerCategoryBar.refreshStates();
-    if (created) {
+    if (created && !silent) {
       new Notice(`Library: added to ${destLabel}`);
     }
+    return Boolean(created);
   }
 
   /** Where the vault's half of the settings lives. */
