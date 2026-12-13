@@ -287,6 +287,15 @@ export class HubTableView {
     return this.selectionMode || this.selectedIds.size > 1;
   }
 
+  setSelectionMode(enabled: boolean): void {
+    if (this.selectionMode === enabled) return;
+    this.selectionMode = enabled;
+    if (this.mode === "clippings" && this.layoutMode === "table") {
+      this.renderStatusBar();
+      this.renderBody();
+    }
+  }
+
   exitSelectionMode(): void {
     if (this.mode === "notes") {
       this.clearNoteLinkSelection();

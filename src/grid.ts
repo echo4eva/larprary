@@ -1782,6 +1782,13 @@ export class GridRenderer {
     this.applySelection(new Set(this.tiles.map((t) => t.id)));
   }
 
+  /** Restores an exact set of selected clipping IDs (e.g. carried over from Table view). */
+  setSelectedIds(ids: readonly string[]): void {
+    const valid = ids.filter((id) => this.byId.has(id));
+    this.selectionAnchor = valid[valid.length - 1] ?? null;
+    this.applySelection(new Set(valid));
+  }
+
   selectedIds(): string[] {
     return [...this.selection];
   }

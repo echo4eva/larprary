@@ -3811,16 +3811,52 @@ export class GokoView extends ItemView {
     });
   }
 
-  /** Switches between Zotero compact Table mode and Goko Masonry Wall mode. */
+  /** Switches between Zotero compact Table mode and Goko Masonry Wall mode, preserving active selection and Select mode. */
   setViewMode(mode: "table" | "wall"): void {
+    const prevMode = this.plugin.settings.viewMode;
+    const wasFromNotes = this.showingFromNotes;
+
+    let carriedIds: string[] = [];
+    let carriedSelectMode = false;
+    if (!wasFromNotes && prevMode !== mode) {
+      if (mode === "wall") {
+        carriedIds = [...this.tableSelectedIds];
+        carriedSelectMode = this.tableView?.isSelecting ?? false;
+      } else {
+        carriedIds =
+          this.grid?.selectionKind() === "clippings" ? (this.grid?.selectedIds() ?? []) : [];
+        carriedSelectMode = (this.grid?.isSelectionMode ?? false) || carriedIds.length > 1;
+      }
+    }
+
     this.showingFromNotes = false;
-    if (this.plugin.settings.viewMode !== mode) {
+    if (prevMode !== mode) {
       this.plugin.settings.viewMode = mode;
       void this.plugin.saveSettings();
     }
+
+    if (mode === "table" && !wasFromNotes && prevMode === "wall") {
+      this.tableSelectedIds = carriedIds;
+      this.tableView?.setSelectionMode(carriedSelectMode);
+    }
+
     this.syncViewMode();
     this.refresh({ replace: true });
+
     if (mode === "wall") {
+      if (!wasFromNotes && prevMode === "table") {
+        this.grid?.setSelectionMode(carriedSelectMode);
+        if (carriedIds.length > 0) {
+          this.grid?.setSelectedIds(carriedIds);
+        } else if (carriedSelectMode) {
+          this.inspector?.show([]);
+        }
+        this.tableView?.setWallSelection(
+          this.grid?.selectedIds().length ?? 0,
+          this.shownTiles.length,
+          carriedSelectMode
+        );
+      }
       this.grid?.relayout();
       window.requestAnimationFrame(() => this.grid?.relayout());
     }
