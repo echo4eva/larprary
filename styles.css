@@ -6366,6 +6366,19 @@ body.hub-col-resizing * {
   cursor: pointer;
 }
 
+tr.hub-vspacer,
+tr.hub-vspacer:hover {
+  border: none !important;
+  background: transparent !important;
+  pointer-events: none;
+}
+
+tr.hub-vspacer td {
+  padding: 0 !important;
+  border: none !important;
+  line-height: 0;
+}
+
 .hub-row:hover {
   background: var(--background-modifier-hover);
 }

@@ -26,6 +26,17 @@ import type {
   TableSortDirection,
 } from "./core/table";
 import type { TileModel } from "./core/tile";
+import { computeVirtualWindow } from "./core/virtual-window";
+
+interface VirtualTableState {
+  tbody: HTMLElement;
+  total: number;
+  colSpan: number;
+  rowHeight: number;
+  start: number;
+  end: number;
+  paintAt: (index: number, tbody: HTMLElement) => void;
+}
 
 export interface TableViewHandlers {
   onSelect: (ids: string[]) => void;
@@ -96,6 +107,9 @@ export class HubTableView {
   private filterButtonEl: HTMLElement | null = null;
   private colsPopover: HTMLElement | null = null;
   private colsCleanup: (() => void) | null = null;
+  private virtualState: VirtualTableState | null = null;
+  private virtualFrame = 0;
+  private lastNoteLinksRef: NoteLinkEntry[] | null = null;
 
   constructor(
     container: HTMLElement,
@@ -150,25 +164,46 @@ export class HubTableView {
 
     // Scrollable table area
     this.scroller = this.root.createDiv({ cls: "hub-table-scroller" });
+    this.scroller.addEventListener(
+      "scroll",
+      () => {
+        if (!this.virtualState || this.virtualFrame) return;
+        this.virtualFrame = window.requestAnimationFrame(() => {
+          this.virtualFrame = 0;
+          this.syncVirtualSlice(false);
+        });
+      },
+      { passive: true }
+    );
 
-    // Keep the parent view's --hub-nav-h in sync with the top gray nav bar height
-    // so the Wall viewport always starts cleanly below it without overlap.
+    // Keep the parent view's --hub-nav-h in sync with the top nav bar height
+    // so the Wall viewport always starts cleanly below it without overlap,
+    // and expand the virtualized table slice if the scroller grows taller.
     const syncNavHeight = (): void => {
       const h =
         this.layoutMode === "wall"
           ? this.root.offsetHeight || this.toolbar.offsetHeight
           : this.toolbar.offsetHeight;
       if (h > 0) container.style.setProperty("--hub-nav-h", `${h}px`);
+      if (this.virtualState && this.scroller.clientHeight > 0) {
+        this.syncVirtualSlice(false);
+      }
     };
     if (typeof ResizeObserver !== "undefined") {
       this.navObserver = new ResizeObserver(syncNavHeight);
       this.navObserver.observe(this.toolbar);
       this.navObserver.observe(this.statusBar);
+      this.navObserver.observe(this.scroller);
     }
     syncNavHeight();
   }
 
   destroy(): void {
+    if (this.virtualFrame) {
+      window.cancelAnimationFrame(this.virtualFrame);
+      this.virtualFrame = 0;
+    }
+    this.virtualState = null;
     this.navObserver?.disconnect();
     this.navObserver = null;
     this.closeFilterPopover();
@@ -259,21 +294,30 @@ export class HubTableView {
   }
 
   showClippings(heading: string, models: TileModel[], selectedIds: string[]): void {
+    const modeChanged = this.mode !== "clippings";
     this.mode = "clippings";
+    this.lastNoteLinksRef = null;
     this.models = models;
     const valid = new Set(models.map((m) => m.id));
     this.selectedIds = new Set(selectedIds.filter((id) => valid.has(id)));
     this.headingEl.setText(heading);
+    if (modeChanged) this.scroller.scrollTop = 0;
     this.renderStatusBar();
     this.renderBody();
   }
 
   showNoteLinks(entries: NoteLinkEntry[]): void {
+    const modeChanged = this.mode !== "notes";
+    if (!modeChanged && entries === this.lastNoteLinksRef && this.virtualState) {
+      return;
+    }
     this.mode = "notes";
+    this.lastNoteLinksRef = entries;
     this.selectionMode = false;
     this.selectedIds.clear();
     this.noteLinks = entries;
     this.headingEl.setText("From Notes");
+    if (modeChanged) this.scroller.scrollTop = 0;
     this.renderStatusBar();
     this.renderBody();
   }
@@ -676,10 +720,81 @@ export class HubTableView {
     return raw.filter((id) => valid.has(id));
   }
 
+  private estimatedRowHeight(): number {
+    const w = this.scroller.clientWidth || this.root.clientWidth;
+    return w > 0 && w < 640 ? 50 : 35;
+  }
+
+  private mountVirtualTable(
+    tbody: HTMLElement,
+    total: number,
+    colSpan: number,
+    paintAt: (index: number, targetBody: HTMLElement) => void,
+    preserveScrollTop: number
+  ): void {
+    const rowHeight = this.estimatedRowHeight();
+    this.virtualState = {
+      tbody,
+      total,
+      colSpan,
+      rowHeight,
+      start: -1,
+      end: -1,
+      paintAt,
+    };
+    const maxScroll = Math.max(0, total * rowHeight - (this.scroller.clientHeight || 0));
+    const targetScroll = Math.min(Math.max(0, preserveScrollTop), maxScroll);
+    this.syncVirtualSlice(true, targetScroll);
+    if (targetScroll > 0) {
+      this.scroller.scrollTop = targetScroll;
+    }
+  }
+
+  private syncVirtualSlice(force: boolean, scrollTopOverride?: number): void {
+    const state = this.virtualState;
+    if (!state || !state.tbody.isConnected) return;
+
+    const scrollTop = scrollTopOverride ?? this.scroller.scrollTop;
+    const viewportH = this.scroller.clientHeight || this.root.clientHeight || 640;
+    const win = computeVirtualWindow(state.total, scrollTop, viewportH, state.rowHeight, 10);
+
+    if (!force && win.start === state.start && win.end === state.end) return;
+    state.start = win.start;
+    state.end = win.end;
+
+    const nextBody = this.root.doc.createElement("tbody");
+    if (win.topPad > 0) {
+      const topRow = nextBody.createEl("tr", {
+        cls: "hub-vspacer",
+        attr: { "aria-hidden": "true" },
+      });
+      const td = topRow.createEl("td", { attr: { colspan: String(state.colSpan) } });
+      td.style.height = `${win.topPad}px`;
+    }
+
+    for (let i = win.start; i < win.end; i++) {
+      state.paintAt(i, nextBody);
+    }
+
+    if (win.bottomPad > 0) {
+      const botRow = nextBody.createEl("tr", {
+        cls: "hub-vspacer",
+        attr: { "aria-hidden": "true" },
+      });
+      const td = botRow.createEl("td", { attr: { colspan: String(state.colSpan) } });
+      td.style.height = `${win.bottomPad}px`;
+    }
+
+    state.tbody.replaceWith(nextBody);
+    state.tbody = nextBody;
+  }
+
   private renderBody(): void {
+    const prevScroll = this.scroller.scrollTop;
+    this.virtualState = null;
     this.scroller.empty();
     if (this.mode === "notes") {
-      this.renderNoteLinksTable();
+      this.renderNoteLinksTable(prevScroll);
       return;
     }
 
@@ -862,9 +977,14 @@ export class HubTableView {
     }
 
     const tbody = table.createEl("tbody");
-    for (const row of sorted) {
-      this.paintRow(tbody, row, showCheckboxes, orderedVisibleIds);
-    }
+    const colSpan = orderedVisibleIds.length + (showCheckboxes ? 1 : 0);
+    this.mountVirtualTable(
+      tbody,
+      sorted.length,
+      colSpan,
+      (i, targetBody) => this.paintRow(targetBody, sorted[i], showCheckboxes, orderedVisibleIds),
+      prevScroll
+    );
   }
 
   private paintRow(
@@ -1112,7 +1232,7 @@ export class HubTableView {
     );
   }
 
-  private renderNoteLinksTable(): void {
+  private renderNoteLinksTable(preserveScrollTop = 0): void {
     const q = this.searchQuery.trim().toLowerCase();
     const folderFiltered = this.applyFolderFilter(this.noteLinks, this.handlers.getScanFolders());
     const filtered = folderFiltered.filter((entry) => {
@@ -1154,98 +1274,106 @@ export class HubTableView {
     hrow.createEl("th", { cls: "hub-col-action hub-th", text: "Library" });
 
     const tbody = table.createEl("tbody");
-    for (const entry of filtered) {
-      const tr = tbody.createEl("tr", { cls: "hub-row" });
-      const firstOcc = entry.occurrences[0];
-      const tooltip = firstOcc?.context ? `${entry.url}\n${firstOcc.context}` : entry.url;
+    this.mountVirtualTable(
+      tbody,
+      filtered.length,
+      4,
+      (i, targetBody) => this.paintNoteLinkRow(targetBody, filtered[i]),
+      preserveScrollTop
+    );
+  }
 
-      // Single-click opens the link cleanly (consistent with compact Zotero table density).
-      tr.onclick = (e) => {
-        this.handlers.onOpenNoteLinkUrl(entry.url, e.metaKey || e.ctrlKey || e.altKey || e.shiftKey);
-      };
+  private paintNoteLinkRow(tbody: HTMLElement, entry: NoteLinkEntry): void {
+    const tr = tbody.createEl("tr", { cls: "hub-row" });
+    const firstOcc = entry.occurrences[0];
+    const tooltip = firstOcc?.context ? `${entry.url}\n${firstOcc.context}` : entry.url;
 
-      // 1. Link title + inline hover Open button (no gray button chrome, exact 34px row height)
-      const tdLink = tr.createEl("td", { cls: "hub-col-title" });
-      const wrap = tdLink.createDiv({ cls: "hub-title-cell" });
-      const iconEl = wrap.createSpan({ cls: "hub-kind-icon is-web" });
-      setIcon(iconEl, "globe");
-      const stack = wrap.createDiv({ cls: "hub-title-stack" });
-      const linkEl = stack.createEl("a", {
-        cls: "hub-title-text hub-notelink-link",
-        text: entry.title,
-        attr: { href: entry.url, title: tooltip },
+    // Single-click opens the link cleanly (consistent with compact Zotero table density).
+    tr.onclick = (e) => {
+      this.handlers.onOpenNoteLinkUrl(entry.url, e.metaKey || e.ctrlKey || e.altKey || e.shiftKey);
+    };
+
+    // 1. Link title + inline hover Open button (no gray button chrome, exact 34px row height)
+    const tdLink = tr.createEl("td", { cls: "hub-col-title" });
+    const wrap = tdLink.createDiv({ cls: "hub-title-cell" });
+    const iconEl = wrap.createSpan({ cls: "hub-kind-icon is-web" });
+    setIcon(iconEl, "globe");
+    const stack = wrap.createDiv({ cls: "hub-title-stack" });
+    const linkEl = stack.createEl("a", {
+      cls: "hub-title-text hub-notelink-link",
+      text: entry.title,
+      attr: { href: entry.url, title: tooltip },
+    });
+    linkEl.onclick = (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      this.handlers.onOpenNoteLinkUrl(entry.url, e.metaKey || e.ctrlKey || e.altKey || e.shiftKey);
+    };
+    // Mobile-only compact subline
+    const mobileMeta = stack.createDiv({ cls: "hub-mobile-sub" });
+    mobileMeta.createSpan({ text: entry.domain });
+    if (firstOcc) {
+      mobileMeta.createSpan({ text: " · " });
+      mobileMeta.createSpan({ text: firstOcc.noteTitle });
+    }
+
+    const openBtn = wrap.createEl("button", {
+      cls: "hub-open-btn",
+      text: "Open",
+      attr: { title: "Open in Obsidian (⌘/Alt+click for default browser)" },
+    });
+    openBtn.onclick = (e) => {
+      e.stopPropagation();
+      this.handlers.onOpenNoteLinkUrl(entry.url, e.metaKey || e.ctrlKey || e.altKey || e.shiftKey);
+    };
+
+    // 2. Domain
+    const tdSrc = tr.createEl("td", { cls: "hub-col-source" });
+    tdSrc.createSpan({ cls: "hub-source-text", text: entry.domain });
+
+    // 3. From Note (plain muted link, jumps straight to line)
+    const tdNote = tr.createEl("td", { cls: "hub-col-note" });
+    if (firstOcc) {
+      const noteEl = tdNote.createEl("a", {
+        cls: "hub-note-jump",
+        text:
+          entry.occurrences.length > 1
+            ? `${firstOcc.noteTitle} (+${entry.occurrences.length - 1})`
+            : firstOcc.noteTitle,
+        attr: { href: "#", title: `Jump to ${firstOcc.notePath}:${firstOcc.line}` },
       });
-      linkEl.onclick = (e) => {
+      noteEl.onclick = (e) => {
         e.preventDefault();
         e.stopPropagation();
-        this.handlers.onOpenNoteLinkUrl(entry.url, e.metaKey || e.ctrlKey || e.altKey || e.shiftKey);
+        this.handlers.onJumpToNote(firstOcc.notePath, firstOcc.line);
       };
-      // Mobile-only compact subline
-      const mobileMeta = stack.createDiv({ cls: "hub-mobile-sub" });
-      mobileMeta.createSpan({ text: entry.domain });
-      if (firstOcc) {
-        mobileMeta.createSpan({ text: " · " });
-        mobileMeta.createSpan({ text: firstOcc.noteTitle });
-      }
+    }
 
-      const openBtn = wrap.createEl("button", {
-        cls: "hub-open-btn",
-        text: "Open",
-        attr: { title: "Open in Obsidian (⌘/Alt+click for default browser)" },
+    // 4. + Save to Hub or Saved pill
+    const tdAct = tr.createEl("td", { cls: "hub-col-action" });
+    if (entry.savedPath) {
+      const savedPath = entry.savedPath;
+      const savedBtn = tdAct.createEl("button", {
+        cls: "hub-status-pill is-green",
+        text: "Saved",
+        attr: { title: "Already in Library, click to view" },
       });
-      openBtn.onclick = (e) => {
+      savedBtn.onclick = (e) => {
         e.stopPropagation();
-        this.handlers.onOpenNoteLinkUrl(entry.url, e.metaKey || e.ctrlKey || e.altKey || e.shiftKey);
+        this.handlers.onSelectSavedClipping(savedPath);
       };
-
-      // 2. Domain
-      const tdSrc = tr.createEl("td", { cls: "hub-col-source" });
-      tdSrc.createSpan({ cls: "hub-source-text", text: entry.domain });
-
-      // 3. From Note (plain muted link, jumps straight to line)
-      const tdNote = tr.createEl("td", { cls: "hub-col-note" });
-      if (firstOcc) {
-        const noteEl = tdNote.createEl("a", {
-          cls: "hub-note-jump",
-          text:
-            entry.occurrences.length > 1
-              ? `${firstOcc.noteTitle} (+${entry.occurrences.length - 1})`
-              : firstOcc.noteTitle,
-          attr: { href: "#", title: `Jump to ${firstOcc.notePath}:${firstOcc.line}` },
-        });
-        noteEl.onclick = (e) => {
-          e.preventDefault();
-          e.stopPropagation();
-          this.handlers.onJumpToNote(firstOcc.notePath, firstOcc.line);
-        };
-      }
-
-      // 4. + Save to Hub or Saved pill
-      const tdAct = tr.createEl("td", { cls: "hub-col-action" });
-      if (entry.savedPath) {
-        const savedPath = entry.savedPath;
-        const savedBtn = tdAct.createEl("button", {
-          cls: "hub-status-pill is-green",
-          text: "Saved",
-          attr: { title: "Already in Library, click to view" },
-        });
-        savedBtn.onclick = (e) => {
-          e.stopPropagation();
-          this.handlers.onSelectSavedClipping(savedPath);
-        };
-      } else {
-        const saveBtn = tdAct.createEl("button", {
-          cls: "hub-save-btn",
-          text: "+ Save",
-          attr: { title: "Save into Library" },
-        });
-        saveBtn.onclick = (e) => {
-          e.stopPropagation();
-          saveBtn.disabled = true;
-          saveBtn.setText("Saving...");
-          this.handlers.onSaveNoteLink(entry.url);
-        };
-      }
+    } else {
+      const saveBtn = tdAct.createEl("button", {
+        cls: "hub-save-btn",
+        text: "+ Save",
+        attr: { title: "Save into Library" },
+      });
+      saveBtn.onclick = (e) => {
+        e.stopPropagation();
+        saveBtn.disabled = true;
+        saveBtn.setText("Saving...");
+        this.handlers.onSaveNoteLink(entry.url);
+      };
     }
   }
 
