@@ -266,9 +266,13 @@ export class ProgressTracker {
           view.containerEl.win.getComputedStyle(webview!).display !== "none";
 
         // 1. Check if Obsidian's built-in Reader Mode rendered a local DOM container.
-        const readerScroller = !webviewVisible
-          ? this.findReaderScroller(view.containerEl)
-          : view.containerEl.querySelector<HTMLElement>(".webviewer-reader, .webview-reader");
+        // Skip DOM scanning when the Web Viewer tab is already hidden (e.g. during detach on tab switch).
+        const tabVisible = view.containerEl.offsetParent !== null;
+        const readerScroller = !tabVisible
+          ? null
+          : !webviewVisible
+            ? this.findReaderScroller(view.containerEl)
+            : view.containerEl.querySelector<HTMLElement>(".webviewer-reader, .webview-reader");
         if (readerScroller && readerScroller.offsetParent !== null) {
           const url = viewStateUrl() || webview?.getURL?.() || "";
           const clippingPath = this.findClippingForUrl(url);

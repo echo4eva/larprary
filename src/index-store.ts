@@ -113,8 +113,8 @@ export class ClippingIndex {
     this.emit();
   }
 
-  async ingest(file: TFile): Promise<void> {
-    if (!isInFolder(file.path, this.folder())) return;
+  async ingest(file: TFile): Promise<boolean> {
+    if (!isInFolder(file.path, this.folder())) return false;
     const body = await this.app.vault.cachedRead(file);
     const record = scanClipping(
       file.path,
@@ -126,12 +126,13 @@ export class ClippingIndex {
     // the note rather than stripped: turning the mode off must give the vault
     // back exactly as it was, and a key nothing reads is harmless.
     const placement = this.placementOf?.(file.path);
-    this.byPath.set(
-      file.path,
-      placement ? { ...record, grid: placement.grid, folder: placement.folder } : record
-    );
-    this.rememberSource(file.path, record.source);
+    const next = placement ? { ...record, grid: placement.grid, folder: placement.folder } : record;
+    const prev = this.byPath.get(file.path);
+    if (prev && JSON.stringify(prev) === JSON.stringify(next)) return false;
+    this.byPath.set(file.path, next);
+    this.rememberSource(file.path, next.source);
     this.sorted = null;
+    return true;
   }
 
   /**
@@ -183,8 +184,8 @@ export class ClippingIndex {
 
   async handleModify(file: TFile): Promise<void> {
     if (!isInFolder(file.path, this.folder())) return;
-    await this.ingest(file);
-    this.emit();
+    const changed = await this.ingest(file);
+    if (changed) this.emit();
   }
 
   handleDelete(path: string): void {

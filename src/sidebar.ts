@@ -160,8 +160,12 @@ export class Sidebar {
   }
 
   /** The rail stands aside on a pane too narrow to give it room. */
-  measure(): void {
-    this.apply();
+  measure(knownWidth?: number): void {
+    const paneWidth = knownWidth ?? this.container.getBoundingClientRect().width;
+    // Background tab (display:none) measures 0px: keep current DOM intact so switching back is instant.
+    if (paneWidth === 0) return;
+    const nextShown = !Platform.isMobile && sidebarVisible(paneWidth, this.hidden) && !!this.model;
+    if (nextShown !== this.shown) this.apply(paneWidth);
   }
 
   /**
@@ -233,8 +237,14 @@ export class Sidebar {
     }, 0);
   }
 
-  private apply(): void {
-    const paneWidth = this.container.getBoundingClientRect().width;
+  private apply(knownWidth?: number): void {
+    const paneWidth = knownWidth ?? this.container.getBoundingClientRect().width;
+    // Hidden background tab: keep open/closed rail width intact so switching back is instant,
+    // while still updating counts/rows in place if data changed in the background.
+    if (paneWidth === 0) {
+      if (this.shown && this.model) this.render();
+      return;
+    }
     // A phone has no room and no pointer for this; the grid menu does the work.
     const shown = !Platform.isMobile && sidebarVisible(paneWidth, this.hidden) && !!this.model;
     const changed = shown !== this.shown;

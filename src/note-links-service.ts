@@ -24,6 +24,7 @@ export class NoteLinksService {
   private listeners = new Set<() => void>();
   private scanning = false;
   private dirty = true;
+  private lastSavedSignature = "";
 
   constructor(
     private app: App,
@@ -111,8 +112,11 @@ export class NoteLinksService {
     if (file.extension !== "md") return;
     const clipFolder = normalizePath(this.clippingsFolder()).replace(/\/+$/, "");
     if (clipFolder && (file.path === clipFolder || file.path.startsWith(`${clipFolder}/`))) {
-      // A clipping changed: re-evaluate savedPath badges without re-reading notes.
-      this.rebuild();
+      // A clipping changed: only re-aggregate note links if the set of saved source URLs changed
+      // (progress/tag/note edits do not affect From Notes badges).
+      const saved = this.buildSavedMap();
+      if (saved.signature === this.lastSavedSignature) return;
+      this.rebuild(saved);
       this.emit();
       return;
     }
@@ -148,15 +152,27 @@ export class NoteLinksService {
     void this.onFileChanged(file);
   }
 
-  private rebuild(): void {
-    const savedByUrl = new Map<string, string>();
+  private buildSavedMap(): { map: Map<string, string>; signature: string } {
+    const map = new Map<string, string>();
+    const pairs: string[] = [];
     for (const rec of this.index.records()) {
-      if (rec.source) savedByUrl.set(canonicalLinkKey(rec.source), rec.path);
+      if (rec.source) {
+        const key = canonicalLinkKey(rec.source);
+        map.set(key, rec.path);
+        pairs.push(`${key}=${rec.path}`);
+      }
     }
+    pairs.sort();
+    return { map, signature: pairs.join("\n") };
+  }
+
+  private rebuild(precomputed?: { map: Map<string, string>; signature: string }): void {
+    const saved = precomputed ?? this.buildSavedMap();
+    this.lastSavedSignature = saved.signature;
     const allHits: RawNoteLink[] = [];
     for (const cached of this.cache.values()) {
       for (const hit of cached.hits) allHits.push(hit);
     }
-    this.entries = aggregateNoteLinks(allHits, savedByUrl);
+    this.entries = aggregateNoteLinks(allHits, saved.map);
   }
 }

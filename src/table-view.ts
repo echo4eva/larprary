@@ -72,6 +72,7 @@ export class HubTableView {
   private scroller: HTMLElement;
   private navObserver: ResizeObserver | null = null;
   private layoutMode: "table" | "wall" = "table";
+  private layoutInitialized = false;
 
   private models: TileModel[] = [];
   private noteLinks: NoteLinkEntry[] = [];
@@ -179,6 +180,8 @@ export class HubTableView {
   }
 
   setLayoutMode(mode: "table" | "wall"): void {
+    if (this.layoutInitialized && this.layoutMode === mode) return;
+    this.layoutInitialized = true;
     this.layoutMode = mode;
     const isWall = mode === "wall";
     this.root.toggleClass("is-wall-mode", isWall);

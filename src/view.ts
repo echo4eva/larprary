@@ -688,7 +688,7 @@ export class GokoView extends ItemView {
     this.inspector = new Inspector(
       this.contentEl,
       {
-        onOpen: (id) => this.grid?.openTile(id),
+        onOpen: (id) => this.openLightbox(id),
         onReadInObsidian: (id) => {
           const model = this.findModel(id);
           if (model) {
@@ -696,7 +696,7 @@ export class GokoView extends ItemView {
               preferWebViewer: this.plugin.settings.openWebInViewer,
               readerModeDomains: this.plugin.settings.readerModeDomains ?? [],
               forceReaderMode: true,
-              openLightbox: (tid) => this.grid?.openTile(tid),
+              openLightbox: (tid) => this.openLightbox(tid),
             });
           }
         },
@@ -707,7 +707,7 @@ export class GokoView extends ItemView {
               preferWebViewer: !external && this.plugin.settings.openWebInViewer,
               readerModeDomains: this.plugin.settings.readerModeDomains ?? [],
               externalBrowser: external,
-              openLightbox: (tid) => this.grid?.openTile(tid),
+              openLightbox: (tid) => this.openLightbox(tid),
             });
           }
         },
@@ -758,7 +758,7 @@ export class GokoView extends ItemView {
           readerModeDomains: this.plugin.settings.readerModeDomains ?? [],
           preferMarkdown: opts?.preferMarkdown,
           externalBrowser: opts?.externalBrowser,
-          openLightbox: (tid) => this.grid?.openTile(tid),
+          openLightbox: (tid) => this.openLightbox(tid),
         });
       },
       onCycleStatus: (id, next) => {
@@ -1148,19 +1148,35 @@ export class GokoView extends ItemView {
     // rather than glided. The detail panel is a single element and keeps
     // following live.
     const relayoutSettled = settled(
-      () => this.grid?.relayout({ restage: true }),
+      () => {
+        if (!this.showingFromNotes && this.plugin.settings.viewMode === "wall") {
+          this.grid?.relayout({ restage: true });
+        }
+      },
       RESIZE_SETTLE_MS,
       window
     );
     this.register(() => relayoutSettled.cancel());
-    this.observer = new ResizeObserver(() => {
-      // A pane narrowed past the rail's minimum puts it away and gives the
-      // width back to the wall, which is the point of measuring here rather
-      // than only when the setting changes.
-      this.sidebar?.measure();
-      this.inspector?.measure();
+    let lastPaneW = 0;
+    let lastPaneH = 0;
+    this.observer = new ResizeObserver((entries) => {
+      const entry = entries[entries.length - 1];
+      const w = Math.round(entry?.contentRect.width ?? this.contentEl.getBoundingClientRect().width);
+      const h = Math.round(entry?.contentRect.height ?? this.contentEl.getBoundingClientRect().height);
+      // Background tab (display:none) measures 0x0 — do nothing so switching back is instant.
+      if (w === 0 || h === 0) return;
+      // Sync rail/inspector visibility in O(1) in case selection/model changed while hidden.
+      this.sidebar?.measure(w);
+      this.inspector?.measure(w);
+      // Tab became visible again at the exact same dimensions — nothing needs relayout.
+      if (w === lastPaneW && h === lastPaneH) return;
+      lastPaneW = w;
+      lastPaneH = h;
+
       this.spaceBar?.fitDock();
-      relayoutSettled.call();
+      if (!this.showingFromNotes && this.plugin.settings.viewMode === "wall") {
+        relayoutSettled.call();
+      }
       this.detail?.relayout();
     });
     this.observer.observe(this.contentEl);
@@ -2531,39 +2547,35 @@ export class GokoView extends ItemView {
       : this.folderTiles
           .map((f) => ({ ...f, members: narrow(f.members) }))
           .filter((f) => f.members.length > 0);
-    // No folder piles while grouped: the islands are the grouping, and a
-    // pile standing in for five cards is five suggestions you cannot see.
+    const useTable = this.showingFromNotes || this.plugin.settings.viewMode === "table";
     const grouped = this.isInbox() && this.plugin.settings.inboxGrouped;
-    this.grid?.setFolders(grouped ? [] : folders);
-    this.grid?.setTiles(shown, options);
-    // Only a wall with nothing on it at all. One narrowed to nothing has a
-    // filter to undo, and an inbox holding clippings back until their date
-    // is not empty either; telling either to go and clip something would
-    // be wrong about why it looks bare.
-    this.emptyWall?.toggleClass(
-      "is-showing",
-      !this.search &&
-        shown.length === 0 &&
-        folders.length === 0 &&
-        isFilterEmpty(filter) &&
-        this.snoozedCount === 0
-    );
     this.shownTiles = shown;
-    this.paintSearchState();
-    this.grid?.setIslands(grouped ? this.islandModels(shown) : null);
-    this.grid?.setSuggestions(this.isInbox() ? this.suggestionsFor(shown) : new Map());
-    // Everywhere now, but not saying the same thing everywhere: the library
-    // names the whole path, a board's own wall names only the folder, and on
-    // that wall a card filed loose gets no chip at all.
-    this.grid?.setPlaces(
-      placesFor(
-        shown.map((tile) => tile.record),
-        this.plugin.settings.grids,
-        this.plugin.settings.folders,
-        this.homeGrid(),
-        this.showAll ? "library" : "grid"
-      )
-    );
+
+    // Skip expensive masonry Wall layout, tile DOM mounting, and media decoding while in Table/From Notes mode.
+    if (!useTable) {
+      this.grid?.setFolders(grouped ? [] : folders);
+      this.grid?.setTiles(shown, options);
+      this.emptyWall?.toggleClass(
+        "is-showing",
+        !this.search &&
+          shown.length === 0 &&
+          folders.length === 0 &&
+          isFilterEmpty(filter) &&
+          this.snoozedCount === 0
+      );
+      this.paintSearchState();
+      this.grid?.setIslands(grouped ? this.islandModels(shown) : null);
+      this.grid?.setSuggestions(this.isInbox() ? this.suggestionsFor(shown) : new Map());
+      this.grid?.setPlaces(
+        placesFor(
+          shown.map((tile) => tile.record),
+          this.plugin.settings.grids,
+          this.plugin.settings.folders,
+          this.homeGrid(),
+          this.showAll ? "library" : "grid"
+        )
+      );
+    }
 
     // Build unified table model list (loose items + folder items in the active view, deduped).
     const seenIds = new Set<string>();
@@ -2585,7 +2597,6 @@ export class GokoView extends ItemView {
     this.tableModels = combined;
     this.syncViewMode();
 
-    const useTable = this.showingFromNotes || this.plugin.settings.viewMode === "table";
     const heading = this.showAll
       ? "Library"
       : this.openFolder
@@ -3871,6 +3882,24 @@ export class GokoView extends ItemView {
     this.setViewMode(this.plugin.settings.viewMode === "table" ? "wall" : "table");
   }
 
+  private openLightbox(id: string): void {
+    if (!this.showingFromNotes && this.plugin.settings.viewMode === "wall") {
+      this.grid?.openTile(id);
+      return;
+    }
+    const model = this.findModel(id);
+    if (!model) return;
+    if (model.kind === "note") {
+      this.openNote(model.id);
+      return;
+    }
+    const box = this.contentEl.getBoundingClientRect();
+    this.grid?.onOpenDetail(model, {
+      rect: { x: box.left, y: box.top, w: box.width, h: box.height },
+      at: { x: 0.5, y: 0.5 },
+    });
+  }
+
   private syncViewMode(): void {
     const tableActive = this.showingFromNotes || this.plugin.settings.viewMode === "table";
     this.contentEl.toggleClass("is-hub-table", tableActive);
@@ -3900,7 +3929,7 @@ export class GokoView extends ItemView {
             void openHubItem(this.app, first, this.plugin.archiver.cache, {
               preferWebViewer: this.plugin.settings.openWebInViewer,
               readerModeDomains: this.plugin.settings.readerModeDomains ?? [],
-              openLightbox: (tid) => this.grid?.openTile(tid),
+              openLightbox: (tid) => this.openLightbox(tid),
             });
           })
       );

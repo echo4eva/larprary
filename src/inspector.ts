@@ -119,6 +119,7 @@ export class Inspector {
       once per card it sweeps over. */
   private frame = 0;
   private barObserver: ResizeObserver | null = null;
+  private lastRenderKey = "";
 
   constructor(
     private container: HTMLElement,
@@ -177,12 +178,48 @@ export class Inspector {
   }
 
   /** The pane changed size, so the panel may no longer fit beside the wall. */
-  measure(): void {
-    this.apply();
+  measure(knownWidth?: number): void {
+    const paneWidth = knownWidth ?? this.container.getBoundingClientRect().width;
+    // Hidden background tab measures 0px: keep current DOM intact so switching back is instant.
+    if (paneWidth === 0) return;
+    const nextShown =
+      this.models.length === 1 &&
+      (Platform.isMobile ? !this.hidden : inspectorVisible(paneWidth, this.hidden));
+    if (nextShown !== this.shown) this.apply(paneWidth);
   }
 
-  private apply(): void {
-    const paneWidth = this.container.getBoundingClientRect().width;
+  private renderSignature(model: TileModel): string {
+    const r = model.record;
+    return [
+      model.id,
+      model.signature,
+      r.title,
+      r.source,
+      r.grid,
+      r.folder,
+      r.cover,
+      (r.properties.status ?? []).join(","),
+      (r.properties.progress ?? []).join(","),
+      (r.properties.tags ?? []).join(","),
+      (r.properties.note ?? []).join(","),
+      (r.properties.summary ?? []).join(","),
+    ].join("\u001f");
+  }
+
+  private apply(knownWidth?: number): void {
+    const paneWidth = knownWidth ?? this.container.getBoundingClientRect().width;
+    // Hidden background tab: keep open/closed layout intact so switching back is instant,
+    // while still refreshing in place if the selected item's data changed (e.g. reading progress).
+    if (paneWidth === 0 && !Platform.isMobile) {
+      if (this.shown && this.models.length === 1) {
+        const nextKey = this.renderSignature(this.models[0]);
+        if (nextKey !== this.lastRenderKey) {
+          this.lastRenderKey = nextKey;
+          this.render();
+        }
+      }
+      return;
+    }
     // One card picked, and only one: the drawer says what that card is. With
     // two or more the question is what to do to all of them, and every answer
     // to that is on the selection bar already. The drawer then only lies over
@@ -196,7 +233,10 @@ export class Inspector {
     const changed = shown !== this.shown;
     this.shown = shown;
     // A closed panel starts the next viewing from the setting again.
-    if (!shown) this.soundOn = false;
+    if (!shown) {
+      this.soundOn = false;
+      this.lastRenderKey = "";
+    }
 
     this.root.toggleClass("is-showing", shown);
     this.root.style.width = Platform.isMobile ? "" : `${this.width}px`;
@@ -207,7 +247,13 @@ export class Inspector {
       shown && !Platform.isMobile ? `${this.width}px` : "0px"
     );
 
-    if (shown) this.render();
+    if (shown) {
+      const nextKey = this.renderSignature(this.models[0]);
+      if (changed || nextKey !== this.lastRenderKey) {
+        this.lastRenderKey = nextKey;
+        this.render();
+      }
+    }
     // Emptied a beat later than it closes, so the drawer slides out with its
     // contents rather than blank.
     else if (changed) window.setTimeout(() => this.clearIfShut(), SHUT_MS);
