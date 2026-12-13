@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { aggregateNoteLinks, canonicalLinkKey, extractLinksFromMarkdown } from "../src/core/note-links";
+import {
+  aggregateNoteLinks,
+  canonicalLinkKey,
+  extractLinksFromMarkdown,
+  matchesScanFolders,
+} from "../src/core/note-links";
 
 describe("From Notes external link extraction", () => {
   it("extracts bare URLs, markdown links, and angle URLs while skipping code and frontmatter", () => {
@@ -42,5 +47,15 @@ describe("From Notes external link extraction", () => {
     expect(entries[0].occurrences).toHaveLength(2);
     expect(entries[0].occurrences[0].notePath).toBe("Daily/2026-12-12.md");
     expect(entries[0].savedPath).toBe("Clippings/small-web.md");
+  });
+
+  it("filters scanned notes by zero, one, or multiple configured folders without prefix bleed", () => {
+    expect(matchesScanFolders("Daily/2026-12-13.md", [])).toBe(true);
+    expect(matchesScanFolders("Random.md", [])).toBe(true);
+    expect(matchesScanFolders("Daily/2026-12-13.md", ["Daily"])).toBe(true);
+    expect(matchesScanFolders("Daily/2026/12-13.md", ["Daily/"])).toBe(true);
+    expect(matchesScanFolders("DailyArchive/old.md", ["Daily"])).toBe(false);
+    expect(matchesScanFolders("Reading/Notes/a.md", ["Daily", "Reading/Notes"])).toBe(true);
+    expect(matchesScanFolders("Work/todo.md", ["Daily", "Reading/Notes"])).toBe(false);
   });
 });

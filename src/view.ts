@@ -11,6 +11,7 @@ import {
   Notice,
   Platform,
   TFile,
+  TFolder,
   WorkspaceLeaf,
   normalizePath,
   requestUrl,
@@ -764,6 +765,12 @@ export class GokoView extends ItemView {
         this.refresh({ replace: true });
       },
       onRefreshNotes: () => void this.plugin.noteLinks.scanAll(),
+      getScanFolders: () => this.plugin.settings.noteLinkFolders ?? [],
+      getVaultFolders: () => this.listVaultScanFolders(),
+      onSetScanFolders: (folders) => {
+        this.plugin.settings.noteLinkFolders = folders;
+        void this.plugin.saveSettings().then(() => this.plugin.noteLinks.scanAll());
+      },
     });
 
     // Quick floating button to switch from Wall view back to Zotero Table view.
@@ -3776,6 +3783,20 @@ export class GokoView extends ItemView {
     this.contentEl.toggleClass("is-hub-table", tableActive);
     this.tableView?.setVisible(tableActive);
     this.wallModePill?.toggleClass("is-showing", !tableActive);
+  }
+
+  private listVaultScanFolders(): string[] {
+    const clip = normalizePath(this.plugin.settings.clippingsFolder).replace(/\/+$/, "");
+    const att = normalizePath(this.plugin.settings.attachmentFolder).replace(/\/+$/, "");
+    const out: string[] = [];
+    for (const entry of this.app.vault.getAllLoadedFiles()) {
+      if (!(entry instanceof TFolder) || !entry.path || entry.path === "/") continue;
+      const p = entry.path;
+      if (clip && (p === clip || p.startsWith(`${clip}/`))) continue;
+      if (att && (p === att || p.startsWith(`${att}/`))) continue;
+      out.push(p);
+    }
+    return out.sort((a, b) => a.localeCompare(b));
   }
 
   private findModel(id: string): TileModel | null {

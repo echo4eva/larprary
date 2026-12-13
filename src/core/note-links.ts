@@ -1,6 +1,22 @@
 import { normalizeUrl } from "./normalize";
 import { domainOf } from "./scan";
 
+/** Normalizes a vault folder path (forward slashes, no leading/trailing slashes). */
+export function normalizeFolderPath(raw: string): string {
+  return raw.replace(/\\/g, "/").trim().replace(/^\/+|\/+$/g, "");
+}
+
+/**
+ * True when `notePath` belongs to one of the configured scan folders.
+ * An empty folder list means scan the whole vault.
+ */
+export function matchesScanFolders(notePath: string, folders: string[]): boolean {
+  const clean = folders.map(normalizeFolderPath).filter(Boolean);
+  if (clean.length === 0) return true;
+  const normalizedNote = notePath.replace(/\\/g, "/").replace(/^\/+/, "");
+  return clean.some((folder) => normalizedNote.startsWith(`${folder}/`));
+}
+
 /** Canonical key for matching web URLs across notes and clippings. */
 export function canonicalLinkKey(url: string): string {
   const base = normalizeUrl(url);

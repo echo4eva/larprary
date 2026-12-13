@@ -29,6 +29,9 @@ export interface TableViewHandlers {
   onSaveNoteLink: (url: string) => void;
   onSelectSavedClipping: (clippingPath: string) => void;
   onRefreshNotes: () => void;
+  getScanFolders: () => string[];
+  getVaultFolders: () => string[];
+  onSetScanFolders: (folders: string[]) => void;
 }
 
 /**
@@ -55,6 +58,7 @@ export class HubTableView {
   private notesFilter: "unsaved" | "all" = "unsaved";
   private searchQuery = "";
   private shown = false;
+  private folderPopover: HTMLElement | null = null;
 
   constructor(
     container: HTMLElement,
@@ -161,6 +165,7 @@ export class HubTableView {
   }
 
   private renderStatusBar(): void {
+    this.closeFolderPopover();
     this.statusBar.empty();
     if (this.mode === "notes") {
       const unsaved = this.noteLinks.filter((e) => !e.savedPath).length;
@@ -179,9 +184,26 @@ export class HubTableView {
           this.renderBody();
         };
       }
+
+      const selectedFolders = this.handlers.getScanFolders();
+      const folderLabel =
+        selectedFolders.length === 0
+          ? "Folders: All vault"
+          : selectedFolders.length === 1
+            ? `Folder: ${selectedFolders[0]}`
+            : `Folders: ${selectedFolders.length} selected`;
+      const folderBtn = this.statusBar.createEl("button", {
+        cls: `hub-filter-pill hub-filter-right${selectedFolders.length > 0 ? " is-active" : ""}`,
+        text: folderLabel,
+      });
+      folderBtn.onclick = (e) => {
+        e.stopPropagation();
+        this.toggleFolderPopover(folderBtn);
+      };
+
       const rescan = this.statusBar.createEl("button", {
-        cls: "hub-filter-pill hub-filter-right",
-        text: "Rescan notes",
+        cls: "hub-filter-pill",
+        text: "Rescan",
       });
       rescan.onclick = () => this.handlers.onRefreshNotes();
       return;
@@ -412,25 +434,37 @@ export class HubTableView {
     for (const entry of filtered) {
       const tr = tbody.createEl("tr", { cls: "hub-row" });
       const firstOcc = entry.occurrences[0];
+      const tooltip = firstOcc?.context ? `${entry.url}\n${firstOcc.context}` : entry.url;
 
-      // 1. Link title + context + 1-click Open
+      // Single-click opens the link cleanly (consistent with compact Zotero table density).
+      tr.onclick = (e) => {
+        this.handlers.onOpenNoteLinkUrl(entry.url, e.shiftKey);
+      };
+
+      // 1. Link title + inline hover Open button (no gray button chrome, exact 34px row height)
       const tdLink = tr.createEl("td", { cls: "hub-col-title" });
       const wrap = tdLink.createDiv({ cls: "hub-title-cell" });
       const iconEl = wrap.createSpan({ cls: "hub-kind-icon is-web" });
-      setIcon(iconEl, "link");
+      setIcon(iconEl, "globe");
       const stack = wrap.createDiv({ cls: "hub-title-stack" });
-      const linkBtn = stack.createEl("button", {
-        cls: "hub-notelink-title",
+      const linkEl = stack.createEl("a", {
+        cls: "hub-title-text hub-notelink-link",
         text: entry.title,
-        attr: { title: entry.url },
+        attr: { href: entry.url, title: tooltip },
       });
-      linkBtn.onclick = (e) => {
+      linkEl.onclick = (e) => {
+        e.preventDefault();
         e.stopPropagation();
         this.handlers.onOpenNoteLinkUrl(entry.url, e.shiftKey);
       };
-      if (firstOcc?.context) {
-        stack.createDiv({ cls: "hub-notelink-ctx", text: firstOcc.context });
+      // Mobile-only compact subline
+      const mobileMeta = stack.createDiv({ cls: "hub-mobile-sub" });
+      mobileMeta.createSpan({ text: entry.domain });
+      if (firstOcc) {
+        mobileMeta.createSpan({ text: " · " });
+        mobileMeta.createSpan({ text: firstOcc.noteTitle });
       }
+
       const openBtn = wrap.createEl("button", { cls: "hub-open-btn", text: "Open" });
       openBtn.onclick = (e) => {
         e.stopPropagation();
@@ -441,24 +475,25 @@ export class HubTableView {
       const tdSrc = tr.createEl("td", { cls: "hub-col-source" });
       tdSrc.createSpan({ cls: "hub-source-text", text: entry.domain });
 
-      // 3. From Note (clickable jump-to-line)
+      // 3. From Note (plain muted link, jumps straight to line)
       const tdNote = tr.createEl("td", { cls: "hub-col-note" });
       if (firstOcc) {
-        const noteBtn = tdNote.createEl("button", {
+        const noteEl = tdNote.createEl("a", {
           cls: "hub-note-jump",
           text:
             entry.occurrences.length > 1
               ? `${firstOcc.noteTitle} (+${entry.occurrences.length - 1})`
               : firstOcc.noteTitle,
-          attr: { title: `Jump to ${firstOcc.notePath}:${firstOcc.line}` },
+          attr: { href: "#", title: `Jump to ${firstOcc.notePath}:${firstOcc.line}` },
         });
-        noteBtn.onclick = (e) => {
+        noteEl.onclick = (e) => {
+          e.preventDefault();
           e.stopPropagation();
           this.handlers.onJumpToNote(firstOcc.notePath, firstOcc.line);
         };
       }
 
-      // 4. + Save to Hub or Saved badge
+      // 4. + Save to Hub or Saved pill
       const tdAct = tr.createEl("td", { cls: "hub-col-action" });
       if (entry.savedPath) {
         const savedPath = entry.savedPath;
@@ -485,5 +520,76 @@ export class HubTableView {
         };
       }
     }
+  }
+
+  private closeFolderPopover(): void {
+    this.folderPopover?.remove();
+    this.folderPopover = null;
+  }
+
+  private toggleFolderPopover(anchor: HTMLElement): void {
+    if (this.folderPopover) {
+      this.closeFolderPopover();
+      return;
+    }
+
+    const pop = this.root.createDiv({ cls: "hub-folder-popover" });
+    this.folderPopover = pop;
+    const rect = anchor.getBoundingClientRect();
+    const rootRect = this.root.getBoundingClientRect();
+    pop.style.top = `${Math.round(rect.bottom - rootRect.top + 4)}px`;
+    pop.style.right = `${Math.max(12, Math.round(rootRect.right - rect.right))}px`;
+
+    const head = pop.createDiv({ cls: "hub-folder-pop-head" });
+    head.createSpan({ text: "Scan folders for From Notes" });
+    const clearBtn = head.createEl("a", {
+      cls: "hub-folder-pop-clear",
+      text: "All vault",
+      attr: { href: "#" },
+    });
+    clearBtn.onclick = (e) => {
+      e.preventDefault();
+      this.handlers.onSetScanFolders([]);
+      this.closeFolderPopover();
+      this.renderStatusBar();
+    };
+
+    const list = pop.createDiv({ cls: "hub-folder-pop-list" });
+    const selected = new Set(this.handlers.getScanFolders());
+    const folders = this.handlers.getVaultFolders();
+
+    if (folders.length === 0) {
+      list.createDiv({ cls: "hub-folder-pop-empty", text: "No folders found in vault." });
+    } else {
+      for (const folder of folders) {
+        const row = list.createEl("label", { cls: "hub-folder-pop-row" });
+        const cb = row.createEl("input", { type: "checkbox" });
+        cb.checked = selected.has(folder);
+        row.createSpan({ text: folder });
+        cb.onchange = () => {
+          if (cb.checked) selected.add(folder);
+          else selected.delete(folder);
+          this.handlers.onSetScanFolders([...selected].sort());
+          // Update button text live without closing popover so user can toggle multiple folders.
+          const count = selected.size;
+          anchor.setText(
+            count === 0
+              ? "Folders: All vault"
+              : count === 1
+                ? `Folder: ${[...selected][0]}`
+                : `Folders: ${count} selected`
+          );
+          anchor.toggleClass("is-active", count > 0);
+        };
+      }
+    }
+
+    const onDocDown = (ev: MouseEvent) => {
+      const target = ev.target as Node | null;
+      if (target && (pop.contains(target) || anchor.contains(target))) return;
+      this.closeFolderPopover();
+      this.root.doc.removeEventListener("pointerdown", onDocDown, true);
+    };
+    this.root.doc.addEventListener("pointerdown", onDocDown, true);
   }
 }

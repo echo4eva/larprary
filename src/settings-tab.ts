@@ -391,6 +391,35 @@ export class GokoSettingTab extends PluginSettingTab {
     return [
       {
         type: "group",
+        heading: "Content Hub",
+        items: [
+          {
+            name: "Default view",
+            desc: "Open the hub in a Zotero-style compact table or Goko's visual wall.",
+            control: {
+              type: "dropdown",
+              key: "viewMode",
+              options: { table: "Compact table", wall: "Visual wall" },
+            },
+          },
+          {
+            name: "Open web links in Obsidian Web Viewer",
+            desc: "Read saved links inside Obsidian (with Reader Mode) on desktop instead of launching an external browser.",
+            control: { type: "toggle", key: "openWebInViewer" },
+          },
+          {
+            name: "Folders to scan for From Notes",
+            desc: "One vault folder path per line (for example: Daily or Reading/Notes). Leave blank to scan the entire vault outside your clippings folder.",
+            control: {
+              type: "textarea",
+              key: "noteLinkFoldersText",
+              placeholder: "Daily\nInbox/Reading",
+            },
+          },
+        ],
+      },
+      {
+        type: "group",
         heading: HEADINGS.clippings,
         items: [
           {
@@ -766,6 +795,7 @@ export class GokoSettingTab extends PluginSettingTab {
   getControlValue(key: string): unknown {
     if (key === "maxSizeMb") return Math.round(this.plugin.settings.maxBytes / 1048576);
     if (key === "aiConcurrency") return String(clampConcurrency(this.plugin.settings.aiConcurrency));
+    if (key === "noteLinkFoldersText") return (this.plugin.settings.noteLinkFolders ?? []).join("\n");
     return (this.plugin.settings as unknown as Record<string, unknown>)[key];
   }
 
@@ -775,6 +805,13 @@ export class GokoSettingTab extends PluginSettingTab {
       case "clippingsFolder": {
         settings.clippingsFolder = String(value).trim() || "Clippings";
         return this.plugin.saveSettings().then(() => this.plugin.index.rebuild());
+      }
+      case "noteLinkFoldersText": {
+        settings.noteLinkFolders = String(value)
+          .split(/\r?\n/)
+          .map((line) => line.trim().replace(/^\/+|\/+$/g, ""))
+          .filter(Boolean);
+        return this.plugin.saveSettings().then(() => this.plugin.noteLinks.scanAll());
       }
       case "attachmentFolder": {
         settings.attachmentFolder = String(value).trim() || "Attachments/Clippings";

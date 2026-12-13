@@ -223,7 +223,12 @@ export default class GokoPlugin extends Plugin {
       this.annotator
     );
     this.arrivals = new ArrivalCheck(this, () => this.settings, this.index, this.vision, this.notifications);
-    this.noteLinks = new NoteLinksService(this.app, () => this.settings.clippingsFolder, this.index);
+    this.noteLinks = new NoteLinksService(
+      this.app,
+      () => this.settings.clippingsFolder,
+      () => this.settings.noteLinkFolders ?? [],
+      this.index
+    );
     this.progressTracker = new ProgressTracker(this.app, this.index, () => this.settings.clippingsFolder);
     this.register(() => this.progressTracker.dispose());
     // A re-clip of something already saved: the rules may have changed since

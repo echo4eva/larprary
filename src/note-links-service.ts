@@ -4,6 +4,7 @@ import {
   aggregateNoteLinks,
   canonicalLinkKey,
   extractLinksFromMarkdown,
+  matchesScanFolders,
 } from "./core/note-links";
 import type { NoteLinkEntry, RawNoteLink } from "./core/note-links";
 import type { ClippingIndex } from "./index-store";
@@ -27,6 +28,7 @@ export class NoteLinksService {
   constructor(
     private app: App,
     private clippingsFolder: () => string,
+    private scanFolders: () => string[],
     private index: ClippingIndex
   ) {}
 
@@ -41,8 +43,8 @@ export class NoteLinksService {
 
   private isExcluded(path: string): boolean {
     const folder = normalizePath(this.clippingsFolder()).replace(/\/+$/, "");
-    if (!folder) return false;
-    return path === folder || path.startsWith(`${folder}/`);
+    if (folder && (path === folder || path.startsWith(`${folder}/`))) return true;
+    return !matchesScanFolders(path, this.scanFolders());
   }
 
   /** Current deduplicated links across notes, newest first. */
@@ -104,10 +106,18 @@ export class NoteLinksService {
 
   async onFileChanged(file: TFile): Promise<void> {
     if (file.extension !== "md") return;
-    if (this.isExcluded(file.path)) {
+    const clipFolder = normalizePath(this.clippingsFolder()).replace(/\/+$/, "");
+    if (clipFolder && (file.path === clipFolder || file.path.startsWith(`${clipFolder}/`))) {
       // A clipping changed: re-evaluate savedPath badges without re-reading notes.
       this.rebuild();
       this.emit();
+      return;
+    }
+    if (this.isExcluded(file.path)) {
+      if (this.cache.delete(file.path)) {
+        this.rebuild();
+        this.emit();
+      }
       return;
     }
     try {
