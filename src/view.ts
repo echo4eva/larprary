@@ -8,6 +8,7 @@ import {
 import { keyIs } from "./core/keys";
 import {
   ItemView,
+  Menu,
   Notice,
   Platform,
   TFile,
@@ -44,6 +45,7 @@ import { DetailView } from "./detail";
 import { Inspector } from "./inspector";
 import { HubTableView } from "./table-view";
 import { openHubItem, openInWebViewer, openNoteAtLine } from "./reader-router";
+import { readStatus } from "./core/reading";
 import type { ReadingStatus } from "./core/reading";
 import { placesFor } from "./core/places";
 import { classifyDrop, describeSkipped, titleForDropped, wantsDrop } from "./core/drop";
@@ -673,6 +675,7 @@ export class GokoView extends ItemView {
           if (model) {
             void openHubItem(this.app, model, this.plugin.archiver.cache, {
               preferWebViewer: this.plugin.settings.openWebInViewer,
+              autoReaderMode: this.plugin.settings.autoReaderMode,
               openLightbox: (tid) => this.grid?.openTile(tid),
             });
           }
@@ -726,6 +729,7 @@ export class GokoView extends ItemView {
       onOpen: (model, opts) => {
         void openHubItem(this.app, model, this.plugin.archiver.cache, {
           preferWebViewer: this.plugin.settings.openWebInViewer,
+          autoReaderMode: this.plugin.settings.autoReaderMode,
           preferMarkdown: opts?.preferMarkdown,
           externalBrowser: opts?.externalBrowser,
           openLightbox: (tid) => this.grid?.openTile(tid),
@@ -735,11 +739,7 @@ export class GokoView extends ItemView {
         const pct = next === "done" ? 100 : next === "unread" || next === "reference" ? 0 : undefined;
         void this.setReadingState(id, next, pct);
       },
-      onContextMenu: (id, x, y) => {
-        this.edited.clear();
-        this.vocabularies.clear();
-        this.menu?.open(this.menuItems([id]), x, y, () => this.menuItems([id]));
-      },
+      onContextMenu: (id, x, y) => this.openNativeRowMenu(id, x, y),
       onSwitchMode: (mode) => this.setViewMode(mode),
       onClipClipboard: () => void this.plugin.clipFromClipboard(),
       onSearch: (query) => this.onQuery(query),
@@ -747,7 +747,7 @@ export class GokoView extends ItemView {
         if (external || !this.plugin.settings.openWebInViewer) {
           window.open(url, "_blank", "noopener");
         } else {
-          void openInWebViewer(this.app, url).then((ok) => {
+          void openInWebViewer(this.app, url, this.plugin.settings.autoReaderMode).then((ok) => {
             if (!ok) window.open(url, "_blank", "noopener");
           });
         }
@@ -3783,6 +3783,178 @@ export class GokoView extends ItemView {
     this.contentEl.toggleClass("is-hub-table", tableActive);
     this.tableView?.setVisible(tableActive);
     this.wallModePill?.toggleClass("is-showing", !tableActive);
+  }
+
+  /** Native Obsidian right-click Menu (zero dark dim, exact 1-to-1 native Obsidian UI). */
+  private openNativeRowMenu(id: string, x: number, y: number): void {
+    const model = this.findModel(id);
+    if (!model) return;
+    const rec = model.record;
+    const currentStatus = readStatus(rec, model.kind, model.isDocument);
+    const menu = new Menu();
+
+    menu.addItem((item) =>
+      item
+        .setTitle("Read in Obsidian")
+        .setIcon("book-open")
+        .onClick(() => {
+          void openHubItem(this.app, model, this.plugin.archiver.cache, {
+            preferWebViewer: this.plugin.settings.openWebInViewer,
+            autoReaderMode: this.plugin.settings.autoReaderMode,
+            openLightbox: (tid) => this.grid?.openTile(tid),
+          });
+        })
+    );
+
+    menu.addItem((item) =>
+      item
+        .setTitle("Open clipped note")
+        .setIcon("file-text")
+        .onClick(() => this.openNote(id))
+    );
+
+    if (rec.source) {
+      menu.addItem((item) =>
+        item
+          .setTitle("Open in external browser")
+          .setIcon("external-link")
+          .onClick(() => window.open(rec.source, "_blank", "noopener"))
+      );
+    }
+
+    menu.addSeparator();
+
+    // Completion status choices
+    const statuses: Array<{ id: ReadingStatus; label: string; icon: string }> = [
+      { id: "unread", label: "Unread", icon: "circle" },
+      { id: "reading", label: "Reading", icon: "clock" },
+      { id: "done", label: "Done", icon: "check-circle" },
+      { id: "reference", label: "Reference", icon: "bookmark" },
+    ];
+    menu.addItem((item) => {
+      item.setTitle("Completion status").setIcon("check-square");
+      const sub = (item as unknown as { setSubmenu?: () => Menu }).setSubmenu?.();
+      if (sub) {
+        for (const st of statuses) {
+          sub.addItem((s) =>
+            s
+              .setTitle(st.label)
+              .setIcon(st.icon)
+              .setChecked(currentStatus === st.id)
+              .onClick(() => {
+                const pct = st.id === "done" ? 100 : st.id === "unread" || st.id === "reference" ? 0 : undefined;
+                void this.setReadingState(id, st.id, pct);
+              })
+          );
+        }
+      } else {
+        item.onClick(() => void this.setReadingState(id, currentStatus === "done" ? "unread" : "done"));
+      }
+    });
+
+    // Move to collection (Grid)
+    const manualGrids = this.plugin.settings.grids.filter((g) => !isSmartGrid(g));
+    menu.addItem((item) => {
+      item.setTitle("Move to collection").setIcon("folder-input");
+      const sub = (item as unknown as { setSubmenu?: () => Menu }).setSubmenu?.();
+      if (sub) {
+        const homeName = this.plugin.settings.homeGridName;
+        sub.addItem((s) =>
+          s
+            .setTitle(homeName)
+            .setIcon("inbox")
+            .setChecked(!rec.grid || rec.grid === homeName)
+            .onClick(() => void this.moveTo([id], homeName))
+        );
+        for (const g of manualGrids) {
+          sub.addItem((s) =>
+            s
+              .setTitle(g.name)
+              .setIcon(g.icon || "layout-grid")
+              .setChecked(rec.grid === g.name)
+              .onClick(() => void this.moveTo([id], g.name))
+          );
+        }
+      } else {
+        item.onClick(() => this.menu?.open(this.gridMoveRows([id]), x, y));
+      }
+    });
+
+    // Move to folder inside current collection (if any exist)
+    const gridKey = rec.grid && rec.grid !== this.plugin.settings.homeGridName ? rec.grid : "";
+    const folders = this.plugin.settings.folders.filter((f) => f.grid === gridKey);
+    if (folders.length > 0) {
+      menu.addItem((item) => {
+        item.setTitle("Move to folder").setIcon("folder");
+        const sub = (item as unknown as { setSubmenu?: () => Menu }).setSubmenu?.();
+        if (sub) {
+          sub.addItem((s) =>
+            s
+              .setTitle("No folder (loose)")
+              .setChecked(!rec.folder)
+              .onClick(() => void this.moveTo([id], rec.grid || this.plugin.settings.homeGridName, ""))
+          );
+          for (const f of folders) {
+            sub.addItem((s) =>
+              s
+                .setTitle(f.name)
+                .setIcon(f.icon || "folder")
+                .setChecked(rec.folder === f.name)
+                .onClick(() => void this.moveTo([id], rec.grid || this.plugin.settings.homeGridName, f.name))
+            );
+          }
+        }
+      });
+    }
+
+    menu.addItem((item) =>
+      item
+        .setTitle("Edit tags & properties...")
+        .setIcon("tag")
+        .onClick(() => this.editProperties([id], x, y))
+    );
+
+    menu.addSeparator();
+
+    if (rec.source) {
+      menu.addItem((item) =>
+        item
+          .setTitle("Copy URL")
+          .setIcon("link")
+          .onClick(() => {
+            void navigator.clipboard.writeText(rec.source);
+            new Notice("Copied URL");
+          })
+      );
+    }
+
+    menu.addItem((item) =>
+      item
+        .setTitle("Copy note path")
+        .setIcon("copy")
+        .onClick(() => void this.copyPaths([id]))
+    );
+
+    if (model.filePath && !model.remote) {
+      menu.addItem((item) =>
+        item
+          .setTitle(systemAvailable() ? "Show in Finder" : "Open file")
+          .setIcon("folder-open")
+          .onClick(() => this.revealFirstFile(id))
+      );
+    }
+
+    menu.addSeparator();
+
+    menu.addItem((item) => {
+      item
+        .setTitle("Delete")
+        .setIcon("trash-2")
+        .onClick(() => this.confirmDelete([id]));
+      (item as unknown as { dom?: HTMLElement }).dom?.addClass("is-warning");
+    });
+
+    menu.showAtPosition({ x, y });
   }
 
   private listVaultScanFolders(): string[] {

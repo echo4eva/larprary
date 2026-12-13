@@ -6852,3 +6852,53 @@ input[type="range"].hub-inspector-slider {
     opacity: 1;
   }
 }
+
+
+/* Native Obsidian 1-to-1 popup sizing and dim (override Goko's heavy scrim & bulky menu rows) */
+.goko-menu-backdrop {
+  background: transparent !important;
+  backdrop-filter: none !important;
+}
+
+.goko-sheet-backdrop,
+.goko-detail-backdrop {
+  background: var(--background-modifier-cover) !important;
+  backdrop-filter: none !important;
+}
+
+.goko-menu {
+  min-width: 196px !important;
+  padding: 4px !important;
+  border-radius: var(--radius-m) !important;
+  background: var(--background-primary) !important;
+  border: 1px solid var(--background-modifier-border) !important;
+  box-shadow: var(--shadow-s) !important;
+  backdrop-filter: none !important;
+}
+
+.goko-menu-item {
+  gap: 8px !important;
+  padding: 5px 8px !important;
+  min-height: 26px !important;
+  font-family: var(--font-interface) !important;
+  font-size: var(--font-ui-small, 13px) !important;
+  border-radius: var(--radius-s) !important;
+  color: var(--text-normal) !important;
+}
+
+.goko-menu-item:hover,
+.goko-menu-item.is-active,
+.goko-menu-item.is-open-parent {
+  background: var(--background-modifier-hover) !important;
+}
+
+.goko-menu-glyph svg,
+.goko-menu-arrow svg {
+  width: 14px !important;
+  height: 14px !important;
+}
+
+.goko-menu-sep {
+  margin: 4px 0 !important;
+  background: var(--background-modifier-border) !important;
+}

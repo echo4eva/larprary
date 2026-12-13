@@ -250,6 +250,8 @@ export interface GokoSettings {
   viewMode: "table" | "wall";
   /** Open web links inside Obsidian's built-in Web Viewer core plugin on desktop. */
   openWebInViewer: boolean;
+  /** Automatically enable Obsidian Web Viewer Reader Mode for web articles. */
+  autoReaderMode: boolean;
   /** Vault folders to scan for the "From Notes" feed. Empty means scan entire vault. */
   noteLinkFolders: string[];
 }
@@ -302,6 +304,7 @@ export const DEFAULT_SETTINGS: GokoSettings = {
   guideShown: false,
   viewMode: "table",
   openWebInViewer: true,
+  autoReaderMode: true,
   noteLinkFolders: [],
 };
 

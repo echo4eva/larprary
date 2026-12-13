@@ -1,6 +1,7 @@
 import { Notice, Platform, TFile, normalizePath } from "obsidian";
 import type { App } from "obsidian";
 import { epubPathOf, itemKindBadge } from "./core/reading";
+import { shouldAutoReaderMode } from "./core/web-progress";
 import { pdfPathOf } from "./core/pdf";
 import type { MediaCache } from "./core/cache";
 import type { TileModel } from "./core/tile";
@@ -9,6 +10,8 @@ import { VIEW_TYPE_EPUB } from "./epub-view";
 export interface OpenOptions {
   /** Prefer Obsidian's built-in Web Viewer on desktop for web links. */
   preferWebViewer: boolean;
+  /** Auto-enable Obsidian Web Viewer's Reader Mode for article/blog URLs. */
+  autoReaderMode?: boolean;
   /** Force opening in external system browser. */
   externalBrowser?: boolean;
   /** Open the clipping's Markdown note directly instead of Web Viewer. */
@@ -18,10 +21,48 @@ export interface OpenOptions {
 }
 
 /**
+ * Attempts to enable Obsidian Web Viewer's built-in Reader Mode once the page
+ * finishes loading. Silently no-ops if already active or unavailable.
+ */
+function triggerWebViewerReaderMode(container: HTMLElement): void {
+  const tryClick = (): boolean => {
+    const buttons = Array.from(container.querySelectorAll<HTMLElement>("button, .clickable-icon"));
+    const readerBtn = buttons.find((el) => {
+      const label = (
+        el.getAttribute("aria-label") ||
+        el.getAttribute("title") ||
+        ""
+      ).toLowerCase();
+      return label.includes("reader") || label.includes("read mode");
+    });
+    if (!readerBtn) return false;
+    const active =
+      readerBtn.classList.contains("is-active") ||
+      readerBtn.getAttribute("aria-pressed") === "true";
+    if (!active) readerBtn.click();
+    return true;
+  };
+
+  const webview = container.querySelector("webview");
+  if (webview) {
+    const onReady = () => {
+      window.setTimeout(() => tryClick(), 350);
+    };
+    webview.addEventListener("dom-ready", onReady, { once: true });
+    return;
+  }
+  window.setTimeout(() => tryClick(), 900);
+}
+
+/**
  * Opens any URL in Obsidian's built-in Web Viewer core plugin (with Reader Mode
  * available in the tab toolbar). Returns false if Web Viewer is unavailable.
  */
-export async function openInWebViewer(app: App, url: string): Promise<boolean> {
+export async function openInWebViewer(
+  app: App,
+  url: string,
+  autoReaderMode = false
+): Promise<boolean> {
   if (Platform.isMobile) return false;
   try {
     const leaf = app.workspace.getLeaf("tab");
@@ -30,7 +71,11 @@ export async function openInWebViewer(app: App, url: string): Promise<boolean> {
       state: { url, navigate: true },
       active: true,
     });
-    return leaf.view.getViewType() === "webviewer";
+    const ok = leaf.view.getViewType() === "webviewer";
+    if (ok && autoReaderMode && shouldAutoReaderMode(url)) {
+      triggerWebViewerReaderMode(leaf.view.containerEl);
+    }
+    return ok;
   } catch {
     return false;
   }
@@ -101,7 +146,7 @@ export async function openHubItem(
 
   // 4. Web links, articles, social posts, YouTube links
   if (rec.source && opts.preferWebViewer && !opts.preferMarkdown) {
-    const opened = await openInWebViewer(app, rec.source);
+    const opened = await openInWebViewer(app, rec.source, Boolean(opts.autoReaderMode));
     if (opened) return;
   }
 

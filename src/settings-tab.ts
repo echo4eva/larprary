@@ -408,6 +408,11 @@ export class GokoSettingTab extends PluginSettingTab {
             control: { type: "toggle", key: "openWebInViewer" },
           },
           {
+            name: "Auto-enable Reader Mode for articles",
+            desc: "Automatically switch blogs and articles into Obsidian Web Viewer's clean Reader Mode (strips headers, navs, and footers). Skipped for YouTube, X, and GitHub.",
+            control: { type: "toggle", key: "autoReaderMode" },
+          },
+          {
             name: "Folders to scan for From Notes",
             desc: "One vault folder path per line (for example: Daily or Reading/Notes). Leave blank to scan the entire vault outside your clippings folder.",
             control: {

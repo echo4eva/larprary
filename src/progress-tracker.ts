@@ -1,6 +1,12 @@
 import { MarkdownView, TFile, normalizePath } from "obsidian";
-import type { App, WorkspaceLeaf } from "obsidian";
+import type { App, View, WorkspaceLeaf } from "obsidian";
+import { canonicalLinkKey } from "./core/note-links";
 import { epubPathOf, progressUpdate, readProgress, readStatus } from "./core/reading";
+import {
+  WEBVIEW_CONTENT_PROGRESS_SCRIPT,
+  buildWebviewRestoreScript,
+  computeContentFraction,
+} from "./core/web-progress";
 import type { ClippingIndex } from "./index-store";
 
 interface PendingWrite {
@@ -9,15 +15,29 @@ interface PendingWrite {
   cfi?: string;
 }
 
+interface ElectronWebviewEl extends HTMLElement {
+  getURL?: () => string;
+  executeJavaScript?: (code: string, userGesture?: boolean) => Promise<unknown>;
+}
+
+interface WebviewScrollSample {
+  url: string;
+  scrollY: number;
+  viewportHeight: number;
+  contentTop: number;
+  contentHeight: number;
+}
+
 /**
  * Automatically tracks reading progress for clipped Markdown articles, PDFs,
- * and EPUBs opened inside Obsidian, writing debounced updates to YAML frontmatter
- * so completion syncs cleanly across devices via Obsidian Sync.
+ * EPUBs, and Obsidian Web Viewer tabs, writing debounced updates to YAML
+ * frontmatter so completion syncs cleanly across devices via Obsidian Sync.
  */
 export class ProgressTracker {
   private pending = new Map<string, PendingWrite>();
   private cleanupScroll: (() => void) | null = null;
-  private pdfTimer = 0;
+  private pollTimer = 0;
+  private restoredUrls = new Set<string>();
 
   constructor(
     private app: App,
@@ -40,6 +60,16 @@ export class ProgressTracker {
     return null;
   }
 
+  /** Finds the clipping note whose `source` matches the live web URL. */
+  findClippingForUrl(url: string): string | null {
+    if (!url || !/^https?:\/\//i.test(url)) return null;
+    const key = canonicalLinkKey(url);
+    for (const rec of this.index.records()) {
+      if (rec.source && canonicalLinkKey(rec.source) === key) return rec.path;
+    }
+    return null;
+  }
+
   /** Attaches scroll/page tracking whenever the active Obsidian workspace leaf changes. */
   attachToLeaf(leaf: WorkspaceLeaf | null): void {
     this.detachCurrent();
@@ -54,16 +84,22 @@ export class ProgressTracker {
       return;
     }
 
-    if (view.getViewType() === "pdf") {
+    const viewType = view.getViewType();
+    if (viewType === "pdf") {
       const file = (view as unknown as { file?: TFile }).file;
       if (file instanceof TFile) {
         const clippingPath = this.findClippingForAttachment(file.path);
         if (clippingPath) this.watchPdf(view.containerEl, clippingPath);
       }
+      return;
+    }
+
+    if (viewType === "webviewer") {
+      this.watchWebViewer(view);
     }
   }
 
-  /** Called by the built-in EPUB reader or manual progress controls. */
+  /** Called by the built-in EPUB reader, Web Viewer tracker, or manual progress controls. */
   recordProgress(clippingPath: string, fraction: number, cfi?: string): void {
     const clamped = Math.max(0, Math.min(1, fraction));
     const prev = this.pending.get(clippingPath);
@@ -72,7 +108,7 @@ export class ProgressTracker {
     const timer = window.setTimeout(() => {
       this.pending.delete(clippingPath);
       void this.flush(clippingPath, clamped, cfi);
-    }, 2000);
+    }, 1800);
     this.pending.set(clippingPath, { timer, fraction: clamped, cfi });
   }
 
@@ -87,9 +123,9 @@ export class ProgressTracker {
       this.cleanupScroll();
       this.cleanupScroll = null;
     }
-    if (this.pdfTimer) {
-      window.clearInterval(this.pdfTimer);
-      this.pdfTimer = 0;
+    if (this.pollTimer) {
+      window.clearInterval(this.pollTimer);
+      this.pollTimer = 0;
     }
   }
 
@@ -141,7 +177,106 @@ export class ProgressTracker {
         this.recordProgress(clippingPath, frac);
       }
     };
-    this.pdfTimer = window.setInterval(sample, 2500);
+    this.pollTimer = window.setInterval(sample, 2000);
+  }
+
+  /**
+   * Tracks reading progress inside Obsidian's built-in Web Viewer tab:
+   * - Matches the live URL back to the exact clipping in the Hub (so clicking
+   *   away to another site never overwrites the original clipping's progress).
+   * - Uses content-boundary detection (ignoring header, nav, footer, comments)
+   *   inside `<webview>` AND handles Obsidian's native Reader Mode container.
+   * - Restores saved scroll position once when reopening a partially read link.
+   */
+  private watchWebViewer(view: View): void {
+    let lastKey = "";
+    let lastFraction = -1;
+    let inFlight = false;
+
+    const viewStateUrl = (): string => {
+      try {
+        const st = view.getState?.() as { url?: string } | undefined;
+        return typeof st?.url === "string" ? st.url : "";
+      } catch {
+        return "";
+      }
+    };
+
+    const sample = async (): Promise<void> => {
+      if (inFlight || !view.containerEl.isConnected) return;
+      inFlight = true;
+      try {
+        // 1. Check if Obsidian's built-in Reader Mode rendered a local DOM container.
+        const readerScroller = view.containerEl.querySelector<HTMLElement>(
+          ".webviewer-reader, .webview-reader, .markdown-reading-view .markdown-preview-view"
+        );
+        if (readerScroller && readerScroller.offsetParent !== null) {
+          const url = viewStateUrl();
+          const clippingPath = this.findClippingForUrl(url);
+          if (clippingPath) {
+            const max = readerScroller.scrollHeight - readerScroller.clientHeight;
+            if (max > 40) {
+              const frac = Math.max(0, Math.min(1, readerScroller.scrollTop / max));
+              const key = `${clippingPath}:reader`;
+              if (key !== lastKey || Math.abs(frac - lastFraction) >= 0.02) {
+                lastKey = key;
+                lastFraction = frac;
+                if (frac >= 0.03) this.recordProgress(clippingPath, frac);
+              }
+            }
+          }
+          return;
+        }
+
+        // 2. Live Electron `<webview>`: detect true main-article bounds & scroll fraction.
+        const webview = view.containerEl.querySelector<ElectronWebviewEl>("webview");
+        if (!webview || typeof webview.executeJavaScript !== "function") return;
+
+        const raw = (await webview.executeJavaScript(
+          WEBVIEW_CONTENT_PROGRESS_SCRIPT,
+          false
+        )) as WebviewScrollSample | null;
+        if (!raw) return;
+
+        const liveUrl = raw.url || webview.getURL?.() || viewStateUrl();
+        const clippingPath = this.findClippingForUrl(liveUrl);
+        if (!clippingPath) return;
+
+        // Restore saved scroll position once when reopening a partially read link.
+        const restoreKey = `${clippingPath}:${canonicalLinkKey(liveUrl)}`;
+        if (!this.restoredUrls.has(restoreKey) && raw.scrollY < 24) {
+          this.restoredUrls.add(restoreKey);
+          const rec = this.index.get(clippingPath);
+          if (rec) {
+            const savedPct = readProgress(rec);
+            if (savedPct >= 3 && savedPct <= 94) {
+              await webview.executeJavaScript(buildWebviewRestoreScript(savedPct / 100), false);
+              lastKey = restoreKey;
+              lastFraction = savedPct / 100;
+              return;
+            }
+          }
+        }
+
+        const frac = computeContentFraction(
+          raw.scrollY,
+          raw.viewportHeight,
+          raw.contentTop,
+          raw.contentHeight
+        );
+        if (restoreKey !== lastKey || Math.abs(frac - lastFraction) >= 0.02) {
+          lastKey = restoreKey;
+          lastFraction = frac;
+          if (frac >= 0.03) this.recordProgress(clippingPath, frac);
+        }
+      } catch {
+        // Ignore transient webview errors while a page is still navigating or loading.
+      } finally {
+        inFlight = false;
+      }
+    };
+
+    this.pollTimer = window.setInterval(() => void sample(), 1800);
   }
 
   private async flush(clippingPath: string, fraction: number, cfi?: string): Promise<void> {
