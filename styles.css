@@ -6842,6 +6842,56 @@ button.hub-progress-bar-btn:hover .hub-progress-track {
   color: var(--color-green, #16a34a) !important;
 }
 
+.hub-table-root button.hub-row-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  padding: 0 !important;
+  color: var(--text-muted) !important;
+}
+
+.hub-table-root button.hub-row-icon-btn .svg-icon {
+  width: 13px;
+  height: 13px;
+}
+
+/* Quiet icon-only trash-bin toggle for archived From Notes links */
+.hub-table-root button.hub-archive-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  padding: 0 !important;
+  border: 1px solid transparent;
+  border-radius: var(--radius-s);
+  background: transparent !important;
+  background-image: none !important;
+  box-shadow: none !important;
+  color: var(--text-faint) !important;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background-color 120ms ease, color 120ms ease, border-color 120ms ease;
+}
+
+.hub-table-root button.hub-archive-btn .svg-icon {
+  width: 14px;
+  height: 14px;
+}
+
+.hub-table-root button.hub-archive-btn:hover {
+  background: var(--background-modifier-hover) !important;
+  color: var(--text-normal) !important;
+}
+
+.hub-table-root button.hub-archive-btn.is-active,
+.hub-table-root button.hub-archive-btn.is-target {
+  background: var(--interactive-accent) !important;
+  border-color: var(--interactive-accent) !important;
+  color: var(--text-on-accent) !important;
+}
+
 .hub-table-root button.hub-save-btn:hover {
   background: var(--interactive-accent) !important;
   border-color: var(--interactive-accent) !important;

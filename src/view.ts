@@ -45,6 +45,7 @@ import {
 import { CategoryModal } from "./category-modal";
 import { DetailView } from "./detail";
 import { Inspector } from "./inspector";
+import { archiveNoteLinkKeys, unarchiveNoteLinkKeys } from "./core/note-links";
 import type { NoteLinkEntry } from "./core/note-links";
 import { HubTableView } from "./table-view";
 import { openHubItem, openInWebViewer, openNoteAtLine } from "./reader-router";
@@ -813,6 +814,9 @@ export class GokoView extends ItemView {
         void this.fileNoteLinksToCategory([url], this.plugin.settings.homeGridName, "");
       },
       onNoteLinksContextMenu: (entries, x, y) => this.openNativeNoteLinksMenu(entries, x, y),
+      getArchivedNoteLinks: () => this.plugin.settings.archivedNoteLinks ?? [],
+      onArchiveNoteLinks: (urls) => void this.archiveNoteLinks(urls),
+      onUnarchiveNoteLinks: (urls) => void this.unarchiveNoteLinks(urls),
       onSelectSavedClipping: (clippingPath) => {
         this.showingFromNotes = false;
         this.showAll = true;
@@ -983,6 +987,32 @@ export class GokoView extends ItemView {
       }
 
       if (
+        (event.key === "Backspace" || event.key === "Delete") &&
+        this.showingFromNotes &&
+        !event.isComposing &&
+        !event.metaKey &&
+        !event.ctrlKey &&
+        !this.palette?.isOpen &&
+        !this.sheet?.isOpen &&
+        !this.menu?.isOpen
+      ) {
+        const target = event.target as HTMLElement | null;
+        if (!target?.closest("input, textarea, [contenteditable='true']")) {
+          const picked = this.tableView?.selectedNoteLinkUrls ?? [];
+          if (picked.length > 0) {
+            event.preventDefault();
+            event.stopPropagation();
+            if (this.tableView?.isViewingArchivedNotes) {
+              void this.unarchiveNoteLinks(picked);
+            } else {
+              void this.archiveNoteLinks(picked);
+            }
+            return;
+          }
+        }
+      }
+
+      if (
         event.key === "Escape" &&
         !event.isComposing &&
         !this.palette?.isOpen &&
@@ -1006,6 +1036,32 @@ export class GokoView extends ItemView {
 
       // Escape backs out of a folder once nothing else is up to close: the
       // palette, a sheet, a menu and the selection all take it first.
+      if (
+        (event.key === "Backspace" || event.key === "Delete") &&
+        this.showingFromNotes &&
+        !event.isComposing &&
+        !event.metaKey &&
+        !event.ctrlKey &&
+        !this.palette?.isOpen &&
+        !this.sheet?.isOpen &&
+        !this.menu?.isOpen
+      ) {
+        const target = event.target as HTMLElement | null;
+        if (!target?.closest("input, textarea, [contenteditable='true']")) {
+          const picked = this.tableView?.selectedNoteLinkUrls ?? [];
+          if (picked.length > 0) {
+            event.preventDefault();
+            event.stopPropagation();
+            if (this.tableView?.isViewingArchivedNotes) {
+              void this.unarchiveNoteLinks(picked);
+            } else {
+              void this.archiveNoteLinks(picked);
+            }
+            return;
+          }
+        }
+      }
+
       if (
         event.key === "Escape" &&
         this.openFolder &&
@@ -3699,7 +3755,13 @@ export class GokoView extends ItemView {
       this.openFolder,
       this.showAll,
       this.search !== null,
-      { active: this.showingFromNotes, count: this.plugin.noteLinks.unsavedCount(this.plugin.settings.noteLinkFolders ?? []) }
+      {
+        active: this.showingFromNotes,
+        count: this.plugin.noteLinks.unsavedCount(
+          this.plugin.settings.noteLinkFolders ?? [],
+          this.plugin.settings.archivedNoteLinks ?? []
+        ),
+      }
     );
   }
 
@@ -3891,6 +3953,40 @@ export class GokoView extends ItemView {
     this.tableView?.setLayoutMode(tableActive ? "table" : "wall");
   }
 
+  /** Archives From Notes URLs so they leave the inbox count without modifying the source notes. */
+  private async archiveNoteLinks(urls: string[]): Promise<void> {
+    const unique = [...new Set(urls.filter(Boolean))];
+    if (unique.length === 0) return;
+    const prev = this.plugin.settings.archivedNoteLinks ?? [];
+    const next = archiveNoteLinkKeys(prev, unique);
+    const added = next.length - prev.length;
+    this.plugin.settings.archivedNoteLinks = next;
+    await this.plugin.saveSettings();
+    this.tableView?.clearNoteLinkSelection();
+    this.tableView?.refreshNoteLinksView();
+    this.paintSidebar(this.paintedTiles);
+    if (added > 0) {
+      new Notice(added === 1 ? "Library: archived 1 link" : `Library: archived ${added} links`);
+    }
+  }
+
+  /** Restores archived From Notes URLs back into the active From Notes feed. */
+  private async unarchiveNoteLinks(urls: string[]): Promise<void> {
+    const unique = [...new Set(urls.filter(Boolean))];
+    if (unique.length === 0) return;
+    const prev = this.plugin.settings.archivedNoteLinks ?? [];
+    const next = unarchiveNoteLinkKeys(prev, unique);
+    const removed = prev.length - next.length;
+    this.plugin.settings.archivedNoteLinks = next;
+    await this.plugin.saveSettings();
+    this.tableView?.clearNoteLinkSelection();
+    this.tableView?.refreshNoteLinksView();
+    this.paintSidebar(this.paintedTiles);
+    if (removed > 0) {
+      new Notice(removed === 1 ? "Library: restored 1 link" : `Library: restored ${removed} links`);
+    }
+  }
+
   /** One-shot clips/moves one or more From Notes URLs straight into a target category or nested category. */
   private async fileNoteLinksToCategory(
     urls: string[],
@@ -3899,6 +3995,14 @@ export class GokoView extends ItemView {
   ): Promise<void> {
     const unique = [...new Set(urls.filter(Boolean))];
     if (unique.length === 0) return;
+
+    // Filing an archived link straight into a category also removes it from Archive.
+    const prevArchived = this.plugin.settings.archivedNoteLinks ?? [];
+    const nextArchived = unarchiveNoteLinkKeys(prevArchived, unique);
+    if (nextArchived.length !== prevArchived.length) {
+      this.plugin.settings.archivedNoteLinks = nextArchived;
+      await this.plugin.saveSettings();
+    }
 
     const batch = unique.length > 1;
     const destLabel = folderName
@@ -3918,6 +4022,8 @@ export class GokoView extends ItemView {
     }
 
     this.tableView?.clearNoteLinkSelection();
+    this.tableView?.refreshNoteLinksView();
+    this.paintSidebar(this.paintedTiles);
     if (batch) {
       new Notice(
         okCount === 1
@@ -4071,6 +4177,24 @@ export class GokoView extends ItemView {
         });
       }
     });
+
+    const inArchive = this.tableView?.isViewingArchivedNotes ?? false;
+    menu.addSeparator();
+    if (inArchive) {
+      menu.addItem((item) =>
+        item
+          .setTitle(single ? "Restore to From Notes" : `Restore ${entries.length} links`)
+          .setIcon("rotate-ccw")
+          .onClick(() => void this.unarchiveNoteLinks(urls))
+      );
+    } else {
+      menu.addItem((item) =>
+        item
+          .setTitle(single ? "Archive" : `Archive ${entries.length} links`)
+          .setIcon("trash-2")
+          .onClick(() => void this.archiveNoteLinks(urls))
+      );
+    }
 
     if (!single) {
       menu.addSeparator();

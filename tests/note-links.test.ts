@@ -1,9 +1,11 @@
 import { describe, expect, it } from "vitest";
 import {
   aggregateNoteLinks,
+  archiveNoteLinkKeys,
   canonicalLinkKey,
   extractLinksFromMarkdown,
   matchesScanFolders,
+  unarchiveNoteLinkKeys,
 } from "../src/core/note-links";
 
 describe("From Notes external link extraction", () => {
@@ -57,5 +59,16 @@ describe("From Notes external link extraction", () => {
     expect(matchesScanFolders("DailyArchive/old.md", ["Daily"])).toBe(false);
     expect(matchesScanFolders("Reading/Notes/a.md", ["Daily", "Reading/Notes"])).toBe(true);
     expect(matchesScanFolders("Work/todo.md", ["Daily", "Reading/Notes"])).toBe(false);
+  });
+
+  it("archives and restores note links by canonical URL key without duplicates", () => {
+    const archived = archiveNoteLinkKeys(
+      [],
+      ["https://www.example.com/post/?utm_source=x", "https://example.com/post"]
+    );
+    expect(archived).toEqual(["https://example.com/post"]);
+
+    const restored = unarchiveNoteLinkKeys(archived, ["https://example.com/post/"]);
+    expect(restored).toEqual([]);
   });
 });

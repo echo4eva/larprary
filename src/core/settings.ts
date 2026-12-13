@@ -270,6 +270,8 @@ export interface GokoSettings {
   wallShowTags: boolean;
   /** Show category badge overlaid on Wall cards (off by default). */
   wallShowCategory: boolean;
+  /** Canonical URL keys archived/hidden from the From Notes feed (original notes are untouched). */
+  archivedNoteLinks: string[];
 }
 
 export const DEFAULT_SETTINGS: GokoSettings = {
@@ -329,6 +331,7 @@ export const DEFAULT_SETTINGS: GokoSettings = {
   wallShowTitle: true,
   wallShowTags: false,
   wallShowCategory: false,
+  archivedNoteLinks: [],
 };
 
 /**

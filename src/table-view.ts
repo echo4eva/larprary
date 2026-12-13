@@ -50,6 +50,9 @@ export interface TableViewHandlers {
   onJumpToNote: (notePath: string, line: number) => void;
   onSaveNoteLink: (url: string) => void;
   onNoteLinksContextMenu?: (entries: NoteLinkEntry[], x: number, y: number) => void;
+  getArchivedNoteLinks?: () => string[];
+  onArchiveNoteLinks?: (urls: string[]) => void;
+  onUnarchiveNoteLinks?: (urls: string[]) => void;
   onSelectSavedClipping: (clippingPath: string) => void;
   onRefreshNotes: () => void;
   getScanFolders: () => string[];
@@ -111,7 +114,7 @@ export class HubTableView {
   private sortCol: TableSortColumn = "created";
   private sortDir: TableSortDirection = "desc";
   private readingFilter: ReadingFilter = "all";
-  private notesFilter: "unsaved" | "all" = "unsaved";
+  private notesFilter: "unsaved" | "all" | "archived" = "unsaved";
   private searchQuery = "";
   private shown = false;
   private filterPopover: HTMLElement | null = null;
@@ -310,6 +313,21 @@ export class HubTableView {
     this.renderBody();
   }
 
+  get isViewingArchivedNotes(): boolean {
+    return this.mode === "notes" && this.notesFilter === "archived";
+  }
+
+  get selectedNoteLinkUrls(): string[] {
+    return [...this.selectedNoteUrls];
+  }
+
+  /** Forces From Notes status bar + virtual table repaint (e.g. after archive/unarchive). */
+  refreshNoteLinksView(): void {
+    if (this.mode !== "notes") return;
+    this.renderStatusBar();
+    this.renderBody();
+  }
+
   clearNoteLinkSelection(): void {
     if (!this.notesSelectionMode && this.selectedNoteUrls.size === 0) return;
     this.notesSelectionMode = false;
@@ -430,10 +448,13 @@ export class HubTableView {
     if (this.mode === "notes") {
       const scanFolders = this.handlers.getScanFolders();
       const folderFiltered = this.applyFolderFilter(this.noteLinks, scanFolders);
-      const unsaved = folderFiltered.filter((e) => !e.savedPath).length;
+      const archivedSet = new Set(this.handlers.getArchivedNoteLinks?.() ?? []);
+      const activeLinks = folderFiltered.filter((e) => !archivedSet.has(e.normalizedUrl));
+      const archivedCount = folderFiltered.length - activeLinks.length;
+      const unsaved = activeLinks.filter((e) => !e.savedPath).length;
       const pills: Array<{ id: "unsaved" | "all"; label: string }> = [
         { id: "unsaved", label: `Unsaved (${unsaved})` },
-        { id: "all", label: `All links (${folderFiltered.length})` },
+        { id: "all", label: `All links (${activeLinks.length})` },
       ];
       for (const p of pills) {
         const btn = this.statusBar.createEl("button", {
@@ -442,6 +463,9 @@ export class HubTableView {
         });
         btn.onclick = () => {
           this.notesFilter = p.id;
+          this.selectedNoteUrls.clear();
+          this.lastNoteAnchorUrl = null;
+          this.scroller.scrollTop = 0;
           this.renderStatusBar();
           this.renderBody();
         };
@@ -457,6 +481,30 @@ export class HubTableView {
               ? `${count} selected · right-click or drag to category`
               : "Click links to select",
         });
+
+        if (count > 0) {
+          if (this.notesFilter === "archived") {
+            const restoreBtn = this.statusBar.createEl("button", {
+              cls: "hub-filter-pill hub-filter-btn",
+              attr: { "aria-label": `Restore ${count} links to From Notes` },
+            });
+            setIcon(restoreBtn.createSpan({ cls: "hub-filter-icon" }), "rotate-ccw");
+            restoreBtn.createSpan({ text: "Restore" });
+            restoreBtn.onclick = () => {
+              this.handlers.onUnarchiveNoteLinks?.([...this.selectedNoteUrls]);
+            };
+          } else {
+            const archiveBtn = this.statusBar.createEl("button", {
+              cls: "hub-filter-pill hub-filter-btn",
+              attr: { "aria-label": `Archive ${count} links (hide from From Notes)` },
+            });
+            setIcon(archiveBtn.createSpan({ cls: "hub-filter-icon" }), "trash-2");
+            archiveBtn.createSpan({ text: "Archive" });
+            archiveBtn.onclick = () => {
+              this.handlers.onArchiveNoteLinks?.([...this.selectedNoteUrls]);
+            };
+          }
+        }
 
         const allFilteredUrls = this.getFilteredNoteLinks().map((e) => e.url);
         const allSelected =
@@ -492,7 +540,7 @@ export class HubTableView {
 
       const selectBtn = this.statusBar.createEl("button", {
         cls: "hub-filter-pill hub-filter-btn",
-        attr: { title: "Select multiple links to add to a category or drag in bulk (or Shift+click rows)" },
+        attr: { title: "Select multiple links to add to a category, archive, or drag in bulk (or Shift+click rows)" },
       });
       setIcon(selectBtn.createSpan({ cls: "hub-filter-icon" }), "check-square");
       selectBtn.createSpan({ text: "Select" });
@@ -507,6 +555,47 @@ export class HubTableView {
         text: "Rescan",
       });
       rescan.onclick = () => this.handlers.onRefreshNotes();
+
+      // Quiet icon-only trash bin for archived From Notes links (also accepts dragged links!)
+      const trashLabel =
+        this.notesFilter === "archived"
+          ? "Back to From Notes"
+          : archivedCount > 0
+            ? `Archived links (${archivedCount})`
+            : "Archived links";
+      const archiveToggle = this.statusBar.createEl("button", {
+        cls: `hub-archive-btn${this.notesFilter === "archived" ? " is-active" : ""}`,
+        attr: { type: "button", "aria-label": trashLabel },
+      });
+      setIcon(archiveToggle, "trash-2");
+      archiveToggle.onclick = () => {
+        this.notesFilter = this.notesFilter === "archived" ? "unsaved" : "archived";
+        this.selectedNoteUrls.clear();
+        this.lastNoteAnchorUrl = null;
+        this.scroller.scrollTop = 0;
+        this.renderStatusBar();
+        this.renderBody();
+      };
+      archiveToggle.addEventListener("dragover", (e: DragEvent) => {
+        if (!e.dataTransfer?.types.includes(NOTE_LINK_DRAG_TYPE)) return;
+        if (this.notesFilter === "archived") return;
+        e.preventDefault();
+        e.dataTransfer.dropEffect = "move";
+        archiveToggle.addClass("is-target");
+      });
+      archiveToggle.addEventListener("dragleave", (e: DragEvent) => {
+        if (e.relatedTarget instanceof Node && archiveToggle.contains(e.relatedTarget)) return;
+        archiveToggle.removeClass("is-target");
+      });
+      archiveToggle.addEventListener("drop", (e: DragEvent) => {
+        archiveToggle.removeClass("is-target");
+        const raw = e.dataTransfer?.getData(NOTE_LINK_DRAG_TYPE);
+        if (!raw || this.notesFilter === "archived") return;
+        e.preventDefault();
+        e.stopPropagation();
+        const urls = raw.split("\n").filter(Boolean);
+        if (urls.length > 0) this.handlers.onArchiveNoteLinks?.(urls);
+      });
       return;
     }
     this.closeFilterPopover();
@@ -1406,8 +1495,15 @@ export class HubTableView {
   private getFilteredNoteLinks(): NoteLinkEntry[] {
     const q = this.searchQuery.trim().toLowerCase();
     const folderFiltered = this.applyFolderFilter(this.noteLinks, this.handlers.getScanFolders());
+    const archivedSet = new Set(this.handlers.getArchivedNoteLinks?.() ?? []);
     const filtered = folderFiltered.filter((entry) => {
-      if (this.notesFilter === "unsaved" && entry.savedPath) return false;
+      const isArchived = archivedSet.has(entry.normalizedUrl);
+      if (this.notesFilter === "archived") {
+        if (!isArchived) return false;
+      } else {
+        if (isArchived) return false;
+        if (this.notesFilter === "unsaved" && entry.savedPath) return false;
+      }
       if (!q) return true;
       return (
         entry.title.toLowerCase().includes(q) ||
@@ -1445,17 +1541,29 @@ export class HubTableView {
     this.visibleNoteByUrl = new Map(filtered.map((e) => [e.url, e]));
     const showCheckboxes = this.notesSelectionMode || this.selectedNoteUrls.size > 1;
 
-    this.countEl.setText(`${filtered.length} links across your notes`);
+    this.countEl.setText(
+      this.notesFilter === "archived"
+        ? `${filtered.length} archived`
+        : `${filtered.length} links across your notes`
+    );
 
     if (filtered.length === 0) {
       const empty = this.scroller.createDiv({ cls: "hub-empty" });
       empty.createDiv({
         cls: "hub-empty-title",
-        text: this.notesFilter === "unsaved" ? "All note links are saved in your Library" : "No external links found in notes",
+        text:
+          this.notesFilter === "archived"
+            ? "No archived links"
+            : this.notesFilter === "unsaved"
+              ? "All note links are saved in your Library"
+              : "No external links found in notes",
       });
       empty.createDiv({
         cls: "hub-empty-hint",
-        text: "Paste any http(s) link in a daily note and it will appear right here automatically.",
+        text:
+          this.notesFilter === "archived"
+            ? "Links you archive from From Notes appear here while staying untouched in your notes."
+            : "Paste any http(s) link in a daily note and it will appear right here automatically.",
       });
       return;
     }
@@ -1753,28 +1861,50 @@ export class HubTableView {
       this.handlers.onOpenNoteLinkUrl(entry.url, e.metaKey || e.ctrlKey || e.altKey || e.shiftKey);
     };
 
-    if (entry.savedPath) {
-      const savedPath = entry.savedPath;
-      const savedBtn = actions.createEl("button", {
-        cls: "hub-save-btn is-saved-link",
-        text: "Saved",
-        attr: { title: "Already in Library, click to view" },
+    if (this.notesFilter === "archived") {
+      const restoreBtn = actions.createEl("button", {
+        cls: "hub-save-btn",
+        text: "Restore",
+        attr: { "aria-label": "Restore to From Notes" },
       });
-      savedBtn.onclick = (e) => {
+      restoreBtn.onclick = (e) => {
         e.stopPropagation();
-        this.handlers.onSelectSavedClipping(savedPath);
+        this.handlers.onUnarchiveNoteLinks?.([entry.url]);
       };
     } else {
-      const saveBtn = actions.createEl("button", {
-        cls: "hub-save-btn",
-        text: "+ Save",
-        attr: { title: "Save into Library" },
+      if (entry.savedPath) {
+        const savedPath = entry.savedPath;
+        const savedBtn = actions.createEl("button", {
+          cls: "hub-save-btn is-saved-link",
+          text: "Saved",
+          attr: { title: "Already in Library, click to view" },
+        });
+        savedBtn.onclick = (e) => {
+          e.stopPropagation();
+          this.handlers.onSelectSavedClipping(savedPath);
+        };
+      } else {
+        const saveBtn = actions.createEl("button", {
+          cls: "hub-save-btn",
+          text: "+ Save",
+          attr: { title: "Save into Library" },
+        });
+        saveBtn.onclick = (e) => {
+          e.stopPropagation();
+          saveBtn.disabled = true;
+          saveBtn.setText("Saving...");
+          this.handlers.onSaveNoteLink(entry.url);
+        };
+      }
+
+      const archiveBtn = actions.createEl("button", {
+        cls: "hub-save-btn hub-row-icon-btn",
+        attr: { type: "button", "aria-label": "Archive (hide from From Notes)" },
       });
-      saveBtn.onclick = (e) => {
+      setIcon(archiveBtn, "trash-2");
+      archiveBtn.onclick = (e) => {
         e.stopPropagation();
-        saveBtn.disabled = true;
-        saveBtn.setText("Saving...");
-        this.handlers.onSaveNoteLink(entry.url);
+        this.handlers.onArchiveNoteLinks?.([entry.url]);
       };
     }
 

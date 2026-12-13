@@ -265,3 +265,26 @@ export function aggregateNoteLinks(
   entries.sort((a, b) => b.latestMtime - a.latestMtime || a.title.localeCompare(b.title));
   return entries;
 }
+
+/** Adds canonical keys for `urls` into the archived From Notes list (deduplicated). */
+export function archiveNoteLinkKeys(
+  existing: readonly string[],
+  urls: readonly string[]
+): string[] {
+  const next = new Set(existing);
+  for (const url of urls) {
+    const key = canonicalLinkKey(url);
+    if (key) next.add(key);
+  }
+  return [...next];
+}
+
+/** Removes canonical keys for `urls` from the archived From Notes list. */
+export function unarchiveNoteLinkKeys(
+  existing: readonly string[],
+  urls: readonly string[]
+): string[] {
+  const drop = new Set(urls.map((u) => canonicalLinkKey(u)).filter(Boolean));
+  if (drop.size === 0) return [...existing];
+  return existing.filter((key) => !drop.has(key));
+}

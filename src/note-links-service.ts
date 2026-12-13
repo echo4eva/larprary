@@ -55,11 +55,14 @@ export class NoteLinksService {
     );
   }
 
-  /** Count of unsaved links matching the active folder filter. */
-  unsavedCount(folders?: string[]): number {
+  /** Count of unsaved, non-archived links matching the active folder filter. */
+  unsavedCount(folders?: string[], archivedKeys?: readonly string[]): number {
     const rows = this.list(folders);
+    const archived = archivedKeys && archivedKeys.length > 0 ? new Set(archivedKeys) : null;
     let n = 0;
-    for (const e of rows) if (!e.savedPath) n++;
+    for (const e of rows) {
+      if (!e.savedPath && !(archived && archived.has(e.normalizedUrl))) n++;
+    }
     return n;
   }
 
