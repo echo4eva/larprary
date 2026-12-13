@@ -63,6 +63,8 @@ import { GokoSettingTab } from "./settings-tab";
 import { GokoView, VIEW_TYPE_GRID } from "./view";
 import { NoteLinksService } from "./note-links-service";
 import { ProgressTracker } from "./progress-tracker";
+import { WebViewerCategoryBar } from "./webviewer-category-bar";
+import { canonicalLinkKey } from "./core/note-links";
 import { EpubReaderView, VIEW_TYPE_EPUB } from "./epub-view";
 
 export default class GokoPlugin extends Plugin {
@@ -75,6 +77,7 @@ export default class GokoPlugin extends Plugin {
   vision!: VisionService;
   noteLinks!: NoteLinksService;
   progressTracker!: ProgressTracker;
+  webViewerCategoryBar!: WebViewerCategoryBar;
   /** What the bell on every open wall shows. The session's, never saved. */
   notifications = new NotificationCenter();
   private arrivals!: ArrivalCheck;
@@ -231,6 +234,14 @@ export default class GokoPlugin extends Plugin {
     );
     this.progressTracker = new ProgressTracker(this.app, this.index, () => this.settings.clippingsFolder);
     this.register(() => this.progressTracker.dispose());
+    this.webViewerCategoryBar = new WebViewerCategoryBar(this.app, this.index, {
+      getSettings: () => this.settings,
+      onCreateCategory: (space) => this.createCategory(space),
+      onAssignUrlToCategory: (url, gridName, folderName) =>
+        this.assignUrlToCategory(url, gridName, folderName),
+    });
+    this.register(() => this.webViewerCategoryBar.dispose());
+    this.index.onChange(() => this.webViewerCategoryBar.refreshStates());
     // A re-clip of something already saved: the rules may have changed since
     // it was first kept, and either way the encounter is stamped so the
     // recently-updated order can carry it to the top.
@@ -275,6 +286,7 @@ export default class GokoPlugin extends Plugin {
     this.registerEvent(
       this.app.workspace.on("active-leaf-change", (leaf) => {
         this.progressTracker.attachToLeaf(leaf);
+        this.webViewerCategoryBar.attachToLeaf(leaf);
       })
     );
     // Freshly opened tabs fire active-leaf-change while still "empty", before
@@ -282,8 +294,12 @@ export default class GokoPlugin extends Plugin {
     this.registerEvent(
       this.app.workspace.on("layout-change", () => {
         this.progressTracker.attachToLeaf(this.app.workspace.activeLeaf);
+        this.webViewerCategoryBar.syncAll();
       })
     );
+    this.app.workspace.onLayoutReady(() => {
+      this.webViewerCategoryBar.syncAll();
+    });
     // obsidian://goko?url=… — the share-sheet route in. An iOS Shortcut
     // hands the shared link straight here, so clipping from another app
     // never touches the clipboard. Prose around the link is tolerated
@@ -879,6 +895,71 @@ export default class GokoPlugin extends Plugin {
       await leaf.setViewState({ type: VIEW_TYPE_GRID, active: true });
     }
     return leaf.view instanceof GokoView ? leaf.view : null;
+  }
+
+  /** Creates a new category from outside the Library view (e.g. Web Viewer toolbar). */
+  async createCategory(space: GridSpace): Promise<void> {
+    this.settings.grids.push(space);
+    if (this.placement.byFolders && !isSmartGrid(space)) {
+      await this.placement.createGrid(space.name);
+    }
+    await this.saveSettings();
+    for (const leaf of this.app.workspace.getLeavesOfType(VIEW_TYPE_GRID)) {
+      if (leaf.view instanceof GokoView) leaf.view.refresh();
+    }
+    this.webViewerCategoryBar.refreshStates();
+  }
+
+  /**
+   * Clips a live URL directly into a chosen category (or nested subcategory),
+   * or moves the existing Library clipping there without creating a duplicate.
+   */
+  async assignUrlToCategory(url: string, gridName: string, folderName = ""): Promise<void> {
+    const findMatch = () => {
+      const direct = this.index.bySource(url);
+      if (direct) return direct;
+      const key = canonicalLinkKey(url);
+      for (const rec of this.index.records()) {
+        if (rec.source && canonicalLinkKey(rec.source) === key) return rec;
+      }
+      return undefined;
+    };
+
+    const destLabel = folderName
+      ? gridName && gridName !== this.settings.homeGridName
+        ? `${gridName} / ${folderName}`
+        : folderName
+      : gridName;
+
+    const existing = findMatch();
+    if (existing) {
+      const moved = await this.placement.move([existing.path], gridName, folderName);
+      const nextPath = moved.paths[0] ?? existing.path;
+      const file = this.app.vault.getAbstractFileByPath(normalizePath(nextPath));
+      if (file instanceof TFile) await this.index.handleModify(file);
+      for (const leaf of this.app.workspace.getLeavesOfType(VIEW_TYPE_GRID)) {
+        if (leaf.view instanceof GokoView) leaf.view.refresh();
+      }
+      this.webViewerCategoryBar.refreshStates();
+      new Notice(`Library: moved to ${destLabel}`);
+      return;
+    }
+
+    await this.capture.capture(url, gridName, { quiet: true });
+    const created = findMatch();
+    if (created && folderName) {
+      const moved = await this.placement.move([created.path], gridName, folderName);
+      const nextPath = moved.paths[0] ?? created.path;
+      const file = this.app.vault.getAbstractFileByPath(normalizePath(nextPath));
+      if (file instanceof TFile) await this.index.handleModify(file);
+    }
+    for (const leaf of this.app.workspace.getLeavesOfType(VIEW_TYPE_GRID)) {
+      if (leaf.view instanceof GokoView) leaf.view.refresh();
+    }
+    this.webViewerCategoryBar.refreshStates();
+    if (created) {
+      new Notice(`Library: added to ${destLabel}`);
+    }
   }
 
   /** Where the vault's half of the settings lives. */

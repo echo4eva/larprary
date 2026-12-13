@@ -7749,3 +7749,100 @@ body.hub-col-resizing * {
   margin: 4px 0 !important;
   background: var(--background-modifier-border) !important;
 }
+
+/* Web Viewer toolbar "Add to category" button (sits right beside Reader View) */
+button.hub-wv-cat-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 26px !important;
+  min-height: 26px !important;
+  margin: 0 4px 0 0;
+  padding: 0 9px !important;
+  border: 1px solid var(--background-modifier-border) !important;
+  border-radius: var(--radius-s) !important;
+  background: var(--background-primary) !important;
+  background-image: none !important;
+  box-shadow: none !important;
+  color: var(--text-normal) !important;
+  font-family: var(--font-interface) !important;
+  font-size: 12px !important;
+  font-weight: 500 !important;
+  line-height: 1 !important;
+  white-space: nowrap !important;
+  flex-shrink: 0;
+  cursor: pointer;
+  transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease;
+}
+
+button.hub-wv-cat-btn:hover:not(:disabled) {
+  background: var(--interactive-accent) !important;
+  border-color: var(--interactive-accent) !important;
+  color: var(--text-on-accent) !important;
+}
+
+button.hub-wv-cat-btn:hover:not(:disabled) .hub-wv-cat-icon {
+  color: var(--text-on-accent) !important;
+}
+
+button.hub-wv-cat-btn.is-saved {
+  border-color: color-mix(in srgb, var(--interactive-accent) 42%, var(--background-modifier-border)) !important;
+  background: color-mix(in srgb, var(--interactive-accent) 10%, var(--background-primary)) !important;
+  color: var(--text-normal) !important;
+}
+
+button.hub-wv-cat-btn.is-saved:hover:not(:disabled) {
+  background: var(--interactive-accent) !important;
+  border-color: var(--interactive-accent) !important;
+  color: var(--text-on-accent) !important;
+}
+
+button.hub-wv-cat-btn.is-hidden {
+  display: none !important;
+}
+
+button.hub-wv-cat-btn:disabled {
+  opacity: 0.7;
+  cursor: progress;
+}
+
+button.hub-wv-cat-btn.is-floating {
+  position: absolute;
+  top: 10px;
+  right: 14px;
+  z-index: 20;
+  box-shadow: var(--shadow-s) !important;
+}
+
+.hub-wv-cat-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-muted);
+  flex-shrink: 0;
+}
+
+.hub-wv-cat-icon .svg-icon {
+  width: 13px;
+  height: 13px;
+}
+
+button.hub-wv-cat-btn.is-busy .hub-wv-cat-icon .svg-icon {
+  animation: hub-wv-spin 900ms linear infinite;
+}
+
+@keyframes hub-wv-spin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.hub-wv-cat-label {
+  max-width: 150px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
