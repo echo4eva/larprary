@@ -158,9 +158,9 @@ export function toTableRow(model: TileModel, nowYear?: number): TableRowView {
   const progress = readProgress(model.record, status);
   const badge = formatProgressBadge(status, progress);
   const source = sourceLabel(model.record, kind.code);
-  const tags = model.record.categories.length > 0
-    ? model.record.categories
-    : (model.record.properties.tags ?? []);
+  const tags = [
+    ...new Set([...(model.record.properties.tags ?? []), ...model.record.categories]),
+  ];
   const note = (model.record.properties[NOTE_KEY] ?? []).join(" ").trim();
   const category = model.record.grid
     ? model.record.folder

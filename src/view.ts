@@ -4163,12 +4163,19 @@ export class GokoView extends ItemView {
     const policy = this.editPolicy();
     const keys = [
       ...new Set([
+        "tags",
         ...this.plugin.settings.cardProperties,
         ...this.plugin.settings.filterProperties,
-        "categories",
-        "tags",
       ]),
-    ].filter((k) => k !== NOTE_KEY && k !== "title" && k !== "source" && k !== "created" && isEditable(k, policy));
+    ].filter(
+      (k) =>
+        k !== "categories" &&
+        k !== NOTE_KEY &&
+        k !== "title" &&
+        k !== "source" &&
+        k !== "created" &&
+        isEditable(k, policy)
+    );
 
     const allRecords = this.plugin.index.records();
     const specs: PropertySpec[] = keys.map((key) => {

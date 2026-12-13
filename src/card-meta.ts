@@ -314,8 +314,12 @@ export function paintCardMeta(
   titleField(host, model, writes);
   sourceField(host, model.record.source);
 
-  for (const key of source.properties()) {
-    if (INTRINSIC.has(key) || key === NOTE_KEY || key === SUMMARY_KEY) continue;
+  const shownKeys = new Set<string>();
+  const propKeys = ["tags", ...source.properties()];
+  for (const rawKey of propKeys) {
+    const key = rawKey === "categories" ? "tags" : rawKey;
+    if (shownKeys.has(key) || INTRINSIC.has(key) || key === NOTE_KEY || key === SUMMARY_KEY) continue;
+    shownKeys.add(key);
     chipsField(
       host,
       model.id,
