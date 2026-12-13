@@ -262,6 +262,8 @@ export interface GokoSettings {
   tableColumnOrder: TableColumnId[];
   /** Custom pixel widths per table column (empty object = automatic widths). */
   tableColumnWidths: Partial<Record<TableColumnId, number>>;
+  /** Show percentage/status text next to progress bars (off by default for bar-only progress). */
+  showDetailedProgress: boolean;
 }
 
 export const DEFAULT_SETTINGS: GokoSettings = {
@@ -317,6 +319,7 @@ export const DEFAULT_SETTINGS: GokoSettings = {
   tableColumns: [...DEFAULT_TABLE_COLUMNS],
   tableColumnOrder: [...DEFAULT_COLUMN_ORDER],
   tableColumnWidths: {},
+  showDetailedProgress: false,
 };
 
 /**

@@ -61,6 +61,8 @@ export interface InspectorHandlers {
   onToggleReaderMode?: (domain: string) => void;
   /** Update reading completion status and/or progress % in frontmatter. */
   onSetReading?: (id: string, status: ReadingStatus, progress?: number) => void;
+  /** Whether to show explicit progress percentage text alongside the progress bar. */
+  showDetailedProgress?: () => boolean;
   /** The clipping's note, opened in Obsidian. */
   onOpenNote: (id: string) => void;
   /** The clipping's first file, shown in the system file manager. */
@@ -203,6 +205,7 @@ export class Inspector {
       (r.properties.tags ?? []).join(","),
       (r.properties.note ?? []).join(","),
       (r.properties.summary ?? []).join(","),
+      this.handlers.showDetailedProgress?.() ? "1" : "0",
     ].join("\u001f");
   }
 
@@ -667,10 +670,14 @@ export class Inspector {
     }
 
     if (status !== "reference") {
+      const detailed = Boolean(this.handlers.showDetailedProgress?.());
       const sliderWrap = box.createDiv({ cls: "hub-inspector-progress" });
-      const head = sliderWrap.createDiv({ cls: "hub-inspector-progress-head" });
-      head.createSpan({ text: "Progress" });
-      const readout = head.createSpan({ cls: "hub-inspector-progress-pct", text: `${progress}%` });
+      let readout: HTMLElement | null = null;
+      if (detailed) {
+        const head = sliderWrap.createDiv({ cls: "hub-inspector-progress-head" });
+        head.createSpan({ text: "Progress" });
+        readout = head.createSpan({ cls: "hub-inspector-progress-pct", text: `${progress}%` });
+      }
 
       const track = sliderWrap.createDiv({
         cls: "hub-progress-slider",
@@ -681,6 +688,7 @@ export class Inspector {
           "aria-valuemin": "0",
           "aria-valuemax": "100",
           "aria-valuenow": String(progress),
+          title: `${progress}%`,
         },
       });
       const fill = track.createDiv({ cls: "hub-progress-slider-fill" });
@@ -690,8 +698,9 @@ export class Inspector {
       const paintVal = (val: number): void => {
         currentVal = Math.max(0, Math.min(100, Math.round(val / 5) * 5));
         const frac = currentVal / 100;
-        readout.setText(`${currentVal}%`);
+        readout?.setText(`${currentVal}%`);
         track.setAttribute("aria-valuenow", String(currentVal));
+        track.setAttribute("title", `${currentVal}%`);
         thumb.style.left = `calc(${frac} * (100% - 14px))`;
         fill.style.width =
           currentVal === 0 ? "0px" : `calc(${frac} * (100% - 14px) + 14px)`;

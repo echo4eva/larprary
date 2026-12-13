@@ -49,6 +49,8 @@ export interface TableViewHandlers {
   onSetTableColumnOrder: (order: TableColumnId[]) => void;
   getTableColumnWidths: () => Partial<Record<TableColumnId, number>>;
   onSetTableColumnWidths: (widths: Partial<Record<TableColumnId, number>>) => void;
+  getShowDetailedProgress?: () => boolean;
+  onSetShowDetailedProgress?: (show: boolean) => void;
   onWallSelectionMode?: (enabled: boolean) => void;
   onWallSelectAll?: () => void;
   onWallClearSelection?: () => void;
@@ -619,6 +621,21 @@ export class HubTableView {
           doc.addEventListener("pointercancel", onUp, true);
         };
       }
+
+      if (this.handlers.onSetShowDetailedProgress) {
+        const footer = listEl.createDiv({ cls: "hub-cols-footer" });
+        const toggleRow = footer.createEl("label", { cls: "hub-cols-toggle-row" });
+        const box = toggleRow.createEl("input", {
+          type: "checkbox",
+          cls: "hub-col-check-box",
+        });
+        box.checked = Boolean(this.handlers.getShowDetailedProgress?.());
+        toggleRow.createSpan({ cls: "hub-col-label", text: "Detailed progress" });
+        box.onchange = () => {
+          this.handlers.onSetShowDetailedProgress?.(box.checked);
+          this.renderBody();
+        };
+      }
     };
 
     paint();
@@ -1040,22 +1057,43 @@ export class HubTableView {
           break;
         }
         case "progress": {
+          const detailed = Boolean(this.handlers.getShowDetailedProgress?.());
           const progTd = tr.createEl("td", { cls: "hub-col-progress" });
-          const progWrap = progTd.createDiv({ cls: "hub-progress-cell" });
-          if (row.badge.pct !== null) {
-            const track = progWrap.createDiv({ cls: "hub-progress-track" });
+          const progWrap = progTd.createDiv({
+            cls: `hub-progress-cell${detailed ? "" : " is-bar-only"}`,
+          });
+          if (!detailed && row.badge.pct !== null) {
+            const barBtn = progWrap.createEl("button", {
+              cls: "hub-progress-bar-btn",
+              attr: {
+                type: "button",
+                title: `${row.badge.label} · Click to cycle status`,
+                "aria-label": `Progress ${row.badge.label}. Click to cycle status.`,
+              },
+            });
+            const track = barBtn.createDiv({ cls: "hub-progress-track" });
             const fill = track.createDiv({ cls: `hub-progress-fill is-${row.badge.tone}` });
             fill.style.width = `${row.badge.pct}%`;
+            barBtn.onclick = (e) => {
+              e.stopPropagation();
+              this.handlers.onCycleStatus(row.id, nextStatus(row.status));
+            };
+          } else {
+            if (row.badge.pct !== null) {
+              const track = progWrap.createDiv({ cls: "hub-progress-track" });
+              const fill = track.createDiv({ cls: `hub-progress-fill is-${row.badge.tone}` });
+              fill.style.width = `${row.badge.pct}%`;
+            }
+            const pill = progWrap.createEl("button", {
+              cls: `hub-status-pill is-${row.badge.tone}`,
+              text: row.badge.label,
+              attr: { title: `Status: ${row.status}. Click to cycle.` },
+            });
+            pill.onclick = (e) => {
+              e.stopPropagation();
+              this.handlers.onCycleStatus(row.id, nextStatus(row.status));
+            };
           }
-          const pill = progWrap.createEl("button", {
-            cls: `hub-status-pill is-${row.badge.tone}`,
-            text: row.badge.label,
-            attr: { title: `Status: ${row.status}. Click to cycle.` },
-          });
-          pill.onclick = (e) => {
-            e.stopPropagation();
-            this.handlers.onCycleStatus(row.id, nextStatus(row.status));
-          };
           break;
         }
         case "added": {

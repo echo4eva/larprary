@@ -716,6 +716,7 @@ export class GokoView extends ItemView {
           (this.plugin.settings.readerModeDomains ?? []).includes(host),
         onToggleReaderMode: (host) => this.toggleReaderModeDomain(host),
         onSetReading: (id, status, progress) => void this.setReadingState(id, status, progress),
+        showDetailedProgress: () => Boolean(this.plugin.settings.showDetailedProgress),
         onOpenNote: (id) => this.openNote(id),
         onReveal: (id) => this.revealFirstFile(id),
         onDelete: (ids) => this.confirmDelete(ids),
@@ -812,6 +813,12 @@ export class GokoView extends ItemView {
       onSetTableColumnWidths: (widths) => {
         this.plugin.settings.tableColumnWidths = widths;
         void this.plugin.saveSettings();
+      },
+      getShowDetailedProgress: () => Boolean(this.plugin.settings.showDetailedProgress),
+      onSetShowDetailedProgress: (show) => {
+        this.plugin.settings.showDetailedProgress = show;
+        void this.plugin.saveSettings();
+        this.refresh();
       },
       onWallSelectionMode: (enabled) => this.grid?.setSelectionMode(enabled),
       onWallSelectAll: () => this.grid?.selectAll(),

@@ -6492,6 +6492,59 @@ body.hub-col-resizing * {
   gap: 6px;
 }
 
+.hub-progress-cell.is-bar-only {
+  width: 100%;
+}
+
+button.hub-progress-bar-btn {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  max-width: 92px;
+  height: 18px !important;
+  min-height: 18px !important;
+  padding: 0 !important;
+  margin: 0;
+  border: none !important;
+  border-radius: 4px;
+  background: transparent !important;
+  background-image: none !important;
+  box-shadow: none !important;
+  cursor: pointer;
+}
+
+button.hub-progress-bar-btn .hub-progress-track {
+  width: 100%;
+  height: 6px;
+  border-radius: 3px;
+  transition: opacity 120ms ease;
+}
+
+button.hub-progress-bar-btn:hover .hub-progress-track {
+  opacity: 0.8;
+}
+
+.hub-cols-footer {
+  margin-top: 6px;
+  padding-top: 6px;
+  border-top: 1px solid var(--background-modifier-border);
+}
+
+.hub-cols-toggle-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 6px;
+  border-radius: var(--radius-s);
+  font-size: 12px;
+  color: var(--text-normal);
+  cursor: pointer;
+}
+
+.hub-cols-toggle-row:hover {
+  background: var(--background-modifier-hover);
+}
+
 .hub-progress-track {
   width: 44px;
   height: 5px;

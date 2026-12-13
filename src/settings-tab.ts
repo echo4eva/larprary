@@ -408,6 +408,11 @@ export class GokoSettingTab extends PluginSettingTab {
             control: { type: "toggle", key: "openWebInViewer" },
           },
           {
+            name: "Detailed progress",
+            desc: "Show percentage and status text alongside progress bars. Off by default so only the bar is shown.",
+            control: { type: "toggle", key: "showDetailedProgress" },
+          },
+          {
             name: "Websites with Reader Mode (opt-in)",
             desc: "Off by default. Add one domain per line (or right-click any link -> Always use Reader Mode) to auto-enable Reader Mode only on sites you trust.",
             control: {
@@ -869,6 +874,14 @@ export class GokoSettingTab extends PluginSettingTab {
         // is on, so it appears and goes as the switch is flipped.
         settings.gridsFollowFolders = value === true;
         return this.plugin.saveSettings().then(() => this.refreshDomState());
+      }
+      case "showDetailedProgress": {
+        settings.showDetailedProgress = value === true;
+        return this.plugin.saveSettings().then(() => {
+          for (const leaf of this.app.workspace.getLeavesOfType(VIEW_TYPE_GRID)) {
+            if (leaf.view instanceof GokoView) leaf.view.refresh();
+          }
+        });
       }
       case "ytdlpPath":
       case "ffmpegPath": {
