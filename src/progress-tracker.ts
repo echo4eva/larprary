@@ -36,6 +36,8 @@ interface WebviewScrollSample {
 export class ProgressTracker {
   private pending = new Map<string, PendingWrite>();
   private cleanupScroll: (() => void) | null = null;
+  private flushOnDetach: (() => void) | null = null;
+  private attachedView: View | null = null;
   private pollTimer = 0;
   private restoredUrls = new Set<string>();
 
@@ -70,55 +72,75 @@ export class ProgressTracker {
     return null;
   }
 
-  /** Attaches scroll/page tracking whenever the active Obsidian workspace leaf changes. */
+  /** Attaches scroll/page tracking whenever the active Obsidian workspace leaf or its view changes. */
   attachToLeaf(leaf: WorkspaceLeaf | null): void {
-    this.detachCurrent();
-    if (!leaf) return;
+    const nextView = leaf?.view ?? null;
+    if (nextView && nextView === this.attachedView) return;
 
-    const view = leaf.view;
-    if (view instanceof MarkdownView && view.file) {
+    this.detachCurrent();
+    if (!nextView) return;
+    this.attachedView = nextView;
+
+    if (nextView instanceof MarkdownView && nextView.file) {
       const folder = normalizePath(this.clippingsFolder()).replace(/\/+$/, "");
-      if (view.file.path.startsWith(`${folder}/`)) {
-        this.watchMarkdown(view);
+      if (nextView.file.path.startsWith(`${folder}/`)) {
+        this.watchMarkdown(nextView);
       }
       return;
     }
 
-    const viewType = view.getViewType();
+    const viewType = nextView.getViewType();
     if (viewType === "pdf") {
-      const file = (view as unknown as { file?: TFile }).file;
+      const file = (nextView as unknown as { file?: TFile }).file;
       if (file instanceof TFile) {
         const clippingPath = this.findClippingForAttachment(file.path);
-        if (clippingPath) this.watchPdf(view.containerEl, clippingPath);
+        if (clippingPath) this.watchPdf(nextView.containerEl, clippingPath);
       }
       return;
     }
 
     if (viewType === "webviewer") {
-      this.watchWebViewer(view);
+      this.watchWebViewer(nextView);
     }
   }
 
   /** Called by the built-in EPUB reader, Web Viewer tracker, or manual progress controls. */
-  recordProgress(clippingPath: string, fraction: number, cfi?: string): void {
+  recordProgress(clippingPath: string, fraction: number, cfi?: string, immediate = false): void {
     const clamped = Math.max(0, Math.min(1, fraction));
     const prev = this.pending.get(clippingPath);
     if (prev) window.clearTimeout(prev.timer);
 
+    if (immediate) {
+      this.pending.delete(clippingPath);
+      void this.flush(clippingPath, clamped, cfi);
+      return;
+    }
+
     const timer = window.setTimeout(() => {
       this.pending.delete(clippingPath);
       void this.flush(clippingPath, clamped, cfi);
-    }, 1800);
+    }, 1000);
     this.pending.set(clippingPath, { timer, fraction: clamped, cfi });
   }
 
   dispose(): void {
     this.detachCurrent();
-    for (const entry of this.pending.values()) window.clearTimeout(entry.timer);
+    this.flushAllPending();
+  }
+
+  private flushAllPending(): void {
+    for (const [path, entry] of this.pending.entries()) {
+      window.clearTimeout(entry.timer);
+      void this.flush(path, entry.fraction, entry.cfi);
+    }
     this.pending.clear();
   }
 
   private detachCurrent(): void {
+    this.flushOnDetach?.();
+    this.flushOnDetach = null;
+    this.flushAllPending();
+    this.attachedView = null;
     if (this.cleanupScroll) {
       this.cleanupScroll();
       this.cleanupScroll = null;
@@ -138,20 +160,22 @@ export class ProgressTracker {
       view.containerEl.querySelector<HTMLElement>(".cm-scroller");
     if (!scroller) return;
 
-    const onScroll = () => {
+    const sample = (immediate = false) => {
       const max = scroller.scrollHeight - scroller.clientHeight;
       if (max <= 40) return;
       const fraction = scroller.scrollTop / max;
-      if (fraction >= 0.03) this.recordProgress(path, fraction);
+      if (fraction >= 0.03) this.recordProgress(path, fraction, undefined, immediate);
     };
 
+    const onScroll = () => sample(false);
     scroller.addEventListener("scroll", onScroll, { passive: true });
     this.cleanupScroll = () => scroller.removeEventListener("scroll", onScroll);
+    this.flushOnDetach = () => sample(true);
   }
 
   private watchPdf(container: HTMLElement, clippingPath: string): void {
     let lastFraction = -1;
-    const sample = () => {
+    const sample = (immediate = false) => {
       const pageInput = container.querySelector<HTMLInputElement>("input.pdf-page-input");
       const totalEl = container.querySelector<HTMLElement>(".pdf-page-numbers");
       if (pageInput && totalEl) {
@@ -160,9 +184,9 @@ export class ProgressTracker {
         const total = m ? Number(m[1]) : 0;
         if (cur > 0 && total > 0) {
           const frac = cur / total;
-          if (Math.abs(frac - lastFraction) >= 0.02) {
+          if (immediate || Math.abs(frac - lastFraction) >= 0.02) {
             lastFraction = frac;
-            this.recordProgress(clippingPath, frac);
+            this.recordProgress(clippingPath, frac, undefined, immediate);
           }
           return;
         }
@@ -172,20 +196,49 @@ export class ProgressTracker {
       const max = scroller.scrollHeight - scroller.clientHeight;
       if (max <= 40) return;
       const frac = scroller.scrollTop / max;
-      if (Math.abs(frac - lastFraction) >= 0.03) {
+      if (immediate || Math.abs(frac - lastFraction) >= 0.03) {
         lastFraction = frac;
-        this.recordProgress(clippingPath, frac);
+        this.recordProgress(clippingPath, frac, undefined, immediate);
       }
     };
-    this.pollTimer = window.setInterval(sample, 2000);
+    this.pollTimer = window.setInterval(() => sample(false), 1500);
+    this.flushOnDetach = () => sample(true);
+  }
+
+  /**
+   * Finds any visible DOM scroll container inside Web Viewer when Obsidian's
+   * Reader Mode renders locally outside the `<webview>`.
+   */
+  private findReaderScroller(container: HTMLElement): HTMLElement | null {
+    const preferred = container.querySelector<HTMLElement>(
+      ".webviewer-reader, .webview-reader, .markdown-reading-view .markdown-preview-view, .markdown-preview-view"
+    );
+    if (preferred && preferred.offsetParent !== null && preferred.scrollHeight - preferred.clientHeight > 40) {
+      return preferred;
+    }
+    const candidates = Array.from(container.querySelectorAll<HTMLElement>("div, main, article, section"));
+    let best: HTMLElement | null = null;
+    let bestOverflow = 40;
+    for (const el of candidates) {
+      if (el.offsetParent === null) continue;
+      if (el.querySelector("webview")) continue;
+      const overflow = el.scrollHeight - el.clientHeight;
+      if (overflow <= bestOverflow) continue;
+      const style = el.win.getComputedStyle(el);
+      if (style.overflowY === "auto" || style.overflowY === "scroll") {
+        best = el;
+        bestOverflow = overflow;
+      }
+    }
+    return best;
   }
 
   /**
    * Tracks reading progress inside Obsidian's built-in Web Viewer tab:
    * - Matches the live URL back to the exact clipping in the Hub (so clicking
    *   away to another site never overwrites the original clipping's progress).
-   * - Uses content-boundary detection (ignoring header, nav, footer, comments)
-   *   inside `<webview>` AND handles Obsidian's native Reader Mode container.
+   * - Supports both native Reader Mode containers and live Electron `<webview>`
+   *   (with content-boundary detection ignoring header, nav, footer, comments).
    * - Restores saved scroll position once when reopening a partially read link.
    */
   private watchWebViewer(view: View): void {
@@ -202,34 +255,39 @@ export class ProgressTracker {
       }
     };
 
-    const sample = async (): Promise<void> => {
-      if (inFlight || !view.containerEl.isConnected) return;
+    const sample = async (immediate = false): Promise<void> => {
+      if ((inFlight && !immediate) || !view.containerEl.isConnected) return;
       inFlight = true;
       try {
+        const webview = view.containerEl.querySelector<ElectronWebviewEl>("webview");
+        const webviewVisible =
+          Boolean(webview) &&
+          webview!.offsetParent !== null &&
+          view.containerEl.win.getComputedStyle(webview!).display !== "none";
+
         // 1. Check if Obsidian's built-in Reader Mode rendered a local DOM container.
-        const readerScroller = view.containerEl.querySelector<HTMLElement>(
-          ".webviewer-reader, .webview-reader, .markdown-reading-view .markdown-preview-view"
-        );
+        const readerScroller = !webviewVisible
+          ? this.findReaderScroller(view.containerEl)
+          : view.containerEl.querySelector<HTMLElement>(".webviewer-reader, .webview-reader");
         if (readerScroller && readerScroller.offsetParent !== null) {
-          const url = viewStateUrl();
+          const url = viewStateUrl() || webview?.getURL?.() || "";
           const clippingPath = this.findClippingForUrl(url);
           if (clippingPath) {
             const max = readerScroller.scrollHeight - readerScroller.clientHeight;
             if (max > 40) {
               const frac = Math.max(0, Math.min(1, readerScroller.scrollTop / max));
               const key = `${clippingPath}:reader`;
-              if (key !== lastKey || Math.abs(frac - lastFraction) >= 0.02) {
+              if (immediate || key !== lastKey || Math.abs(frac - lastFraction) >= 0.02) {
                 lastKey = key;
                 lastFraction = frac;
-                if (frac >= 0.03) this.recordProgress(clippingPath, frac);
+                if (frac >= 0.03) this.recordProgress(clippingPath, frac, undefined, immediate);
               }
             }
           }
           return;
         }
 
-        // 2. Live Electron `<webview>`: detect true main-article bounds & scroll fraction.
-        const webview = view.containerEl.querySelector<ElectronWebviewEl>("webview");
+        // 2. Live Electron `<webview>` (works for normal pages AND Reader Mode rendered inside webview).
         if (!webview || typeof webview.executeJavaScript !== "function") return;
 
         const raw = (await webview.executeJavaScript(
@@ -264,10 +322,10 @@ export class ProgressTracker {
           raw.contentTop,
           raw.contentHeight
         );
-        if (restoreKey !== lastKey || Math.abs(frac - lastFraction) >= 0.02) {
+        if (immediate || restoreKey !== lastKey || Math.abs(frac - lastFraction) >= 0.02) {
           lastKey = restoreKey;
           lastFraction = frac;
-          if (frac >= 0.03) this.recordProgress(clippingPath, frac);
+          if (frac >= 0.03) this.recordProgress(clippingPath, frac, undefined, immediate);
         }
       } catch {
         // Ignore transient webview errors while a page is still navigating or loading.
@@ -276,7 +334,12 @@ export class ProgressTracker {
       }
     };
 
-    this.pollTimer = window.setInterval(() => void sample(), 1800);
+    const onCaptureScroll = () => void sample(false);
+    view.containerEl.addEventListener("scroll", onCaptureScroll, { passive: true, capture: true });
+    this.cleanupScroll = () =>
+      view.containerEl.removeEventListener("scroll", onCaptureScroll, { capture: true });
+    this.pollTimer = window.setInterval(() => void sample(false), 1200);
+    this.flushOnDetach = () => void sample(true);
   }
 
   private async flush(clippingPath: string, fraction: number, cfi?: string): Promise<void> {
@@ -298,6 +361,7 @@ export class ProgressTracker {
         fm.progress = next.progress;
         if (cfi) fm.epub_cfi = cfi;
       });
+      await this.index.handleModify(file);
     } catch {
       // Ignore write conflicts during background sync.
     }

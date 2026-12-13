@@ -277,6 +277,13 @@ export default class GokoPlugin extends Plugin {
         this.progressTracker.attachToLeaf(leaf);
       })
     );
+    // Freshly opened tabs fire active-leaf-change while still "empty", before
+    // setViewState turns them into "webviewer" / "pdf" / "markdown".
+    this.registerEvent(
+      this.app.workspace.on("layout-change", () => {
+        this.progressTracker.attachToLeaf(this.app.workspace.activeLeaf);
+      })
+    );
     // obsidian://goko?url=… — the share-sheet route in. An iOS Shortcut
     // hands the shared link straight here, so clipping from another app
     // never touches the clipboard. Prose around the link is tolerated
