@@ -100,7 +100,7 @@ export class HubTableView {
   private visibleNoteByUrl = new Map<string, NoteLinkEntry>();
   private notesSortCol: "recent" | "title" | "source" | "note" = "recent";
   private notesSortDir: "asc" | "desc" = "desc";
-  private notesColWidths: Partial<Record<"link" | "source" | "note" | "action", number>> = {};
+  private notesColWidths: Partial<Record<"link" | "source" | "note", number>> = {};
   private wallSelectionMode = false;
   private wallSelectedCount = 0;
   private wallTotalCount = 0;
@@ -1412,7 +1412,7 @@ export class HubTableView {
       };
     }
 
-    type NotesColId = "link" | "source" | "note" | "action";
+    type NotesColId = "link" | "source" | "note";
     const noteCols: Array<{
       id: NotesColId;
       label: string;
@@ -1422,7 +1422,6 @@ export class HubTableView {
       { id: "link", label: "Link", cls: "hub-col-title", sortKey: "title" },
       { id: "source", label: "Source", cls: "hub-col-source", sortKey: "source" },
       { id: "note", label: "From Note", cls: "hub-col-note", sortKey: "note" },
-      { id: "action", label: "Library", cls: "hub-col-action" },
     ];
     const colEls = new Map<NotesColId, HTMLElement>();
     const thEls = new Map<NotesColId, HTMLElement>();
@@ -1513,7 +1512,7 @@ export class HubTableView {
     this.mountVirtualTable(
       tbody,
       filtered.length,
-      4 + (showCheckboxes ? 1 : 0),
+      3 + (showCheckboxes ? 1 : 0),
       (i, targetBody) => this.paintNoteLinkRow(targetBody, filtered[i], showCheckboxes),
       preserveScrollTop
     );
@@ -1654,7 +1653,8 @@ export class HubTableView {
       mobileMeta.createSpan({ text: firstOcc.noteTitle });
     }
 
-    const openBtn = wrap.createEl("button", {
+    const actions = wrap.createDiv({ cls: "hub-row-actions" });
+    const openBtn = actions.createEl("button", {
       cls: "hub-open-btn",
       text: "Open",
       attr: { title: "Open in Obsidian (⌘/Alt+click for default browser)" },
@@ -1663,6 +1663,31 @@ export class HubTableView {
       e.stopPropagation();
       this.handlers.onOpenNoteLinkUrl(entry.url, e.metaKey || e.ctrlKey || e.altKey || e.shiftKey);
     };
+
+    if (entry.savedPath) {
+      const savedPath = entry.savedPath;
+      const savedBtn = actions.createEl("button", {
+        cls: "hub-save-btn is-saved-link",
+        text: "Saved",
+        attr: { title: "Already in Library, click to view" },
+      });
+      savedBtn.onclick = (e) => {
+        e.stopPropagation();
+        this.handlers.onSelectSavedClipping(savedPath);
+      };
+    } else {
+      const saveBtn = actions.createEl("button", {
+        cls: "hub-save-btn",
+        text: "+ Save",
+        attr: { title: "Save into Library" },
+      });
+      saveBtn.onclick = (e) => {
+        e.stopPropagation();
+        saveBtn.disabled = true;
+        saveBtn.setText("Saving...");
+        this.handlers.onSaveNoteLink(entry.url);
+      };
+    }
 
     // 2. Domain
     const tdSrc = tr.createEl("td", { cls: "hub-col-source" });
@@ -1683,33 +1708,6 @@ export class HubTableView {
         e.preventDefault();
         e.stopPropagation();
         this.handlers.onJumpToNote(firstOcc.notePath, firstOcc.line);
-      };
-    }
-
-    // 4. + Save to Hub or Saved pill
-    const tdAct = tr.createEl("td", { cls: "hub-col-action" });
-    if (entry.savedPath) {
-      const savedPath = entry.savedPath;
-      const savedBtn = tdAct.createEl("button", {
-        cls: "hub-status-pill is-green",
-        text: "Saved",
-        attr: { title: "Already in Library, click to view" },
-      });
-      savedBtn.onclick = (e) => {
-        e.stopPropagation();
-        this.handlers.onSelectSavedClipping(savedPath);
-      };
-    } else {
-      const saveBtn = tdAct.createEl("button", {
-        cls: "hub-save-btn",
-        text: "+ Save",
-        attr: { title: "Save into Library" },
-      });
-      saveBtn.onclick = (e) => {
-        e.stopPropagation();
-        saveBtn.disabled = true;
-        saveBtn.setText("Saving...");
-        this.handlers.onSaveNoteLink(entry.url);
       };
     }
   }

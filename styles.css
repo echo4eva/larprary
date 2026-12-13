@@ -6348,7 +6348,9 @@ body.hub-col-resizing * {
 .hub-col-progress { width: 15%; }
 .hub-col-added { width: 10%; }
 .hub-col-note { width: 22%; }
-.hub-col-action { width: 14%; }
+.hub-notes-table .hub-col-title { width: 56%; }
+.hub-notes-table .hub-col-source { width: 20%; }
+.hub-notes-table .hub-col-note { width: 24%; }
 
 .hub-row {
   height: 34px;
@@ -6430,6 +6432,13 @@ tr.hub-vspacer td {
   margin-top: 2px;
 }
 
+.hub-row-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
 .hub-table-root button.hub-open-btn {
   flex-shrink: 0;
   height: 22px;
@@ -6442,6 +6451,7 @@ tr.hub-vspacer td {
   color: var(--text-normal) !important;
   cursor: pointer;
   opacity: 0;
+  pointer-events: none;
   transition:
     opacity 120ms ease,
     background-color 120ms ease,
@@ -6460,6 +6470,30 @@ tr.hub-vspacer td {
 .hub-row.is-selected .hub-open-btn,
 .hub-open-btn:focus-visible {
   opacity: 1;
+  pointer-events: auto;
+}
+
+/* From Notes inline Open + Save actions appear strictly on row hover */
+.hub-notes-table .hub-row .hub-open-btn,
+.hub-notes-table .hub-row .hub-save-btn {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.hub-notes-table .hub-row:hover .hub-open-btn,
+.hub-notes-table .hub-row:hover .hub-save-btn,
+.hub-notes-table .hub-row .hub-open-btn:focus-visible,
+.hub-notes-table .hub-row .hub-save-btn:focus-visible {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+@media (hover: none) {
+  .hub-notes-table .hub-row .hub-open-btn,
+  .hub-notes-table .hub-row .hub-save-btn {
+    opacity: 1;
+    pointer-events: auto;
+  }
 }
 
 .hub-source-text,
@@ -6791,10 +6825,15 @@ button.hub-progress-bar-btn:hover .hub-progress-track {
   color: var(--text-normal) !important;
   cursor: pointer;
   transition:
+    opacity 120ms ease,
     background-color 120ms ease,
     border-color 120ms ease,
     color 120ms ease;
   box-shadow: none !important;
+}
+
+.hub-table-root button.hub-save-btn.is-saved-link {
+  color: var(--color-green, #16a34a) !important;
 }
 
 .hub-table-root button.hub-save-btn:hover {
