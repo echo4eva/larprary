@@ -1,3 +1,4 @@
+import type { GridColor } from "./spaces";
 import type { TileModel } from "./tile";
 
 /**
@@ -21,13 +22,54 @@ export type FolderWidth = 1 | 2 | 3;
 export const FOLDER_WIDTHS: readonly FolderWidth[] = [1, 2, 3];
 
 export interface FolderSpace {
-  /** Identity and display both. This is the value written to `folder:`. */
+  /** Identity and display both. Supports nested paths like "Papers/AI" written to `folder:`. */
   name: string;
   /** A lucide icon id. */
   icon: string;
+  /** Optional icon color (named Obsidian color or #rrggbb hex). Inherits parent color if omitted. */
+  color?: GridColor;
   /** The grid this folder sits on. "" is home, as it is in `grid:`. */
   grid: string;
   width: FolderWidth;
+}
+
+/** Leaf display name of a possibly nested folder path ("Papers/AI" -> "AI"). */
+export function folderLeafName(path: string): string {
+  const parts = path.split("/").filter(Boolean);
+  return parts[parts.length - 1] ?? path;
+}
+
+/** Parent folder path of a nested folder ("Papers/AI" -> "Papers", "Papers" -> ""). */
+export function folderParentPath(path: string): string {
+  const idx = path.lastIndexOf("/");
+  return idx > 0 ? path.slice(0, idx) : "";
+}
+
+/** Depth of a nested folder (1 for top-level child "Papers", 2 for "Papers/AI", etc.). */
+export function folderDepth(path: string): number {
+  return Math.max(1, path.split("/").filter(Boolean).length);
+}
+
+/** Orders folders into a clean parent-before-children tree order while preserving sibling order. */
+export function orderFoldersTree<T extends { folder: FolderSpace }>(items: readonly T[]): T[] {
+  const byParent = new Map<string, T[]>();
+  const allNames = new Set(items.map((i) => i.folder.name));
+  for (const item of items) {
+    const parent = folderParentPath(item.folder.name);
+    const key = parent && allNames.has(parent) ? parent : "";
+    const list = byParent.get(key) ?? [];
+    list.push(item);
+    byParent.set(key, list);
+  }
+  const out: T[] = [];
+  const walk = (parentKey: string): void => {
+    for (const item of byParent.get(parentKey) ?? []) {
+      out.push(item);
+      walk(item.folder.name);
+    }
+  };
+  walk("");
+  return out;
 }
 
 export interface FolderTileModel {

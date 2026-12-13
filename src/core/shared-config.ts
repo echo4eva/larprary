@@ -206,7 +206,9 @@ function readFolder(value: unknown): FolderSpace | null {
   if (typeof folder.grid !== "string") return null;
   const width = readFolderWidth(folder.width);
   if (width === null) return null;
-  return { name: folder.name, icon: folder.icon, grid: folder.grid, width };
+  const out: FolderSpace = { name: folder.name, icon: folder.icon, grid: folder.grid, width };
+  if (isGridColor(folder.color)) out.color = folder.color;
+  return out;
 }
 
 function strings(value: unknown): string[] | null {

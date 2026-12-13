@@ -625,34 +625,28 @@ export class Inspector {
    */
   private paintPlace(host: HTMLElement, models: TileModel[]): void {
     const ids = models.map((model) => model.id);
-    const grids = new Set(models.map((model) => model.record.grid || ""));
-    const folders = new Set(models.map((model) => model.record.folder || ""));
+    const places = new Set(
+      models.map((model) => {
+        const g = model.record.grid || "";
+        const f = model.record.folder || "";
+        if (g && f) return `${g} / ${f}`;
+        return g || f || "";
+      })
+    );
 
-    const row = (
-      label: string,
-      values: Set<string>,
-      fallback: string,
-      open: (x: number, y: number) => void
-    ): void => {
-      const block = host.createDiv({ cls: "goko-detail-field is-editable" });
-      block.createDiv({ cls: "goko-detail-label", text: label });
-      const chips = block.createDiv({ cls: "goko-detail-chips" });
-      const text =
-        values.size > 1
-          ? "Mixed"
-          : [...values][0] || fallback;
-      const chip = chips.createEl("button", {
-        cls: text === fallback ? "goko-detail-chip is-empty" : "goko-detail-chip",
-        text,
-      });
-      chip.onclick = () => {
-        const rect = chip.getBoundingClientRect();
-        open(rect.left, rect.bottom + 4);
-      };
+    const block = host.createDiv({ cls: "goko-detail-field is-editable" });
+    block.createDiv({ cls: "goko-detail-label", text: "Category" });
+    const chips = block.createDiv({ cls: "goko-detail-chips" });
+    const fallback = "Inbox…";
+    const text = places.size > 1 ? "Mixed" : [...places][0] || fallback;
+    const chip = chips.createEl("button", {
+      cls: text === fallback ? "goko-detail-chip is-empty" : "goko-detail-chip",
+      text,
+    });
+    chip.onclick = () => {
+      const rect = chip.getBoundingClientRect();
+      this.handlers.onMoveToGrid(ids, rect.left, rect.bottom + 4);
     };
-
-    row("Category", grids, "Unfiled…", (x, y) => this.handlers.onMoveToGrid(ids, x, y));
-    row("Folder", folders, "Loose…", (x, y) => this.handlers.onMoveToFolder(ids, x, y));
   }
 
   /**

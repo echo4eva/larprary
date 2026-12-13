@@ -11,7 +11,8 @@ import {
   railDrop,
   sidebarVisible,
 } from "./core/sidebar";
-import { HOME_TINT, gridTint } from "./core/spaces";
+import { HOME_TINT, gridColorVar, gridTint } from "./core/spaces";
+import { folderDepth, folderLeafName, orderFoldersTree } from "./core/folders";
 import { attachTip } from "./core/tip";
 
 /**
@@ -173,9 +174,14 @@ export class Sidebar {
   rename(grid: string, folder: string | null, commit: (name: string) => Promise<boolean>): boolean {
     if (!this.shown) return false;
     if (folder) this.folded.delete(grid);
-    this.renaming = { grid, folder, value: folder ?? grid, commit };
+    this.renaming = { grid, folder, value: folder ? folderLeafName(folder) : grid, commit };
     this.render();
     return this.list.querySelector(".goko-sidebar-rename") !== null;
+  }
+
+  /** Unfolds a category so newly created nested categories are immediately visible. */
+  expand(grid: string): void {
+    if (this.folded.delete(grid)) this.render();
   }
 
   /** Where a row is on screen, for a panel opened beside it. */
@@ -424,10 +430,16 @@ export class Sidebar {
     if (!options.home) this.makeMovable(row, { kind: entry.smart ? "view" : "grid", grid: name });
 
     if (this.folded.has(name)) return;
-    for (const held of folders) {
+    const orderedFolders = orderFoldersTree(folders);
+    for (const held of orderedFolders) {
+      const depth = folderDepth(held.folder.name);
       const sub = this.list.createEl("button", { cls: "goko-sidebar-row is-folder" });
       sub.dataset.grid = name;
       sub.dataset.folder = held.folder.name;
+      if (depth > 1) {
+        sub.addClass("is-nested-deep");
+        sub.style.setProperty("--hub-depth", String(depth));
+      }
       if (name === this.active && held.folder.name === this.activeFolder && !this.showingAll && !this.showingFromNotes) {
         sub.addClass("is-on");
       }
@@ -437,11 +449,11 @@ export class Sidebar {
       sub.createSpan({ cls: "goko-sidebar-elbow" });
       const folderGlyph = sub.createSpan({ cls: "goko-sidebar-glyph" });
       setIcon(folderGlyph, held.folder.icon || "folder");
-      folderGlyph.style.color = color;
+      folderGlyph.style.color = gridColorVar(held.folder.color) || color;
       if (this.renaming && this.renaming.grid === name && this.renaming.folder === held.folder.name) {
         this.nameField(sub);
       } else {
-        sub.createSpan({ cls: "goko-sidebar-name", text: held.folder.name });
+        sub.createSpan({ cls: "goko-sidebar-name", text: folderLeafName(held.folder.name) });
       }
       sub.createSpan({
         cls: "goko-sidebar-count",

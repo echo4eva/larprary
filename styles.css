@@ -7215,6 +7215,30 @@ input[type="range"].hub-inspector-slider {
   color: var(--text-normal);
 }
 
+/* Table row drag-and-drop visual feedback & multi-depth nested sidebar categories */
+.hub-row.is-dragging {
+  opacity: 0.45;
+}
+
+.hub-drag-badge {
+  position: fixed;
+  top: -999px;
+  left: -999px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: var(--interactive-accent);
+  color: var(--text-on-accent);
+  font-size: 12px;
+  font-weight: 600;
+  font-family: var(--font-interface);
+  box-shadow: var(--shadow-s);
+  pointer-events: none;
+}
+
+.goko-sidebar-row.is-folder.is-nested-deep {
+  padding-left: calc(var(--goko-rail-pad) + (var(--hub-depth, 1) - 1) * 14px + var(--goko-rail-indent));
+}
+
 /* Unify inspector & detail panel typography with Obsidian's clean UI font (override Goko's monospace) */
 .goko-inspector,
 .goko-inspector .goko-detail-label,

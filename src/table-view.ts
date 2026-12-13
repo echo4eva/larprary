@@ -1,4 +1,5 @@
 import { setIcon } from "obsidian";
+import { DRAG_TYPE } from "./core/drag";
 import { matchesScanFolders } from "./core/note-links";
 import type { NoteLinkEntry } from "./core/note-links";
 import { nextStatus } from "./core/reading";
@@ -49,6 +50,7 @@ export interface TableViewHandlers {
   onWallSelectionMode?: (enabled: boolean) => void;
   onWallSelectAll?: () => void;
   onWallClearSelection?: () => void;
+  onDragLifted?: (lifted: boolean) => void;
 }
 
 /**
@@ -766,6 +768,32 @@ export class HubTableView {
     const tr = tbody.createEl("tr", { cls: "hub-row" });
     const isSelected = this.selectedIds.has(row.id);
     if (isSelected) tr.addClass("is-selected");
+
+    // Drag single or multi-selected rows straight onto any category/nested category in the left sidebar
+    tr.draggable = true;
+    tr.ondragstart = (e: DragEvent) => {
+      if (!e.dataTransfer) return;
+      const dragIds =
+        this.selectedIds.has(row.id) && this.selectedIds.size > 1
+          ? [...this.selectedIds]
+          : [row.id];
+      e.dataTransfer.setData(DRAG_TYPE, dragIds.join("\n"));
+      e.dataTransfer.effectAllowed = "move";
+      tr.addClass("is-dragging");
+      if (dragIds.length > 1) {
+        const ghost = this.root.doc.body.createDiv({
+          cls: "hub-drag-badge",
+          text: `${dragIds.length} items`,
+        });
+        e.dataTransfer.setDragImage(ghost, -10, -10);
+        window.setTimeout(() => ghost.remove(), 0);
+      }
+      this.handlers.onDragLifted?.(true);
+    };
+    tr.ondragend = () => {
+      tr.removeClass("is-dragging");
+      this.handlers.onDragLifted?.(false);
+    };
 
     const toggleRow = (range: boolean, additive: boolean): void => {
       if (range && this.lastAnchorId && this.visibleIds.includes(this.lastAnchorId)) {

@@ -57,7 +57,18 @@ import { pdfPathOf } from "./core/pdf";
 import { previewNotice } from "./core/preview-route";
 import type { MenuItem } from "./context-menu";
 import type { FoldersController, GridsController } from "./grid-sheets";
-import { FOLDER_WIDTHS, folderTileId, newFolderName, partitionWall, planFolderMove, validateFolderName } from "./core/folders";
+import {
+  FOLDER_WIDTHS,
+  folderDepth,
+  folderLeafName,
+  folderParentPath,
+  folderTileId,
+  newFolderName,
+  orderFoldersTree,
+  partitionWall,
+  planFolderMove,
+  validateFolderName,
+} from "./core/folders";
 import { resolveLook } from "./core/look";
 import { slotCandidates, surveyProperties } from "./core/facet-catalog";
 import type { GridLook, ResolvedLook } from "./core/look";
@@ -800,6 +811,7 @@ export class GokoView extends ItemView {
       onWallSelectionMode: (enabled) => this.grid?.setSelectionMode(enabled),
       onWallSelectAll: () => this.grid?.selectAll(),
       onWallClearSelection: () => this.grid?.clearSelection(),
+      onDragLifted: (lifted) => this.sidebar?.setDropHint(lifted),
     });
 
     this.unsubNoteLinks = this.plugin.noteLinks.onChange(() => {
@@ -1869,22 +1881,46 @@ export class GokoView extends ItemView {
       nowhere to go is the reason: the way out of a wall with one grid on it
       is to make the second one from here. */
   private gridMoveRows(ids: string[]): MenuItem[] {
-    const grids = this.allGrids();
-    return [
-      ...grids.map((grid) => ({
-        icon: grid.icon,
-        label: grid.name,
-        onSelect: () => void this.moveTo(ids, grid.name),
-      })),
-      {
-        icon: "plus",
-        label: "New category\u2026",
-        divider: true,
-        // Moved rather than followed: the clippings leave this wall, and the
-        // notice says where they went, which is how every other move reads.
-        onSelect: () => this.promptNewGrid((saved) => void this.moveTo(ids, saved.name)),
-      },
-    ];
+    const homeName = this.plugin.settings.homeGridName;
+    const manualGrids = this.plugin.settings.grids.filter((g) => !isSmartGrid(g));
+    const rows: MenuItem[] = [];
+
+    const appendTree = (gridName: string, gridKey: string, icon: string, color?: string): void => {
+      rows.push({
+        icon,
+        label: gridName,
+        tint: gridColorVar(color),
+        onSelect: () => void this.moveTo(ids, gridName, ""),
+      });
+      const nested = orderFoldersTree(
+        this.plugin.settings.folders
+          .filter((f) => f.grid === gridKey)
+          .map((folder) => ({ folder }))
+      );
+      for (const { folder } of nested) {
+        const depth = folderDepth(folder.name);
+        const indent = "\u00a0\u00a0".repeat(depth);
+        rows.push({
+          icon: folder.icon || "folder",
+          label: `${indent}\u21b3 ${folderLeafName(folder.name)}`,
+          tint: gridColorVar(folder.color) || gridColorVar(color),
+          onSelect: () => void this.moveTo(ids, gridName, folder.name),
+        });
+      }
+    };
+
+    appendTree(homeName, "", this.plugin.settings.homeGridIcon || "inbox");
+    for (const g of manualGrids) {
+      appendTree(g.name, g.name, g.icon || "layout-grid", g.color);
+    }
+
+    rows.push({
+      icon: "plus",
+      label: "New category\u2026",
+      divider: true,
+      onSelect: () => this.promptNewGrid((saved) => void this.moveTo(ids, saved.name)),
+    });
+    return rows;
   }
 
   /** The folders here, ending in New folder, which takes the selection with it. */
@@ -3936,30 +3972,59 @@ export class GokoView extends ItemView {
       }
     });
 
-    // Move to category (works for 1 or N items)
+    // Unified Move to menu: Inbox + all categories and nested subcategories in one tree
     const homeName = this.plugin.settings.homeGridName;
     const manualGrids = this.plugin.settings.grids.filter((g) => !isSmartGrid(g));
-    const gridSet = new Set(models.map((m) => m.record.grid || homeName));
-    const sharedGrid = gridSet.size === 1 ? [...gridSet][0] : null;
+    const placeSet = new Set(
+      models.map((m) => `${m.record.grid || homeName}::${m.record.folder || ""}`)
+    );
+    const sharedPlace = placeSet.size === 1 ? [...placeSet][0] : null;
     menu.addItem((item) => {
-      item.setTitle("Move to category").setIcon("folder-input");
+      item.setTitle("Move to").setIcon("folder-input");
       const sub = (item as unknown as { setSubmenu?: () => Menu }).setSubmenu?.();
       if (sub) {
-        sub.addItem((s) =>
-          s
-            .setTitle(homeName)
-            .setIcon("inbox")
-            .setChecked(sharedGrid === homeName)
-            .onClick(() => void this.moveTo(validIds, homeName))
-        );
-        for (const g of manualGrids) {
-          sub.addItem((s) =>
-            s
-              .setTitle(g.name)
-              .setIcon(g.icon || "layout-grid")
-              .setChecked(sharedGrid === g.name)
-              .onClick(() => void this.moveTo(validIds, g.name))
+        const addTarget = (
+          gridName: string,
+          gridKey: string,
+          icon: string,
+          color?: string
+        ): void => {
+          sub.addItem((s) => {
+            s.setTitle(gridName)
+              .setIcon(icon)
+              .setChecked(sharedPlace === `${gridName}::`)
+              .onClick(() => void this.moveTo(validIds, gridName, ""));
+            const tint = gridColorVar(color);
+            if (tint) {
+              const iconEl = (s as unknown as { iconEl?: HTMLElement }).iconEl;
+              if (iconEl) iconEl.style.color = tint;
+            }
+          });
+          const nested = orderFoldersTree(
+            this.plugin.settings.folders
+              .filter((f) => f.grid === gridKey)
+              .map((folder) => ({ folder }))
           );
+          for (const { folder } of nested) {
+            const depth = folderDepth(folder.name);
+            const indent = "\u00a0\u00a0".repeat(depth);
+            sub.addItem((s) => {
+              s.setTitle(`${indent}\u21b3 ${folderLeafName(folder.name)}`)
+                .setIcon(folder.icon || "folder")
+                .setChecked(sharedPlace === `${gridName}::${folder.name}`)
+                .onClick(() => void this.moveTo(validIds, gridName, folder.name));
+              const tint = gridColorVar(folder.color) || gridColorVar(color);
+              if (tint) {
+                const iconEl = (s as unknown as { iconEl?: HTMLElement }).iconEl;
+                if (iconEl) iconEl.style.color = tint;
+              }
+            });
+          }
+        };
+
+        addTarget(homeName, "", this.plugin.settings.homeGridIcon || "inbox");
+        for (const g of manualGrids) {
+          addTarget(g.name, g.name, g.icon || "layout-grid", g.color);
         }
         sub.addSeparator();
         sub.addItem((s) =>
@@ -3972,38 +4037,6 @@ export class GokoView extends ItemView {
         item.onClick(() => this.showNativeMenu(this.gridMoveRows(validIds), x, y));
       }
     });
-
-    // Move to folder inside shared category (or active category when all selected live there)
-    const folderGridName = sharedGrid ?? (this.canFile() ? this.activeGrid().name : null);
-    if (folderGridName) {
-      const gridKey = folderGridName === homeName ? "" : folderGridName;
-      const folders = this.plugin.settings.folders.filter((f) => f.grid === gridKey);
-      const folderSet = new Set(models.map((m) => m.record.folder || ""));
-      const sharedFolder = folderSet.size === 1 ? [...folderSet][0] : null;
-      if (folders.length > 0) {
-        menu.addItem((item) => {
-          item.setTitle("Move to folder").setIcon("folder");
-          const sub = (item as unknown as { setSubmenu?: () => Menu }).setSubmenu?.();
-          if (sub) {
-            sub.addItem((s) =>
-              s
-                .setTitle("No folder (loose)")
-                .setChecked(sharedFolder === "")
-                .onClick(() => void this.moveTo(validIds, folderGridName, ""))
-            );
-            for (const f of folders) {
-              sub.addItem((s) =>
-                s
-                  .setTitle(f.name)
-                  .setIcon(f.icon || "folder")
-                  .setChecked(sharedFolder === f.name)
-                  .onClick(() => void this.moveTo(validIds, folderGridName, f.name))
-              );
-            }
-          }
-        });
-      }
-    }
 
     menu.addItem((item) =>
       item
@@ -4480,22 +4513,32 @@ export class GokoView extends ItemView {
     const grid = home ? this.homeGrid() : settings.grids.find((entry) => entry.name === name);
     if (!grid) return;
     const smart = isSmartGrid(grid);
+    const gridKey = home ? "" : name;
 
     const items: MenuItem[] = [
       { icon: "arrow-right", label: "Open", onSelect: () => this.openGridFromRail(name) },
-      ...this.gridEditItems(name).map((item, i) => (i === 0 ? { ...item, divider: true } : item)),
     ];
+    if (!smart) {
+      items.push({
+        icon: "folder-plus",
+        label: "New nested category\u2026",
+        divider: true,
+        onSelect: () => this.openNestedCategoryModal(gridKey, ""),
+      });
+    }
+    if (!home && !smart) {
+      const targets = this.demoteTargetRows(name);
+      items.push({
+        icon: "folder-input",
+        label: "Nest inside\u2026",
+        disabled: targets.length === 0,
+        submenu: targets.length > 0 ? targets : undefined,
+      });
+    }
+    items.push(
+      ...this.gridEditItems(name).map((item, i) => (i === 0 ? { ...item, divider: true } : item))
+    );
     if (!home) {
-      if (!smart) {
-        const targets = this.demoteTargetRows(name);
-        items.push({
-          icon: "folder-input",
-          label: "Make it a folder",
-          divider: true,
-          disabled: targets.length === 0,
-          submenu: targets.length > 0 ? targets : undefined,
-        });
-      }
       items.push({
         icon: "trash-2",
         label: smart ? "Delete view" : "Delete category",
@@ -4600,12 +4643,51 @@ export class GokoView extends ItemView {
     return items;
   }
 
-  /** A folder's menu in the rail, at the pointer. */
+  /** A nested category's menu in the rail, at the pointer (unified with top-level categories). */
   private openRailFolderMenu(gridKey: string, folder: string, x: number, y: number): void {
     const settings = this.plugin.settings;
     const entry = settings.folders.find((f) => f.grid === gridKey && f.name === folder);
     if (!entry) return;
     const gridName = this.gridNameFor(gridKey);
+    const save = (next: FolderSpace): Promise<void> => this.renameFolderDef(entry.name, next);
+
+    const nestTargets: MenuItem[] = [
+      {
+        icon: "arrow-up-left",
+        label: "Top level",
+        onSelect: () => void this.promoteNestedCategory(entry),
+      },
+      ...this.nestedMoveTargetRows(entry).map((row, idx) =>
+        idx === 0 ? { ...row, divider: true } : row
+      ),
+    ];
+
+    const colours: MenuItem[] = [
+      {
+        icon: "circle-off",
+        label: "Inherit parent",
+        detailIcon: entry.color ? undefined : "check",
+        onSelect: () => {
+          const next: FolderSpace = { ...entry };
+          delete next.color;
+          void save(next);
+        },
+      },
+      ...GRID_COLORS.map((color) => ({
+        icon: "circle",
+        label: color.charAt(0).toUpperCase() + color.slice(1),
+        tint: gridColorVar(color),
+        detailIcon: entry.color === color ? "check" : undefined,
+        onSelect: () => void save({ ...entry, color }),
+      })),
+      {
+        icon: "pipette",
+        label: "Custom color\u2026",
+        divider: true,
+        onSelect: () => this.openNestedCategoryModal(gridKey, folderParentPath(entry.name), entry),
+      },
+    ];
+
     const items: MenuItem[] = [
       {
         icon: "arrow-right",
@@ -4616,36 +4698,264 @@ export class GokoView extends ItemView {
         },
       },
       {
+        icon: "folder-plus",
+        label: "New nested category\u2026",
+        divider: true,
+        onSelect: () => this.openNestedCategoryModal(gridKey, entry.name),
+      },
+      {
+        icon: "folder-input",
+        label: "Nest inside\u2026",
+        submenu: nestTargets,
+      },
+      {
         icon: "pencil",
         label: "Rename",
         divider: true,
         onSelect: () => this.renameFolderInRail(entry),
       },
       {
-        icon: entry.icon || "folder",
-        label: "Icon",
-        onSelect: () => this.pickFolderIcon(entry),
+        icon: "sliders-horizontal",
+        label: "Edit icon & color\u2026",
+        onSelect: () => this.openNestedCategoryModal(gridKey, folderParentPath(entry.name), entry),
       },
       {
-        icon: "layout-grid",
-        label: "Make it a category",
-        divider: true,
-        onSelect: () => void this.promoteFolder(gridKey, folder),
-      },
-      {
-        icon: "corner-up-right",
-        label: "Move to category",
-        submenu: this.folderGridMoveRows([entry]),
+        icon: "palette",
+        label: "Colour",
+        submenu: colours,
       },
       {
         icon: "trash-2",
-        label: "Remove folder",
+        label: "Delete category",
         divider: true,
         destructive: true,
         onSelect: () => this.confirmRemoveFolders([entry]),
       },
     ];
     this.showNativeMenu(items, x, y);
+  }
+
+  /** Opens the native CategoryModal to create or edit a nested category inside `gridKey` / `parentPath`. */
+  private openNestedCategoryModal(
+    gridKey: string,
+    parentPath: string,
+    existing?: FolderSpace
+  ): void {
+    const existingNames = this.plugin.settings.folders
+      .filter((f) => f.grid === gridKey)
+      .map((f) => f.name);
+    const seed: GridSpace | undefined = existing
+      ? {
+          name: folderLeafName(existing.name),
+          icon: existing.icon || "folder",
+          color: existing.color,
+        }
+      : undefined;
+
+    new CategoryModal(this.app, {
+      existing: seed,
+      validateName: (raw) => {
+        const clean = raw.trim();
+        if (!clean) return "A category needs a name";
+        if (clean.includes("/")) return "Category names cannot contain /";
+        const fullPath = parentPath ? `${parentPath}/${clean}` : clean;
+        return (
+          validateFolderName(fullPath, existingNames, existing?.name) ??
+          (this.byFolders ? validatePathName(clean, [], "category name") : null)
+        );
+      },
+      onSubmit: async (saved) => {
+        const fullPath = parentPath ? `${parentPath}/${saved.name}` : saved.name;
+        if (existing) {
+          const next: FolderSpace = {
+            ...existing,
+            name: fullPath,
+            icon: saved.icon || "folder",
+          };
+          if (saved.color) next.color = saved.color;
+          else delete next.color;
+          await this.renameFolderDef(existing.name, next);
+        } else {
+          const created: FolderSpace = {
+            name: fullPath,
+            icon: saved.icon || "folder",
+            grid: gridKey,
+            width: 1,
+          };
+          if (saved.color) created.color = saved.color;
+          await this.createFolderDef(created);
+          this.sidebar?.expand(this.gridNameFor(gridKey));
+        }
+        this.refresh();
+      },
+    }).open();
+  }
+
+  /** Builds target choices for nesting an existing nested category under another category or nested category. */
+  private nestedMoveTargetRows(entry: FolderSpace): MenuItem[] {
+    const home = this.plugin.settings.homeGridName;
+    const { manual } = groupedGrids(this.allGrids());
+    const rows: MenuItem[] = [];
+    const selfPrefix = `${entry.name}/`;
+    const currentParent = folderParentPath(entry.name);
+
+    for (const { grid } of manual) {
+      const targetKey = grid.name === home ? "" : grid.name;
+      const isCurrentParent = targetKey === entry.grid && currentParent === "";
+      rows.push({
+        icon: grid.icon || "layout-grid",
+        label: grid.name,
+        tint: gridColorVar(grid.color),
+        disabled: isCurrentParent,
+        onSelect: () => void this.reparentNestedCategory(entry, targetKey, ""),
+      });
+      const nested = orderFoldersTree(
+        this.plugin.settings.folders
+          .filter((f) => f.grid === targetKey)
+          .map((folder) => ({ folder }))
+      );
+      for (const { folder } of nested) {
+        if (
+          targetKey === entry.grid &&
+          (folder.name === entry.name || folder.name.startsWith(selfPrefix))
+        ) {
+          continue;
+        }
+        const depth = folderDepth(folder.name);
+        const indent = "\u00a0\u00a0".repeat(depth);
+        rows.push({
+          icon: folder.icon || "folder",
+          label: `${indent}\u21b3 ${folderLeafName(folder.name)}`,
+          tint: gridColorVar(folder.color) || gridColorVar(grid.color),
+          disabled: targetKey === entry.grid && folder.name === currentParent,
+          onSelect: () => void this.reparentNestedCategory(entry, targetKey, folder.name),
+        });
+      }
+    }
+    return rows;
+  }
+
+  /** Promotes a nested category (and any descendants) to a top-level category. */
+  private async promoteNestedCategory(entry: FolderSpace): Promise<void> {
+    const leaf = folderLeafName(entry.name);
+    const oldGridKey = entry.grid;
+    const oldPrefix = `${entry.name}/`;
+    const descendants = this.plugin.settings.folders.filter(
+      (f) => f.grid === oldGridKey && f.name.startsWith(oldPrefix)
+    );
+    if (descendants.length === 0 && !entry.name.includes("/")) {
+      await this.promoteFolder(entry.grid, entry.name);
+      return;
+    }
+
+    const settings = this.plugin.settings;
+    const reason = validateGridName(
+      leaf,
+      settings.grids.map((g) => g.name),
+      settings.homeGridName
+    );
+    if (reason) {
+      new Notice(`Content Hub: ${reason}`);
+      return;
+    }
+
+    const newGrid: GridSpace = { name: leaf, icon: entry.icon || "folder" };
+    if (entry.color) newGrid.color = entry.color;
+    settings.grids.push(newGrid);
+
+    const movedPaths: Array<{ from: string; to: string }> = [];
+    for (const child of descendants) {
+      const prev = child.name;
+      const nextName = prev.slice(oldPrefix.length);
+      child.grid = leaf;
+      child.name = nextName;
+      movedPaths.push({ from: prev, to: nextName });
+    }
+    const idx = settings.folders.indexOf(entry);
+    if (idx !== -1) settings.folders.splice(idx, 1);
+
+    await this.plugin.saveSettings();
+
+    const oldGridName = this.gridNameFor(oldGridKey);
+    const directMembers = this.membersIn(oldGridName, entry.name);
+    if (directMembers.length > 0) await this.assign(directMembers, leaf, "");
+    for (const pair of movedPaths) {
+      const m = this.membersIn(oldGridName, pair.from);
+      if (m.length > 0) await this.assign(m, leaf, pair.to);
+    }
+
+    if (this.openFolder === entry.name) {
+      this.openFolder = null;
+      this.activate(leaf);
+    } else {
+      this.refresh();
+    }
+    new Notice(`Moved ${leaf} to top level`);
+  }
+
+  /** Moves/nests a nested category (and any descendants) under `targetGridKey` / `targetParentPath`. */
+  private async reparentNestedCategory(
+    entry: FolderSpace,
+    targetGridKey: string,
+    targetParentPath: string
+  ): Promise<void> {
+    const leaf = folderLeafName(entry.name);
+    const nextPath = targetParentPath ? `${targetParentPath}/${leaf}` : leaf;
+    const oldGridKey = entry.grid;
+    const oldPath = entry.name;
+    if (oldGridKey === targetGridKey && oldPath === nextPath) return;
+
+    const existing = this.plugin.settings.folders
+      .filter((f) => f.grid === targetGridKey && !(oldGridKey === targetGridKey && f.name === oldPath))
+      .map((f) => f.name);
+    const reason = validateFolderName(nextPath, existing);
+    if (reason) {
+      new Notice(`Content Hub: ${reason}`);
+      return;
+    }
+
+    const oldPrefix = `${oldPath}/`;
+    const descendants = this.plugin.settings.folders.filter(
+      (f) => f.grid === oldGridKey && f.name.startsWith(oldPrefix)
+    );
+    const pairs: Array<{ from: string; to: string }> = [{ from: oldPath, to: nextPath }];
+
+    entry.grid = targetGridKey;
+    entry.name = nextPath;
+    for (const child of descendants) {
+      const from = child.name;
+      const to = `${nextPath}/${from.slice(oldPrefix.length)}`;
+      child.grid = targetGridKey;
+      child.name = to;
+      pairs.push({ from, to });
+    }
+
+    await this.plugin.saveSettings();
+
+    const oldGridName = this.gridNameFor(oldGridKey);
+    const targetGridName = this.gridNameFor(targetGridKey);
+    for (const pair of pairs) {
+      const members = this.membersIn(oldGridName, pair.from);
+      if (members.length > 0) await this.assign(members, targetGridName, pair.to);
+    }
+
+    if (this.openFolder === oldPath) {
+      this.openFolder = nextPath;
+      this.spaceBar?.setFolder(nextPath);
+    }
+    this.sidebar?.expand(targetGridName);
+    this.refresh();
+    const destLabel = targetParentPath ? `${targetGridName} / ${targetParentPath}` : targetGridName;
+    new Notice(`Nested ${leaf} inside ${destLabel}`);
+  }
+
+  /** Clipping paths currently filed under exact (gridName, folderPath). */
+  private membersIn(gridName: string, folderPath: string): string[] {
+    const home = this.plugin.settings.homeGridName;
+    return this.plugin.index
+      .records()
+      .filter((rec) => (rec.grid || home) === gridName && rec.folder === folderPath)
+      .map((rec) => rec.path);
   }
 
   /** The wall onto a grid chosen in the rail, as a click on its row does. */
@@ -4674,19 +4984,26 @@ export class GokoView extends ItemView {
     return true;
   }
 
-  /** A folder renamed from its row; see renameGridTo. */
+  /** A nested category renamed from its row; preserves any parent path prefix. */
   private async renameFolderTo(folder: FolderSpace, next: string): Promise<boolean> {
+    const clean = next.trim();
+    if (clean.includes("/")) {
+      new Notice("Content Hub: category names cannot contain /");
+      return false;
+    }
+    const parent = folderParentPath(folder.name);
+    const fullNext = parent ? `${parent}/${clean}` : clean;
     const others = this.plugin.settings.folders
       .filter((f) => f.grid === folder.grid && f.name !== folder.name)
       .map((f) => f.name);
     const reason =
-      validateFolderName(next, others, folder.name) ??
-      (this.byFolders ? validatePathName(next, [], "folder name") : null);
+      validateFolderName(fullNext, others, folder.name) ??
+      (this.byFolders ? validatePathName(clean, [], "category name") : null);
     if (reason) {
-      new Notice(`Goko: ${reason}`);
+      new Notice(`Content Hub: ${reason}`);
       return false;
     }
-    await this.renameFolderDef(folder.name, { ...folder, name: next.trim() });
+    await this.renameFolderDef(folder.name, { ...folder, name: fullNext });
     return true;
   }
 
@@ -6406,18 +6723,43 @@ export class GokoView extends ItemView {
     const entry = this.plugin.settings.folders.find((f) => f.grid === key && f.name === from);
     if (!entry) return;
     const was: FolderSpace = { ...entry };
-    const members = next.name !== from ? this.folderMembers(from) : [];
+    const gridName = this.gridNameFor(key);
+    const members = next.name !== from ? this.membersIn(gridName, from) : [];
+    const oldPrefix = `${from}/`;
+    const childRenames: Array<{ child: FolderSpace; prev: string; nextName: string }> =
+      next.name !== from
+        ? this.plugin.settings.folders
+            .filter((f) => f.grid === key && f.name.startsWith(oldPrefix))
+            .map((child) => ({
+              child,
+              prev: child.name,
+              nextName: `${next.name}/${child.name.slice(oldPrefix.length)}`,
+            }))
+        : [];
+
     entry.name = next.name;
     entry.icon = next.icon;
+    if (next.color) entry.color = next.color;
+    else delete entry.color;
+
+    for (const c of childRenames) c.child.name = c.nextName;
+
     if (this.openFolder === from) {
       this.openFolder = next.name;
       this.spaceBar?.setFolder(next.name);
+    } else if (this.openFolder && this.openFolder.startsWith(oldPrefix) && next.name !== from) {
+      this.openFolder = `${next.name}/${this.openFolder.slice(oldPrefix.length)}`;
+      this.spaceBar?.setFolder(this.openFolder);
     }
     await this.plugin.saveSettings();
     if (next.name !== from && this.byFolders) {
-      await this.plugin.placement.renameFolder(this.gridNameFor(key), from, next.name);
-    } else if (members.length > 0) {
-      await this.assign(members, this.activeGrid().name, next.name);
+      await this.plugin.placement.renameFolder(gridName, from, next.name);
+    } else {
+      if (members.length > 0) await this.assign(members, gridName, next.name);
+      for (const c of childRenames) {
+        const cm = this.membersIn(gridName, c.prev);
+        if (cm.length > 0) await this.assign(cm, gridName, c.nextName);
+      }
     }
     this.refresh();
     if (!record) return;

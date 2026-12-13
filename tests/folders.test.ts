@@ -4,8 +4,12 @@ import {
   COVER_COUNT,
   collagePlan,
   fileableFolder,
+  folderDepth,
+  folderLeafName,
+  folderParentPath,
   folderTileId,
   heightRatioFor,
+  orderFoldersTree,
   partitionWall,
   planFolderMove,
   spanFor,
@@ -286,5 +290,29 @@ describe("newFolderName", () => {
     expect(newFolderName([])).toBe("New folder");
     expect(newFolderName(["Brass", "new folder"])).toBe("New folder 2");
     expect(newFolderName(["New folder", "New folder 2"])).toBe("New folder 3");
+  });
+});
+
+describe("nested folder path helpers", () => {
+  it("extracts leaf name, parent path, depth, and parent-before-child tree order", () => {
+    expect(folderLeafName("Papers")).toBe("Papers");
+    expect(folderLeafName("Papers/AI/2026")).toBe("2026");
+    expect(folderParentPath("Papers")).toBe("");
+    expect(folderParentPath("Papers/AI/2026")).toBe("Papers/AI");
+    expect(folderDepth("Papers")).toBe(1);
+    expect(folderDepth("Papers/AI/2026")).toBe(3);
+
+    const ordered = orderFoldersTree([
+      { folder: { name: "Papers/AI", icon: "folder", grid: "Research", width: 1 } },
+      { folder: { name: "Books", icon: "book", grid: "Research", width: 1 } },
+      { folder: { name: "Papers", icon: "folder", grid: "Research", width: 1 } },
+      { folder: { name: "Papers/AI/2026", icon: "folder", grid: "Research", width: 1 } },
+    ]);
+    expect(ordered.map((x) => x.folder.name)).toEqual([
+      "Books",
+      "Papers",
+      "Papers/AI",
+      "Papers/AI/2026",
+    ]);
   });
 });
