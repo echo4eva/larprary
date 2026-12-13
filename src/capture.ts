@@ -563,9 +563,12 @@ export class CaptureService {
     this.onProgress?.(null);
     if (quiet) return;
     await this.onDuplicate?.(path);
-    new Notice("Goko: already clipped — moved up");
-    const file = this.app.vault.getAbstractFileByPath(path);
-    if (file instanceof TFile) await this.app.workspace.getLeaf(false).openFile(file);
+    const title = this.index.get(path)?.title?.trim();
+    new Notice(
+      title
+        ? `Already in your library: ${title}`
+        : "This link is already in your library"
+    );
   }
 
   /**

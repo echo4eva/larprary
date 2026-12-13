@@ -53,7 +53,8 @@ import type { SharedConfig } from "./core/shared-config";
 import { describeFiles, notesToReread, planFileDeletion } from "./core/media-refs";
 import { pdfReadReport } from "./core/pdf";
 import { installRepair } from "./repair";
-import { sharedHttpUrl } from "./core/resolve";
+import { ClipUrlModal } from "./clip-url-modal";
+import { cleanUrl, isHttpUrl, sharedHttpUrl } from "./core/resolve";
 import { isSmartGrid, sharedClipGrid } from "./core/spaces";
 import { GOKO_ICON_ID, GOKO_ICON_SVG } from "./core/icon";
 import { ConfirmSweepModal } from "./confirm";
@@ -737,12 +738,11 @@ export default class GokoPlugin extends Plugin {
    * and taken as a link.
    */
   async clipFromClipboard(): Promise<void> {
-    let items: ClipboardItems;
+    let items: ClipboardItems = [];
     try {
       items = await navigator.clipboard.read();
     } catch {
-      new Notice("Goko: could not read the clipboard");
-      return;
+      // Clipboard API unavailable or denied; fall through to text / URL prompt
     }
     for (const item of items) {
       const type = item.types.find((t) => t.startsWith("image/") || t.startsWith("video/"));
@@ -751,7 +751,20 @@ export default class GokoPlugin extends Plugin {
       return;
     }
     if (await this.clipCopiedFile()) return;
-    await this.capture.captureFromClipboard();
+
+    let text = "";
+    try {
+      text = await navigator.clipboard.readText();
+    } catch {
+      text = "";
+    }
+    const url = cleanUrl(text);
+    if (isHttpUrl(url)) {
+      await this.capture.capture(url);
+      return;
+    }
+
+    new ClipUrlModal(this.app, (entered) => this.capture.capture(entered)).open();
   }
 
   /**
