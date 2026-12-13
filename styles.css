@@ -6681,10 +6681,10 @@ body.is-mobile .goko-actionbar button.goko-bar-button {
 }
 
 .hub-inspector-section-label {
-  font-size: 10px;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
+  font-size: 12px;
+  font-weight: 500;
+  text-transform: none;
+  letter-spacing: normal;
   color: var(--text-muted);
   margin-bottom: 6px;
 }
@@ -6799,28 +6799,30 @@ input[type="range"].hub-inspector-slider {
   font-size: 13px !important;
 }
 
-/* Native Obsidian Edit Properties modal */
-.hub-props-modal .hub-props-subtitle {
-  font-size: 12.5px;
-  color: var(--text-muted);
-  margin: -4px 0 12px;
-}
-
-.hub-props-modal .hub-props-full-input {
-  width: 100%;
-  min-width: 220px;
-}
-
-.hub-props-section {
-  padding: 12px 0;
-  border-top: 1px solid var(--background-modifier-border);
+/* Native Obsidian Edit Properties modal (consistent full-width fields, no divider lines) */
+.hub-props-modal .hub-props-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 14px;
 }
 
 .hub-props-label {
   font-size: 13px;
-  font-weight: 600;
+  font-weight: 500;
   color: var(--text-normal);
-  margin-bottom: 8px;
+}
+
+.hub-props-input,
+.hub-props-textarea {
+  width: 100%;
+  box-sizing: border-box;
+  font-family: var(--font-interface);
+}
+
+.hub-props-textarea {
+  resize: vertical;
+  min-height: 72px;
 }
 
 .hub-props-chips,
@@ -6828,12 +6830,17 @@ input[type="range"].hub-inspector-slider {
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
-  margin-bottom: 8px;
 }
 
-.hub-props-empty {
-  font-size: 12px;
-  color: var(--text-muted);
+.hub-props-chips.is-empty {
+  display: none;
+}
+
+.hub-props-footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 18px;
 }
 
 .hub-props-chip {
@@ -7258,11 +7265,57 @@ input[type="range"].hub-inspector-slider {
   font-family: var(--font-interface) !important;
 }
 
+/* Clean sentence-case labels in both left and right sidebars (no all-caps) */
+.goko-sidebar .goko-sidebar-caption,
+.goko-inspector .goko-inspector-count,
+.goko-inspector .goko-inspector-summary,
+.goko-inspector .goko-detail-label,
+.goko-detail .goko-detail-label,
+.hub-epub-toc-head {
+  text-transform: none !important;
+  letter-spacing: normal !important;
+}
+
+.goko-sidebar .goko-sidebar-caption {
+  font-size: 12px;
+  font-weight: 500;
+}
+
 .goko-inspector .goko-detail-label {
-  font-size: 11px;
-  font-weight: 600;
-  letter-spacing: 0.03em;
+  font-size: 12px;
+  font-weight: 500;
   color: var(--text-muted);
+}
+
+/* Editable inspector title: regular wrapping text at rest, subtle hover cue */
+.goko-detail-field.is-title .goko-detail-value {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  height: auto !important;
+  min-height: 0;
+  margin: -3px -6px;
+  padding: 3px 6px;
+  border: none !important;
+  border-radius: var(--radius-s);
+  background: transparent !important;
+  background-image: none !important;
+  box-shadow: none !important;
+  color: var(--text-normal) !important;
+  font-family: var(--font-interface) !important;
+  font-size: 13.5px !important;
+  font-weight: 500;
+  line-height: 1.45;
+  white-space: normal !important;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+  text-align: left;
+  cursor: text;
+  transition: background-color 120ms ease;
+}
+
+.goko-detail-field.is-title .goko-detail-value:hover {
+  background: var(--background-modifier-hover) !important;
 }
 
 .goko-inspector .goko-detail-value,
