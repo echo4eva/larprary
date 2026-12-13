@@ -156,12 +156,12 @@ const SELECT_LIFT = 4;
 /** Must match the leave animation in styles.css. */
 /* Must outlast the goko-vanish keyframes, or the element returns to the pool
    mid-animation and the departure is cut off. */
-const LEAVE_MS = 260;
-/* Matches the goko-pop keyframes. */
-const ENTER_MS = 460;
-/** Per-tile delay when several enter at once, capped so a big batch is not slow. */
-const ENTER_STAGGER_MS = 28;
-const ENTER_STAGGER_CAP = 6;
+const LEAVE_MS = 180;
+/* Matches the goko-pop fade keyframes. */
+const ENTER_MS = 180;
+/** Simultaneous clean fade rather than a one-by-one staggered pop wave. */
+const ENTER_STAGGER_MS = 0;
+const ENTER_STAGGER_CAP = 0;
 const OVERSCAN = 600;
 const MAX_OVERSCAN = 1500;
 /**
