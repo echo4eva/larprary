@@ -10,7 +10,11 @@ import {
   WorkspaceLeaf,
   normalizePath,
   parseYaml,
+  requestUrl,
 } from "obsidian";
+import { readArticle } from "./article";
+import { todayISO } from "./core/dates";
+import { NOTE_KEY, splitFrontmatter } from "./core/scan";
 import { buildDiagnostics } from "./core/diagnose";
 import { setToolOverrides } from "./convert";
 import { ArchiveService } from "./archive-service";
@@ -239,6 +243,12 @@ export default class GokoPlugin extends Plugin {
       onCreateCategory: (space) => this.createCategory(space),
       onAssignUrlToCategory: async (url, gridName, folderName) => {
         await this.assignUrlToCategory(url, gridName, folderName);
+      },
+      onToggleDoneForUrl: async (url) => {
+        await this.toggleDoneForUrl(url);
+      },
+      onSaveQuoteForUrl: async (url, quote) => {
+        await this.saveQuoteForUrl(url, quote);
       },
     });
     this.register(() => this.webViewerCategoryBar.dispose());
@@ -971,6 +981,135 @@ export default class GokoPlugin extends Plugin {
       new Notice(`Library: added to ${destLabel}`);
     }
     return Boolean(created);
+  }
+
+  private findClippingByUrl(url: string) {
+    const direct = this.index.bySource(url);
+    if (direct) return direct;
+    const key = canonicalLinkKey(url);
+    for (const rec of this.index.records()) {
+      if (rec.source && canonicalLinkKey(rec.source) === key) return rec;
+    }
+    return undefined;
+  }
+
+  /** Toggles a saved web item between Done (100%) and Reading from the Web Viewer toolbar. */
+  async toggleDoneForUrl(url: string): Promise<boolean> {
+    const rec = this.findClippingByUrl(url);
+    if (!rec) return false;
+    const file = this.app.vault.getAbstractFileByPath(normalizePath(rec.path));
+    if (!(file instanceof TFile)) return false;
+    const wasDone = (rec.properties.status ?? []).some(
+      (s) => s.trim().toLowerCase() === "done"
+    );
+    const nextStatus = wasDone ? "reading" : "done";
+    await this.app.fileManager.processFrontMatter(file, (fm: Record<string, unknown>) => {
+      fm.status = nextStatus;
+      fm.progress = wasDone ? 50 : 100;
+      fm.updated = todayISO();
+    });
+    await this.index.handleModify(file);
+    for (const leaf of this.app.workspace.getLeavesOfType(VIEW_TYPE_GRID)) {
+      if (leaf.view instanceof GokoView) leaf.view.refresh();
+    }
+    this.webViewerCategoryBar.refreshStates();
+    new Notice(wasDone ? "Library: marked as reading" : "Library: marked as done");
+    return true;
+  }
+
+  /** Appends selected text from Web Viewer as a blockquote in the item's note (and summary Note if blank). */
+  async saveQuoteForUrl(url: string, rawQuote: string): Promise<boolean> {
+    const quote = rawQuote.replace(/\s+/g, " ").trim();
+    if (!quote) {
+      new Notice("Library: select text on the page first");
+      return false;
+    }
+    const rec = this.findClippingByUrl(url);
+    if (!rec) return false;
+    const file = this.app.vault.getAbstractFileByPath(normalizePath(rec.path));
+    if (!(file instanceof TFile)) return false;
+    const existing = await this.app.vault.read(file);
+    const quoteLine = `> ${quote}`;
+    const hasQuotesHeading = /^## Quotes\s*$/m.test(existing);
+    const updated = hasQuotesHeading
+      ? `${existing.trimEnd()}\n\n${quoteLine}\n`
+      : `${existing.trimEnd()}\n\n## Quotes\n\n${quoteLine}\n`;
+    await this.app.vault.modify(file, updated);
+    await this.app.fileManager.processFrontMatter(file, (fm: Record<string, unknown>) => {
+      const currentNote = typeof fm[NOTE_KEY] === "string" ? fm[NOTE_KEY].trim() : "";
+      if (!currentNote) {
+        fm[NOTE_KEY] = quote.length > 240 ? `${quote.slice(0, 237)}…` : quote;
+      }
+      fm.updated = todayISO();
+    });
+    await this.index.handleModify(file);
+    for (const leaf of this.app.workspace.getLeavesOfType(VIEW_TYPE_GRID)) {
+      if (leaf.view instanceof GokoView) leaf.view.refresh();
+    }
+    new Notice("Library: saved quote to note");
+    return true;
+  }
+
+  /**
+   * Fetches the source URL and writes a clean Readability Markdown snapshot into
+   * the item's note so it can be read offline inside Obsidian.
+   */
+  async saveOfflineCopy(id: string): Promise<boolean> {
+    const rec = this.index.get(id);
+    if (!rec?.source || !isHttpUrl(rec.source)) {
+      new Notice("Library: this item has no web URL to snapshot");
+      return false;
+    }
+    const file = this.app.vault.getAbstractFileByPath(normalizePath(rec.path));
+    if (!(file instanceof TFile)) return false;
+
+    const working = new Notice("Library: saving offline copy…", 0);
+    try {
+      const resp = await requestUrl({ url: rec.source, throw: false });
+      if (resp.status < 200 || resp.status >= 400 || !resp.text) {
+        working.hide();
+        new Notice(`Library: could not fetch page (HTTP ${resp.status || "error"})`);
+        return false;
+      }
+      const article = await readArticle(resp.text, rec.source);
+      if (!article || !article.markdown) {
+        working.hide();
+        new Notice("Library: could not extract readable article text from this page");
+        return false;
+      }
+
+      const raw = await this.app.vault.read(file);
+      const markerStart = "<!-- library-offline-copy-start -->";
+      const markerEnd = "<!-- library-offline-copy-end -->";
+      const block = `${markerStart}\n## Offline copy\n\n${article.markdown}\n${markerEnd}`;
+      const startIdx = raw.indexOf(markerStart);
+      const endIdx = raw.indexOf(markerEnd);
+      let nextContent: string;
+      if (startIdx !== -1 && endIdx !== -1 && endIdx > startIdx) {
+        nextContent = `${raw.slice(0, startIdx)}${block}${raw.slice(endIdx + markerEnd.length)}`;
+      } else {
+        const { rest } = splitFrontmatter(raw);
+        const sep = rest.trim().length > 0 ? "\n\n" : "\n";
+        nextContent = `${raw.trimEnd()}${sep}${block}\n`;
+      }
+      await this.app.vault.modify(file, nextContent);
+      await this.app.fileManager.processFrontMatter(file, (fm: Record<string, unknown>) => {
+        fm.offline = true;
+        if (article.byline && !fm.author) fm.author = article.byline;
+        fm.updated = todayISO();
+      });
+      await this.index.handleModify(file);
+      for (const leaf of this.app.workspace.getLeavesOfType(VIEW_TYPE_GRID)) {
+        if (leaf.view instanceof GokoView) leaf.view.refresh();
+      }
+      working.hide();
+      new Notice("Library: saved offline copy");
+      return true;
+    } catch {
+      working.hide();
+      new Notice("Library: could not save offline copy");
+      return false;
+    }
   }
 
   /** Where the vault's half of the settings lives. */

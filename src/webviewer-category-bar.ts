@@ -16,19 +16,25 @@ import type { ClippingIndex } from "./index-store";
 
 interface ElectronWebviewEl extends HTMLElement {
   getURL?: () => string;
+  executeJavaScript?: (code: string) => Promise<unknown>;
 }
 
 export interface WebViewerCategoryHandlers {
   getSettings: () => GokoSettings;
   onCreateCategory: (space: GridSpace) => Promise<void>;
   onAssignUrlToCategory: (url: string, gridName: string, folderName: string) => Promise<void>;
+  onToggleDoneForUrl?: (url: string) => Promise<void>;
+  onSaveQuoteForUrl?: (url: string, quote: string) => Promise<void>;
 }
 
 interface AttachedTab {
   view: View;
+  bar: HTMLDivElement;
   button: HTMLButtonElement;
   iconEl: HTMLElement;
   labelEl: HTMLElement;
+  quoteBtn: HTMLButtonElement;
+  doneBtn: HTMLButtonElement;
   observer: MutationObserver | null;
   webview: ElectronWebviewEl | null;
   onWebviewEvent: (() => void) | null;
@@ -100,23 +106,47 @@ export class WebViewerCategoryBar {
       return;
     }
 
-    // Remove any orphaned button from a prior reload on the same DOM container.
+    // Remove any orphaned bar from a prior reload on the same DOM container.
     view.containerEl
       .querySelectorAll<HTMLElement>("[data-hub-wv-cat-btn]")
       .forEach((el) => el.remove());
 
-    const button = view.containerEl.doc.createElement("button");
+    const doc = view.containerEl.doc;
+    const bar = doc.createElement("div");
+    bar.className = "hub-wv-bar";
+    bar.setAttribute("data-hub-wv-cat-btn", "true");
+
+    const button = doc.createElement("button");
     button.type = "button";
     button.className = "hub-wv-cat-btn";
-    button.setAttribute("data-hub-wv-cat-btn", "true");
     const iconEl = button.createSpan({ cls: "hub-wv-cat-icon" });
     const labelEl = button.createSpan({ cls: "hub-wv-cat-label" });
+    bar.appendChild(button);
+
+    const quoteBtn = doc.createElement("button");
+    quoteBtn.type = "button";
+    quoteBtn.className = "hub-wv-action-btn is-hidden";
+    quoteBtn.setAttribute("aria-label", "Save selected text as quote");
+    quoteBtn.setAttribute("title", "Save selected text as quote");
+    setIcon(quoteBtn, "quote");
+    bar.appendChild(quoteBtn);
+
+    const doneBtn = doc.createElement("button");
+    doneBtn.type = "button";
+    doneBtn.className = "hub-wv-action-btn is-hidden";
+    doneBtn.setAttribute("aria-label", "Mark as done");
+    doneBtn.setAttribute("title", "Mark as done");
+    setIcon(doneBtn, "check");
+    bar.appendChild(doneBtn);
 
     const tab: AttachedTab = {
       view,
+      bar,
       button,
       iconEl,
       labelEl,
+      quoteBtn,
+      doneBtn,
       observer: null,
       webview: null,
       onWebviewEvent: null,
@@ -130,6 +160,16 @@ export class WebViewerCategoryBar {
       e.stopPropagation();
       this.handleClick(tab);
     };
+    quoteBtn.onclick = (e: MouseEvent) => {
+      e.preventDefault();
+      e.stopPropagation();
+      void this.handleSaveQuote(tab);
+    };
+    doneBtn.onclick = (e: MouseEvent) => {
+      e.preventDefault();
+      e.stopPropagation();
+      void this.handleToggleDone(tab);
+    };
 
     this.tabs.set(view, tab);
     this.mountButton(tab);
@@ -141,7 +181,7 @@ export class WebViewerCategoryBar {
       let scheduled = false;
       const obs = new MutationObserver((records) => {
         if (scheduled || !view.containerEl.isConnected) return;
-        const onlySelf = records.every((r) => tab.button.contains(r.target));
+        const onlySelf = records.every((r) => tab.bar.contains(r.target));
         if (onlySelf) return;
         scheduled = true;
         window.requestAnimationFrame(() => {
@@ -163,7 +203,7 @@ export class WebViewerCategoryBar {
     tab.observer?.disconnect();
     tab.observer = null;
     this.unbindWebview(tab);
-    tab.button.remove();
+    tab.bar.remove();
     this.tabs.delete(view);
   }
 
@@ -199,7 +239,7 @@ export class WebViewerCategoryBar {
     const buttons = Array.from(container.querySelectorAll<HTMLElement>("button, .clickable-icon"));
     return (
       buttons.find((el) => {
-        if (el.hasAttribute("data-hub-wv-cat-btn")) return false;
+        if (el.closest("[data-hub-wv-cat-btn]")) return false;
         const label = (
           el.getAttribute("aria-label") ||
           el.getAttribute("title") ||
@@ -211,33 +251,33 @@ export class WebViewerCategoryBar {
   }
 
   /**
-   * Anchors the button right next to the Reader View button when present,
+   * Anchors the bar right next to the Reader View button when present,
    * falling back to `.view-header .view-actions`, and finally a top-right pill.
    */
   private mountButton(tab: AttachedTab): void {
     const container = tab.view.containerEl;
     const readerBtn = this.findReaderButton(container);
     if (readerBtn?.parentElement) {
-      tab.button.removeClass("is-floating");
-      if (tab.button.parentElement !== readerBtn.parentElement || tab.button.nextElementSibling !== readerBtn) {
-        readerBtn.parentElement.insertBefore(tab.button, readerBtn);
+      tab.bar.removeClass("is-floating");
+      if (tab.bar.parentElement !== readerBtn.parentElement || tab.bar.nextElementSibling !== readerBtn) {
+        readerBtn.parentElement.insertBefore(tab.bar, readerBtn);
       }
       return;
     }
 
     const actions = container.querySelector<HTMLElement>(".view-header .view-actions");
     if (actions) {
-      tab.button.removeClass("is-floating");
-      if (tab.button.parentElement !== actions) {
-        actions.insertBefore(tab.button, actions.firstChild);
+      tab.bar.removeClass("is-floating");
+      if (tab.bar.parentElement !== actions) {
+        actions.insertBefore(tab.bar, actions.firstChild);
       }
       return;
     }
 
     const host = container.querySelector<HTMLElement>(".view-content") ?? container;
-    tab.button.addClass("is-floating");
-    if (tab.button.parentElement !== host) {
-      host.appendChild(tab.button);
+    tab.bar.addClass("is-floating");
+    if (tab.bar.parentElement !== host) {
+      host.appendChild(tab.bar);
     }
   }
 
@@ -272,15 +312,19 @@ export class WebViewerCategoryBar {
     const url = this.currentUrl(tab);
     tab.lastUrl = url;
     const visible = isCategorizableUrl(url);
-    tab.button.toggleClass("is-hidden", !visible);
+    tab.bar.toggleClass("is-hidden", !visible);
     if (!visible) return;
 
     const settings = this.handlers.getSettings();
     const record = this.findRecordForUrl(url);
     const view = describeWebViewerButton(record, settings, tab.busy);
+    const isDone = Boolean(
+      record &&
+        (record.properties.status ?? []).some((s) => s.trim().toLowerCase() === "done")
+    );
 
     const tint = view.saved ? gridColorVar(view.color) : "";
-    const paintKey = `${view.icon}|${view.label}|${tint}|${view.saved}|${tab.busy}|${view.tooltip}`;
+    const paintKey = `${view.icon}|${view.label}|${tint}|${view.saved}|${isDone}|${tab.busy}|${view.tooltip}`;
     if (paintKey === tab.lastPaintKey) return;
     tab.lastPaintKey = paintKey;
 
@@ -294,6 +338,46 @@ export class WebViewerCategoryBar {
     setIcon(tab.iconEl, view.icon);
     tab.iconEl.style.color = tint || "";
     tab.labelEl.setText(view.label);
+
+    const showActions = view.saved && !tab.busy;
+    tab.quoteBtn.toggleClass("is-hidden", !showActions || !this.handlers.onSaveQuoteForUrl);
+    tab.doneBtn.toggleClass("is-hidden", !showActions || !this.handlers.onToggleDoneForUrl);
+    tab.doneBtn.toggleClass("is-done", isDone);
+    const doneLabel = isDone ? "Completed · click to mark reading" : "Mark as done";
+    tab.doneBtn.setAttribute("aria-label", doneLabel);
+    tab.doneBtn.setAttribute("title", doneLabel);
+  }
+
+  private async handleToggleDone(tab: AttachedTab): Promise<void> {
+    if (tab.busy || !this.handlers.onToggleDoneForUrl) return;
+    const url = this.currentUrl(tab) || tab.lastUrl;
+    if (!isCategorizableUrl(url)) return;
+    await this.handlers.onToggleDoneForUrl(url);
+    if (this.tabs.has(tab.view)) this.paintButton(tab);
+  }
+
+  private async handleSaveQuote(tab: AttachedTab): Promise<void> {
+    if (tab.busy || !this.handlers.onSaveQuoteForUrl) return;
+    const url = this.currentUrl(tab) || tab.lastUrl;
+    if (!isCategorizableUrl(url)) return;
+    let quote = "";
+    try {
+      const domSel = tab.view.containerEl.doc.getSelection()?.toString()?.trim() ?? "";
+      if (domSel) quote = domSel;
+    } catch {
+      // ignore
+    }
+    if (!quote && tab.webview?.executeJavaScript) {
+      try {
+        const res = await tab.webview.executeJavaScript(
+          "(window.getSelection && window.getSelection().toString()) || ''"
+        );
+        if (typeof res === "string") quote = res.trim();
+      } catch {
+        // ignore cross-origin or unready webview
+      }
+    }
+    await this.handlers.onSaveQuoteForUrl(url, quote);
   }
 
   private handleClick(tab: AttachedTab): void {

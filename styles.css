@@ -8053,14 +8053,37 @@ button.hub-note-filter-btn svg {
   background: var(--background-modifier-border) !important;
 }
 
-/* Web Viewer toolbar "Add to category" button (sits right beside Reader View) */
+/* Web Viewer toolbar "Add to category" + Done/Quote companion bar */
+.hub-wv-bar {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin: 0 4px 0 0;
+  flex-shrink: 0;
+}
+
+.hub-wv-bar.is-hidden {
+  display: none !important;
+}
+
+.hub-wv-bar.is-floating {
+  position: absolute;
+  top: 10px;
+  right: 14px;
+  z-index: 20;
+  padding: 2px;
+  border-radius: var(--radius-s);
+  background: var(--background-primary);
+  box-shadow: var(--shadow-s);
+}
+
 button.hub-wv-cat-btn {
   display: inline-flex;
   align-items: center;
   gap: 5px;
   height: 26px !important;
   min-height: 26px !important;
-  margin: 0 4px 0 0;
+  margin: 0;
   padding: 0 9px !important;
   border: 1px solid var(--background-modifier-border) !important;
   border-radius: var(--radius-s) !important;
@@ -8076,6 +8099,53 @@ button.hub-wv-cat-btn {
   flex-shrink: 0;
   cursor: pointer;
   transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease;
+}
+
+button.hub-wv-action-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px !important;
+  height: 26px !important;
+  min-height: 26px !important;
+  margin: 0;
+  padding: 0 !important;
+  border: 1px solid var(--background-modifier-border) !important;
+  border-radius: var(--radius-s) !important;
+  background: var(--background-primary) !important;
+  background-image: none !important;
+  box-shadow: none !important;
+  color: var(--text-muted) !important;
+  flex-shrink: 0;
+  cursor: pointer;
+  transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease;
+}
+
+button.hub-wv-action-btn .svg-icon {
+  width: 13px;
+  height: 13px;
+}
+
+button.hub-wv-action-btn:hover {
+  background: var(--interactive-accent) !important;
+  border-color: var(--interactive-accent) !important;
+  color: var(--text-on-accent) !important;
+}
+
+button.hub-wv-action-btn.is-done {
+  border-color: color-mix(in srgb, var(--color-green) 50%, var(--background-modifier-border)) !important;
+  background: color-mix(in srgb, var(--color-green) 14%, var(--background-primary)) !important;
+  color: var(--color-green) !important;
+}
+
+button.hub-wv-action-btn.is-done:hover {
+  background: var(--color-green) !important;
+  border-color: var(--color-green) !important;
+  color: var(--text-on-accent) !important;
+}
+
+button.hub-wv-action-btn.is-hidden {
+  display: none !important;
 }
 
 button.hub-wv-cat-btn:hover:not(:disabled) {

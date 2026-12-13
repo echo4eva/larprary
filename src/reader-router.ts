@@ -149,7 +149,8 @@ export async function openHubItem(
   }
 
   // 4. Web links, articles, social posts, YouTube links
-  if (rec.source && opts.preferWebViewer && !opts.preferMarkdown) {
+  const isOffline = typeof navigator !== "undefined" && navigator.onLine === false;
+  if (rec.source && opts.preferWebViewer && !opts.preferMarkdown && !isOffline) {
     const opened = await openInWebViewer(
       app,
       rec.source,
@@ -159,9 +160,12 @@ export async function openHubItem(
     if (opened) return;
   }
 
-  // Fallback (and mobile default): open clipped Markdown article right inside Obsidian
+  // Fallback (and mobile / offline default): open clipped Markdown article right inside Obsidian
   const noteFile = app.vault.getAbstractFileByPath(normalizePath(rec.path));
   if (noteFile instanceof TFile) {
+    if (isOffline && rec.source) {
+      new Notice("Library: offline — opened saved note");
+    }
     await app.workspace.getLeaf("tab").openFile(noteFile);
     return;
   }

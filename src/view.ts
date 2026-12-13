@@ -740,6 +740,7 @@ export class GokoView extends ItemView {
             });
           }
         },
+        onSaveOfflineCopy: (id) => void this.plugin.saveOfflineCopy(id),
         onEditTitle: (id, title) => void this.setTitle(id, title),
         isReaderModeForDomain: (host) =>
           (this.plugin.settings.readerModeDomains ?? []).includes(host),
@@ -4472,6 +4473,29 @@ export class GokoView extends ItemView {
               .setIcon("glasses")
               .setChecked(opted)
               .onClick(() => this.toggleReaderModeDomain(host))
+          );
+        }
+        const hasOffline =
+          (rec.properties.offline ?? []).includes("true") || rec.excerpt.length >= 400;
+        if (hasOffline) {
+          menu.addItem((item) =>
+            item
+              .setTitle("Read offline copy")
+              .setIcon("book-open")
+              .onClick(() => this.openNote(first.id))
+          );
+          menu.addItem((item) =>
+            item
+              .setTitle("Refresh offline copy")
+              .setIcon("refresh-cw")
+              .onClick(() => void this.plugin.saveOfflineCopy(first.id))
+          );
+        } else {
+          menu.addItem((item) =>
+            item
+              .setTitle("Save offline copy")
+              .setIcon("download")
+              .onClick(() => void this.plugin.saveOfflineCopy(first.id))
           );
         }
       }

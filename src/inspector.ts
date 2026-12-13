@@ -53,6 +53,8 @@ export interface InspectorHandlers {
   onReadInObsidian?: (id: string) => void;
   /** Open the item's source URL in Obsidian's browser (or OS default browser when external=true). */
   onOpenBrowser?: (id: string, external: boolean) => void;
+  /** Save a clean offline Markdown snapshot of the source web page into the clipping note. */
+  onSaveOfflineCopy?: (id: string) => void;
   /** Update the clipping's title in frontmatter. */
   onEditTitle?: (id: string, title: string) => void;
   /** Check whether a domain is opted into Web Viewer Reader Mode. */
@@ -205,6 +207,7 @@ export class Inspector {
       (r.properties.tags ?? []).join(","),
       (r.properties.note ?? []).join(","),
       (r.properties.summary ?? []).join(","),
+      (r.properties.offline ?? []).join(","),
       this.handlers.showDetailedProgress?.() ? "1" : "0",
     ].join("\u001f");
   }
@@ -604,6 +607,18 @@ export class Inspector {
           opted
         );
       }
+    }
+    if (models.length === 1 && models[0].record.source && this.handlers.onSaveOfflineCopy) {
+      const hasOffline =
+        (models[0].record.properties.offline ?? []).includes("true") ||
+        models[0].record.excerpt.length >= 400;
+      button(
+        "download",
+        hasOffline ? "Refresh offline copy" : "Save offline copy",
+        () => this.handlers.onSaveOfflineCopy?.(ids[0]),
+        false,
+        hasOffline
+      );
     }
     button("sparkles", "Describe with AI", () => this.handlers.onDescribe(ids));
     if (models.length === 1) {
