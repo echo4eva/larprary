@@ -47,6 +47,8 @@ export interface TableViewHandlers {
   onSetTableColumns: (columns: TableOptionalColumn[]) => void;
   getTableColumnOrder: () => TableColumnId[];
   onSetTableColumnOrder: (order: TableColumnId[]) => void;
+  getTableColumnWidths: () => Partial<Record<TableColumnId, number>>;
+  onSetTableColumnWidths: (widths: Partial<Record<TableColumnId, number>>) => void;
   onWallSelectionMode?: (enabled: boolean) => void;
   onWallSelectAll?: () => void;
   onWallClearSelection?: () => void;
@@ -466,6 +468,7 @@ export class HubTableView {
       e.stopPropagation();
       this.handlers.onSetTableColumns([...DEFAULT_TABLE_COLUMNS]);
       this.handlers.onSetTableColumnOrder([...DEFAULT_COLUMN_ORDER]);
+      this.handlers.onSetTableColumnWidths({});
       paint();
       this.renderBody();
     };
@@ -689,13 +692,23 @@ export class HubTableView {
       return;
     }
 
+    const customWidths = this.handlers.getTableColumnWidths();
+    const hasCustomWidths = Object.keys(customWidths).length > 0;
     const table = this.scroller.createEl("table", {
-      cls: showCheckboxes ? "hub-table is-selecting" : "hub-table",
+      cls: [
+        "hub-table",
+        showCheckboxes ? "is-selecting" : "",
+        hasCustomWidths ? "has-custom-widths" : "",
+      ]
+        .filter(Boolean)
+        .join(" "),
     });
+    const colgroup = table.createEl("colgroup");
     const thead = table.createEl("thead");
     const hrow = thead.createEl("tr");
 
     if (showCheckboxes) {
+      colgroup.createEl("col", { cls: "hub-col-check" });
       const checkTh = hrow.createEl("th", { cls: "hub-col-check hub-th" });
       const allChecked =
         this.visibleIds.length > 0 && this.visibleIds.every((id) => this.selectedIds.has(id));
@@ -736,11 +749,25 @@ export class HubTableView {
       this.openColumnsPopover(e.clientX, e.clientY);
     };
 
+    const colEls = new Map<TableColumnId, HTMLElement>();
+    const thEls = new Map<TableColumnId, HTMLElement>();
+
     for (const col of cols) {
+      const colEl = colgroup.createEl("col", { cls: col.cls });
+      const savedW = customWidths[col.id];
+      if (typeof savedW === "number" && savedW >= 64) {
+        colEl.style.width = `${savedW}px`;
+      }
+      colEls.set(col.id, colEl);
+
       const th = hrow.createEl("th", { cls: `${col.cls} hub-th` });
+      if (typeof savedW === "number" && savedW >= 64) {
+        th.style.width = `${savedW}px`;
+      }
+      thEls.set(col.id, th);
       const active = this.sortCol === col.key;
       const arrow = active ? (this.sortDir === "asc" ? " ↑" : " ↓") : "";
-      th.setText(`${col.label}${arrow}`);
+      th.createSpan({ cls: "hub-th-label", text: `${col.label}${arrow}` });
       if (active) th.addClass("is-sorted");
       th.onclick = () => {
         if (this.sortCol === col.key) {
@@ -750,6 +777,67 @@ export class HubTableView {
           this.sortDir = col.key === "created" ? "desc" : "asc";
         }
         this.renderBody();
+      };
+
+      const resizer = th.createSpan({
+        cls: "hub-col-resizer",
+        attr: { title: "Drag to resize column (double-click to reset)" },
+      });
+      resizer.onclick = (e) => e.stopPropagation();
+      resizer.ondblclick = (e) => {
+        e.stopPropagation();
+        e.preventDefault();
+        const next = { ...this.handlers.getTableColumnWidths() };
+        delete next[col.id];
+        this.handlers.onSetTableColumnWidths(next);
+        this.renderBody();
+      };
+      resizer.onpointerdown = (e: PointerEvent) => {
+        if (e.button !== 0) return;
+        e.preventDefault();
+        e.stopPropagation();
+        const doc = this.root.doc;
+        const startX = e.clientX;
+        const minW = col.id === "title" ? 140 : 64;
+        const maxW = 760;
+
+        // Snapshot every visible column's rendered pixel width so resizing one
+        // column only changes that column (exact Obsidian Bases feel).
+        const working: Partial<Record<TableColumnId, number>> = {
+          ...this.handlers.getTableColumnWidths(),
+        };
+        for (const c of cols) {
+          const el = thEls.get(c.id);
+          const measured = Math.round(el?.getBoundingClientRect().width ?? 120);
+          const w = working[c.id] ?? Math.max(c.id === "title" ? 140 : 64, measured);
+          working[c.id] = w;
+          const colNode = colEls.get(c.id);
+          if (colNode) colNode.style.width = `${w}px`;
+          if (el) el.style.width = `${w}px`;
+        }
+        const startW = working[col.id] ?? minW;
+        table.addClass("has-custom-widths");
+        resizer.addClass("is-resizing");
+        doc.body.addClass("hub-col-resizing");
+
+        let latestW = startW;
+        const onMove = (ev: PointerEvent): void => {
+          latestW = Math.max(minW, Math.min(maxW, Math.round(startW + (ev.clientX - startX))));
+          colEl.style.width = `${latestW}px`;
+          th.style.width = `${latestW}px`;
+        };
+        const onUp = (): void => {
+          doc.removeEventListener("pointermove", onMove, true);
+          doc.removeEventListener("pointerup", onUp, true);
+          doc.removeEventListener("pointercancel", onUp, true);
+          resizer.removeClass("is-resizing");
+          doc.body.removeClass("hub-col-resizing");
+          working[col.id] = latestW;
+          this.handlers.onSetTableColumnWidths(working);
+        };
+        doc.addEventListener("pointermove", onMove, true);
+        doc.addEventListener("pointerup", onUp, true);
+        doc.addEventListener("pointercancel", onUp, true);
       };
     }
 

@@ -260,6 +260,8 @@ export interface GokoSettings {
   tableColumns: TableOptionalColumn[];
   /** Left-to-right column order in the Table view (top = leftmost in Columns popover). */
   tableColumnOrder: TableColumnId[];
+  /** Custom pixel widths per table column (empty object = automatic widths). */
+  tableColumnWidths: Partial<Record<TableColumnId, number>>;
 }
 
 export const DEFAULT_SETTINGS: GokoSettings = {
@@ -314,6 +316,7 @@ export const DEFAULT_SETTINGS: GokoSettings = {
   noteLinkFolders: [],
   tableColumns: [...DEFAULT_TABLE_COLUMNS],
   tableColumnOrder: [...DEFAULT_COLUMN_ORDER],
+  tableColumnWidths: {},
 };
 
 /**

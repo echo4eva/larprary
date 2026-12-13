@@ -808,6 +808,11 @@ export class GokoView extends ItemView {
         this.plugin.settings.tableColumnOrder = order;
         void this.plugin.saveSettings();
       },
+      getTableColumnWidths: () => this.plugin.settings.tableColumnWidths ?? {},
+      onSetTableColumnWidths: (widths) => {
+        this.plugin.settings.tableColumnWidths = widths;
+        void this.plugin.saveSettings();
+      },
       onWallSelectionMode: (enabled) => this.grid?.setSelectionMode(enabled),
       onWallSelectAll: () => this.grid?.selectAll(),
       onWallClearSelection: () => this.grid?.clearSelection(),
