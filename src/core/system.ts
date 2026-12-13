@@ -93,3 +93,22 @@ export function revealInFinder(absolutePath: string): boolean {
     return false;
   }
 }
+
+/**
+ * Opens an http(s) URL in the OS default browser, bypassing Obsidian's built-in
+ * Web Viewer interception on desktop when Electron shell is available.
+ */
+export function openInDefaultBrowser(url: string): void {
+  const electron = nodeRequire("electron") as
+    | { shell?: { openExternal: (u: string) => Promise<void> | void } }
+    | null;
+  if (electron?.shell?.openExternal) {
+    try {
+      void electron.shell.openExternal(url);
+      return;
+    } catch {
+      // fall back to window.open
+    }
+  }
+  window.open(url, "_blank", "noopener");
+}

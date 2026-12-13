@@ -13,6 +13,7 @@ import { segmentIndex, stepIndex } from "./core/carousel";
 import { setGlyph } from "./glyph";
 import { paintSwatchStrip, readSwatches } from "./core/swatch-strip";
 import { systemAvailable } from "./core/system";
+import { domainOf } from "./core/scan";
 import { pictureOf } from "./core/tile";
 import { startsMuted } from "./core/video-sound";
 import type { TileModel } from "./core/tile";
@@ -53,6 +54,10 @@ export interface InspectorHandlers {
   onReadInObsidian?: (id: string) => void;
   /** Open the item's source URL in the external system browser. */
   onOpenExternal?: (id: string) => void;
+  /** Check whether a domain is opted into Web Viewer Reader Mode. */
+  isReaderModeForDomain?: (domain: string) => boolean;
+  /** Toggle Web Viewer Reader Mode opt-in for a domain. */
+  onToggleReaderMode?: (domain: string) => void;
   /** Update reading completion status and/or progress % in frontmatter. */
   onSetReading?: (id: string, status: ReadingStatus, progress?: number) => void;
   /** The clipping's note, opened in Obsidian. */
@@ -473,9 +478,17 @@ export class Inspector {
       const glyph = open.createSpan({ cls: "goko-inspector-open-glyph" });
       setIcon(glyph, "book-open");
       open.createSpan({ cls: "goko-inspector-open-label", text: "Read in Obsidian" });
-      open.onclick = () => {
-        if (this.handlers.onReadInObsidian) this.handlers.onReadInObsidian(ids[0]);
-        else this.handlers.onOpen(ids[0]);
+      if (models[0].record.source) {
+        attachTip(open, "Read in Obsidian (⌘/Ctrl+click for default browser)");
+      }
+      open.onclick = (event: MouseEvent) => {
+        if ((event.metaKey || event.ctrlKey) && models[0].record.source && this.handlers.onOpenExternal) {
+          this.handlers.onOpenExternal(ids[0]);
+        } else if (this.handlers.onReadInObsidian) {
+          this.handlers.onReadInObsidian(ids[0]);
+        } else {
+          this.handlers.onOpen(ids[0]);
+        }
       };
     }
 
@@ -483,11 +496,17 @@ export class Inspector {
       icon: string,
       label: string,
       run: () => void,
-      destructive = false
+      destructive = false,
+      active = false
     ): void => {
-      const element = bar.createEl("button", {
-        cls: destructive ? "goko-inspector-action is-destructive" : "goko-inspector-action",
-      });
+      const cls = [
+        "goko-inspector-action",
+        destructive ? "is-destructive" : "",
+        active ? "is-active" : "",
+      ]
+        .filter(Boolean)
+        .join(" ");
+      const element = bar.createEl("button", { cls });
       const glyph = element.createSpan({ cls: "goko-inspector-action-glyph" });
       setIcon(glyph, icon);
       attachTip(element, label);
@@ -496,7 +515,23 @@ export class Inspector {
     };
 
     if (models.length === 1 && models[0].record.source && this.handlers.onOpenExternal) {
-      button("external-link", "Open in browser", () => this.handlers.onOpenExternal?.(ids[0]));
+      button("external-link", "Open in default browser", () => this.handlers.onOpenExternal?.(ids[0]));
+    }
+    if (models.length === 1 && models[0].record.source && this.handlers.onToggleReaderMode) {
+      const host = domainOf(models[0].record.source);
+      if (host) {
+        const opted = this.handlers.isReaderModeForDomain?.(host) ?? false;
+        button(
+          "glasses",
+          opted ? `Reader Mode on for ${host} (click to turn off)` : `Always use Reader Mode for ${host}`,
+          () => {
+            this.handlers.onToggleReaderMode?.(host);
+            this.render();
+          },
+          false,
+          opted
+        );
+      }
     }
     button("sparkles", "Describe with AI", () => this.handlers.onDescribe(ids));
     if (models.length === 1) {

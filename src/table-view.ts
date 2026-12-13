@@ -18,10 +18,10 @@ import type {
 import type { TileModel } from "./core/tile";
 
 export interface TableViewHandlers {
-  onSelect: (id: string | null) => void;
+  onSelect: (ids: string[]) => void;
   onOpen: (model: TileModel, opts?: { preferMarkdown?: boolean; externalBrowser?: boolean }) => void;
   onCycleStatus: (id: string, next: ReadingStatus) => void;
-  onContextMenu: (id: string, x: number, y: number) => void;
+  onContextMenu: (ids: string[], x: number, y: number) => void;
   onSwitchMode: (mode: "table" | "wall") => void;
   onClipClipboard: () => void;
   onSearch: (query: string) => void;
@@ -52,7 +52,10 @@ export class HubTableView {
   private models: TileModel[] = [];
   private noteLinks: NoteLinkEntry[] = [];
   private mode: "clippings" | "notes" = "clippings";
-  private selectedId: string | null = null;
+  private selectedIds: Set<string> = new Set();
+  private selectionMode = false;
+  private lastAnchorId: string | null = null;
+  private visibleIds: string[] = [];
   private sortCol: TableSortColumn = "created";
   private sortDir: TableSortDirection = "desc";
   private readingFilter: ReadingFilter = "all";
@@ -136,9 +139,28 @@ export class HubTableView {
     this.renderBody();
   }
 
-  setSelected(id: string | null): void {
-    if (this.selectedId === id) return;
-    this.selectedId = id;
+  setSelected(ids: string[]): void {
+    const next = new Set(ids);
+    const same =
+      next.size === this.selectedIds.size && [...next].every((id) => this.selectedIds.has(id));
+    if (same) return;
+    this.selectedIds = next;
+    if (this.selectedIds.size === 0) this.lastAnchorId = null;
+    this.renderStatusBar();
+    this.renderBody();
+  }
+
+  get isSelecting(): boolean {
+    return this.selectionMode || this.selectedIds.size > 1;
+  }
+
+  exitSelectionMode(): void {
+    if (!this.selectionMode && this.selectedIds.size <= 1) return;
+    this.selectionMode = false;
+    this.selectedIds.clear();
+    this.lastAnchorId = null;
+    this.handlers.onSelect([]);
+    this.renderStatusBar();
     this.renderBody();
   }
 
@@ -149,10 +171,11 @@ export class HubTableView {
     }
   }
 
-  showClippings(heading: string, models: TileModel[], selectedId: string | null): void {
+  showClippings(heading: string, models: TileModel[], selectedIds: string[]): void {
     this.mode = "clippings";
     this.models = models;
-    this.selectedId = selectedId;
+    const valid = new Set(models.map((m) => m.id));
+    this.selectedIds = new Set(selectedIds.filter((id) => valid.has(id)));
     this.headingEl.setText(heading);
     this.renderStatusBar();
     this.renderBody();
@@ -160,6 +183,8 @@ export class HubTableView {
 
   showNoteLinks(entries: NoteLinkEntry[]): void {
     this.mode = "notes";
+    this.selectionMode = false;
+    this.selectedIds.clear();
     this.noteLinks = entries;
     this.headingEl.setText("From Notes");
     this.renderStatusBar();
@@ -227,6 +252,51 @@ export class HubTableView {
         this.renderBody();
       };
     }
+
+    const multiActive = this.selectionMode || this.selectedIds.size > 1;
+    if (multiActive) {
+      const count = this.selectedIds.size;
+      this.statusBar.createSpan({
+        cls: "hub-sel-count hub-filter-right",
+        text: count > 0 ? `${count} selected · right-click for actions` : "Click rows to select",
+      });
+
+      const allFilteredIds = filterByReadingStatus(projected, this.readingFilter).map((r) => r.id);
+      const allSelected =
+        allFilteredIds.length > 0 && allFilteredIds.every((id) => this.selectedIds.has(id));
+      const toggleAllBtn = this.statusBar.createEl("button", {
+        cls: "hub-filter-pill",
+        text: allSelected ? "Clear" : "Select all",
+      });
+      toggleAllBtn.onclick = () => {
+        if (allSelected) {
+          this.selectedIds.clear();
+        } else {
+          this.selectedIds = new Set(allFilteredIds);
+        }
+        this.handlers.onSelect([...this.selectedIds]);
+        this.renderStatusBar();
+        this.renderBody();
+      };
+
+      const doneBtn = this.statusBar.createEl("button", {
+        cls: "hub-filter-pill is-active",
+        text: "Done",
+      });
+      doneBtn.onclick = () => this.exitSelectionMode();
+    } else {
+      const selectBtn = this.statusBar.createEl("button", {
+        cls: "hub-filter-pill hub-filter-btn hub-filter-right",
+        attr: { title: "Select multiple items for bulk actions (or ⌘/Ctrl+click rows)" },
+      });
+      setIcon(selectBtn.createSpan({ cls: "hub-filter-icon" }), "check-square");
+      selectBtn.createSpan({ text: "Select" });
+      selectBtn.onclick = () => {
+        this.selectionMode = true;
+        this.renderStatusBar();
+        this.renderBody();
+      };
+    }
   }
 
   private renderBody(): void {
@@ -240,6 +310,8 @@ export class HubTableView {
     const counts = readingCounts(allRows);
     const filtered = filterByReadingStatus(allRows, this.readingFilter);
     const sorted = sortTableRows(filtered, this.sortCol, this.sortDir);
+    this.visibleIds = sorted.map((r) => r.id);
+    const showCheckboxes = this.selectionMode || this.selectedIds.size > 1;
 
     this.countEl.setText(
       counts.unread > 0
@@ -258,14 +330,40 @@ export class HubTableView {
         text:
           this.models.length === 0
             ? "Paste a URL (Cmd+V), drop a PDF or EPUB here, or check From Notes in the left rail."
-            : "Switch back to All to see every item in this collection.",
+            : "Switch back to All to see every item in this category.",
       });
       return;
     }
 
-    const table = this.scroller.createEl("table", { cls: "hub-table" });
+    const table = this.scroller.createEl("table", {
+      cls: showCheckboxes ? "hub-table is-selecting" : "hub-table",
+    });
     const thead = table.createEl("thead");
     const hrow = thead.createEl("tr");
+
+    if (showCheckboxes) {
+      const checkTh = hrow.createEl("th", { cls: "hub-col-check hub-th" });
+      const allChecked =
+        this.visibleIds.length > 0 && this.visibleIds.every((id) => this.selectedIds.has(id));
+      const someChecked = !allChecked && this.visibleIds.some((id) => this.selectedIds.has(id));
+      const master = checkTh.createEl("input", {
+        type: "checkbox",
+        cls: "hub-row-check",
+        attr: { "aria-label": "Select all visible items" },
+      });
+      master.checked = allChecked;
+      master.indeterminate = someChecked;
+      master.onchange = () => {
+        if (master.checked) {
+          for (const id of this.visibleIds) this.selectedIds.add(id);
+        } else {
+          for (const id of this.visibleIds) this.selectedIds.delete(id);
+        }
+        this.handlers.onSelect([...this.selectedIds]);
+        this.renderStatusBar();
+        this.renderBody();
+      };
+    }
 
     const cols: Array<{ key: TableSortColumn; label: string; cls: string }> = [
       { key: "title", label: "Title", cls: "hub-col-title" },
@@ -294,35 +392,80 @@ export class HubTableView {
 
     const tbody = table.createEl("tbody");
     for (const row of sorted) {
-      this.paintRow(tbody, row);
+      this.paintRow(tbody, row, showCheckboxes);
     }
   }
 
-  private paintRow(tbody: HTMLElement, row: TableRowView): void {
+  private paintRow(tbody: HTMLElement, row: TableRowView, showCheckboxes: boolean): void {
     const tr = tbody.createEl("tr", { cls: "hub-row" });
-    if (row.id === this.selectedId) tr.addClass("is-selected");
+    const isSelected = this.selectedIds.has(row.id);
+    if (isSelected) tr.addClass("is-selected");
 
-    tr.onclick = () => {
-      this.selectedId = row.id;
-      this.handlers.onSelect(row.id);
-      for (const el of Array.from(tbody.querySelectorAll(".hub-row.is-selected"))) {
-        el.removeClass("is-selected");
+    const toggleRow = (range: boolean, additive: boolean): void => {
+      if (range && this.lastAnchorId && this.visibleIds.includes(this.lastAnchorId)) {
+        const a = this.visibleIds.indexOf(this.lastAnchorId);
+        const b = this.visibleIds.indexOf(row.id);
+        if (a !== -1 && b !== -1) {
+          const [start, end] = a < b ? [a, b] : [b, a];
+          if (!additive && !this.selectionMode) this.selectedIds.clear();
+          for (let i = start; i <= end; i++) this.selectedIds.add(this.visibleIds[i]);
+        }
+      } else if (additive || this.selectionMode) {
+        if (this.selectedIds.has(row.id)) this.selectedIds.delete(row.id);
+        else this.selectedIds.add(row.id);
+        this.lastAnchorId = row.id;
+      } else {
+        this.selectedIds = new Set([row.id]);
+        this.lastAnchorId = row.id;
       }
-      tr.addClass("is-selected");
+      this.handlers.onSelect([...this.selectedIds]);
+      this.renderStatusBar();
+      this.renderBody();
+    };
+
+    tr.onclick = (e) => {
+      toggleRow(e.shiftKey, e.metaKey || e.ctrlKey);
     };
 
     tr.ondblclick = (e) => {
+      if (this.selectionMode) return;
       e.preventDefault();
-      this.handlers.onOpen(row.model, { preferMarkdown: e.shiftKey });
+      this.handlers.onOpen(row.model, {
+        preferMarkdown: e.shiftKey,
+        externalBrowser: e.metaKey || e.ctrlKey,
+      });
     };
 
     tr.oncontextmenu = (e) => {
       e.preventDefault();
       e.stopPropagation();
-      this.selectedId = row.id;
-      this.handlers.onSelect(row.id);
-      this.handlers.onContextMenu(row.id, e.clientX, e.clientY);
+      if (this.selectedIds.has(row.id) && this.selectedIds.size > 1) {
+        this.handlers.onContextMenu([...this.selectedIds], e.clientX, e.clientY);
+        return;
+      }
+      if (!this.selectionMode) {
+        this.selectedIds = new Set([row.id]);
+        this.lastAnchorId = row.id;
+        this.handlers.onSelect([row.id]);
+        this.renderStatusBar();
+        this.renderBody();
+      }
+      this.handlers.onContextMenu([row.id], e.clientX, e.clientY);
     };
+
+    if (showCheckboxes) {
+      const checkTd = tr.createEl("td", { cls: "hub-col-check" });
+      const box = checkTd.createEl("input", {
+        type: "checkbox",
+        cls: "hub-row-check",
+        attr: { "aria-label": `Select ${row.title}` },
+      });
+      box.checked = isSelected;
+      box.onclick = (e) => {
+        e.stopPropagation();
+        toggleRow(e.shiftKey, true);
+      };
+    }
 
     // 1. Title cell: [Icon] Title + inline 1-click Open button
     const titleTd = tr.createEl("td", { cls: "hub-col-title" });
@@ -344,11 +487,14 @@ export class HubTableView {
     const openBtn = titleWrap.createEl("button", {
       cls: "hub-open-btn",
       text: "Open",
-      attr: { title: "Open in Obsidian reader (Shift+click for Markdown note)" },
+      attr: { title: "Open in Obsidian (⌘/Ctrl+click for default browser · Shift+click for note)" },
     });
     openBtn.onclick = (e) => {
       e.stopPropagation();
-      this.handlers.onOpen(row.model, { preferMarkdown: e.shiftKey });
+      this.handlers.onOpen(row.model, {
+        preferMarkdown: e.shiftKey,
+        externalBrowser: e.metaKey || e.ctrlKey,
+      });
     };
 
     // 2. Source cell
@@ -444,7 +590,7 @@ export class HubTableView {
 
       // Single-click opens the link cleanly (consistent with compact Zotero table density).
       tr.onclick = (e) => {
-        this.handlers.onOpenNoteLinkUrl(entry.url, e.shiftKey);
+        this.handlers.onOpenNoteLinkUrl(entry.url, e.metaKey || e.ctrlKey || e.shiftKey);
       };
 
       // 1. Link title + inline hover Open button (no gray button chrome, exact 34px row height)
@@ -461,7 +607,7 @@ export class HubTableView {
       linkEl.onclick = (e) => {
         e.preventDefault();
         e.stopPropagation();
-        this.handlers.onOpenNoteLinkUrl(entry.url, e.shiftKey);
+        this.handlers.onOpenNoteLinkUrl(entry.url, e.metaKey || e.ctrlKey || e.shiftKey);
       };
       // Mobile-only compact subline
       const mobileMeta = stack.createDiv({ cls: "hub-mobile-sub" });
@@ -471,10 +617,14 @@ export class HubTableView {
         mobileMeta.createSpan({ text: firstOcc.noteTitle });
       }
 
-      const openBtn = wrap.createEl("button", { cls: "hub-open-btn", text: "Open" });
+      const openBtn = wrap.createEl("button", {
+        cls: "hub-open-btn",
+        text: "Open",
+        attr: { title: "Open in Obsidian (⌘/Ctrl+click for default browser)" },
+      });
       openBtn.onclick = (e) => {
         e.stopPropagation();
-        this.handlers.onOpenNoteLinkUrl(entry.url, e.shiftKey);
+        this.handlers.onOpenNoteLinkUrl(entry.url, e.metaKey || e.ctrlKey || e.shiftKey);
       };
 
       // 2. Domain

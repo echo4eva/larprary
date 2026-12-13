@@ -107,7 +107,7 @@ import { orphansAfterDeleting, removeMedia } from "./sweep";
 import { mimeForPath, pathInsideVault } from "./core/file-clip";
 import { attachTip } from "./core/tip";
 import { renderStill } from "./core/derive";
-import { nodeRequire } from "./core/system";
+import { nodeRequire, openInDefaultBrowser } from "./core/system";
 import {
   effectiveGrid,
   fileableGrid,
@@ -270,7 +270,7 @@ export class GokoView extends ItemView {
   private tableView: HubTableView | null = null;
   private wallModePill: HTMLElement | null = null;
   private showingFromNotes = false;
-  private tableSelectedId: string | null = null;
+  private tableSelectedIds: string[] = [];
   private tableModels: TileModel[] = [];
   private unsubNoteLinks: (() => void) | null = null;
   /**
@@ -689,6 +689,9 @@ export class GokoView extends ItemView {
             });
           }
         },
+        isReaderModeForDomain: (host) =>
+          (this.plugin.settings.readerModeDomains ?? []).includes(host),
+        onToggleReaderMode: (host) => this.toggleReaderModeDomain(host),
         onSetReading: (id, status, progress) => void this.setReadingState(id, status, progress),
         onOpenNote: (id) => this.openNote(id),
         onReveal: (id) => this.revealFirstFile(id),
@@ -699,8 +702,8 @@ export class GokoView extends ItemView {
         onMoveToGrid: (ids, x, y) => this.showNativeMenu(this.gridMoveRows(ids), x, y),
         onMoveToFolder: (ids, x, y) => this.showNativeMenu(this.folderMoveRows(ids), x, y),
         onClear: () => {
-          this.tableSelectedId = null;
-          this.tableView?.setSelected(null);
+          this.tableSelectedIds = [];
+          this.tableView?.setSelected([]);
           this.grid?.clearSelection();
           this.inspector?.show([]);
         },
@@ -721,10 +724,10 @@ export class GokoView extends ItemView {
     this.inspector.setHidden(this.plugin.settings.inspectorHidden || this.sheetMode());
 
     this.tableView = new HubTableView(this.contentEl, {
-      onSelect: (id) => {
-        this.tableSelectedId = id;
-        const model = id ? this.findModel(id) : null;
-        this.inspector?.show(model ? [model] : []);
+      onSelect: (ids) => {
+        this.tableSelectedIds = ids;
+        const single = ids.length === 1 ? this.findModel(ids[0]) : null;
+        this.inspector?.show(single ? [single] : []);
       },
       onOpen: (model, opts) => {
         void openHubItem(this.app, model, this.plugin.archiver.cache, {
@@ -739,16 +742,16 @@ export class GokoView extends ItemView {
         const pct = next === "done" ? 100 : next === "unread" || next === "reference" ? 0 : undefined;
         void this.setReadingState(id, next, pct);
       },
-      onContextMenu: (id, x, y) => this.openNativeRowMenu(id, x, y),
+      onContextMenu: (ids, x, y) => this.openNativeRowMenu(ids, x, y),
       onSwitchMode: (mode) => this.setViewMode(mode),
       onClipClipboard: () => void this.plugin.clipFromClipboard(),
       onSearch: (query) => this.onQuery(query),
       onOpenNoteLinkUrl: (url, external) => {
         if (external || !this.plugin.settings.openWebInViewer) {
-          window.open(url, "_blank", "noopener");
+          openInDefaultBrowser(url);
         } else {
           void openInWebViewer(this.app, url, this.plugin.settings.readerModeDomains ?? []).then((ok) => {
-            if (!ok) window.open(url, "_blank", "noopener");
+            if (!ok) openInDefaultBrowser(url);
           });
         }
       },
@@ -761,7 +764,7 @@ export class GokoView extends ItemView {
       onSelectSavedClipping: (clippingPath) => {
         this.showingFromNotes = false;
         this.showAll = true;
-        this.tableSelectedId = clippingPath;
+        this.tableSelectedIds = [clippingPath];
         this.refresh({ replace: true });
       },
       onRefreshNotes: () => void this.plugin.noteLinks.scanAll(),
@@ -890,6 +893,21 @@ export class GokoView extends ItemView {
         event.preventDefault();
         event.stopPropagation();
         this.endSearch();
+        return;
+      }
+
+      if (
+        event.key === "Escape" &&
+        !event.isComposing &&
+        this.tableView?.isVisible &&
+        this.tableView.isSelecting &&
+        !this.palette?.isOpen &&
+        !this.sheet?.isOpen &&
+        !this.menu?.isOpen
+      ) {
+        event.preventDefault();
+        event.stopPropagation();
+        this.tableView.exitSelectionMode();
         return;
       }
 
@@ -2513,8 +2531,11 @@ export class GokoView extends ItemView {
         : this.openFolder
           ? `${this.activeGrid().name} / ${this.openFolder}`
           : this.activeGrid().name;
-      this.tableView?.showClippings(heading, combined, this.tableSelectedId);
-      const selected = this.tableSelectedId ? this.findModel(this.tableSelectedId) : null;
+      this.tableView?.showClippings(heading, combined, this.tableSelectedIds);
+      const validIds = new Set(combined.map((m) => m.id));
+      this.tableSelectedIds = this.tableSelectedIds.filter((id) => validIds.has(id));
+      const selected =
+        this.tableSelectedIds.length === 1 ? this.findModel(this.tableSelectedIds[0]) : null;
       this.inspector?.show(selected ? [selected] : []);
     } else {
       // The panel is showing a copy of these records taken when the selection
@@ -3753,7 +3774,7 @@ export class GokoView extends ItemView {
   /** Switches to the virtual "From Notes" feed of external links pasted in daily notes. */
   showFromNotes(): void {
     this.showingFromNotes = true;
-    this.tableSelectedId = null;
+    this.tableSelectedIds = [];
     this.inspector?.show([]);
     this.syncViewMode();
     this.tableView?.showNoteLinks(this.plugin.noteLinks.list());
@@ -3786,64 +3807,72 @@ export class GokoView extends ItemView {
     this.wallModePill?.toggleClass("is-showing", !tableActive);
   }
 
-  /** Native Obsidian right-click Menu (zero dark dim, exact 1-to-1 native Obsidian UI). */
-  private openNativeRowMenu(id: string, x: number, y: number): void {
-    const model = this.findModel(id);
-    if (!model) return;
-    const rec = model.record;
-    const currentStatus = readStatus(rec, model.kind, model.isDocument);
+  /** Native Obsidian right-click Menu for single or multi-selected table rows. */
+  private openNativeRowMenu(ids: string[], x: number, y: number): void {
+    const models = ids
+      .map((id) => this.findModel(id))
+      .filter((m): m is TileModel => m !== null);
+    if (models.length === 0) return;
+
+    const validIds = models.map((m) => m.id);
+    const single = models.length === 1;
+    const first = models[0];
+    const rec = first.record;
     const menu = new Menu();
 
-    menu.addItem((item) =>
-      item
-        .setTitle("Read in Obsidian")
-        .setIcon("book-open")
-        .onClick(() => {
-          void openHubItem(this.app, model, this.plugin.archiver.cache, {
-            preferWebViewer: this.plugin.settings.openWebInViewer,
-            readerModeDomains: this.plugin.settings.readerModeDomains ?? [],
-            openLightbox: (tid) => this.grid?.openTile(tid),
-          });
-        })
-    );
-
-    menu.addItem((item) =>
-      item
-        .setTitle("Open clipped note")
-        .setIcon("file-text")
-        .onClick(() => this.openNote(id))
-    );
-
-    if (rec.source) {
+    if (single) {
       menu.addItem((item) =>
         item
-          .setTitle("Open in external browser")
-          .setIcon("external-link")
-          .onClick(() => window.open(rec.source, "_blank", "noopener"))
+          .setTitle("Read in Obsidian")
+          .setIcon("book-open")
+          .onClick(() => {
+            void openHubItem(this.app, first, this.plugin.archiver.cache, {
+              preferWebViewer: this.plugin.settings.openWebInViewer,
+              readerModeDomains: this.plugin.settings.readerModeDomains ?? [],
+              openLightbox: (tid) => this.grid?.openTile(tid),
+            });
+          })
       );
-      const host = domainOf(rec.source);
-      if (host) {
-        const opted = (this.plugin.settings.readerModeDomains ?? []).includes(host);
+
+      menu.addItem((item) =>
+        item
+          .setTitle("Open clipped note")
+          .setIcon("file-text")
+          .onClick(() => this.openNote(first.id))
+      );
+
+      if (rec.source) {
         menu.addItem((item) =>
           item
-            .setTitle(`Always use Reader Mode for ${host}`)
-            .setIcon("glasses")
-            .setChecked(opted)
-            .onClick(() => {
-              const list = new Set(this.plugin.settings.readerModeDomains ?? []);
-              if (opted) list.delete(host);
-              else list.add(host);
-              this.plugin.settings.readerModeDomains = [...list].sort();
-              void this.plugin.saveSettings();
-              new Notice(opted ? `Reader Mode off for ${host}` : `Reader Mode enabled for ${host}`);
-            })
+            .setTitle("Open in default browser")
+            .setIcon("external-link")
+            .onClick(() => openInDefaultBrowser(rec.source))
         );
+        const host = domainOf(rec.source);
+        if (host) {
+          const opted = (this.plugin.settings.readerModeDomains ?? []).includes(host);
+          menu.addItem((item) =>
+            item
+              .setTitle(`Always use Reader Mode for ${host}`)
+              .setIcon("glasses")
+              .setChecked(opted)
+              .onClick(() => this.toggleReaderModeDomain(host))
+          );
+        }
       }
+
+      menu.addSeparator();
+    } else {
+      menu.addItem((item) => {
+        item.setTitle(`${validIds.length} items selected`).setDisabled(true);
+        (item as unknown as { setIsLabel?: (v: boolean) => void }).setIsLabel?.(true);
+      });
+      menu.addSeparator();
     }
 
-    menu.addSeparator();
-
-    // Completion status choices
+    // Completion status choices (works for 1 or N items)
+    const statusSet = new Set(models.map((m) => readStatus(m.record, m.kind, m.isDocument)));
+    const sharedStatus = statusSet.size === 1 ? [...statusSet][0] : null;
     const statuses: Array<{ id: ReadingStatus; label: string; icon: string }> = [
       { id: "unread", label: "Unread", icon: "circle" },
       { id: "reading", label: "Reading", icon: "clock" },
@@ -3859,107 +3888,143 @@ export class GokoView extends ItemView {
             s
               .setTitle(st.label)
               .setIcon(st.icon)
-              .setChecked(currentStatus === st.id)
+              .setChecked(sharedStatus === st.id)
               .onClick(() => {
-                const pct = st.id === "done" ? 100 : st.id === "unread" || st.id === "reference" ? 0 : undefined;
-                void this.setReadingState(id, st.id, pct);
+                const pct =
+                  st.id === "done"
+                    ? 100
+                    : st.id === "unread" || st.id === "reference"
+                      ? 0
+                      : undefined;
+                void this.setReadingStateBatch(validIds, st.id, pct);
               })
           );
         }
       } else {
-        item.onClick(() => void this.setReadingState(id, currentStatus === "done" ? "unread" : "done"));
+        const nextSt = sharedStatus === "done" ? "unread" : "done";
+        item.onClick(() => void this.setReadingStateBatch(validIds, nextSt));
       }
     });
 
-    // Move to category
+    // Move to category (works for 1 or N items)
+    const homeName = this.plugin.settings.homeGridName;
     const manualGrids = this.plugin.settings.grids.filter((g) => !isSmartGrid(g));
+    const gridSet = new Set(models.map((m) => m.record.grid || homeName));
+    const sharedGrid = gridSet.size === 1 ? [...gridSet][0] : null;
     menu.addItem((item) => {
       item.setTitle("Move to category").setIcon("folder-input");
       const sub = (item as unknown as { setSubmenu?: () => Menu }).setSubmenu?.();
       if (sub) {
-        const homeName = this.plugin.settings.homeGridName;
         sub.addItem((s) =>
           s
             .setTitle(homeName)
             .setIcon("inbox")
-            .setChecked(!rec.grid || rec.grid === homeName)
-            .onClick(() => void this.moveTo([id], homeName))
+            .setChecked(sharedGrid === homeName)
+            .onClick(() => void this.moveTo(validIds, homeName))
         );
         for (const g of manualGrids) {
           sub.addItem((s) =>
             s
               .setTitle(g.name)
               .setIcon(g.icon || "layout-grid")
-              .setChecked(rec.grid === g.name)
-              .onClick(() => void this.moveTo([id], g.name))
+              .setChecked(sharedGrid === g.name)
+              .onClick(() => void this.moveTo(validIds, g.name))
           );
         }
+        sub.addSeparator();
+        sub.addItem((s) =>
+          s
+            .setTitle("New category\u2026")
+            .setIcon("plus")
+            .onClick(() => this.promptNewGrid((saved) => void this.moveTo(validIds, saved.name)))
+        );
       } else {
-        item.onClick(() => this.showNativeMenu(this.gridMoveRows([id]), x, y));
+        item.onClick(() => this.showNativeMenu(this.gridMoveRows(validIds), x, y));
       }
     });
 
-    // Move to folder inside current collection (if any exist)
-    const gridKey = rec.grid && rec.grid !== this.plugin.settings.homeGridName ? rec.grid : "";
-    const folders = this.plugin.settings.folders.filter((f) => f.grid === gridKey);
-    if (folders.length > 0) {
-      menu.addItem((item) => {
-        item.setTitle("Move to folder").setIcon("folder");
-        const sub = (item as unknown as { setSubmenu?: () => Menu }).setSubmenu?.();
-        if (sub) {
-          sub.addItem((s) =>
-            s
-              .setTitle("No folder (loose)")
-              .setChecked(!rec.folder)
-              .onClick(() => void this.moveTo([id], rec.grid || this.plugin.settings.homeGridName, ""))
-          );
-          for (const f of folders) {
+    // Move to folder inside shared category (or active category when all selected live there)
+    const folderGridName = sharedGrid ?? (this.canFile() ? this.activeGrid().name : null);
+    if (folderGridName) {
+      const gridKey = folderGridName === homeName ? "" : folderGridName;
+      const folders = this.plugin.settings.folders.filter((f) => f.grid === gridKey);
+      const folderSet = new Set(models.map((m) => m.record.folder || ""));
+      const sharedFolder = folderSet.size === 1 ? [...folderSet][0] : null;
+      if (folders.length > 0) {
+        menu.addItem((item) => {
+          item.setTitle("Move to folder").setIcon("folder");
+          const sub = (item as unknown as { setSubmenu?: () => Menu }).setSubmenu?.();
+          if (sub) {
             sub.addItem((s) =>
               s
-                .setTitle(f.name)
-                .setIcon(f.icon || "folder")
-                .setChecked(rec.folder === f.name)
-                .onClick(() => void this.moveTo([id], rec.grid || this.plugin.settings.homeGridName, f.name))
+                .setTitle("No folder (loose)")
+                .setChecked(sharedFolder === "")
+                .onClick(() => void this.moveTo(validIds, folderGridName, ""))
             );
+            for (const f of folders) {
+              sub.addItem((s) =>
+                s
+                  .setTitle(f.name)
+                  .setIcon(f.icon || "folder")
+                  .setChecked(sharedFolder === f.name)
+                  .onClick(() => void this.moveTo(validIds, folderGridName, f.name))
+              );
+            }
           }
-        }
-      });
+        });
+      }
     }
 
     menu.addItem((item) =>
       item
         .setTitle("Edit tags & properties...")
         .setIcon("tag")
-        .onClick(() => this.editProperties([id], x, y))
+        .onClick(() => this.editProperties(validIds, x, y))
     );
+
+    if (!single) {
+      const hosts = [...new Set(models.map((m) => domainOf(m.record.source)).filter(Boolean))];
+      if (hosts.length === 1) {
+        const host = hosts[0];
+        const opted = (this.plugin.settings.readerModeDomains ?? []).includes(host);
+        menu.addItem((item) =>
+          item
+            .setTitle(`Always use Reader Mode for ${host}`)
+            .setIcon("glasses")
+            .setChecked(opted)
+            .onClick(() => this.toggleReaderModeDomain(host))
+        );
+      }
+    }
 
     menu.addSeparator();
 
-    if (rec.source) {
+    const urls = models.map((m) => m.record.source).filter(Boolean);
+    if (urls.length > 0) {
       menu.addItem((item) =>
         item
-          .setTitle("Copy URL")
+          .setTitle(urls.length === 1 ? "Copy URL" : `Copy ${urls.length} URLs`)
           .setIcon("link")
           .onClick(() => {
-            void navigator.clipboard.writeText(rec.source);
-            new Notice("Copied URL");
+            void navigator.clipboard.writeText(urls.join("\n"));
+            new Notice(urls.length === 1 ? "Copied URL" : `Copied ${urls.length} URLs`);
           })
       );
     }
 
     menu.addItem((item) =>
       item
-        .setTitle("Copy note path")
+        .setTitle(single ? "Copy note path" : `Copy ${validIds.length} note paths`)
         .setIcon("copy")
-        .onClick(() => void this.copyPaths([id]))
+        .onClick(() => void this.copyPaths(validIds))
     );
 
-    if (model.filePath && !model.remote) {
+    if (single && first.filePath && !first.remote) {
       menu.addItem((item) =>
         item
           .setTitle(systemAvailable() ? "Show in Finder" : "Open file")
           .setIcon("folder-open")
-          .onClick(() => this.revealFirstFile(id))
+          .onClick(() => this.revealFirstFile(first.id))
       );
     }
 
@@ -3967,13 +4032,23 @@ export class GokoView extends ItemView {
 
     menu.addItem((item) => {
       item
-        .setTitle("Delete")
+        .setTitle(single ? "Delete" : `Delete ${validIds.length} items`)
         .setIcon("trash-2")
-        .onClick(() => this.confirmDelete([id]));
+        .onClick(() => this.confirmDelete(validIds));
       (item as unknown as { dom?: HTMLElement }).dom?.addClass("is-warning");
     });
 
     menu.showAtPosition({ x, y });
+  }
+
+  private toggleReaderModeDomain(host: string): void {
+    const list = new Set(this.plugin.settings.readerModeDomains ?? []);
+    const opted = list.has(host);
+    if (opted) list.delete(host);
+    else list.add(host);
+    this.plugin.settings.readerModeDomains = [...list].sort();
+    void this.plugin.saveSettings();
+    new Notice(opted ? `Reader Mode off for ${host}` : `Reader Mode enabled for ${host}`);
   }
 
   private listVaultScanFolders(): string[] {
@@ -4004,18 +4079,35 @@ export class GokoView extends ItemView {
     status: ReadingStatus,
     progress?: number
   ): Promise<void> {
-    const file = this.app.vault.getAbstractFileByPath(normalizePath(id));
-    if (!(file instanceof TFile)) return;
-    try {
-      await this.app.fileManager.processFrontMatter(file, (fm: Record<string, unknown>) => {
-        fm.status = status;
-        if (progress !== undefined) fm.progress = Math.max(0, Math.min(100, Math.round(progress)));
-        else if (status === "done") fm.progress = 100;
-        else if (status === "unread" || status === "reference") fm.progress = 0;
-      });
-      await this.plugin.index.handleModify(file);
+    await this.setReadingStateBatch([id], status, progress);
+  }
+
+  private async setReadingStateBatch(
+    ids: string[],
+    status: ReadingStatus,
+    progress?: number
+  ): Promise<void> {
+    let updated = 0;
+    for (const id of ids) {
+      const file = this.app.vault.getAbstractFileByPath(normalizePath(id));
+      if (!(file instanceof TFile)) continue;
+      try {
+        await this.app.fileManager.processFrontMatter(file, (fm: Record<string, unknown>) => {
+          fm.status = status;
+          if (progress !== undefined) fm.progress = Math.max(0, Math.min(100, Math.round(progress)));
+          else if (status === "done") fm.progress = 100;
+          else if (status === "unread" || status === "reference") fm.progress = 0;
+        });
+        await this.plugin.index.handleModify(file);
+        updated++;
+      } catch {
+        // continue with remaining files
+      }
+    }
+    if (updated > 0) {
       this.refresh({ replace: true });
-    } catch {
+      if (ids.length > 1) new Notice(`Updated ${updated} items to ${status}`);
+    } else if (ids.length > 0) {
       new Notice("Content Hub: could not update reading status");
     }
   }

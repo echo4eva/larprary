@@ -2,6 +2,7 @@ import { Notice, Platform, TFile, normalizePath } from "obsidian";
 import type { App } from "obsidian";
 import { epubPathOf, itemKindBadge } from "./core/reading";
 import { isReaderModeDomain } from "./core/web-progress";
+import { openInDefaultBrowser } from "./core/system";
 import { pdfPathOf } from "./core/pdf";
 import type { MediaCache } from "./core/cache";
 import type { TileModel } from "./core/tile";
@@ -109,7 +110,7 @@ export async function openHubItem(
   const kind = itemKindBadge(model).code;
 
   if (opts.externalBrowser && rec.source) {
-    window.open(rec.source, "_blank", "noopener");
+    openInDefaultBrowser(rec.source);
     return;
   }
 
@@ -158,6 +159,6 @@ export async function openHubItem(
   }
 
   if (rec.source) {
-    window.open(rec.source, "_blank", "noopener");
+    openInDefaultBrowser(rec.source);
   }
 }

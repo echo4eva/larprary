@@ -6694,15 +6694,16 @@ body.is-mobile .goko-actionbar button.goko-bar-button {
 }
 
 .hub-inspector-progress {
-  margin-top: 10px;
+  margin-top: 12px;
 }
 
 .hub-inspector-progress-head {
   display: flex;
   justify-content: space-between;
   font-size: 11px;
+  line-height: 1.35;
   color: var(--text-muted);
-  margin-bottom: 4px;
+  margin-bottom: 10px;
 }
 
 .hub-inspector-progress-pct {
@@ -6715,8 +6716,35 @@ input[type="range"].hub-inspector-slider {
   display: block;
   width: 100% !important;
   max-width: none !important;
-  margin: 2px 0 0;
+  height: 20px;
+  margin: 4px 0 2px;
+  padding: 0;
   box-sizing: border-box;
+}
+
+.goko-inspector-action.is-active {
+  color: var(--interactive-accent) !important;
+  background: var(--background-modifier-hover) !important;
+}
+
+/* Table multi-selection column & status bar readout */
+.hub-col-check {
+  width: 28px;
+  padding-left: 10px !important;
+  padding-right: 2px !important;
+  text-align: center;
+}
+
+.hub-row-check {
+  margin: 0;
+  vertical-align: middle;
+  cursor: pointer;
+}
+
+.hub-sel-count {
+  font-size: 11.5px;
+  color: var(--text-muted);
+  white-space: nowrap;
 }
 
 /* Unify inspector & detail panel typography with Obsidian's clean UI font (override Goko's monospace) */
