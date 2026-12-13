@@ -6034,24 +6034,49 @@ body.is-mobile .goko-actionbar button.goko-bar-button {
   display: flex;
 }
 
-/* In Wall mode, keep only the gray top nav bar docked cleanly above the masonry wall */
+/* In Wall mode, keep the gray top nav bar + slim selection bar docked cleanly above the masonry wall */
 .hub-table-root.is-wall-mode {
   bottom: auto;
   height: auto;
   background: transparent;
 }
 
-.hub-table-root.is-wall-mode .hub-status-bar,
 .hub-table-root.is-wall-mode .hub-table-scroller {
   display: none;
 }
 
 .goko-view:not(.is-hub-table) .goko-viewport {
-  margin-top: var(--hub-nav-h, 45px);
+  margin-top: var(--hub-nav-h, 76px);
 }
 
 .goko-view:not(.is-hub-table) .goko-folder-back {
-  top: calc(var(--hub-nav-h, 45px) + 12px);
+  top: calc(var(--hub-nav-h, 76px) + 12px);
+}
+
+/* Wall view click-selection mode visual indicators */
+.goko-viewport.is-select-mode .goko-tile {
+  cursor: pointer;
+}
+
+.goko-viewport.is-select-mode .goko-tile .goko-frame::after {
+  content: "";
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  border: 2px solid rgba(255, 255, 255, 0.85);
+  background: rgba(0, 0, 0, 0.28);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.28);
+  pointer-events: none;
+  z-index: 6;
+}
+
+.goko-viewport.is-select-mode .goko-tile.is-selected .goko-frame::after {
+  border-color: var(--interactive-accent);
+  background: var(--interactive-accent);
+  box-shadow: inset 0 0 0 3px var(--text-on-accent), 0 1px 4px rgba(0, 0, 0, 0.3);
 }
 
 .hub-toolbar {

@@ -348,8 +348,10 @@ export class GridRenderer {
 
   /** The card currently open in the detail view, hidden while it is. */
   private focusedId: string | null = null;
+  private clickSelectionMode = false;
 
   onRendered: () => void = () => {};
+  onSelectionModeChanged: (active: boolean) => void = () => {};
   onSourceFailed: (id: string, signature: string) => void = () => {};
   /**
    * A cover whose file the vault could not resolve, which is not the same as
@@ -1491,9 +1493,10 @@ export class GridRenderer {
         return;
       }
 
-      if (event.key === "Escape" && this.selection.size > 0) {
+      if (event.key === "Escape" && (this.selection.size > 0 || this.clickSelectionMode)) {
         event.preventDefault();
-        this.clearSelection();
+        if (this.clickSelectionMode) this.setSelectionMode(false);
+        else this.clearSelection();
         return;
       }
 
@@ -1760,6 +1763,18 @@ export class GridRenderer {
       this.applySelection(new Set([id]));
     }
     return true;
+  }
+
+  get isSelectionMode(): boolean {
+    return this.clickSelectionMode;
+  }
+
+  setSelectionMode(enabled: boolean): void {
+    if (this.clickSelectionMode === enabled) return;
+    this.clickSelectionMode = enabled;
+    this.viewport.toggleClass("is-select-mode", enabled);
+    if (!enabled) this.clearSelection();
+    this.onSelectionModeChanged(enabled);
   }
 
   selectAll(): void {
@@ -2983,10 +2998,21 @@ export class GridRenderer {
       // A pan that ends over a tile must not also open it.
       if (this.panMoved) return;
 
-      // Once a long press has opened selection mode, a tap adds and removes
-      // rather than opening. It is cmd-click, without a cmd key to hold.
-      if (this.touchSelecting) {
-        this.selectOnly(model.id, toggleSelection(this.baseFor("clippings"), model.id));
+      // Once a long press or toolbar Select toggle has opened selection mode,
+      // a plain click adds and removes rather than single-selecting or opening.
+      if (this.touchSelecting || this.clickSelectionMode) {
+        if (event.shiftKey) {
+          this.applySelection(
+            rangeSelection(
+              this.tiles.map((t) => t.id),
+              this.selectionAnchor,
+              model.id,
+              this.baseFor("clippings")
+            )
+          );
+        } else {
+          this.selectOnly(model.id, toggleSelection(this.baseFor("clippings"), model.id));
+        }
         return;
       }
 

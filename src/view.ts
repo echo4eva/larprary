@@ -569,9 +569,22 @@ export class GokoView extends ItemView {
     this.grid.onSuggestionDismiss = (id: string) => this.dismissSuggestions([id]);
     this.grid.onIslandOffer = () => void this.createGridFromIdea();
 
+    this.grid.onSelectionModeChanged = (active: boolean) => {
+      this.tableView?.setWallSelection(
+        this.grid?.selectedIds().length ?? 0,
+        this.shownTiles.length,
+        active
+      );
+    };
+
     this.grid.onSelectionChanged = (ids: string[]) => {
       // The panel is what a plain click is for now, so it is told first.
       this.inspector?.show(this.grid?.selectedTiles() ?? []);
+      this.tableView?.setWallSelection(
+        ids.length,
+        this.shownTiles.length,
+        this.grid?.isSelectionMode ?? false
+      );
       this.actionBar?.setSelection(
         ids,
         this.grid?.selectionKind() === "folders" ? "folders" : "clippings"
@@ -599,12 +612,7 @@ export class GokoView extends ItemView {
     this.grid.onSpaceContextRequested = (x, y) => this.openCreate(x, y);
 
     this.grid.onContextRequested = (ids, x, y) => {
-      this.edited.clear();
-      this.vocabularies.clear();
-      // Rebuilt on each tick: the property rows are keepOpen, so without this
-      // the menu would go on showing the values the clipping had when it
-      // opened. Same reason the filter menu passes one.
-      this.menu?.open(this.menuItems(ids), x, y, () => this.menuItems(ids));
+      this.openNativeRowMenu(ids, x, y);
     };
 
     // On the pane rather than in the dock: the dock is centred at the foot of
@@ -774,6 +782,9 @@ export class GokoView extends ItemView {
         this.paintSidebar(this.paintedTiles);
       },
       getVaultFolders: () => this.listVaultScanFolders(),
+      onWallSelectionMode: (enabled) => this.grid?.setSelectionMode(enabled),
+      onWallSelectAll: () => this.grid?.selectAll(),
+      onWallClearSelection: () => this.grid?.clearSelection(),
     });
 
     this.unsubNoteLinks = this.plugin.noteLinks.onChange(() => {
@@ -891,16 +902,23 @@ export class GokoView extends ItemView {
       if (
         event.key === "Escape" &&
         !event.isComposing &&
-        this.tableView?.isVisible &&
-        this.tableView.isSelecting &&
         !this.palette?.isOpen &&
         !this.sheet?.isOpen &&
         !this.menu?.isOpen
       ) {
-        event.preventDefault();
-        event.stopPropagation();
-        this.tableView.exitSelectionMode();
-        return;
+        if (this.tableView?.isVisible && this.tableView.isSelecting) {
+          event.preventDefault();
+          event.stopPropagation();
+          this.tableView.exitSelectionMode();
+          return;
+        }
+        if (!this.tableView?.isVisible && (this.grid?.isSelectionMode || (this.grid?.selectedIds().length ?? 0) > 1)) {
+          event.preventDefault();
+          event.stopPropagation();
+          this.grid?.setSelectionMode(false);
+          this.grid?.clearSelection();
+          return;
+        }
       }
 
       // Escape backs out of a folder once nothing else is up to close: the
@@ -1642,7 +1660,7 @@ export class GokoView extends ItemView {
    * assign. One is saying what a clipping is, the other is saying where it
    * lives.
    */
-  private menuItems(ids: string[]): MenuItem[] {
+  protected menuItems(ids: string[]): MenuItem[] {
     const n = ids.length;
     const count = n === 1 ? "1 selected" : `${n} selected`;
 

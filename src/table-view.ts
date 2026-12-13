@@ -33,6 +33,9 @@ export interface TableViewHandlers {
   getScanFolders: () => string[];
   onSetScanFolders: (folders: string[]) => void;
   getVaultFolders: () => string[];
+  onWallSelectionMode?: (enabled: boolean) => void;
+  onWallSelectAll?: () => void;
+  onWallClearSelection?: () => void;
 }
 
 /**
@@ -58,6 +61,9 @@ export class HubTableView {
   private mode: "clippings" | "notes" = "clippings";
   private selectedIds: Set<string> = new Set();
   private selectionMode = false;
+  private wallSelectionMode = false;
+  private wallSelectedCount = 0;
+  private wallTotalCount = 0;
   private lastAnchorId: string | null = null;
   private visibleIds: string[] = [];
   private sortCol: TableSortColumn = "created";
@@ -126,12 +132,16 @@ export class HubTableView {
     // Keep the parent view's --hub-nav-h in sync with the top gray nav bar height
     // so the Wall viewport always starts cleanly below it without overlap.
     const syncNavHeight = (): void => {
-      const h = this.toolbar.offsetHeight;
+      const h =
+        this.layoutMode === "wall"
+          ? this.root.offsetHeight || this.toolbar.offsetHeight
+          : this.toolbar.offsetHeight;
       if (h > 0) container.style.setProperty("--hub-nav-h", `${h}px`);
     };
     if (typeof ResizeObserver !== "undefined") {
       this.navObserver = new ResizeObserver(syncNavHeight);
       this.navObserver.observe(this.toolbar);
+      this.navObserver.observe(this.statusBar);
     }
     syncNavHeight();
   }
@@ -155,7 +165,8 @@ export class HubTableView {
     this.tableSegBtn.toggleClass("is-active", !isWall);
     this.wallSegBtn.toggleClass("is-active", isWall);
     if (isWall) this.closeFilterPopover();
-    const h = this.toolbar.offsetHeight;
+    this.renderStatusBar();
+    const h = isWall ? this.root.offsetHeight || this.toolbar.offsetHeight : this.toolbar.offsetHeight;
     if (h > 0) this.root.parentElement?.style.setProperty("--hub-nav-h", `${h}px`);
   }
 
@@ -164,8 +175,17 @@ export class HubTableView {
   }
 
   showWallHeader(heading: string, count: number): void {
+    this.wallTotalCount = count;
     this.headingEl.setText(heading);
     this.countEl.setText(count === 1 ? "1 item" : `${count} items`);
+    if (this.layoutMode === "wall") this.renderStatusBar();
+  }
+
+  setWallSelection(count: number, total: number, selectionMode?: boolean): void {
+    this.wallSelectedCount = count;
+    this.wallTotalCount = total;
+    if (selectionMode !== undefined) this.wallSelectionMode = selectionMode;
+    if (this.layoutMode === "wall") this.renderStatusBar();
   }
 
   get currentReadingFilter(): ReadingFilter {
@@ -232,6 +252,51 @@ export class HubTableView {
 
   private renderStatusBar(): void {
     this.statusBar.empty();
+    if (this.layoutMode === "wall") {
+      const multiActive = this.wallSelectionMode || this.wallSelectedCount > 1;
+      if (multiActive) {
+        const count = this.wallSelectedCount;
+        this.statusBar.createSpan({
+          cls: "hub-sel-count",
+          text: count > 0 ? `${count} selected · right-click for actions` : "Click cards to select",
+        });
+
+        const allSelected = this.wallTotalCount > 0 && count >= this.wallTotalCount;
+        const toggleAllBtn = this.statusBar.createEl("button", {
+          cls: "hub-filter-pill hub-filter-right",
+          text: allSelected ? "Clear" : "Select all",
+        });
+        toggleAllBtn.onclick = () => {
+          if (allSelected) this.handlers.onWallClearSelection?.();
+          else this.handlers.onWallSelectAll?.();
+        };
+
+        const doneBtn = this.statusBar.createEl("button", {
+          cls: "hub-filter-pill is-active",
+          text: "Done",
+        });
+        doneBtn.onclick = () => {
+          this.wallSelectionMode = false;
+          this.handlers.onWallSelectionMode?.(false);
+          this.handlers.onWallClearSelection?.();
+          this.renderStatusBar();
+        };
+      } else {
+        const selectBtn = this.statusBar.createEl("button", {
+          cls: "hub-filter-pill hub-filter-btn hub-filter-right",
+          attr: { title: "Select multiple cards for bulk actions (or ⌘/Ctrl+click cards)" },
+        });
+        setIcon(selectBtn.createSpan({ cls: "hub-filter-icon" }), "check-square");
+        selectBtn.createSpan({ text: "Select" });
+        selectBtn.onclick = () => {
+          this.wallSelectionMode = true;
+          this.handlers.onWallSelectionMode?.(true);
+          this.renderStatusBar();
+        };
+      }
+      return;
+    }
+
     if (this.mode === "notes") {
       const scanFolders = this.handlers.getScanFolders();
       const folderFiltered = this.applyFolderFilter(this.noteLinks, scanFolders);
