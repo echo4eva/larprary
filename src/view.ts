@@ -268,7 +268,6 @@ export class GokoView extends ItemView {
   private sidebar: Sidebar | null = null;
   private inspector: Inspector | null = null;
   private tableView: HubTableView | null = null;
-  private wallModePill: HTMLElement | null = null;
   private showingFromNotes = false;
   private tableSelectedIds: string[] = [];
   private tableModels: TileModel[] = [];
@@ -776,13 +775,6 @@ export class GokoView extends ItemView {
       },
       getVaultFolders: () => this.listVaultScanFolders(),
     });
-
-    // Quick floating button to switch from Wall view back to Zotero Table view.
-    this.wallModePill = this.contentEl.createEl("button", {
-      cls: "hub-wall-toggle",
-      text: "Table view",
-    });
-    this.wallModePill.onclick = () => this.setViewMode("table");
 
     this.unsubNoteLinks = this.plugin.noteLinks.onChange(() => {
       if (this.showingFromNotes) {
@@ -1590,10 +1582,8 @@ export class GokoView extends ItemView {
     this.actionBar = null;
     this.unsubNoteLinks?.();
     this.unsubNoteLinks = null;
-    this.tableView?.root.remove();
+    this.tableView?.destroy();
     this.tableView = null;
-    this.wallModePill?.remove();
-    this.wallModePill = null;
     this.inspector?.destroy();
     this.inspector = null;
     this.ruleStrip?.destroy();
@@ -2522,15 +2512,15 @@ export class GokoView extends ItemView {
     this.syncViewMode();
 
     const useTable = this.showingFromNotes || this.plugin.settings.viewMode === "table";
+    const heading = this.showAll
+      ? "Library"
+      : this.openFolder
+        ? `${this.activeGrid().name} / ${this.openFolder}`
+        : this.activeGrid().name;
     if (this.showingFromNotes) {
       this.tableView?.showNoteLinks(this.plugin.noteLinks.list());
       this.inspector?.show([]);
     } else if (useTable) {
-      const heading = this.showAll
-        ? "Library"
-        : this.openFolder
-          ? `${this.activeGrid().name} / ${this.openFolder}`
-          : this.activeGrid().name;
       this.tableView?.showClippings(heading, combined, this.tableSelectedIds);
       const validIds = new Set(combined.map((m) => m.id));
       this.tableSelectedIds = this.tableSelectedIds.filter((id) => validIds.has(id));
@@ -2538,6 +2528,7 @@ export class GokoView extends ItemView {
         this.tableSelectedIds.length === 1 ? this.findModel(this.tableSelectedIds[0]) : null;
       this.inspector?.show(selected ? [selected] : []);
     } else {
+      this.tableView?.showWallHeader(heading, combined.length);
       // The panel is showing a copy of these records taken when the selection
       // was made, so it is handed the fresh ones for the reason the detail
       // overlay is: a summary or a tag written since — by the model, by a rule,
@@ -3044,7 +3035,10 @@ export class GokoView extends ItemView {
     this.search = null;
     this.searchCache = null;
     this.grid?.clearSelection();
-    if (closeField) this.spaceBar?.closeSearch();
+    if (closeField) {
+      this.spaceBar?.closeSearch();
+      this.tableView?.setSearchValue("");
+    }
     this.spaceBar?.setSearchResult(null);
   }
 
@@ -3793,7 +3787,10 @@ export class GokoView extends ItemView {
     }
     this.syncViewMode();
     this.refresh({ replace: true });
-    if (mode === "wall") this.grid?.relayout();
+    if (mode === "wall") {
+      this.grid?.relayout();
+      window.requestAnimationFrame(() => this.grid?.relayout());
+    }
   }
 
   toggleViewMode(): void {
@@ -3803,8 +3800,8 @@ export class GokoView extends ItemView {
   private syncViewMode(): void {
     const tableActive = this.showingFromNotes || this.plugin.settings.viewMode === "table";
     this.contentEl.toggleClass("is-hub-table", tableActive);
-    this.tableView?.setVisible(tableActive);
-    this.wallModePill?.toggleClass("is-showing", !tableActive);
+    this.tableView?.setVisible(true);
+    this.tableView?.setLayoutMode(tableActive ? "table" : "wall");
   }
 
   /** Native Obsidian right-click Menu for single or multi-selected table rows. */

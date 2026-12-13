@@ -6015,29 +6015,6 @@ body.is-mobile .goko-actionbar button.goko-bar-button {
   display: none !important;
 }
 
-.hub-wall-toggle {
-  display: none;
-  position: absolute;
-  top: 12px;
-  right: calc(var(--goko-inspector-w, 0px) + 14px);
-  z-index: 30;
-  padding: 5px 12px;
-  font-size: 12px;
-  font-weight: 600;
-  border-radius: 6px;
-  border: 1px solid var(--background-modifier-border);
-  background: var(--background-primary);
-  color: var(--text-normal);
-  box-shadow: var(--shadow-s);
-  cursor: pointer;
-}
-
-.hub-wall-toggle.is-showing {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
-
 .hub-table-root {
   display: none;
   position: absolute;
@@ -6055,6 +6032,26 @@ body.is-mobile .goko-actionbar button.goko-bar-button {
 
 .hub-table-root.is-showing {
   display: flex;
+}
+
+/* In Wall mode, keep only the gray top nav bar docked cleanly above the masonry wall */
+.hub-table-root.is-wall-mode {
+  bottom: auto;
+  height: auto;
+  background: transparent;
+}
+
+.hub-table-root.is-wall-mode .hub-status-bar,
+.hub-table-root.is-wall-mode .hub-table-scroller {
+  display: none;
+}
+
+.goko-view:not(.is-hub-table) .goko-viewport {
+  margin-top: var(--hub-nav-h, 45px);
+}
+
+.goko-view:not(.is-hub-table) .goko-folder-back {
+  top: calc(var(--hub-nav-h, 45px) + 12px);
 }
 
 .hub-toolbar {

@@ -47,7 +47,11 @@ export class HubTableView {
   private countEl: HTMLElement;
   private statusBar: HTMLElement;
   private searchInput: HTMLInputElement;
+  private tableSegBtn: HTMLButtonElement;
+  private wallSegBtn: HTMLButtonElement;
   private scroller: HTMLElement;
+  private navObserver: ResizeObserver | null = null;
+  private layoutMode: "table" | "wall" = "table";
 
   private models: TileModel[] = [];
   private noteLinks: NoteLinkEntry[] = [];
@@ -108,16 +112,35 @@ export class HubTableView {
     clipBtn.onclick = () => this.handlers.onClipClipboard();
 
     const seg = right.createDiv({ cls: "hub-seg" });
-    const tableBtn = seg.createEl("button", { cls: "hub-seg-btn is-active", text: "Table" });
-    const wallBtn = seg.createEl("button", { cls: "hub-seg-btn", text: "Wall" });
-    tableBtn.onclick = () => this.handlers.onSwitchMode("table");
-    wallBtn.onclick = () => this.handlers.onSwitchMode("wall");
+    this.tableSegBtn = seg.createEl("button", { cls: "hub-seg-btn is-active", text: "Table" });
+    this.wallSegBtn = seg.createEl("button", { cls: "hub-seg-btn", text: "Wall" });
+    this.tableSegBtn.onclick = () => this.handlers.onSwitchMode("table");
+    this.wallSegBtn.onclick = () => this.handlers.onSwitchMode("wall");
 
     // Secondary slim status filter bar
     this.statusBar = this.root.createDiv({ cls: "hub-status-bar" });
 
     // Scrollable table area
     this.scroller = this.root.createDiv({ cls: "hub-table-scroller" });
+
+    // Keep the parent view's --hub-nav-h in sync with the top gray nav bar height
+    // so the Wall viewport always starts cleanly below it without overlap.
+    const syncNavHeight = (): void => {
+      const h = this.toolbar.offsetHeight;
+      if (h > 0) container.style.setProperty("--hub-nav-h", `${h}px`);
+    };
+    if (typeof ResizeObserver !== "undefined") {
+      this.navObserver = new ResizeObserver(syncNavHeight);
+      this.navObserver.observe(this.toolbar);
+    }
+    syncNavHeight();
+  }
+
+  destroy(): void {
+    this.navObserver?.disconnect();
+    this.navObserver = null;
+    this.closeFilterPopover();
+    this.root.remove();
   }
 
   setVisible(visible: boolean): void {
@@ -125,8 +148,24 @@ export class HubTableView {
     this.root.toggleClass("is-showing", visible);
   }
 
+  setLayoutMode(mode: "table" | "wall"): void {
+    this.layoutMode = mode;
+    const isWall = mode === "wall";
+    this.root.toggleClass("is-wall-mode", isWall);
+    this.tableSegBtn.toggleClass("is-active", !isWall);
+    this.wallSegBtn.toggleClass("is-active", isWall);
+    if (isWall) this.closeFilterPopover();
+    const h = this.toolbar.offsetHeight;
+    if (h > 0) this.root.parentElement?.style.setProperty("--hub-nav-h", `${h}px`);
+  }
+
   get isVisible(): boolean {
-    return this.shown;
+    return this.shown && this.layoutMode === "table";
+  }
+
+  showWallHeader(heading: string, count: number): void {
+    this.headingEl.setText(heading);
+    this.countEl.setText(count === 1 ? "1 item" : `${count} items`);
   }
 
   get currentReadingFilter(): ReadingFilter {
