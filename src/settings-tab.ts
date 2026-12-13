@@ -391,7 +391,7 @@ export class GokoSettingTab extends PluginSettingTab {
     return [
       {
         type: "group",
-        heading: "Content Hub",
+        heading: "Library",
         items: [
           {
             name: "Default view",

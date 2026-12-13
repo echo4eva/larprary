@@ -200,7 +200,7 @@ export class CategoryModal extends Modal {
     const submit = (): void => {
       const reason = this.opts.validateName(this.nameValue);
       if (reason) {
-        new Notice(`Content Hub: ${reason}`);
+        new Notice(`Library: ${reason}`);
         nameInput.focus();
         return;
       }

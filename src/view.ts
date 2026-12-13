@@ -4150,7 +4150,7 @@ export class GokoView extends ItemView {
       await this.plugin.index.handleModify(file);
       this.refresh({ replace: true });
     } catch {
-      new Notice("Content Hub: could not update title");
+      new Notice("Library: could not update title");
     }
   }
 
@@ -4226,7 +4226,7 @@ export class GokoView extends ItemView {
         await this.plugin.index.handleModify(file);
         this.refresh({ replace: true });
       } catch {
-        new Notice("Content Hub: could not save properties");
+        new Notice("Library: could not save properties");
       }
       return;
     }
@@ -4301,7 +4301,7 @@ export class GokoView extends ItemView {
       this.refresh({ replace: true });
       if (ids.length > 1) new Notice(`Updated ${updated} items to ${status}`);
     } else if (ids.length > 0) {
-      new Notice("Content Hub: could not update reading status");
+      new Notice("Library: could not update reading status");
     }
   }
 
@@ -4862,7 +4862,7 @@ export class GokoView extends ItemView {
       settings.homeGridName
     );
     if (reason) {
-      new Notice(`Content Hub: ${reason}`);
+      new Notice(`Library: ${reason}`);
       return;
     }
 
@@ -4917,7 +4917,7 @@ export class GokoView extends ItemView {
       .map((f) => f.name);
     const reason = validateFolderName(nextPath, existing);
     if (reason) {
-      new Notice(`Content Hub: ${reason}`);
+      new Notice(`Library: ${reason}`);
       return;
     }
 
@@ -4995,7 +4995,7 @@ export class GokoView extends ItemView {
   private async renameFolderTo(folder: FolderSpace, next: string): Promise<boolean> {
     const clean = next.trim();
     if (clean.includes("/")) {
-      new Notice("Content Hub: category names cannot contain /");
+      new Notice("Library: category names cannot contain /");
       return false;
     }
     const parent = folderParentPath(folder.name);
@@ -5007,7 +5007,7 @@ export class GokoView extends ItemView {
       validateFolderName(fullNext, others, folder.name) ??
       (this.byFolders ? validatePathName(clean, [], "category name") : null);
     if (reason) {
-      new Notice(`Content Hub: ${reason}`);
+      new Notice(`Library: ${reason}`);
       return false;
     }
     await this.renameFolderDef(folder.name, { ...folder, name: fullNext });
@@ -7070,7 +7070,7 @@ export class GokoView extends ItemView {
 
     if (inside) this.activate(name);
     else this.refresh();
-    new Notice(`Content Hub: ${name} is a category now`);
+    new Notice(`Library: ${name} is a category now`);
     if (!record) return;
     this.history.push({
       label: `Make ${name} a category`,

@@ -174,7 +174,7 @@ export class EpubReaderView extends FileView {
       this.applyReaderStyles();
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
-      new Notice(`Content Hub: could not open EPUB (${msg})`);
+      new Notice(`Library: could not open EPUB (${msg})`);
       if (this.chapterEl) this.chapterEl.setText("Could not open this EPUB file.");
     }
   }

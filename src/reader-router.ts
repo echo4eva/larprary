@@ -89,7 +89,7 @@ export async function openInWebViewer(
 export async function openNoteAtLine(app: App, notePath: string, line: number): Promise<void> {
   const file = app.vault.getAbstractFileByPath(normalizePath(notePath));
   if (!(file instanceof TFile)) {
-    new Notice("Content Hub: source note no longer exists");
+    new Notice("Library: source note no longer exists");
     return;
   }
   const leaf = app.workspace.getLeaf("tab");

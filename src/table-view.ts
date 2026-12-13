@@ -1007,7 +1007,7 @@ export class HubTableView {
       const empty = this.scroller.createDiv({ cls: "hub-empty" });
       empty.createDiv({
         cls: "hub-empty-title",
-        text: this.notesFilter === "unsaved" ? "All note links are saved in your Hub" : "No external links found in notes",
+        text: this.notesFilter === "unsaved" ? "All note links are saved in your Library" : "No external links found in notes",
       });
       empty.createDiv({
         cls: "hub-empty-hint",
@@ -1022,7 +1022,7 @@ export class HubTableView {
     hrow.createEl("th", { cls: "hub-col-title hub-th", text: "Link" });
     hrow.createEl("th", { cls: "hub-col-source hub-th", text: "Source" });
     hrow.createEl("th", { cls: "hub-col-note hub-th", text: "From Note" });
-    hrow.createEl("th", { cls: "hub-col-action hub-th", text: "Hub" });
+    hrow.createEl("th", { cls: "hub-col-action hub-th", text: "Library" });
 
     const tbody = table.createEl("tbody");
     for (const entry of filtered) {
@@ -1098,7 +1098,7 @@ export class HubTableView {
         const savedBtn = tdAct.createEl("button", {
           cls: "hub-status-pill is-green",
           text: "Saved",
-          attr: { title: "Already in Hub, click to view" },
+          attr: { title: "Already in Library, click to view" },
         });
         savedBtn.onclick = (e) => {
           e.stopPropagation();
@@ -1108,7 +1108,7 @@ export class HubTableView {
         const saveBtn = tdAct.createEl("button", {
           cls: "hub-save-btn",
           text: "+ Save",
-          attr: { title: "Clip into Content Hub for full organization and progress tracking" },
+          attr: { title: "Save into Library" },
         });
         saveBtn.onclick = (e) => {
           e.stopPropagation();

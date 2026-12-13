@@ -315,13 +315,13 @@ export default class GokoPlugin extends Plugin {
     this.addSettingTab(new GokoSettingTab(this.app, this));
     installRepair(this);
 
-    this.addRibbonIcon("library", "Open Content Hub", () => {
+    this.addRibbonIcon("library", "Open library", () => {
       void this.activateView();
     });
 
     this.addCommand({
       id: "open",
-      name: "Open Content Hub",
+      name: "Open library",
       callback: () => void this.activateView(),
     });
 
