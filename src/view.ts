@@ -865,12 +865,38 @@ export class GokoView extends ItemView {
         this.refreshTileProperties();
         this.refresh();
       },
+      onOpenFilterMenu: (x, y) => this.openFilter(x, y),
+      onOpenWallSettings: (x, y) => this.openSettings(x, y),
+      getActiveFilterCount: () => activeCount(this.activeFilter()),
+      onReadingFilterChanged: () => this.applyFilter({ replace: true }),
+      onBulkMove: (ids, x, y) => this.showNativeMenu(this.gridMoveRows(ids), x, y),
+      onBulkStatus: (ids, x, y) => {
+        const statuses: Array<{ id: ReadingStatus; label: string; icon: string }> = [
+          { id: "unread", label: "Unread", icon: "circle" },
+          { id: "reading", label: "Reading", icon: "book-open" },
+          { id: "done", label: "Done", icon: "check-circle-2" },
+          { id: "reference", label: "Reference", icon: "bookmark" },
+        ];
+        const menu = new Menu();
+        for (const st of statuses) {
+          menu.addItem((item) =>
+            item
+              .setTitle(st.label)
+              .setIcon(st.icon)
+              .onClick(() => void this.setReadingStateBatch(ids, st.id))
+          );
+        }
+        menu.showAtPosition({ x, y });
+      },
+      onBulkDelete: (ids) => this.confirmDelete(ids),
+      onBulkAddNoteLinks: (urls, x, y) => this.openAddNoteLinksCategoryMenu(urls, x, y),
       onWallSelectionMode: (enabled) => {
         this.grid?.setSelectionMode(enabled);
         if (enabled) this.inspector?.show([]);
       },
       onWallSelectAll: () => this.grid?.selectAll(),
       onWallClearSelection: () => this.grid?.clearSelection(),
+      getWallSelectedIds: () => this.grid?.selectedIds() ?? [],
       onDragLifted: (lifted) => this.sidebar?.setDropHint(lifted),
     });
 
@@ -2557,23 +2583,35 @@ export class GokoView extends ItemView {
 
     // Skip expensive masonry Wall layout, tile DOM mounting, and media decoding while in Table/From Notes mode.
     if (!useTable) {
-      this.grid?.setFolders(grouped ? [] : folders);
-      this.grid?.setTiles(shown, options);
+      const readingFilter = this.tableView?.currentReadingFilter ?? "all";
+      const matchesReading = (t: TileModel): boolean =>
+        readingFilter === "all" || readStatus(t.record, t.kind, t.isDocument) === readingFilter;
+      const wallShown = readingFilter === "all" ? shown : shown.filter(matchesReading);
+      const wallFolders =
+        readingFilter === "all"
+          ? folders
+          : folders
+              .map((f) => ({ ...f, members: f.members.filter(matchesReading) }))
+              .filter((f) => f.members.length > 0);
+      this.shownTiles = wallShown;
+      this.grid?.setFolders(grouped ? [] : wallFolders);
+      this.grid?.setTiles(wallShown, options);
       this.emptyWall?.toggleClass(
         "is-showing",
         !this.search &&
-          shown.length === 0 &&
-          folders.length === 0 &&
+          wallShown.length === 0 &&
+          wallFolders.length === 0 &&
           isFilterEmpty(filter) &&
+          readingFilter === "all" &&
           this.snoozedCount === 0
       );
       this.paintSearchState();
-      this.grid?.setIslands(grouped ? this.islandModels(shown) : null);
-      this.grid?.setSuggestions(this.isInbox() ? this.suggestionsFor(shown) : new Map());
+      this.grid?.setIslands(grouped ? this.islandModels(wallShown) : null);
+      this.grid?.setSuggestions(this.isInbox() ? this.suggestionsFor(wallShown) : new Map());
       this.grid?.setPlaces(
         this.plugin.settings.wallShowCategory
           ? placesFor(
-              shown.map((tile) => tile.record),
+              wallShown.map((tile) => tile.record),
               this.plugin.settings.grids,
               this.plugin.settings.folders,
               this.homeGrid(),
@@ -2622,7 +2660,7 @@ export class GokoView extends ItemView {
           : null;
       this.inspector?.show(selected ? [selected] : []);
     } else {
-      this.tableView?.showWallHeader(heading, combined.length);
+      this.tableView?.showWallHeader(heading, combined);
       this.inspector?.show(this.grid?.isSelectionMode ? [] : (this.grid?.selectedTiles() ?? []));
     }
     // The same list, so a filter narrows both and neither can drift.
@@ -4031,6 +4069,64 @@ export class GokoView extends ItemView {
           : `Library: added ${okCount} links to ${destLabel}`
       );
     }
+  }
+
+  /** Native category picker menu for filing one or more From Notes URLs directly. */
+  private openAddNoteLinksCategoryMenu(urls: string[], x: number, y: number): void {
+    const homeName = this.plugin.settings.homeGridName;
+    const manualGrids = this.plugin.settings.grids.filter((g) => !isSmartGrid(g));
+    const menu = new Menu();
+    const addTarget = (
+      gridName: string,
+      gridKey: string,
+      icon: string,
+      color?: string
+    ): void => {
+      menu.addItem((s) => {
+        s.setTitle(gridName)
+          .setIcon(icon)
+          .onClick(() => void this.fileNoteLinksToCategory(urls, gridName, ""));
+        const tint = gridColorVar(color);
+        if (tint) {
+          const iconEl = (s as unknown as { iconEl?: HTMLElement }).iconEl;
+          if (iconEl) iconEl.style.color = tint;
+        }
+      });
+      const nested = orderFoldersTree(
+        this.plugin.settings.folders
+          .filter((f) => f.grid === gridKey)
+          .map((folder) => ({ folder }))
+      );
+      for (const { folder } of nested) {
+        const depth = folderDepth(folder.name);
+        const indent = "\u00a0\u00a0".repeat(depth);
+        menu.addItem((s) => {
+          s.setTitle(`${indent}\u21b3 ${folderLeafName(folder.name)}`)
+            .setIcon(folder.icon || "folder")
+            .onClick(() => void this.fileNoteLinksToCategory(urls, gridName, folder.name));
+          const tint = gridColorVar(folder.color) || gridColorVar(color);
+          if (tint) {
+            const iconEl = (s as unknown as { iconEl?: HTMLElement }).iconEl;
+            if (iconEl) iconEl.style.color = tint;
+          }
+        });
+      }
+    };
+
+    addTarget(homeName, "", this.plugin.settings.homeGridIcon || "inbox");
+    for (const g of manualGrids) {
+      addTarget(g.name, g.name, g.icon || "layout-grid", g.color);
+    }
+    menu.addSeparator();
+    menu.addItem((s) =>
+      s
+        .setTitle("New category\u2026")
+        .setIcon("plus")
+        .onClick(() =>
+          this.promptNewGrid((saved) => void this.fileNoteLinksToCategory(urls, saved.name, ""))
+        )
+    );
+    menu.showAtPosition({ x, y });
   }
 
   /** Native Obsidian right-click Menu for single or multi-selected From Notes links. */

@@ -68,9 +68,18 @@ export interface TableViewHandlers {
   onSetShowDetailedProgress?: (show: boolean) => void;
   getWallDisplay?: () => { title: boolean; tags: boolean; category: boolean };
   onSetWallDisplay?: (next: { title: boolean; tags: boolean; category: boolean }) => void;
+  onOpenFilterMenu?: (x: number, y: number) => void;
+  onOpenWallSettings?: (x: number, y: number) => void;
+  getActiveFilterCount?: () => number;
+  onReadingFilterChanged?: (filter: ReadingFilter) => void;
+  onBulkMove?: (ids: string[], x: number, y: number) => void;
+  onBulkStatus?: (ids: string[], x: number, y: number) => void;
+  onBulkDelete?: (ids: string[]) => void;
+  onBulkAddNoteLinks?: (urls: string[], x: number, y: number) => void;
   onWallSelectionMode?: (enabled: boolean) => void;
   onWallSelectAll?: () => void;
   onWallClearSelection?: () => void;
+  getWallSelectedIds?: () => string[];
   onDragLifted?: (lifted: boolean) => void;
 }
 
@@ -251,10 +260,19 @@ export class HubTableView {
     return this.shown && this.layoutMode === "table";
   }
 
-  showWallHeader(heading: string, count: number): void {
-    this.wallTotalCount = count;
+  showWallHeader(heading: string, models: TileModel[]): void {
+    this.models = models;
+    this.wallTotalCount = models.length;
     this.headingEl.setText(heading);
-    this.countEl.setText(count === 1 ? "1 item" : `${count} items`);
+    const projected = models.map((m) => toTableRow(m));
+    const counts = readingCounts(projected);
+    this.countEl.setText(
+      counts.unread > 0
+        ? `${models.length} items · ${counts.unread} unread`
+        : models.length === 1
+          ? "1 item"
+          : `${models.length} items`
+    );
     if (this.layoutMode === "wall") this.renderStatusBar();
   }
 
@@ -382,17 +400,43 @@ export class HubTableView {
   private renderStatusBar(): void {
     this.statusBar.empty();
     if (this.layoutMode === "wall") {
+      const projected = this.models.map((m) => toTableRow(m));
+      const counts = readingCounts(projected);
+      const pills: Array<{ id: ReadingFilter; label: string }> = [
+        { id: "all", label: `All (${projected.length})` },
+        { id: "unread", label: `Unread (${counts.unread})` },
+        { id: "reading", label: `Reading (${counts.reading})` },
+        { id: "done", label: `Done (${counts.done})` },
+        { id: "reference", label: `Ref (${counts.reference})` },
+      ];
+      for (const p of pills) {
+        const btn = this.statusBar.createEl("button", {
+          cls: `hub-filter-pill${this.readingFilter === p.id ? " is-active" : ""}`,
+          text: p.label,
+        });
+        btn.onclick = () => {
+          this.readingFilter = p.id;
+          this.handlers.onReadingFilterChanged?.(p.id);
+          this.renderStatusBar();
+        };
+      }
+
       const multiActive = this.wallSelectionMode || this.wallSelectedCount > 1;
       if (multiActive) {
         const count = this.wallSelectedCount;
+        const pickedIds = this.handlers.getWallSelectedIds?.() ?? [];
         this.statusBar.createSpan({
-          cls: "hub-sel-count",
-          text: count > 0 ? `${count} selected · right-click for actions` : "Click cards to select",
+          cls: "hub-sel-count hub-filter-right",
+          text: count > 0 ? `${count} selected` : "Click cards to select",
         });
+
+        if (count > 0 && pickedIds.length > 0) {
+          this.appendBulkClippingButtons(pickedIds);
+        }
 
         const allSelected = this.wallTotalCount > 0 && count >= this.wallTotalCount;
         const toggleAllBtn = this.statusBar.createEl("button", {
-          cls: "hub-filter-pill hub-filter-right",
+          cls: "hub-filter-pill",
           text: allSelected ? "Clear" : "Select all",
         });
         toggleAllBtn.onclick = () => {
@@ -411,10 +455,32 @@ export class HubTableView {
           this.renderStatusBar();
         };
       } else {
+        let placedRight = false;
+        const rightCls = (): string => {
+          if (placedRight) return "";
+          placedRight = true;
+          return " hub-filter-right";
+        };
+
+        if (this.handlers.onOpenFilterMenu) {
+          const activeFilters = this.handlers.getActiveFilterCount?.() ?? 0;
+          const filterBtn = this.statusBar.createEl("button", {
+            cls: `hub-filter-pill hub-filter-btn${rightCls()}${activeFilters > 0 ? " is-active" : ""}`,
+            attr: { "aria-label": "Filter Wall items" },
+          });
+          setIcon(filterBtn.createSpan({ cls: "hub-filter-icon" }), "funnel");
+          filterBtn.createSpan({ text: activeFilters > 0 ? `Filter (${activeFilters})` : "Filter" });
+          filterBtn.onclick = (e) => {
+            e.stopPropagation();
+            const rect = filterBtn.getBoundingClientRect();
+            this.handlers.onOpenFilterMenu?.(rect.left, rect.bottom + 4);
+          };
+        }
+
         if (this.handlers.getWallDisplay && this.handlers.onSetWallDisplay) {
           const dispBtn = this.statusBar.createEl("button", {
-            cls: "hub-filter-pill hub-filter-btn hub-filter-right",
-            attr: { title: "Choose what appears on Wall cards and on hover" },
+            cls: `hub-filter-pill hub-filter-btn${rightCls()}`,
+            attr: { "aria-label": "Choose what appears on Wall cards and on hover" },
           });
           setIcon(dispBtn.createSpan({ cls: "hub-filter-icon" }), "sliders-horizontal");
           dispBtn.createSpan({ text: "Display" });
@@ -429,9 +495,23 @@ export class HubTableView {
           };
         }
 
+        if (this.handlers.onOpenWallSettings) {
+          const settingsBtn = this.statusBar.createEl("button", {
+            cls: `hub-filter-pill hub-filter-btn${rightCls()}`,
+            attr: { "aria-label": "Wall settings (tile size, order, category)" },
+          });
+          setIcon(settingsBtn.createSpan({ cls: "hub-filter-icon" }), "layout-grid");
+          settingsBtn.createSpan({ text: "Wall" });
+          settingsBtn.onclick = (e) => {
+            e.stopPropagation();
+            const rect = settingsBtn.getBoundingClientRect();
+            this.handlers.onOpenWallSettings?.(rect.left, rect.bottom + 4);
+          };
+        }
+
         const selectBtn = this.statusBar.createEl("button", {
-          cls: `hub-filter-pill hub-filter-btn${this.handlers.getWallDisplay ? "" : " hub-filter-right"}`,
-          attr: { title: "Select multiple cards for bulk actions (or Shift+click cards)" },
+          cls: `hub-filter-pill hub-filter-btn${rightCls()}`,
+          attr: { "aria-label": "Select multiple cards for bulk actions (or Shift+click cards)" },
         });
         setIcon(selectBtn.createSpan({ cls: "hub-filter-icon" }), "check-square");
         selectBtn.createSpan({ text: "Select" });
@@ -483,6 +563,23 @@ export class HubTableView {
         });
 
         if (count > 0) {
+          if (this.handlers.onBulkAddNoteLinks) {
+            const catBtn = this.statusBar.createEl("button", {
+              cls: "hub-filter-pill hub-filter-btn",
+              attr: { "aria-label": `Add ${count} links to a category` },
+            });
+            setIcon(catBtn.createSpan({ cls: "hub-filter-icon" }), "folder-input");
+            catBtn.createSpan({ text: "Add to category" });
+            catBtn.onclick = (e) => {
+              e.stopPropagation();
+              const rect = catBtn.getBoundingClientRect();
+              this.handlers.onBulkAddNoteLinks?.(
+                [...this.selectedNoteUrls],
+                rect.left,
+                rect.bottom + 4
+              );
+            };
+          }
           if (this.notesFilter === "archived") {
             const restoreBtn = this.statusBar.createEl("button", {
               cls: "hub-filter-pill hub-filter-btn",
@@ -626,8 +723,12 @@ export class HubTableView {
       const count = this.selectedIds.size;
       this.statusBar.createSpan({
         cls: "hub-sel-count hub-filter-right",
-        text: count > 0 ? `${count} selected · right-click for actions` : "Click rows to select",
+        text: count > 0 ? `${count} selected` : "Click rows to select",
       });
+
+      if (count > 0) {
+        this.appendBulkClippingButtons([...this.selectedIds]);
+      }
 
       const allFilteredIds = filterByReadingStatus(projected, this.readingFilter).map((r) => r.id);
       const allSelected =
@@ -685,6 +786,49 @@ export class HubTableView {
     }
   }
 
+  private appendBulkClippingButtons(ids: string[]): void {
+    if (this.handlers.onBulkMove) {
+      const moveBtn = this.statusBar.createEl("button", {
+        cls: "hub-filter-pill hub-filter-btn",
+        attr: { "aria-label": "Move selected items to a category" },
+      });
+      setIcon(moveBtn.createSpan({ cls: "hub-filter-icon" }), "folder-input");
+      moveBtn.createSpan({ text: "Move" });
+      moveBtn.onclick = (e) => {
+        e.stopPropagation();
+        const rect = moveBtn.getBoundingClientRect();
+        this.handlers.onBulkMove?.(ids, rect.left, rect.bottom + 4);
+      };
+    }
+
+    if (this.handlers.onBulkStatus) {
+      const statusBtn = this.statusBar.createEl("button", {
+        cls: "hub-filter-pill hub-filter-btn",
+        attr: { "aria-label": "Set reading status for selected items" },
+      });
+      setIcon(statusBtn.createSpan({ cls: "hub-filter-icon" }), "check-circle-2");
+      statusBtn.createSpan({ text: "Status" });
+      statusBtn.onclick = (e) => {
+        e.stopPropagation();
+        const rect = statusBtn.getBoundingClientRect();
+        this.handlers.onBulkStatus?.(ids, rect.left, rect.bottom + 4);
+      };
+    }
+
+    if (this.handlers.onBulkDelete) {
+      const delBtn = this.statusBar.createEl("button", {
+        cls: "hub-filter-pill hub-filter-btn hub-filter-danger",
+        attr: { "aria-label": "Delete selected items" },
+      });
+      setIcon(delBtn.createSpan({ cls: "hub-filter-icon" }), "trash-2");
+      delBtn.createSpan({ text: "Delete" });
+      delBtn.onclick = (e) => {
+        e.stopPropagation();
+        this.handlers.onBulkDelete?.(ids);
+      };
+    }
+  }
+
   private closeColumnsPopover(): void {
     this.colsCleanup?.();
     this.colsCleanup = null;
@@ -730,7 +874,8 @@ export class HubTableView {
 
     const vw = doc.documentElement.clientWidth;
     const vh = doc.documentElement.clientHeight;
-    pop.style.left = `${Math.max(8, Math.min(x, vw - 220))}px`;
+    const popW = Math.min(220, vw - 16);
+    pop.style.left = `${Math.max(8, Math.min(x, vw - popW - 8))}px`;
     pop.style.top = `${Math.max(8, Math.min(y, vh - 200))}px`;
 
     const onOutside = (e: PointerEvent): void => {
