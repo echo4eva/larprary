@@ -7691,6 +7691,29 @@ button.hub-progress-bar-btn:hover .hub-progress-track {
   background: var(--background-modifier-hover) !important;
 }
 
+.goko-detail-field.is-title textarea.hub-title-input {
+  display: block;
+  box-sizing: border-box;
+  width: calc(100% + 12px);
+  min-height: 0 !important;
+  margin: -3px -6px;
+  padding: 3px 6px !important;
+  border: 1px solid var(--interactive-accent) !important;
+  border-radius: var(--radius-s);
+  background: var(--background-primary) !important;
+  color: var(--text-normal) !important;
+  font-family: var(--font-interface) !important;
+  font-size: 13px !important;
+  font-weight: 500 !important;
+  line-height: 1.45 !important;
+  white-space: pre-wrap !important;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+  overflow: hidden;
+  resize: none;
+  box-shadow: none !important;
+}
+
 /* Normalized 13px value scale across Title, Source, Summary, Note, and inputs */
 .goko-inspector .goko-detail-value,
 .goko-inspector .goko-detail-field.is-note .goko-detail-value,

@@ -269,12 +269,18 @@ function titleField(host: HTMLElement, model: TileModel, writes: MetaWrites): vo
   if (!held) show.addClass("is-empty");
 
   show.onclick = () => {
-    const input = block.createEl("input", {
-      type: "text",
-      cls: "goko-detail-note hub-title-input",
+    const input = block.createEl("textarea", {
+      cls: "hub-title-input",
+      attr: { rows: "1" },
     });
     input.value = held;
     show.hide();
+
+    const fitHeight = (): void => {
+      input.style.height = "auto";
+      input.style.height = `${input.scrollHeight}px`;
+    };
+    fitHeight();
     input.focus();
     input.select();
 
@@ -282,7 +288,7 @@ function titleField(host: HTMLElement, model: TileModel, writes: MetaWrites): vo
     const finish = (save: boolean): void => {
       if (settled) return;
       settled = true;
-      const next = input.value.trim();
+      const next = input.value.replace(/\s+/g, " ").trim();
       input.remove();
       show.show();
       if (!save || !next || next === held) return;
@@ -291,6 +297,7 @@ function titleField(host: HTMLElement, model: TileModel, writes: MetaWrites): vo
       writes.onEditTitle?.(model.id, next);
     };
 
+    input.oninput = () => fitHeight();
     input.onblur = () => finish(true);
     input.onkeydown = (event) => {
       event.stopPropagation();
