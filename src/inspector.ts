@@ -606,8 +606,10 @@ export class Inspector {
         type: "range",
         attr: { min: "0", max: "100", step: "5", value: String(progress) },
       });
+      slider.style.setProperty("--hub-pct", `${progress}%`);
       slider.oninput = () => {
         readout.setText(`${slider.value}%`);
+        slider.style.setProperty("--hub-pct", `${slider.value}%`);
       };
       slider.onchange = () => {
         const val = Number(slider.value);
