@@ -6536,6 +6536,18 @@ tr.hub-vspacer td {
   color: var(--text-muted);
 }
 
+.hub-source-text.is-clickable {
+  cursor: pointer;
+  border-radius: 4px;
+  transition: color 120ms ease;
+}
+
+.hub-source-text.is-clickable:hover,
+.hub-source-text.is-filter-active {
+  color: var(--text-accent);
+  text-decoration: underline;
+}
+
 .hub-tags-wrap {
   display: flex;
   align-items: center;
@@ -6550,6 +6562,17 @@ tr.hub-vspacer td {
   background: var(--background-secondary);
   color: var(--text-muted);
   white-space: nowrap;
+}
+
+.hub-tag-chip.is-clickable {
+  cursor: pointer;
+  transition: background-color 120ms ease, color 120ms ease;
+}
+
+.hub-tag-chip.is-clickable:hover,
+.hub-tag-chip.is-filter-active {
+  background: var(--interactive-accent);
+  color: var(--text-on-accent);
 }
 
 .hub-tag-more {
@@ -6671,9 +6694,18 @@ button.hub-progress-bar-btn:hover .hub-progress-track {
   text-decoration: underline;
 }
 
+.hub-note-cell-wrap {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  max-width: 100%;
+}
+
 .hub-note-jump {
   display: inline-block;
-  max-width: 100%;
+  flex: 0 1 auto;
+  min-width: 0;
   font-size: 12px;
   color: var(--text-muted);
   text-decoration: none;
@@ -6683,9 +6715,45 @@ button.hub-progress-bar-btn:hover .hub-progress-track {
   cursor: pointer;
 }
 
-.hub-note-jump:hover {
+.hub-note-jump:hover,
+.hub-note-jump.is-filter-active {
   color: var(--text-accent);
   text-decoration: underline;
+}
+
+button.hub-note-filter-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  padding: 0 !important;
+  border: none !important;
+  border-radius: 4px;
+  background: transparent !important;
+  box-shadow: none !important;
+  color: var(--text-faint);
+  opacity: 0;
+  flex: 0 0 auto;
+  cursor: pointer;
+  transition: opacity 100ms ease, color 120ms ease, background-color 120ms ease;
+}
+
+.hub-row:hover button.hub-note-filter-btn,
+button.hub-note-filter-btn:focus-visible,
+button.hub-note-filter-btn.is-active {
+  opacity: 1;
+}
+
+button.hub-note-filter-btn:hover,
+button.hub-note-filter-btn.is-active {
+  background: var(--background-modifier-hover) !important;
+  color: var(--text-accent);
+}
+
+button.hub-note-filter-btn svg {
+  width: 12px;
+  height: 12px;
 }
 
 .hub-filter-btn {
@@ -7735,6 +7803,11 @@ button.hub-progress-bar-btn:hover .hub-progress-track {
 .goko-inspector input[type="text"] {
   font-size: 13px !important;
   line-height: 1.45 !important;
+}
+
+.goko-inspector .goko-detail-note {
+  overflow: hidden;
+  resize: none;
 }
 
 /* Normalized 12px chip, pill, and file-fact scale */

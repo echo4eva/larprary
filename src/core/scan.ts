@@ -416,7 +416,9 @@ export function scanClipping(
   // Flattened once and read twice: lowercased and capped for matching,
   // trimmed short and left alone for showing.
   const flattened = plainProse(splitFrontmatter(body).rest);
-  const haystack = [title, description, domainOf(source), ...categories, ...prose]
+  const tags = asStringArray(frontmatter.tags);
+  const authors = asStringArray(frontmatter.author);
+  const haystack = [title, description, domainOf(source), ...categories, ...tags, ...authors, ...prose]
     .join(" ")
     .toLowerCase()
     .concat(" ", flattened.slice(0, BODY_BUDGET).toLowerCase());

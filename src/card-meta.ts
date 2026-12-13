@@ -205,10 +205,18 @@ export function noteField(
   if (!held) show.addClass("is-empty");
 
   show.onclick = () => {
-    const area = block.createEl("textarea", { cls: "goko-detail-note" });
+    const area = block.createEl("textarea", {
+      cls: "goko-detail-note",
+      attr: { rows: "2" },
+    });
     area.value = held;
-    area.rows = Math.min(8, Math.max(2, held.split("\n").length + 1));
     show.hide();
+
+    const fitHeight = (): void => {
+      area.style.height = "auto";
+      area.style.height = `${Math.max(44, area.scrollHeight)}px`;
+    };
+    fitHeight();
     area.focus();
     area.setSelectionRange(area.value.length, area.value.length);
 
@@ -225,6 +233,7 @@ export function noteField(
       writes.onEditText(model.id, NOTE_KEY, next);
     };
 
+    area.oninput = () => fitHeight();
     area.onblur = () => finish(true);
     area.onkeydown = (event) => {
       // The host's own key handler takes Escape to close and the arrows to

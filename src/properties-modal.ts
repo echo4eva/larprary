@@ -12,6 +12,7 @@ export interface PropertySpec {
 
 export interface PropertiesModalResult {
   title?: string;
+  source?: string;
   note?: string;
   /** For single-item edit: full replacement values per property key. */
   replaced?: Record<string, string[]>;
@@ -25,6 +26,7 @@ export interface PropertiesModalResult {
  */
 export class EditPropertiesModal extends Modal {
   private titleValue: string;
+  private sourceValue: string;
   private noteValue: string;
   private singleValues: Map<string, Set<string>> = new Map();
   private multiAdds: Map<string, Set<string>> = new Map();
@@ -40,6 +42,7 @@ export class EditPropertiesModal extends Modal {
     super(app);
     const single = models.length === 1;
     this.titleValue = single ? models[0].record.title : "";
+    this.sourceValue = single ? (models[0].record.source ?? "") : "";
     this.noteValue = single ? (models[0].record.properties[NOTE_KEY] ?? []).join(" ") : "";
 
     for (const spec of specs) {
@@ -75,6 +78,18 @@ export class EditPropertiesModal extends Modal {
         this.titleValue = titleInput.value;
       };
       if (!this.focusKey) focusTarget = titleInput;
+
+      const sourceField = contentEl.createDiv({ cls: "hub-props-field" });
+      sourceField.createDiv({ cls: "hub-props-label", text: "Source URL" });
+      const sourceInput = sourceField.createEl("input", {
+        type: "text",
+        cls: "hub-props-input",
+        attr: { placeholder: "https://…" },
+      });
+      sourceInput.value = this.sourceValue;
+      sourceInput.oninput = () => {
+        this.sourceValue = sourceInput.value;
+      };
     }
 
     for (const spec of this.specs) {
@@ -106,6 +121,11 @@ export class EditPropertiesModal extends Modal {
         const trimmedTitle = this.titleValue.trim();
         if (trimmedTitle && trimmedTitle !== this.models[0].record.title) {
           result.title = trimmedTitle;
+        }
+        const trimmedSource = this.sourceValue.trim();
+        const prevSource = (this.models[0].record.source ?? "").trim();
+        if (trimmedSource !== prevSource) {
+          result.source = trimmedSource;
         }
         const trimmedNote = this.noteValue.trim();
         const prevNote = (this.models[0].record.properties[NOTE_KEY] ?? []).join(" ");

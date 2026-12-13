@@ -1637,17 +1637,41 @@ export class HubTableView {
         }
         case "source": {
           const srcTd = tr.createEl("td", { cls: "hub-col-source" });
-          srcTd.createSpan({ cls: "hub-source-text", text: row.source });
+          const srcText = row.source;
+          const activeFilter =
+            Boolean(srcText) &&
+            this.searchQuery.trim().toLowerCase() === srcText.trim().toLowerCase();
+          const srcEl = srcTd.createSpan({
+            cls: `hub-source-text${srcText ? " is-clickable" : ""}${activeFilter ? " is-filter-active" : ""}`,
+            text: srcText,
+            attr: srcText
+              ? { title: activeFilter ? "Clear source filter" : `Filter by ${srcText}` }
+              : undefined,
+          });
+          if (srcText) {
+            srcEl.onclick = (e) => {
+              e.stopPropagation();
+              this.toggleSearchToken(srcText);
+            };
+          }
           break;
         }
         case "tags": {
           const tagsTd = tr.createEl("td", { cls: "hub-col-tags" });
           const tagsWrap = tagsTd.createDiv({ cls: "hub-tags-wrap" });
           for (const tag of row.tags.slice(0, 3)) {
-            tagsWrap.createSpan({
-              cls: "hub-tag-chip",
+            const rawTag = tag.replace(/^#/, "");
+            const activeTag =
+              this.searchQuery.trim().toLowerCase() === rawTag.toLowerCase();
+            const chip = tagsWrap.createSpan({
+              cls: `hub-tag-chip is-clickable${activeTag ? " is-filter-active" : ""}`,
               text: tag.startsWith("#") ? tag : `#${tag}`,
+              attr: { title: activeTag ? "Clear tag filter" : `Filter by #${rawTag}` },
             });
+            chip.onclick = (e) => {
+              e.stopPropagation();
+              this.toggleSearchToken(rawTag);
+            };
           }
           if (row.tags.length > 3) {
             tagsWrap.createSpan({ cls: "hub-tag-more", text: `+${row.tags.length - 3}` });
@@ -1673,11 +1697,23 @@ export class HubTableView {
         }
         case "author": {
           const authTd = tr.createEl("td", { cls: "hub-col-author" });
-          authTd.createSpan({
-            cls: "hub-source-text",
-            text: row.author,
-            attr: row.author ? { title: row.author } : undefined,
+          const authText = row.author;
+          const activeAuth =
+            Boolean(authText) &&
+            this.searchQuery.trim().toLowerCase() === authText.trim().toLowerCase();
+          const authEl = authTd.createSpan({
+            cls: `hub-source-text${authText ? " is-clickable" : ""}${activeAuth ? " is-filter-active" : ""}`,
+            text: authText,
+            attr: authText
+              ? { title: activeAuth ? "Clear author filter" : `Filter by ${authText}` }
+              : undefined,
           });
+          if (authText) {
+            authEl.onclick = (e) => {
+              e.stopPropagation();
+              this.toggleSearchToken(authText);
+            };
+          }
           break;
         }
         case "progress": {
@@ -2152,26 +2188,80 @@ export class HubTableView {
       };
     }
 
-    // 2. Domain
+    // 2. Domain (clickable to filter)
     const tdSrc = tr.createEl("td", { cls: "hub-col-source" });
-    tdSrc.createSpan({ cls: "hub-source-text", text: entry.domain });
+    const activeDomain =
+      Boolean(entry.domain) &&
+      this.searchQuery.trim().toLowerCase() === entry.domain.trim().toLowerCase();
+    const srcSpan = tdSrc.createSpan({
+      cls: `hub-source-text${entry.domain ? " is-clickable" : ""}${activeDomain ? " is-filter-active" : ""}`,
+      text: entry.domain,
+      attr: entry.domain
+        ? { title: activeDomain ? "Clear domain filter" : `Filter by ${entry.domain}` }
+        : undefined,
+    });
+    if (entry.domain) {
+      srcSpan.onclick = (e) => {
+        e.stopPropagation();
+        this.toggleSearchToken(entry.domain);
+      };
+    }
 
-    // 3. From Note (plain muted link, jumps straight to line)
+    // 3. From Note (plain muted link, jumps straight to line; Shift+click or filter icon filters by note)
     const tdNote = tr.createEl("td", { cls: "hub-col-note" });
     if (firstOcc) {
-      const noteEl = tdNote.createEl("a", {
-        cls: "hub-note-jump",
+      const noteWrap = tdNote.createDiv({ cls: "hub-note-cell-wrap" });
+      const activeNote =
+        this.searchQuery.trim().toLowerCase() === firstOcc.noteTitle.trim().toLowerCase();
+      const noteEl = noteWrap.createEl("a", {
+        cls: `hub-note-jump${activeNote ? " is-filter-active" : ""}`,
         text:
           entry.occurrences.length > 1
             ? `${firstOcc.noteTitle} (+${entry.occurrences.length - 1})`
             : firstOcc.noteTitle,
-        attr: { href: "#", title: `Jump to ${firstOcc.notePath}:${firstOcc.line}` },
+        attr: {
+          href: "#",
+          title: `Click to jump to ${firstOcc.notePath}:${firstOcc.line} · Shift+click to filter by this note`,
+        },
       });
       noteEl.onclick = (e) => {
         e.preventDefault();
         e.stopPropagation();
+        if (e.shiftKey) {
+          this.toggleSearchToken(firstOcc.noteTitle);
+          return;
+        }
         this.handlers.onJumpToNote(firstOcc.notePath, firstOcc.line);
       };
+
+      const filterBtn = noteWrap.createEl("button", {
+        cls: `hub-note-filter-btn${activeNote ? " is-active" : ""}`,
+        attr: {
+          type: "button",
+          "aria-label": activeNote
+            ? "Clear note filter"
+            : `Filter links from "${firstOcc.noteTitle}"`,
+        },
+      });
+      setIcon(filterBtn, "filter");
+      filterBtn.onclick = (e) => {
+        e.stopPropagation();
+        this.toggleSearchToken(firstOcc.noteTitle);
+      };
+    }
+  }
+
+  private toggleSearchToken(token: string): void {
+    const clean = token.trim();
+    if (!clean) return;
+    const same = this.searchQuery.trim().toLowerCase() === clean.toLowerCase();
+    this.searchQuery = same ? "" : clean;
+    this.searchInput.value = this.searchQuery;
+    this.scroller.scrollTop = 0;
+    if (this.mode === "notes") {
+      this.renderBody();
+    } else {
+      this.handlers.onSearch(this.searchQuery);
     }
   }
 

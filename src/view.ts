@@ -4756,6 +4756,10 @@ export class GokoView extends ItemView {
       try {
         await this.app.fileManager.processFrontMatter(file, (fm: Record<string, unknown>) => {
           if (result.title !== undefined) fm.title = result.title;
+          if (result.source !== undefined) {
+            if (result.source) fm.source = result.source;
+            else delete fm.source;
+          }
           if (result.note !== undefined) {
             if (result.note) fm[NOTE_KEY] = result.note;
             else delete fm[NOTE_KEY];
