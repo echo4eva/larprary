@@ -6,9 +6,49 @@ import {
   sourceLabel,
 } from "./reading";
 import type { ItemKindBadge, ProgressBadge, ReadingStatus } from "./reading";
+import { NOTE_KEY } from "./scan";
 import type { TileModel } from "./tile";
 
-export type TableSortColumn = "title" | "source" | "tags" | "progress" | "created";
+export type TableOptionalColumn =
+  | "source"
+  | "tags"
+  | "note"
+  | "category"
+  | "author"
+  | "progress"
+  | "added";
+
+export const DEFAULT_TABLE_COLUMNS: TableOptionalColumn[] = [
+  "source",
+  "tags",
+  "progress",
+  "added",
+];
+
+export const TABLE_COLUMN_DEFS: ReadonlyArray<{
+  id: TableOptionalColumn;
+  label: string;
+  sortKey: TableSortColumn;
+  cls: string;
+}> = [
+  { id: "source", label: "Source", sortKey: "source", cls: "hub-col-source" },
+  { id: "tags", label: "Tags", sortKey: "tags", cls: "hub-col-tags" },
+  { id: "note", label: "Note", sortKey: "note", cls: "hub-col-note-prop" },
+  { id: "category", label: "Category", sortKey: "category", cls: "hub-col-category" },
+  { id: "author", label: "Author", sortKey: "author", cls: "hub-col-author" },
+  { id: "progress", label: "Progress", sortKey: "progress", cls: "hub-col-progress" },
+  { id: "added", label: "Added", sortKey: "created", cls: "hub-col-added" },
+];
+
+export type TableSortColumn =
+  | "title"
+  | "source"
+  | "tags"
+  | "note"
+  | "category"
+  | "author"
+  | "progress"
+  | "created";
 export type TableSortDirection = "asc" | "desc";
 export type ReadingFilter = "all" | ReadingStatus;
 
@@ -19,6 +59,9 @@ export interface TableRowView {
   kind: ItemKindBadge;
   source: string;
   tags: string[];
+  note: string;
+  category: string;
+  author: string;
   status: ReadingStatus;
   progress: number;
   badge: ProgressBadge;
@@ -50,6 +93,13 @@ export function toTableRow(model: TileModel, nowYear?: number): TableRowView {
   const tags = model.record.categories.length > 0
     ? model.record.categories
     : (model.record.properties.tags ?? []);
+  const note = (model.record.properties[NOTE_KEY] ?? []).join(" ").trim();
+  const category = model.record.grid
+    ? model.record.folder
+      ? `${model.record.grid} / ${model.record.folder}`
+      : model.record.grid
+    : model.record.folder || "";
+  const author = (model.record.properties.author ?? []).join(", ").trim();
 
   return {
     id: model.id,
@@ -58,6 +108,9 @@ export function toTableRow(model: TileModel, nowYear?: number): TableRowView {
     kind,
     source,
     tags,
+    note,
+    category,
+    author,
     status,
     progress,
     badge,
@@ -100,6 +153,15 @@ export function sortTableRows(
         break;
       case "tags":
         cmp = (a.tags[0] ?? "").localeCompare(b.tags[0] ?? "", undefined, { sensitivity: "base" });
+        break;
+      case "note":
+        cmp = a.note.localeCompare(b.note, undefined, { sensitivity: "base" });
+        break;
+      case "category":
+        cmp = a.category.localeCompare(b.category, undefined, { sensitivity: "base" });
+        break;
+      case "author":
+        cmp = a.author.localeCompare(b.author, undefined, { sensitivity: "base" });
         break;
       case "progress": {
         const sr = STATUS_RANK[a.status] - STATUS_RANK[b.status];

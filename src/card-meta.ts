@@ -45,6 +45,8 @@ export interface MetaWrites {
    * gate. An empty value clears the key.
    */
   onEditText: (id: string, key: string, value: string) => void;
+  /** Writes the clipping's title in frontmatter. */
+  onEditTitle?: (id: string, title: string) => void;
 }
 
 export interface MetaSource {
@@ -248,13 +250,68 @@ export function noteField(
  * one thing no clipper and no model can write, and the empty row is the
  * invitation.
  */
+/** Editable single-line title field: click to edit, Enter/blur saves, Escape cancels. */
+function titleField(host: HTMLElement, model: TileModel, writes: MetaWrites): void {
+  const held = model.record.title || "";
+  if (!writes.onEditTitle) {
+    field(host, "Title", held);
+    return;
+  }
+
+  const block = host.createDiv({ cls: "goko-detail-field is-editable is-title" });
+  block.createDiv({ cls: "goko-detail-label", text: "Title" });
+
+  const show = block.createEl("button", {
+    cls: "goko-detail-value goko-detail-edit",
+    text: held || "Untitled…",
+    attr: { title: "Click to edit title" },
+  });
+  if (!held) show.addClass("is-empty");
+
+  show.onclick = () => {
+    const input = block.createEl("input", {
+      type: "text",
+      cls: "goko-detail-note hub-title-input",
+    });
+    input.value = held;
+    show.hide();
+    input.focus();
+    input.select();
+
+    let settled = false;
+    const finish = (save: boolean): void => {
+      if (settled) return;
+      settled = true;
+      const next = input.value.trim();
+      input.remove();
+      show.show();
+      if (!save || !next || next === held) return;
+      show.textContent = next;
+      show.removeClass("is-empty");
+      writes.onEditTitle?.(model.id, next);
+    };
+
+    input.onblur = () => finish(true);
+    input.onkeydown = (event) => {
+      event.stopPropagation();
+      if (event.key === "Escape") {
+        event.preventDefault();
+        finish(false);
+      } else if (event.key === "Enter") {
+        event.preventDefault();
+        finish(true);
+      }
+    };
+  };
+}
+
 export function paintCardMeta(
   host: HTMLElement,
   model: TileModel,
   source: MetaSource,
   writes: MetaWrites
 ): void {
-  field(host, "Title", model.record.title);
+  titleField(host, model, writes);
   sourceField(host, model.record.source);
 
   for (const key of source.properties()) {

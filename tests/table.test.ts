@@ -60,4 +60,33 @@ describe("Zotero compact table helpers", () => {
     expect(filterByReadingStatus(rows, "reading").map((r) => r.id)).toEqual(["b"]);
     expect(readingCounts(rows)).toEqual({ unread: 1, reading: 1, done: 1, reference: 0 });
   });
+
+  it("projects and sorts optional note, category, and author columns", () => {
+    const rows = [
+      toTableRow(
+        tile("a", {
+          title: "One",
+          grid: "Research",
+          folder: "Papers",
+          properties: { note: ["Zebra note"], author: ["Grace"] },
+        }),
+        2026
+      ),
+      toTableRow(
+        tile("b", {
+          title: "Two",
+          grid: "Books",
+          properties: { note: ["Alpha note"], author: ["Ada"] },
+        }),
+        2026
+      ),
+    ];
+
+    expect(rows[0].note).toBe("Zebra note");
+    expect(rows[0].category).toBe("Research / Papers");
+    expect(rows[0].author).toBe("Grace");
+    expect(sortTableRows(rows, "note", "asc").map((r) => r.id)).toEqual(["b", "a"]);
+    expect(sortTableRows(rows, "category", "asc").map((r) => r.id)).toEqual(["b", "a"]);
+    expect(sortTableRows(rows, "author", "asc").map((r) => r.id)).toEqual(["b", "a"]);
+  });
 });

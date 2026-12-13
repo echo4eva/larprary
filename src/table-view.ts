@@ -1,9 +1,11 @@
-import { setIcon } from "obsidian";
+import { Menu, setIcon } from "obsidian";
 import { matchesScanFolders } from "./core/note-links";
 import type { NoteLinkEntry } from "./core/note-links";
 import { nextStatus } from "./core/reading";
 import type { ReadingStatus } from "./core/reading";
 import {
+  DEFAULT_TABLE_COLUMNS,
+  TABLE_COLUMN_DEFS,
   filterByReadingStatus,
   readingCounts,
   sortTableRows,
@@ -11,6 +13,7 @@ import {
 } from "./core/table";
 import type {
   ReadingFilter,
+  TableOptionalColumn,
   TableRowView,
   TableSortColumn,
   TableSortDirection,
@@ -33,6 +36,8 @@ export interface TableViewHandlers {
   getScanFolders: () => string[];
   onSetScanFolders: (folders: string[]) => void;
   getVaultFolders: () => string[];
+  getTableColumns: () => TableOptionalColumn[];
+  onSetTableColumns: (columns: TableOptionalColumn[]) => void;
   onWallSelectionMode?: (enabled: boolean) => void;
   onWallSelectAll?: () => void;
   onWallClearSelection?: () => void;
@@ -389,8 +394,20 @@ export class HubTableView {
       });
       doneBtn.onclick = () => this.exitSelectionMode();
     } else {
-      const selectBtn = this.statusBar.createEl("button", {
+      const colsBtn = this.statusBar.createEl("button", {
         cls: "hub-filter-pill hub-filter-btn hub-filter-right",
+        attr: { title: "Choose which metadata columns to show in the table" },
+      });
+      setIcon(colsBtn.createSpan({ cls: "hub-filter-icon" }), "columns-3");
+      colsBtn.createSpan({ text: "Columns" });
+      colsBtn.onclick = (e) => {
+        e.stopPropagation();
+        const rect = colsBtn.getBoundingClientRect();
+        this.openColumnsMenu(rect.left, rect.bottom + 4);
+      };
+
+      const selectBtn = this.statusBar.createEl("button", {
+        cls: "hub-filter-pill hub-filter-btn",
         attr: { title: "Select multiple items for bulk actions (or ⌘/Ctrl+click rows)" },
       });
       setIcon(selectBtn.createSpan({ cls: "hub-filter-icon" }), "check-square");
@@ -401,6 +418,44 @@ export class HubTableView {
         this.renderBody();
       };
     }
+  }
+
+  private openColumnsMenu(x: number, y: number): void {
+    const active = new Set(this.activeColumns());
+    const menu = new Menu();
+    for (const def of TABLE_COLUMN_DEFS) {
+      const checked = active.has(def.id);
+      menu.addItem((item) =>
+        item
+          .setTitle(def.label)
+          .setChecked(checked)
+          .onClick(() => {
+            const next = new Set(active);
+            if (checked) next.delete(def.id);
+            else next.add(def.id);
+            const ordered = TABLE_COLUMN_DEFS.map((d) => d.id).filter((id) => next.has(id));
+            this.handlers.onSetTableColumns(ordered);
+            this.renderBody();
+          })
+      );
+    }
+    menu.addSeparator();
+    menu.addItem((item) =>
+      item
+        .setTitle("Reset to default")
+        .setIcon("rotate-ccw")
+        .onClick(() => {
+          this.handlers.onSetTableColumns([...DEFAULT_TABLE_COLUMNS]);
+          this.renderBody();
+        })
+    );
+    menu.showAtPosition({ x, y });
+  }
+
+  private activeColumns(): TableOptionalColumn[] {
+    const raw = this.handlers.getTableColumns();
+    const valid = new Set(TABLE_COLUMN_DEFS.map((d) => d.id));
+    return raw.filter((id) => valid.has(id));
   }
 
   private renderBody(): void {
@@ -469,13 +524,18 @@ export class HubTableView {
       };
     }
 
+    const enabledIds = new Set(this.activeColumns());
+    const optionalCols = TABLE_COLUMN_DEFS.filter((d) => enabledIds.has(d.id));
     const cols: Array<{ key: TableSortColumn; label: string; cls: string }> = [
       { key: "title", label: "Title", cls: "hub-col-title" },
-      { key: "source", label: "Source", cls: "hub-col-source" },
-      { key: "tags", label: "Tags", cls: "hub-col-tags" },
-      { key: "progress", label: "Progress", cls: "hub-col-progress" },
-      { key: "created", label: "Added", cls: "hub-col-added" },
+      ...optionalCols.map((d) => ({ key: d.sortKey, label: d.label, cls: d.cls })),
     ];
+
+    thead.oncontextmenu = (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      this.openColumnsMenu(e.clientX, e.clientY);
+    };
 
     for (const col of cols) {
       const th = hrow.createEl("th", { cls: `${col.cls} hub-th` });
@@ -496,11 +556,16 @@ export class HubTableView {
 
     const tbody = table.createEl("tbody");
     for (const row of sorted) {
-      this.paintRow(tbody, row, showCheckboxes);
+      this.paintRow(tbody, row, showCheckboxes, optionalCols.map((d) => d.id));
     }
   }
 
-  private paintRow(tbody: HTMLElement, row: TableRowView, showCheckboxes: boolean): void {
+  private paintRow(
+    tbody: HTMLElement,
+    row: TableRowView,
+    showCheckboxes: boolean,
+    visibleColumns: TableOptionalColumn[]
+  ): void {
     const tr = tbody.createEl("tr", { cls: "hub-row" });
     const isSelected = this.selectedIds.has(row.id);
     if (isSelected) tr.addClass("is-selected");
@@ -536,7 +601,7 @@ export class HubTableView {
       e.preventDefault();
       this.handlers.onOpen(row.model, {
         preferMarkdown: e.shiftKey,
-        externalBrowser: e.metaKey || e.ctrlKey,
+        externalBrowser: e.metaKey || e.ctrlKey || e.altKey,
       });
     };
 
@@ -591,51 +656,89 @@ export class HubTableView {
     const openBtn = titleWrap.createEl("button", {
       cls: "hub-open-btn",
       text: "Open",
-      attr: { title: "Open in Obsidian (⌘/Ctrl+click for default browser · Shift+click for note)" },
+      attr: { title: "Open in Obsidian (⌘/Alt+click for default browser · Shift+click for note)" },
     });
     openBtn.onclick = (e) => {
       e.stopPropagation();
       this.handlers.onOpen(row.model, {
         preferMarkdown: e.shiftKey,
-        externalBrowser: e.metaKey || e.ctrlKey,
+        externalBrowser: e.metaKey || e.ctrlKey || e.altKey,
       });
     };
 
-    // 2. Source cell
-    const srcTd = tr.createEl("td", { cls: "hub-col-source" });
-    srcTd.createSpan({ cls: "hub-source-text", text: row.source });
-
-    // 3. Tags cell
-    const tagsTd = tr.createEl("td", { cls: "hub-col-tags" });
-    const tagsWrap = tagsTd.createDiv({ cls: "hub-tags-wrap" });
-    for (const tag of row.tags.slice(0, 3)) {
-      tagsWrap.createSpan({ cls: "hub-tag-chip", text: tag.startsWith("#") ? tag : `#${tag}` });
+    for (const colId of visibleColumns) {
+      switch (colId) {
+        case "source": {
+          const srcTd = tr.createEl("td", { cls: "hub-col-source" });
+          srcTd.createSpan({ cls: "hub-source-text", text: row.source });
+          break;
+        }
+        case "tags": {
+          const tagsTd = tr.createEl("td", { cls: "hub-col-tags" });
+          const tagsWrap = tagsTd.createDiv({ cls: "hub-tags-wrap" });
+          for (const tag of row.tags.slice(0, 3)) {
+            tagsWrap.createSpan({
+              cls: "hub-tag-chip",
+              text: tag.startsWith("#") ? tag : `#${tag}`,
+            });
+          }
+          if (row.tags.length > 3) {
+            tagsWrap.createSpan({ cls: "hub-tag-more", text: `+${row.tags.length - 3}` });
+          }
+          break;
+        }
+        case "note": {
+          const noteTd = tr.createEl("td", { cls: "hub-col-note-prop" });
+          noteTd.createSpan({
+            cls: "hub-note-prop-text",
+            text: row.note,
+            attr: row.note ? { title: row.note } : undefined,
+          });
+          break;
+        }
+        case "category": {
+          const catTd = tr.createEl("td", { cls: "hub-col-category" });
+          catTd.createSpan({
+            cls: "hub-source-text",
+            text: row.category || "Inbox",
+          });
+          break;
+        }
+        case "author": {
+          const authTd = tr.createEl("td", { cls: "hub-col-author" });
+          authTd.createSpan({
+            cls: "hub-source-text",
+            text: row.author,
+            attr: row.author ? { title: row.author } : undefined,
+          });
+          break;
+        }
+        case "progress": {
+          const progTd = tr.createEl("td", { cls: "hub-col-progress" });
+          const progWrap = progTd.createDiv({ cls: "hub-progress-cell" });
+          if (row.badge.pct !== null) {
+            const track = progWrap.createDiv({ cls: "hub-progress-track" });
+            const fill = track.createDiv({ cls: `hub-progress-fill is-${row.badge.tone}` });
+            fill.style.width = `${row.badge.pct}%`;
+          }
+          const pill = progWrap.createEl("button", {
+            cls: `hub-status-pill is-${row.badge.tone}`,
+            text: row.badge.label,
+            attr: { title: `Status: ${row.status}. Click to cycle.` },
+          });
+          pill.onclick = (e) => {
+            e.stopPropagation();
+            this.handlers.onCycleStatus(row.id, nextStatus(row.status));
+          };
+          break;
+        }
+        case "added": {
+          const addedTd = tr.createEl("td", { cls: "hub-col-added" });
+          addedTd.createSpan({ cls: "hub-added-text", text: row.addedLabel });
+          break;
+        }
+      }
     }
-    if (row.tags.length > 3) {
-      tagsWrap.createSpan({ cls: "hub-tag-more", text: `+${row.tags.length - 3}` });
-    }
-
-    // 4. Progress cell: slim progress bar + 1-click status cycle pill
-    const progTd = tr.createEl("td", { cls: "hub-col-progress" });
-    const progWrap = progTd.createDiv({ cls: "hub-progress-cell" });
-    if (row.badge.pct !== null) {
-      const track = progWrap.createDiv({ cls: "hub-progress-track" });
-      const fill = track.createDiv({ cls: `hub-progress-fill is-${row.badge.tone}` });
-      fill.style.width = `${row.badge.pct}%`;
-    }
-    const pill = progWrap.createEl("button", {
-      cls: `hub-status-pill is-${row.badge.tone}`,
-      text: row.badge.label,
-      attr: { title: `Status: ${row.status}. Click to cycle.` },
-    });
-    pill.onclick = (e) => {
-      e.stopPropagation();
-      this.handlers.onCycleStatus(row.id, nextStatus(row.status));
-    };
-
-    // 5. Added cell
-    const addedTd = tr.createEl("td", { cls: "hub-col-added" });
-    addedTd.createSpan({ cls: "hub-added-text", text: row.addedLabel });
   }
 
   private applyFolderFilter(entries: NoteLinkEntry[], folders: string[]): NoteLinkEntry[] {
@@ -694,7 +797,7 @@ export class HubTableView {
 
       // Single-click opens the link cleanly (consistent with compact Zotero table density).
       tr.onclick = (e) => {
-        this.handlers.onOpenNoteLinkUrl(entry.url, e.metaKey || e.ctrlKey || e.shiftKey);
+        this.handlers.onOpenNoteLinkUrl(entry.url, e.metaKey || e.ctrlKey || e.altKey || e.shiftKey);
       };
 
       // 1. Link title + inline hover Open button (no gray button chrome, exact 34px row height)
@@ -711,7 +814,7 @@ export class HubTableView {
       linkEl.onclick = (e) => {
         e.preventDefault();
         e.stopPropagation();
-        this.handlers.onOpenNoteLinkUrl(entry.url, e.metaKey || e.ctrlKey || e.shiftKey);
+        this.handlers.onOpenNoteLinkUrl(entry.url, e.metaKey || e.ctrlKey || e.altKey || e.shiftKey);
       };
       // Mobile-only compact subline
       const mobileMeta = stack.createDiv({ cls: "hub-mobile-sub" });
@@ -724,11 +827,11 @@ export class HubTableView {
       const openBtn = wrap.createEl("button", {
         cls: "hub-open-btn",
         text: "Open",
-        attr: { title: "Open in Obsidian (⌘/Ctrl+click for default browser)" },
+        attr: { title: "Open in Obsidian (⌘/Alt+click for default browser)" },
       });
       openBtn.onclick = (e) => {
         e.stopPropagation();
-        this.handlers.onOpenNoteLinkUrl(entry.url, e.metaKey || e.ctrlKey || e.shiftKey);
+        this.handlers.onOpenNoteLinkUrl(entry.url, e.metaKey || e.ctrlKey || e.altKey || e.shiftKey);
       };
 
       // 2. Domain

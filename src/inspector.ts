@@ -50,10 +50,12 @@ import type { ReadingStatus } from "./core/reading";
 export interface InspectorHandlers {
   /** The full screen, for the one card the button belongs to. */
   onOpen: (id: string) => void;
-  /** Open the item inside Obsidian's unified reader (Web Viewer, PDF, EPUB, Markdown). */
+  /** Open the item inside Obsidian's reader (forcing Reader Mode for web pages). */
   onReadInObsidian?: (id: string) => void;
-  /** Open the item's source URL in the external system browser. */
-  onOpenExternal?: (id: string) => void;
+  /** Open the item's source URL in Obsidian's browser (or OS default browser when external=true). */
+  onOpenBrowser?: (id: string, external: boolean) => void;
+  /** Update the clipping's title in frontmatter. */
+  onEditTitle?: (id: string, title: string) => void;
   /** Check whether a domain is opted into Web Viewer Reader Mode. */
   isReaderModeForDomain?: (domain: string) => boolean;
   /** Toggle Web Viewer Reader Mode opt-in for a domain. */
@@ -221,9 +223,12 @@ export class Inspector {
    */
   private isEditing(): boolean {
     const active = this.body.doc.activeElement;
-    return active instanceof HTMLElement && this.body.contains(active) && active.isContentEditable
-      ? true
-      : active instanceof HTMLTextAreaElement && this.body.contains(active);
+    if (!(active instanceof HTMLElement) || !this.body.contains(active)) return false;
+    return (
+      active.isContentEditable ||
+      active instanceof HTMLTextAreaElement ||
+      active instanceof HTMLInputElement
+    );
   }
 
   /** Drops the contents of a drawer that is still shut when the slide ends. */
@@ -251,6 +256,7 @@ export class Inspector {
       {
         onEditProperty: (id, key, x, y) => this.handlers.onEditProperty([id], key, x, y),
         onEditText: (id, key, value) => this.handlers.onEditText(id, key, value),
+        onEditTitle: this.handlers.onEditTitle,
       }
     );
 
@@ -477,14 +483,13 @@ export class Inspector {
       const open = bar.createEl("button", { cls: "goko-inspector-open" });
       const glyph = open.createSpan({ cls: "goko-inspector-open-glyph" });
       setIcon(glyph, "book-open");
-      open.createSpan({ cls: "goko-inspector-open-label", text: "Read in Obsidian" });
-      if (models[0].record.source) {
-        attachTip(open, "Read in Obsidian (⌘/Ctrl+click for default browser)");
-      }
-      open.onclick = (event: MouseEvent) => {
-        if ((event.metaKey || event.ctrlKey) && models[0].record.source && this.handlers.onOpenExternal) {
-          this.handlers.onOpenExternal(ids[0]);
-        } else if (this.handlers.onReadInObsidian) {
+      open.createSpan({ cls: "goko-inspector-open-label", text: "Reader" });
+      attachTip(
+        open,
+        models[0].record.source ? "Open in Reader Mode" : "Open in Obsidian reader"
+      );
+      open.onclick = () => {
+        if (this.handlers.onReadInObsidian) {
           this.handlers.onReadInObsidian(ids[0]);
         } else {
           this.handlers.onOpen(ids[0]);
@@ -495,7 +500,7 @@ export class Inspector {
     const button = (
       icon: string,
       label: string,
-      run: () => void,
+      run: (event: MouseEvent) => void,
       destructive = false,
       active = false
     ): void => {
@@ -511,11 +516,19 @@ export class Inspector {
       setIcon(glyph, icon);
       attachTip(element, label);
       element.setAttribute("aria-label", label);
-      element.onclick = () => run();
+      element.onclick = (event: MouseEvent) => run(event);
     };
 
-    if (models.length === 1 && models[0].record.source && this.handlers.onOpenExternal) {
-      button("external-link", "Open in default browser", () => this.handlers.onOpenExternal?.(ids[0]));
+    if (models.length === 1 && models[0].record.source && this.handlers.onOpenBrowser) {
+      button(
+        "external-link",
+        "Open in Obsidian browser (⌘/Alt+click for default browser)",
+        (event) =>
+          this.handlers.onOpenBrowser?.(
+            ids[0],
+            event.metaKey || event.ctrlKey || event.altKey
+          )
+      );
     }
     if (models.length === 1 && models[0].record.source && this.handlers.onToggleReaderMode) {
       const host = domainOf(models[0].record.source);

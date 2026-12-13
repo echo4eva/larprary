@@ -3,6 +3,8 @@ import type { GridLook, LookScope } from "./look";
 import type { FolderSpace } from "./folders";
 import type { GridSpace, SharedClipTarget } from "./spaces";
 import { INSPECTOR_DEFAULT } from "./inspector";
+import { DEFAULT_TABLE_COLUMNS } from "./table";
+import type { TableOptionalColumn } from "./table";
 import { SIDEBAR_DEFAULT } from "./sidebar";
 import type { Effort, VisionProvider } from "./vision";
 import { DEFAULT_CONCURRENCY, DEFAULT_EFFORT } from "./vision";
@@ -254,6 +256,8 @@ export interface GokoSettings {
   readerModeDomains: string[];
   /** Vault folders to scan for the "From Notes" feed. Empty means scan entire vault. */
   noteLinkFolders: string[];
+  /** Visible optional metadata columns in the Table view (Title is always first). */
+  tableColumns: TableOptionalColumn[];
 }
 
 export const DEFAULT_SETTINGS: GokoSettings = {
@@ -306,6 +310,7 @@ export const DEFAULT_SETTINGS: GokoSettings = {
   openWebInViewer: true,
   readerModeDomains: [],
   noteLinkFolders: [],
+  tableColumns: [...DEFAULT_TABLE_COLUMNS],
 };
 
 /**

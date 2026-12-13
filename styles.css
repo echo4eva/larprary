@@ -6769,6 +6769,142 @@ input[type="range"].hub-inspector-slider {
   white-space: nowrap;
 }
 
+/* Optional customizable table columns (Note, Category, Author) */
+.hub-col-note-prop {
+  width: 22%;
+  max-width: 240px;
+}
+
+.hub-col-category {
+  width: 130px;
+}
+
+.hub-col-author {
+  width: 130px;
+}
+
+.hub-note-prop-text {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-muted);
+  font-size: 12px;
+}
+
+.hub-title-input {
+  width: 100%;
+  box-sizing: border-box;
+  font-family: var(--font-interface) !important;
+  font-size: 13px !important;
+}
+
+/* Native Obsidian Edit Properties modal */
+.hub-props-modal .hub-props-subtitle {
+  font-size: 12.5px;
+  color: var(--text-muted);
+  margin: -4px 0 12px;
+}
+
+.hub-props-modal .hub-props-full-input {
+  width: 100%;
+  min-width: 220px;
+}
+
+.hub-props-section {
+  padding: 12px 0;
+  border-top: 1px solid var(--background-modifier-border);
+}
+
+.hub-props-label {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-normal);
+  margin-bottom: 8px;
+}
+
+.hub-props-chips,
+.hub-props-suggest {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+
+.hub-props-empty {
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.hub-props-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 24px;
+  padding: 0 9px;
+  font-size: 12px;
+  border-radius: 999px;
+  border: 1px solid var(--background-modifier-border);
+  background: var(--background-secondary);
+  color: var(--text-normal);
+  cursor: pointer;
+  box-shadow: none;
+}
+
+.hub-props-chip.is-selected {
+  background: var(--interactive-accent);
+  color: var(--text-on-accent);
+  border-color: transparent;
+}
+
+.hub-props-chip.is-partial {
+  border-style: dashed;
+  border-color: var(--interactive-accent);
+  color: var(--text-normal);
+}
+
+.hub-props-chip.is-suggestion {
+  color: var(--text-muted);
+  background: transparent;
+}
+
+.hub-props-chip.is-suggestion:hover {
+  background: var(--background-modifier-hover);
+  color: var(--text-normal);
+}
+
+.hub-props-chip-x {
+  display: inline-flex;
+  align-items: center;
+}
+
+.hub-props-chip-x svg {
+  width: 12px;
+  height: 12px;
+}
+
+.hub-props-add-row {
+  display: flex;
+  gap: 6px;
+}
+
+.hub-props-add-input {
+  flex: 1;
+  min-width: 0;
+}
+
+.hub-props-add-btn {
+  flex-shrink: 0;
+}
+
+@media (max-width: 640px) {
+  .hub-col-note-prop,
+  .hub-col-category,
+  .hub-col-author {
+    display: none;
+  }
+}
+
 /* Unify inspector & detail panel typography with Obsidian's clean UI font (override Goko's monospace) */
 .goko-inspector,
 .goko-inspector .goko-detail-label,

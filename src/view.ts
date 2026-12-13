@@ -1,4 +1,6 @@
-import { GOKO_ICON_ID } from "./core/icon";
+import { EditPropertiesModal } from "./properties-modal";
+import type { PropertiesModalResult, PropertySpec } from "./properties-modal";
+import { DEFAULT_TABLE_COLUMNS } from "./core/table";
 import {
   EMPTY_WALL_EYES_PATH,
   EMPTY_WALL_EYES_VIEWBOX,
@@ -123,7 +125,7 @@ import { buildTiles, previewOf, tilesForRecord } from "./core/tile";
 import { shuffleRecords } from "./index-store";
 import { byUpdated } from "./core/order";
 import type { WallOrder } from "./core/order";
-import { domainOf } from "./core/scan";
+import { NOTE_KEY, domainOf } from "./core/scan";
 import type { ClippingRecord } from "./core/scan";
 import { validatePathName } from "./core/placement";
 import { openIconPopover, openTextPopover } from "./popover";
@@ -424,7 +426,7 @@ export class GokoView extends ItemView {
   }
 
   getIcon(): string {
-    return GOKO_ICON_ID;
+    return "library";
   }
 
   async onOpen(): Promise<void> {
@@ -535,13 +537,12 @@ export class GokoView extends ItemView {
       else this.confirmDelete(ids);
     };
     this.grid.onPropertiesRequested = (ids: string[]) => {
-      const anchor = this.actionBar?.propertiesAnchor() ?? { x: 0, y: 0 };
-      this.editProperties(ids, anchor.x, anchor.y);
+      this.openNativePropertiesModal(ids);
     };
 
     this.dock = this.contentEl.createDiv({ cls: "goko-dock" });
     this.actionBar = new ActionBar(this.dock, {
-      onProperties: (x, y) => this.editProperties(this.grid?.selectedIds() ?? [], x, y),
+      onProperties: () => this.openNativePropertiesModal(this.grid?.selectedIds() ?? []),
       onDelete: () => this.removeSelection(),
       // Both routed by what is picked: the bar keeps one pair of handlers
       // whichever it is, and the kind is what they mean.
@@ -683,19 +684,23 @@ export class GokoView extends ItemView {
             void openHubItem(this.app, model, this.plugin.archiver.cache, {
               preferWebViewer: this.plugin.settings.openWebInViewer,
               readerModeDomains: this.plugin.settings.readerModeDomains ?? [],
+              forceReaderMode: true,
               openLightbox: (tid) => this.grid?.openTile(tid),
             });
           }
         },
-        onOpenExternal: (id) => {
+        onOpenBrowser: (id, external) => {
           const model = this.findModel(id);
           if (model) {
             void openHubItem(this.app, model, this.plugin.archiver.cache, {
-              preferWebViewer: false,
-              externalBrowser: true,
+              preferWebViewer: !external && this.plugin.settings.openWebInViewer,
+              readerModeDomains: this.plugin.settings.readerModeDomains ?? [],
+              externalBrowser: external,
+              openLightbox: (tid) => this.grid?.openTile(tid),
             });
           }
         },
+        onEditTitle: (id, title) => void this.setTitle(id, title),
         isReaderModeForDomain: (host) =>
           (this.plugin.settings.readerModeDomains ?? []).includes(host),
         onToggleReaderMode: (host) => this.toggleReaderModeDomain(host),
@@ -704,7 +709,7 @@ export class GokoView extends ItemView {
         onReveal: (id) => this.revealFirstFile(id),
         onDelete: (ids) => this.confirmDelete(ids),
         onDescribe: (ids) => this.plugin.vision.describe(ids, true),
-        onEditProperty: (ids, key, x, y) => this.editProperty(ids, key, x, y),
+        onEditProperty: (ids, key) => this.openNativePropertiesModal(ids, key),
         onEditText: (id, key, value) => void this.setProperty(id, key, value ? [value] : []),
         onMoveToGrid: (ids, x, y) => this.showNativeMenu(this.gridMoveRows(ids), x, y),
         onMoveToFolder: (ids, x, y) => this.showNativeMenu(this.folderMoveRows(ids), x, y),
@@ -782,6 +787,11 @@ export class GokoView extends ItemView {
         this.paintSidebar(this.paintedTiles);
       },
       getVaultFolders: () => this.listVaultScanFolders(),
+      getTableColumns: () => this.plugin.settings.tableColumns ?? [...DEFAULT_TABLE_COLUMNS],
+      onSetTableColumns: (columns) => {
+        this.plugin.settings.tableColumns = columns;
+        void this.plugin.saveSettings();
+      },
       onWallSelectionMode: (enabled) => this.grid?.setSelectionMode(enabled),
       onWallSelectAll: () => this.grid?.selectAll(),
       onWallClearSelection: () => this.grid?.clearSelection(),
@@ -3994,7 +4004,7 @@ export class GokoView extends ItemView {
       item
         .setTitle("Edit tags & properties...")
         .setIcon("tag")
-        .onClick(() => this.editProperties(validIds, x, y))
+        .onClick(() => this.openNativePropertiesModal(validIds))
     );
 
     if (!single) {
@@ -4087,6 +4097,129 @@ export class GokoView extends ItemView {
       this.paintedTiles.find((m) => m.id === id) ??
       null
     );
+  }
+
+  private async setTitle(id: string, title: string): Promise<void> {
+    const clean = title.trim();
+    if (!clean) return;
+    const file = this.app.vault.getAbstractFileByPath(normalizePath(id));
+    if (!(file instanceof TFile)) return;
+    try {
+      await this.app.fileManager.processFrontMatter(file, (fm: Record<string, unknown>) => {
+        fm.title = clean;
+        fm.updated = todayISO();
+      });
+      await this.plugin.index.handleModify(file);
+      this.refresh({ replace: true });
+    } catch {
+      new Notice("Content Hub: could not update title");
+    }
+  }
+
+  private openNativePropertiesModal(ids: string[], focusKey: string | null = null): void {
+    const models = ids
+      .map((id) => this.findModel(id))
+      .filter((m): m is TileModel => m !== null);
+    if (models.length === 0) return;
+
+    const policy = this.editPolicy();
+    const keys = [
+      ...new Set([
+        ...this.plugin.settings.cardProperties,
+        ...this.plugin.settings.filterProperties,
+        "categories",
+        "tags",
+      ]),
+    ].filter((k) => k !== NOTE_KEY && k !== "title" && k !== "source" && k !== "created" && isEditable(k, policy));
+
+    const allRecords = this.plugin.index.records();
+    const specs: PropertySpec[] = keys.map((key) => {
+      const counts = new Map<string, number>();
+      for (const rec of allRecords) {
+        for (const v of rec.properties[key] ?? []) {
+          counts.set(v, (counts.get(v) ?? 0) + 1);
+        }
+      }
+      const suggestions = [...counts.entries()]
+        .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+        .map(([v]) => v);
+      return { key, label: facetLabel(key), suggestions };
+    });
+
+    new EditPropertiesModal(this.app, models, specs, focusKey, (result) =>
+      this.applyPropertiesModalResult(models, result)
+    ).open();
+  }
+
+  private async applyPropertiesModalResult(
+    models: TileModel[],
+    result: PropertiesModalResult
+  ): Promise<void> {
+    if (models.length === 1) {
+      const id = models[0].id;
+      const file = this.app.vault.getAbstractFileByPath(normalizePath(id));
+      if (!(file instanceof TFile)) return;
+      try {
+        await this.app.fileManager.processFrontMatter(file, (fm: Record<string, unknown>) => {
+          if (result.title !== undefined) fm.title = result.title;
+          if (result.note !== undefined) {
+            if (result.note) fm[NOTE_KEY] = result.note;
+            else delete fm[NOTE_KEY];
+          }
+          if (result.replaced) {
+            for (const [key, values] of Object.entries(result.replaced)) {
+              if (values.length === 0) delete fm[key];
+              else if (values.length === 1 && !Array.isArray(fm[key]) && key !== "categories" && key !== "tags") {
+                fm[key] = values[0];
+              } else {
+                fm[key] = values;
+              }
+            }
+          }
+          fm.updated = todayISO();
+        });
+        await this.plugin.index.handleModify(file);
+        this.refresh({ replace: true });
+      } catch {
+        new Notice("Content Hub: could not save properties");
+      }
+      return;
+    }
+
+    if (!result.delta || Object.keys(result.delta).length === 0) return;
+    let updated = 0;
+    for (const model of models) {
+      const file = this.app.vault.getAbstractFileByPath(normalizePath(model.id));
+      if (!(file instanceof TFile)) continue;
+      try {
+        await this.app.fileManager.processFrontMatter(file, (fm: Record<string, unknown>) => {
+          for (const [key, change] of Object.entries(result.delta ?? {})) {
+            const raw = fm[key];
+            const current = new Set<string>(
+              Array.isArray(raw)
+                ? raw.map((x) => String(x)).filter(Boolean)
+                : typeof raw === "string" && raw.trim()
+                  ? [raw.trim()]
+                  : []
+            );
+            for (const v of change.add) current.add(v);
+            for (const v of change.remove) current.delete(v);
+            const next = [...current];
+            if (next.length === 0) delete fm[key];
+            else fm[key] = next;
+          }
+          fm.updated = todayISO();
+        });
+        await this.plugin.index.handleModify(file);
+        updated++;
+      } catch {
+        // continue with remaining items
+      }
+    }
+    if (updated > 0) {
+      this.refresh({ replace: true });
+      new Notice(`Updated properties on ${updated} items`);
+    }
   }
 
   private async setReadingState(

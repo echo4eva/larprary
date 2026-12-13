@@ -13,6 +13,8 @@ export interface OpenOptions {
   preferWebViewer: boolean;
   /** Domains explicitly opted into Obsidian Web Viewer Reader Mode. */
   readerModeDomains?: string[];
+  /** Explicitly force Reader Mode on this open (e.g. from the Inspector Reader button). */
+  forceReaderMode?: boolean;
   /** Force opening in external system browser. */
   externalBrowser?: boolean;
   /** Open the clipping's Markdown note directly instead of Web Viewer. */
@@ -62,7 +64,8 @@ function triggerWebViewerReaderMode(container: HTMLElement): void {
 export async function openInWebViewer(
   app: App,
   url: string,
-  readerModeDomains: string[] = []
+  readerModeDomains: string[] = [],
+  forceReaderMode = false
 ): Promise<boolean> {
   if (Platform.isMobile) return false;
   try {
@@ -73,7 +76,7 @@ export async function openInWebViewer(
       active: true,
     });
     const ok = leaf.view.getViewType() === "webviewer";
-    if (ok && isReaderModeDomain(url, readerModeDomains)) {
+    if (ok && (forceReaderMode || isReaderModeDomain(url, readerModeDomains))) {
       triggerWebViewerReaderMode(leaf.view.containerEl);
     }
     return ok;
@@ -147,7 +150,12 @@ export async function openHubItem(
 
   // 4. Web links, articles, social posts, YouTube links
   if (rec.source && opts.preferWebViewer && !opts.preferMarkdown) {
-    const opened = await openInWebViewer(app, rec.source, opts.readerModeDomains ?? []);
+    const opened = await openInWebViewer(
+      app,
+      rec.source,
+      opts.readerModeDomains ?? [],
+      Boolean(opts.forceReaderMode)
+    );
     if (opened) return;
   }
 
