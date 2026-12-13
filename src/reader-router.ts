@@ -1,7 +1,7 @@
 import { Notice, Platform, TFile, normalizePath } from "obsidian";
 import type { App } from "obsidian";
 import { epubPathOf, itemKindBadge } from "./core/reading";
-import { shouldAutoReaderMode } from "./core/web-progress";
+import { isReaderModeDomain } from "./core/web-progress";
 import { pdfPathOf } from "./core/pdf";
 import type { MediaCache } from "./core/cache";
 import type { TileModel } from "./core/tile";
@@ -10,8 +10,8 @@ import { VIEW_TYPE_EPUB } from "./epub-view";
 export interface OpenOptions {
   /** Prefer Obsidian's built-in Web Viewer on desktop for web links. */
   preferWebViewer: boolean;
-  /** Auto-enable Obsidian Web Viewer's Reader Mode for article/blog URLs. */
-  autoReaderMode?: boolean;
+  /** Domains explicitly opted into Obsidian Web Viewer Reader Mode. */
+  readerModeDomains?: string[];
   /** Force opening in external system browser. */
   externalBrowser?: boolean;
   /** Open the clipping's Markdown note directly instead of Web Viewer. */
@@ -61,7 +61,7 @@ function triggerWebViewerReaderMode(container: HTMLElement): void {
 export async function openInWebViewer(
   app: App,
   url: string,
-  autoReaderMode = false
+  readerModeDomains: string[] = []
 ): Promise<boolean> {
   if (Platform.isMobile) return false;
   try {
@@ -72,7 +72,7 @@ export async function openInWebViewer(
       active: true,
     });
     const ok = leaf.view.getViewType() === "webviewer";
-    if (ok && autoReaderMode && shouldAutoReaderMode(url)) {
+    if (ok && isReaderModeDomain(url, readerModeDomains)) {
       triggerWebViewerReaderMode(leaf.view.containerEl);
     }
     return ok;
@@ -146,7 +146,7 @@ export async function openHubItem(
 
   // 4. Web links, articles, social posts, YouTube links
   if (rec.source && opts.preferWebViewer && !opts.preferMarkdown) {
-    const opened = await openInWebViewer(app, rec.source, Boolean(opts.autoReaderMode));
+    const opened = await openInWebViewer(app, rec.source, opts.readerModeDomains ?? []);
     if (opened) return;
   }
 

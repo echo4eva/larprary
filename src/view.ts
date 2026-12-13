@@ -675,7 +675,7 @@ export class GokoView extends ItemView {
           if (model) {
             void openHubItem(this.app, model, this.plugin.archiver.cache, {
               preferWebViewer: this.plugin.settings.openWebInViewer,
-              autoReaderMode: this.plugin.settings.autoReaderMode,
+              readerModeDomains: this.plugin.settings.readerModeDomains ?? [],
               openLightbox: (tid) => this.grid?.openTile(tid),
             });
           }
@@ -729,7 +729,7 @@ export class GokoView extends ItemView {
       onOpen: (model, opts) => {
         void openHubItem(this.app, model, this.plugin.archiver.cache, {
           preferWebViewer: this.plugin.settings.openWebInViewer,
-          autoReaderMode: this.plugin.settings.autoReaderMode,
+          readerModeDomains: this.plugin.settings.readerModeDomains ?? [],
           preferMarkdown: opts?.preferMarkdown,
           externalBrowser: opts?.externalBrowser,
           openLightbox: (tid) => this.grid?.openTile(tid),
@@ -747,7 +747,7 @@ export class GokoView extends ItemView {
         if (external || !this.plugin.settings.openWebInViewer) {
           window.open(url, "_blank", "noopener");
         } else {
-          void openInWebViewer(this.app, url, this.plugin.settings.autoReaderMode).then((ok) => {
+          void openInWebViewer(this.app, url, this.plugin.settings.readerModeDomains ?? []).then((ok) => {
             if (!ok) window.open(url, "_blank", "noopener");
           });
         }
@@ -3800,7 +3800,7 @@ export class GokoView extends ItemView {
         .onClick(() => {
           void openHubItem(this.app, model, this.plugin.archiver.cache, {
             preferWebViewer: this.plugin.settings.openWebInViewer,
-            autoReaderMode: this.plugin.settings.autoReaderMode,
+            readerModeDomains: this.plugin.settings.readerModeDomains ?? [],
             openLightbox: (tid) => this.grid?.openTile(tid),
           });
         })
@@ -3820,6 +3820,24 @@ export class GokoView extends ItemView {
           .setIcon("external-link")
           .onClick(() => window.open(rec.source, "_blank", "noopener"))
       );
+      const host = domainOf(rec.source);
+      if (host) {
+        const opted = (this.plugin.settings.readerModeDomains ?? []).includes(host);
+        menu.addItem((item) =>
+          item
+            .setTitle(`Always use Reader Mode for ${host}`)
+            .setIcon("glasses")
+            .setChecked(opted)
+            .onClick(() => {
+              const list = new Set(this.plugin.settings.readerModeDomains ?? []);
+              if (opted) list.delete(host);
+              else list.add(host);
+              this.plugin.settings.readerModeDomains = [...list].sort();
+              void this.plugin.saveSettings();
+              new Notice(opted ? `Reader Mode off for ${host}` : `Reader Mode enabled for ${host}`);
+            })
+        );
+      }
     }
 
     menu.addSeparator();

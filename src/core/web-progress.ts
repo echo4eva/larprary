@@ -1,40 +1,19 @@
 import { domainOf } from "./scan";
 
 /**
- * Interactive web apps where Mozilla Readability Reader Mode hurts more than helps.
- * Regular blogs, personal websites, docs, and news articles auto-enable Reader Mode.
+ * True only when the user has explicitly opted this website's domain into
+ * Obsidian Web Viewer's Reader Mode. Empty list = never auto-enable.
  */
-const READER_MODE_SKIP_HOSTS = new Set([
-  "youtube.com",
-  "youtu.be",
-  "vimeo.com",
-  "twitch.tv",
-  "x.com",
-  "twitter.com",
-  "instagram.com",
-  "threads.net",
-  "bsky.app",
-  "github.com",
-  "gitlab.com",
-  "figma.com",
-  "penpot.app",
-  "are.na",
-  "pinterest.com",
-  "reddit.com",
-  "news.ycombinator.com",
-  "docs.google.com",
-  "notion.so",
-]);
-
-/** True when a URL is likely a readable article/blog suitable for auto Reader Mode. */
-export function shouldAutoReaderMode(url: string): boolean {
-  const host = domainOf(url);
+export function isReaderModeDomain(url: string, optedInDomains: string[]): boolean {
+  if (!optedInDomains || optedInDomains.length === 0) return false;
+  const host = domainOf(url).toLowerCase();
   if (!host) return false;
-  if (READER_MODE_SKIP_HOSTS.has(host)) return false;
-  for (const skip of READER_MODE_SKIP_HOSTS) {
-    if (host.endsWith(`.${skip}`)) return false;
+  for (const raw of optedInDomains) {
+    const clean = raw.trim().toLowerCase().replace(/^https?:\/\//, "").replace(/^www\./, "").replace(/\/.*$/, "");
+    if (!clean) continue;
+    if (host === clean || host.endsWith(`.${clean}`)) return true;
   }
-  return true;
+  return false;
 }
 
 /**

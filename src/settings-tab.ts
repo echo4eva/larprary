@@ -408,9 +408,13 @@ export class GokoSettingTab extends PluginSettingTab {
             control: { type: "toggle", key: "openWebInViewer" },
           },
           {
-            name: "Auto-enable Reader Mode for articles",
-            desc: "Automatically switch blogs and articles into Obsidian Web Viewer's clean Reader Mode (strips headers, navs, and footers). Skipped for YouTube, X, and GitHub.",
-            control: { type: "toggle", key: "autoReaderMode" },
+            name: "Websites with Reader Mode (opt-in)",
+            desc: "Off by default. Add one domain per line (or right-click any link -> Always use Reader Mode) to auto-enable Reader Mode only on sites you trust.",
+            control: {
+              type: "textarea",
+              key: "readerModeDomainsText",
+              placeholder: "karl.blog\npaulgraham.com",
+            },
           },
           {
             name: "Folders to scan for From Notes",
@@ -801,6 +805,7 @@ export class GokoSettingTab extends PluginSettingTab {
     if (key === "maxSizeMb") return Math.round(this.plugin.settings.maxBytes / 1048576);
     if (key === "aiConcurrency") return String(clampConcurrency(this.plugin.settings.aiConcurrency));
     if (key === "noteLinkFoldersText") return (this.plugin.settings.noteLinkFolders ?? []).join("\n");
+    if (key === "readerModeDomainsText") return (this.plugin.settings.readerModeDomains ?? []).join("\n");
     return (this.plugin.settings as unknown as Record<string, unknown>)[key];
   }
 
@@ -817,6 +822,13 @@ export class GokoSettingTab extends PluginSettingTab {
           .map((line) => line.trim().replace(/^\/+|\/+$/g, ""))
           .filter(Boolean);
         return this.plugin.saveSettings().then(() => this.plugin.noteLinks.scanAll());
+      }
+      case "readerModeDomainsText": {
+        settings.readerModeDomains = String(value)
+          .split(/\r?\n/)
+          .map((line) => line.trim().toLowerCase().replace(/^https?:\/\//, "").replace(/^www\./, "").replace(/\/.*$/, ""))
+          .filter(Boolean);
+        break;
       }
       case "attachmentFolder": {
         settings.attachmentFolder = String(value).trim() || "Attachments/Clippings";
