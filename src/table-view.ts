@@ -1,5 +1,19 @@
 import { setIcon } from "obsidian";
 import type { NoteLinkEntry } from "./core/note-links";
+import {
+  FIELD_LABELS,
+  OP_LABELS,
+  activeRuleCount,
+  filterNoteLinks,
+  opsForField,
+} from "./core/note-link-filter";
+import type {
+  NoteFilterField,
+  NoteFilterGroup,
+  NoteFilterMatch,
+  NoteFilterOp,
+  NoteFilterRule,
+} from "./core/note-link-filter";
 import { nextStatus } from "./core/reading";
 import type { ReadingStatus } from "./core/reading";
 import {
@@ -29,9 +43,9 @@ export interface TableViewHandlers {
   onSaveNoteLink: (url: string) => void;
   onSelectSavedClipping: (clippingPath: string) => void;
   onRefreshNotes: () => void;
-  getScanFolders: () => string[];
+  getNoteFilter: () => NoteFilterGroup;
+  onSetNoteFilter: (filter: NoteFilterGroup) => void;
   getVaultFolders: () => string[];
-  onSetScanFolders: (folders: string[]) => void;
 }
 
 /**
@@ -58,7 +72,8 @@ export class HubTableView {
   private notesFilter: "unsaved" | "all" = "unsaved";
   private searchQuery = "";
   private shown = false;
-  private folderPopover: HTMLElement | null = null;
+  private filterPopover: HTMLElement | null = null;
+  private filterButtonEl: HTMLElement | null = null;
 
   constructor(
     container: HTMLElement,
@@ -165,13 +180,14 @@ export class HubTableView {
   }
 
   private renderStatusBar(): void {
-    this.closeFolderPopover();
     this.statusBar.empty();
     if (this.mode === "notes") {
-      const unsaved = this.noteLinks.filter((e) => !e.savedPath).length;
+      const noteFilter = this.handlers.getNoteFilter();
+      const baseFiltered = filterNoteLinks(this.noteLinks, noteFilter);
+      const unsaved = baseFiltered.filter((e) => !e.savedPath).length;
       const pills: Array<{ id: "unsaved" | "all"; label: string }> = [
         { id: "unsaved", label: `Unsaved (${unsaved})` },
-        { id: "all", label: `All links (${this.noteLinks.length})` },
+        { id: "all", label: `All links (${baseFiltered.length})` },
       ];
       for (const p of pills) {
         const btn = this.statusBar.createEl("button", {
@@ -185,20 +201,16 @@ export class HubTableView {
         };
       }
 
-      const selectedFolders = this.handlers.getScanFolders();
-      const folderLabel =
-        selectedFolders.length === 0
-          ? "Folders: All vault"
-          : selectedFolders.length === 1
-            ? `Folder: ${selectedFolders[0]}`
-            : `Folders: ${selectedFolders.length} selected`;
-      const folderBtn = this.statusBar.createEl("button", {
-        cls: `hub-filter-pill hub-filter-right${selectedFolders.length > 0 ? " is-active" : ""}`,
-        text: folderLabel,
+      const count = activeRuleCount(noteFilter);
+      const filterBtn = this.statusBar.createEl("button", {
+        cls: `hub-filter-pill hub-filter-btn hub-filter-right${count > 0 ? " is-active" : ""}`,
       });
-      folderBtn.onclick = (e) => {
+      setIcon(filterBtn.createSpan({ cls: "hub-btn-icon" }), "list-filter");
+      filterBtn.createSpan({ text: count > 0 ? `Filter (${count})` : "Filter" });
+      this.filterButtonEl = filterBtn;
+      filterBtn.onclick = (e) => {
         e.stopPropagation();
-        this.toggleFolderPopover(folderBtn);
+        this.toggleBasesFilterPopover(filterBtn);
       };
 
       const rescan = this.statusBar.createEl("button", {
@@ -208,6 +220,7 @@ export class HubTableView {
       rescan.onclick = () => this.handlers.onRefreshNotes();
       return;
     }
+    this.closeFilterPopover();
 
     const projected = this.models.map((m) => toTableRow(m));
     const counts = readingCounts(projected);
@@ -392,7 +405,8 @@ export class HubTableView {
 
   private renderNoteLinksTable(): void {
     const q = this.searchQuery.trim().toLowerCase();
-    const filtered = this.noteLinks.filter((entry) => {
+    const baseFiltered = filterNoteLinks(this.noteLinks, this.handlers.getNoteFilter());
+    const filtered = baseFiltered.filter((entry) => {
       if (this.notesFilter === "unsaved" && entry.savedPath) return false;
       if (!q) return true;
       return (
@@ -522,74 +536,267 @@ export class HubTableView {
     }
   }
 
-  private closeFolderPopover(): void {
-    this.folderPopover?.remove();
-    this.folderPopover = null;
+  private closeFilterPopover(): void {
+    this.filterPopover?.remove();
+    this.filterPopover = null;
   }
 
-  private toggleFolderPopover(anchor: HTMLElement): void {
-    if (this.folderPopover) {
-      this.closeFolderPopover();
+  /** Suggestions offered in the Bases-style value combobox per field. */
+  private suggestionsForField(field: NoteFilterField): string[] {
+    if (field === "folder") return this.handlers.getVaultFolders();
+    if (field === "domain") {
+      return [...new Set(this.noteLinks.map((e) => e.domain).filter(Boolean))].sort((a, b) =>
+        a.localeCompare(b)
+      );
+    }
+    if (field === "note") {
+      return [
+        ...new Set(this.noteLinks.flatMap((e) => e.occurrences.map((o) => o.noteTitle)).filter(Boolean)),
+      ].sort((a, b) => a.localeCompare(b));
+    }
+    if (field === "status") return ["unsaved", "saved"];
+    return [];
+  }
+
+  private toggleBasesFilterPopover(anchor: HTMLElement): void {
+    if (this.filterPopover) {
+      this.closeFilterPopover();
       return;
     }
 
-    const pop = this.root.createDiv({ cls: "hub-folder-popover" });
-    this.folderPopover = pop;
+    const pop = this.root.createDiv({ cls: "hub-bases-filter" });
+    this.filterPopover = pop;
     const rect = anchor.getBoundingClientRect();
     const rootRect = this.root.getBoundingClientRect();
-    pop.style.top = `${Math.round(rect.bottom - rootRect.top + 4)}px`;
+    pop.style.top = `${Math.round(rect.bottom - rootRect.top + 6)}px`;
     pop.style.right = `${Math.max(12, Math.round(rootRect.right - rect.right))}px`;
 
-    const head = pop.createDiv({ cls: "hub-folder-pop-head" });
-    head.createSpan({ text: "Scan folders for From Notes" });
-    const clearBtn = head.createEl("a", {
-      cls: "hub-folder-pop-clear",
-      text: "All vault",
-      attr: { href: "#" },
-    });
-    clearBtn.onclick = (e) => {
-      e.preventDefault();
-      this.handlers.onSetScanFolders([]);
-      this.closeFolderPopover();
-      this.renderStatusBar();
-    };
+    const paint = (focusRuleId?: string): void => {
+      pop.empty();
+      const current = this.handlers.getNoteFilter();
+      const group: NoteFilterGroup = {
+        match: current.match,
+        rules: current.rules.map((r) => ({ ...r })),
+      };
 
-    const list = pop.createDiv({ cls: "hub-folder-pop-list" });
-    const selected = new Set(this.handlers.getScanFolders());
-    const folders = this.handlers.getVaultFolders();
+      const commit = (next: NoteFilterGroup, repaintPopover = false, focusId?: string): void => {
+        this.handlers.onSetNoteFilter(next);
+        this.updateFilterButtonBadge(next);
+        this.renderBody();
+        if (repaintPopover) paint(focusId);
+      };
 
-    if (folders.length === 0) {
-      list.createDiv({ cls: "hub-folder-pop-empty", text: "No folders found in vault." });
-    } else {
-      for (const folder of folders) {
-        const row = list.createEl("label", { cls: "hub-folder-pop-row" });
-        const cb = row.createEl("input", { type: "checkbox" });
-        cb.checked = selected.has(folder);
-        row.createSpan({ text: folder });
-        cb.onchange = () => {
-          if (cb.checked) selected.add(folder);
-          else selected.delete(folder);
-          this.handlers.onSetScanFolders([...selected].sort());
-          // Update button text live without closing popover so user can toggle multiple folders.
-          const count = selected.size;
-          anchor.setText(
-            count === 0
-              ? "Folders: All vault"
-              : count === 1
-                ? `Folder: ${[...selected][0]}`
-                : `Folders: ${count} selected`
-          );
-          anchor.toggleClass("is-active", count > 0);
+      // Bases-style header: "Where [All/Any of the following are true]" + Clear
+      const head = pop.createDiv({ cls: "hub-bases-head" });
+      const headLeft = head.createDiv({ cls: "hub-bases-conj" });
+      headLeft.createSpan({ cls: "hub-bases-where", text: "Where" });
+      const matchSel = headLeft.createEl("select", { cls: "hub-bases-select hub-bases-match" });
+      matchSel.createEl("option", { value: "all", text: "All of the following are true" });
+      matchSel.createEl("option", { value: "any", text: "Any of the following are true" });
+      matchSel.value = group.match;
+      matchSel.onchange = () => {
+        group.match = matchSel.value as NoteFilterMatch;
+        commit(group);
+      };
+
+      if (group.rules.length > 0) {
+        const clearLink = head.createEl("a", {
+          cls: "hub-bases-clear",
+          text: "Clear",
+          attr: { href: "#" },
+        });
+        clearLink.onclick = (e) => {
+          e.preventDefault();
+          commit({ match: group.match, rules: [] }, true);
         };
       }
-    }
+
+      // Rules list
+      const list = pop.createDiv({ cls: "hub-bases-rules" });
+      if (group.rules.length === 0) {
+        list.createDiv({
+          cls: "hub-bases-empty",
+          text: "No active filters. Scanning all notes outside your clippings folder.",
+        });
+      }
+
+      group.rules.forEach((rule, idx) => {
+        const row = list.createDiv({ cls: "hub-bases-row" });
+
+        // Prefix ("Where" / "and" / "or")
+        row.createSpan({
+          cls: "hub-bases-prefix",
+          text: idx === 0 ? "Where" : group.match === "all" ? "and" : "or",
+        });
+
+        // Field dropdown
+        const fieldSel = row.createEl("select", { cls: "hub-bases-select hub-bases-field" });
+        (Object.keys(FIELD_LABELS) as NoteFilterField[]).forEach((f) => {
+          fieldSel.createEl("option", { value: f, text: FIELD_LABELS[f] });
+        });
+        fieldSel.value = rule.field;
+        fieldSel.onchange = () => {
+          const nextField = fieldSel.value as NoteFilterField;
+          rule.field = nextField;
+          const validOps = opsForField(nextField);
+          if (!validOps.includes(rule.op)) rule.op = validOps[0];
+          rule.value = nextField === "status" ? "unsaved" : "";
+          commit(group, true, rule.id);
+        };
+
+        // Operator dropdown
+        const opSel = row.createEl("select", { cls: "hub-bases-select hub-bases-op" });
+        for (const op of opsForField(rule.field)) {
+          opSel.createEl("option", { value: op, text: OP_LABELS[op] });
+        }
+        opSel.value = rule.op;
+        opSel.onchange = () => {
+          rule.op = opSel.value as NoteFilterOp;
+          commit(group);
+        };
+
+        // Value control (status select OR searchable combobox with live dropdown)
+        if (rule.field === "status") {
+          const valSel = row.createEl("select", { cls: "hub-bases-select hub-bases-val" });
+          valSel.createEl("option", { value: "unsaved", text: "Unsaved" });
+          valSel.createEl("option", { value: "saved", text: "Saved" });
+          valSel.value = rule.value || "unsaved";
+          valSel.onchange = () => {
+            rule.value = valSel.value;
+            commit(group);
+          };
+        } else {
+          const combo = row.createDiv({ cls: "hub-bases-combo" });
+          const input = combo.createEl("input", {
+            cls: "hub-bases-input",
+            type: "text",
+            placeholder:
+              rule.field === "folder"
+                ? "Search folder..."
+                : rule.field === "domain"
+                  ? "e.g. github.com"
+                  : "Type value...",
+          });
+          input.value = rule.value;
+
+          const menu = combo.createDiv({ cls: "hub-bases-suggest" });
+          const allSuggestions = this.suggestionsForField(rule.field);
+          let activeIdx = 0;
+
+          const renderSuggest = (show: boolean): void => {
+            menu.empty();
+            if (!show || allSuggestions.length === 0) {
+              menu.removeClass("is-open");
+              return;
+            }
+            const q = input.value.trim().toLowerCase();
+            const matches = allSuggestions
+              .filter((s) => !q || s.toLowerCase().includes(q))
+              .slice(0, 40);
+            if (matches.length === 0) {
+              menu.removeClass("is-open");
+              return;
+            }
+            activeIdx = Math.min(activeIdx, matches.length - 1);
+            matches.forEach((opt, i) => {
+              const item = menu.createDiv({
+                cls: `hub-bases-suggest-item${i === activeIdx ? " is-active" : ""}`,
+                text: opt,
+              });
+              item.onmousedown = (ev) => {
+                ev.preventDefault();
+                input.value = opt;
+                rule.value = opt;
+                menu.removeClass("is-open");
+                commit(group);
+              };
+            });
+            menu.addClass("is-open");
+          };
+
+          input.onfocus = () => renderSuggest(true);
+          input.oninput = () => {
+            rule.value = input.value;
+            activeIdx = 0;
+            renderSuggest(true);
+            commit(group);
+          };
+          input.onblur = () => {
+            window.setTimeout(() => menu.removeClass("is-open"), 120);
+          };
+          input.onkeydown = (ev) => {
+            ev.stopPropagation();
+            const items = Array.from(menu.querySelectorAll<HTMLElement>(".hub-bases-suggest-item"));
+            if (ev.key === "ArrowDown" && items.length > 0) {
+              ev.preventDefault();
+              activeIdx = (activeIdx + 1) % items.length;
+              items.forEach((el, i) => el.toggleClass("is-active", i === activeIdx));
+              items[activeIdx]?.scrollIntoView({ block: "nearest" });
+            } else if (ev.key === "ArrowUp" && items.length > 0) {
+              ev.preventDefault();
+              activeIdx = (activeIdx - 1 + items.length) % items.length;
+              items.forEach((el, i) => el.toggleClass("is-active", i === activeIdx));
+              items[activeIdx]?.scrollIntoView({ block: "nearest" });
+            } else if (ev.key === "Enter" && menu.hasClass("is-open") && items[activeIdx]) {
+              ev.preventDefault();
+              const picked = items[activeIdx].textContent ?? "";
+              input.value = picked;
+              rule.value = picked;
+              menu.removeClass("is-open");
+              commit(group);
+            } else if (ev.key === "Escape") {
+              menu.removeClass("is-open");
+            }
+          };
+
+          if (focusRuleId === rule.id) {
+            window.setTimeout(() => input.focus(), 0);
+          }
+        }
+
+        // Remove rule button
+        const rmBtn = row.createEl("button", {
+          cls: "hub-bases-remove",
+          attr: { "aria-label": "Remove filter" },
+        });
+        setIcon(rmBtn, "trash-2");
+        rmBtn.onclick = () => {
+          group.rules = group.rules.filter((r) => r.id !== rule.id);
+          commit(group, true);
+        };
+      });
+
+      // Footer: + Add filter
+      const foot = pop.createDiv({ cls: "hub-bases-foot" });
+      const addBtn = foot.createEl("button", { cls: "hub-bases-add" });
+      setIcon(addBtn.createSpan({ cls: "hub-btn-icon" }), "plus");
+      addBtn.createSpan({ text: "Add filter" });
+      addBtn.onclick = () => {
+        const id = `r-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+        const nextRule: NoteFilterRule = { id, field: "folder", op: "is", value: "" };
+        group.rules.push(nextRule);
+        commit(group, true, id);
+      };
+    };
+
+    paint();
 
     const onDocDown = (ev: MouseEvent) => {
       const target = ev.target as Node | null;
       if (target && (pop.contains(target) || anchor.contains(target))) return;
-      this.closeFolderPopover();
+      this.closeFilterPopover();
       this.root.doc.removeEventListener("pointerdown", onDocDown, true);
     };
     this.root.doc.addEventListener("pointerdown", onDocDown, true);
+  }
+
+  private updateFilterButtonBadge(filter: NoteFilterGroup): void {
+    const btn = this.filterButtonEl;
+    if (!btn) return;
+    const count = activeRuleCount(filter);
+    btn.toggleClass("is-active", count > 0);
+    btn.empty();
+    setIcon(btn.createSpan({ cls: "hub-btn-icon" }), "list-filter");
+    btn.createSpan({ text: count > 0 ? `Filter (${count})` : "Filter" });
   }
 }

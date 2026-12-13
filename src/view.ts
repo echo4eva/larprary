@@ -47,6 +47,8 @@ import { HubTableView } from "./table-view";
 import { openHubItem, openInWebViewer, openNoteAtLine } from "./reader-router";
 import { readStatus } from "./core/reading";
 import type { ReadingStatus } from "./core/reading";
+import { EMPTY_NOTE_FILTER, filterFromLegacyFolders } from "./core/note-link-filter";
+import type { NoteFilterGroup } from "./core/note-link-filter";
 import { placesFor } from "./core/places";
 import { classifyDrop, describeSkipped, titleForDropped, wantsDrop } from "./core/drop";
 import { isCoverType } from "./core/cover-drop";
@@ -765,12 +767,14 @@ export class GokoView extends ItemView {
         this.refresh({ replace: true });
       },
       onRefreshNotes: () => void this.plugin.noteLinks.scanAll(),
-      getScanFolders: () => this.plugin.settings.noteLinkFolders ?? [],
-      getVaultFolders: () => this.listVaultScanFolders(),
-      onSetScanFolders: (folders) => {
-        this.plugin.settings.noteLinkFolders = folders;
-        void this.plugin.saveSettings().then(() => this.plugin.noteLinks.scanAll());
+      getNoteFilter: () => this.activeNoteFilter(),
+      onSetNoteFilter: (filter) => {
+        this.plugin.settings.noteLinkFilter = filter;
+        this.plugin.settings.noteLinkFolders = [];
+        void this.plugin.saveSettings();
+        this.paintSidebar(this.paintedTiles);
       },
+      getVaultFolders: () => this.listVaultScanFolders(),
     });
 
     // Quick floating button to switch from Wall view back to Zotero Table view.
@@ -3650,7 +3654,7 @@ export class GokoView extends ItemView {
       this.openFolder,
       this.showAll,
       this.search !== null,
-      { active: this.showingFromNotes, count: this.plugin.noteLinks.unsavedCount() }
+      { active: this.showingFromNotes, count: this.plugin.noteLinks.unsavedCount(this.activeNoteFilter()) }
     );
   }
 
@@ -3973,6 +3977,14 @@ export class GokoView extends ItemView {
     });
 
     menu.showAtPosition({ x, y });
+  }
+
+  private activeNoteFilter(): NoteFilterGroup {
+    const f = this.plugin.settings.noteLinkFilter;
+    if (f && Array.isArray(f.rules) && f.rules.length > 0) return f;
+    const legacy = this.plugin.settings.noteLinkFolders ?? [];
+    if (legacy.length > 0) return filterFromLegacyFolders(legacy);
+    return f ?? EMPTY_NOTE_FILTER;
   }
 
   private listVaultScanFolders(): string[] {

@@ -226,7 +226,6 @@ export default class GokoPlugin extends Plugin {
     this.noteLinks = new NoteLinksService(
       this.app,
       () => this.settings.clippingsFolder,
-      () => this.settings.noteLinkFolders ?? [],
       this.index
     );
     this.progressTracker = new ProgressTracker(this.app, this.index, () => this.settings.clippingsFolder);

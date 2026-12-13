@@ -4,8 +4,9 @@ import {
   aggregateNoteLinks,
   canonicalLinkKey,
   extractLinksFromMarkdown,
-  matchesScanFolders,
 } from "./core/note-links";
+import { filterNoteLinks } from "./core/note-link-filter";
+import type { NoteFilterGroup } from "./core/note-link-filter";
 import type { NoteLinkEntry, RawNoteLink } from "./core/note-links";
 import type { ClippingIndex } from "./index-store";
 
@@ -28,7 +29,6 @@ export class NoteLinksService {
   constructor(
     private app: App,
     private clippingsFolder: () => string,
-    private scanFolders: () => string[],
     private index: ClippingIndex
   ) {}
 
@@ -44,18 +44,19 @@ export class NoteLinksService {
   private isExcluded(path: string): boolean {
     const folder = normalizePath(this.clippingsFolder()).replace(/\/+$/, "");
     if (folder && (path === folder || path.startsWith(`${folder}/`))) return true;
-    return !matchesScanFolders(path, this.scanFolders());
+    return false;
   }
 
-  /** Current deduplicated links across notes, newest first. */
-  list(): NoteLinkEntry[] {
-    return this.entries;
+  /** Current deduplicated links across notes, newest first (optionally Bases-filtered). */
+  list(filter?: NoteFilterGroup): NoteLinkEntry[] {
+    return filter ? filterNoteLinks(this.entries, filter) : this.entries;
   }
 
-  /** Count of unsaved links currently discovered in notes. */
-  unsavedCount(): number {
+  /** Count of unsaved links matching the active Bases filter. */
+  unsavedCount(filter?: NoteFilterGroup): number {
+    const rows = this.list(filter);
     let n = 0;
-    for (const e of this.entries) if (!e.savedPath) n++;
+    for (const e of rows) if (!e.savedPath) n++;
     return n;
   }
 

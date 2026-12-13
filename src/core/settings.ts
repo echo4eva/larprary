@@ -8,6 +8,8 @@ import type { Effort, VisionProvider } from "./vision";
 import { DEFAULT_CONCURRENCY, DEFAULT_EFFORT } from "./vision";
 import type { ArrivalMode } from "./arrivals";
 import { DEFAULT_ARRIVAL_MODE } from "./arrivals";
+import type { NoteFilterGroup } from "./note-link-filter";
+import { EMPTY_NOTE_FILTER } from "./note-link-filter";
 import { DEFAULT_RULES } from "./rules";
 
 /** Where a picked card's details are shown; see GokoSettings.detailStyle. */
@@ -254,6 +256,8 @@ export interface GokoSettings {
   readerModeDomains: string[];
   /** Vault folders to scan for the "From Notes" feed. Empty means scan entire vault. */
   noteLinkFolders: string[];
+  /** Bases-style filter group for the "From Notes" feed (Folder, Domain, Note, Link, Status). */
+  noteLinkFilter: NoteFilterGroup;
 }
 
 export const DEFAULT_SETTINGS: GokoSettings = {
@@ -306,6 +310,7 @@ export const DEFAULT_SETTINGS: GokoSettings = {
   openWebInViewer: true,
   readerModeDomains: [],
   noteLinkFolders: [],
+  noteLinkFilter: EMPTY_NOTE_FILTER,
 };
 
 /**
