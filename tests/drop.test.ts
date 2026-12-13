@@ -15,6 +15,12 @@ describe("wantsDrop", () => {
     expect(wantsDrop(["text/plain"])).toBe(false);
     expect(wantsDrop([])).toBe(false);
   });
+
+  it("ignores internal Library and From Notes drags even when Chromium includes text/uri-list", () => {
+    expect(wantsDrop(["application/x-goko-note-links", "text/uri-list", "text/plain"])).toBe(false);
+    expect(wantsDrop(["application/x-goko-clippings", "text/uri-list"])).toBe(false);
+    expect(wantsDrop(["application/x-goko-rail", "text/uri-list"])).toBe(false);
+  });
 });
 
 describe("classifyDrop", () => {

@@ -172,8 +172,6 @@ export const VIEW_TYPE_GRID = "goko";
 /** Dash and gap for the drop frame, in pixels, before they are rounded to fit
     the perimeter. Small: the frame is the size of the pane, and dashes big
     enough to count read as a barber's pole rather than a border. */
-const DASH = 5;
-const GAP = 6;
 
 /**
  * Most clippings the palette lists at once. A cap rather than a scroll to
@@ -1272,103 +1270,10 @@ export class GokoView extends ItemView {
   private installDropTarget(): void {
     const el = this.contentEl;
 
-    // The frame's dashes, as a stroke rather than a border, because a CSS
-    // border cannot have its dash offset animated and a stroke can. One rect,
-    // so the dashes run continuously round the corners instead of four edges
-    // meeting at seams. Made once and hidden by CSS until a drag arrives.
-    const frame = el.createSvg("svg", { cls: "goko-drop-frame" });
-    frame.setAttribute("aria-hidden", "true");
-    const dashes = frame.createSvg("rect");
-
-    // dragleave fires again every time the pointer crosses into a child, and
-    // the wall is nothing but children. Counting entries against leaves is
-    // what stops the target strobing the whole way across the grid.
-    let depth = 0;
-    /**
-     * Fits the dash pattern to the frame it is going round.
-     *
-     * A dash pattern restarts at the path's start point, so unless the
-     * perimeter divides evenly by one dash plus one gap, the last dash lands
-     * on top of the first and the top left corner wears a join. Rounding the
-     * period to whatever divides the actual perimeter costs a fraction of a
-     * pixel each and leaves no seam at all.
-     *
-     * The perimeter is worked out from the box rather than asked of the path.
-     * getTotalLength on a rect whose geometry comes from CSS depends on style
-     * and layout having already run, and this is called in the same tick as
-     * the class that reveals it, so it was reporting nothing and leaving the
-     * seam it exists to remove. Arithmetic on a rounded rectangle needs
-     * neither.
-     */
-    const fitDashes = (): void => {
-      const box = el.getBoundingClientRect();
-      // 11px a side: the overlay's 10px inset plus half the 2px stroke.
-      const width = box.width - 22;
-      const height = box.height - 22;
-      if (width <= 0 || height <= 0) return;
-
-      const radius = Math.min(
-        parseFloat(window.getComputedStyle(dashes).rx) || 0,
-        width / 2,
-        height / 2
-      );
-      // Four straights shortened by a radius at each end, plus the four
-      // quarter-circles of the corners, which together make one whole one.
-      const length = 2 * (width + height) - 8 * radius + 2 * Math.PI * radius;
-      if (!(length > 0)) return;
-
-      const count = Math.max(1, Math.round(length / (DASH + GAP)));
-      const period = length / count;
-      const dash = period * (DASH / (DASH + GAP));
-      dashes.style.strokeDasharray = `${dash} ${period - dash}`;
-      // One whole period per cycle, so the loop closes on itself.
-      el.style.setProperty("--goko-drop-period", `${period}px`);
-    };
-
-    // Kept apart from the depth rather than folded into it: the pointer on a
-    // cover band is still inside the wall, and the count is what brings the
-    // frame back the moment it moves off the band.
-    let aimedAtCover = false;
-
-    const paintFrame = (on: boolean): void => {
-      // Named while it is up, because a drop does not always land where you
-      // are looking: nothing is filed into a smart grid, so one on screen
-      // sends the clipping home and the frame should say so before the drop
-      // rather than a toast after it. Carried as a custom property, the label
-      // being ::after content and there being no element to set text on.
-      if (on) {
-        const space = this.activeGrid();
-        const target = isSmartGrid(space) ? this.plugin.settings.homeGridName : space.name;
-        el.style.setProperty("--goko-drop-label", JSON.stringify(`Drop to add to ${target}`));
-      }
-      el.toggleClass("is-drop-target", on);
-      // After the class, never before: the frame is display none until it is
-      // there, and a hidden path has no length to measure.
-      if (on) fitDashes();
-    };
-
-    this.showDropFrame = (on: boolean): void => {
-      if (!on) {
-        depth = 0;
-        aimedAtCover = false;
-      }
-      paintFrame(on && !aimedAtCover);
-    };
-
-    this.aimDropAtCover = (aimed: boolean): void => {
-      aimedAtCover = aimed;
-      paintFrame(depth > 0 && !aimed);
-    };
-
-    this.registerDomEvent(el, "dragenter", (event: DragEvent) => {
-      const types = Array.from(event.dataTransfer?.types ?? []);
-      // Files are sealed until the drop, so the list of types is the whole of
-      // what can be known while there is still time to show a target.
-      if (!wantsDrop(types)) return;
-      event.preventDefault();
-      depth++;
-      this.showDropFrame(true);
-    });
+    // Keep drag-and-drop of external files/URLs working cleanly without ever
+    // covering the Library or From Notes list in a giant full-screen overlay.
+    this.showDropFrame = () => {};
+    this.aimDropAtCover = () => {};
 
     this.registerDomEvent(el, "dragover", (event: DragEvent) => {
       if (!wantsDrop(Array.from(event.dataTransfer?.types ?? []))) return;
@@ -1376,28 +1281,22 @@ export class GokoView extends ItemView {
       if (event.dataTransfer) event.dataTransfer.dropEffect = "copy";
     });
 
-    this.registerDomEvent(el, "dragleave", () => {
-      depth = Math.max(0, depth - 1);
-      if (depth === 0) this.showDropFrame(false);
-    });
-
     this.registerDomEvent(el, "drop", (event: DragEvent) => {
       const data = event.dataTransfer;
       if (!data) return;
+      const types = Array.from(data.types ?? []);
+      if (!wantsDrop(types)) return;
 
       const plan = classifyDrop(
         Array.from(data.files).map((file) => ({ name: file.name, type: file.type })),
         data.getData("text/uri-list") || data.getData("text/plain") || ""
       );
-      // Left alone deliberately, so Obsidian's own drags still do what they
-      // have always done rather than dying against a preventDefault.
       if (plan.kind === "ignore") return;
 
       event.preventDefault();
-      this.showDropFrame(false);
 
       if (plan.kind === "unsupported") {
-        new Notice(`Goko: ${describeSkipped(plan.skipped)}`);
+        new Notice(`Library: ${describeSkipped(plan.skipped)}`);
         return;
       }
 
@@ -1407,7 +1306,7 @@ export class GokoView extends ItemView {
       }
 
       if (plan.skipped.length > 0) {
-        new Notice(`Goko: ${describeSkipped(plan.skipped)}`);
+        new Notice(`Library: ${describeSkipped(plan.skipped)}`);
       }
       void this.captureDropped(
         data.files,
@@ -1415,11 +1314,6 @@ export class GokoView extends ItemView {
         plan.notes.map((file) => file.name)
       );
     });
-
-    // A drag that ends outside the window never sends a leave, so the target
-    // would stay lit over a wall that is no longer expecting anything.
-    this.registerDomEvent(window, "dragend", () => this.showDropFrame(false));
-    this.registerDomEvent(window, "blur", () => this.showDropFrame(false));
   }
 
   /**
@@ -5948,8 +5842,8 @@ export class GokoView extends ItemView {
     const where = folder || target;
     new Notice(
       moved === 1
-        ? `Goko: 1 clipping moved to ${where}`
-        : `Goko: ${moved} clippings moved to ${where}`
+        ? `Library: moved 1 item to ${where}`
+        : `Library: moved ${moved} items to ${where}`
     );
     this.history.push({
       label: `Move to ${where}`,
@@ -7133,7 +7027,7 @@ export class GokoView extends ItemView {
     // working on gone from under you; the switcher has it when you want it.
     this.refresh();
     new Notice(
-      isSmartGrid(space) ? `Goko: created the ${space.name} view` : `Goko: created ${space.name}`
+      isSmartGrid(space) ? `Library: created ${space.name}` : `Library: created ${space.name}`
     );
     if (!record) return;
     this.history.push({

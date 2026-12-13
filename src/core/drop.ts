@@ -1,5 +1,7 @@
+import { DRAG_TYPE, NOTE_LINK_DRAG_TYPE } from "./drag";
 import { extensionOf, kindForExtension } from "./formats";
 import { isHttpUrl, yamlString } from "./resolve";
+import { RAIL_TYPE } from "./sidebar";
 
 /**
  * What a drag has brought in, and what should be done about it.
@@ -59,6 +61,15 @@ function isNote(file: DroppedFile): boolean {
  * while there is still time to show a target.
  */
 export function wantsDrop(types: readonly string[]): boolean {
+  // Never treat internal Library drags (cards, rows, From Notes links, or sidebar items)
+  // as external drops, even when dragging an <a> element populates text/uri-list.
+  if (
+    types.includes(DRAG_TYPE) ||
+    types.includes(NOTE_LINK_DRAG_TYPE) ||
+    types.includes(RAIL_TYPE)
+  ) {
+    return false;
+  }
   return types.includes("Files") || types.includes("text/uri-list");
 }
 
