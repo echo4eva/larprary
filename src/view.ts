@@ -1,6 +1,6 @@
 import { EditPropertiesModal } from "./properties-modal";
 import type { PropertiesModalResult, PropertySpec } from "./properties-modal";
-import { DEFAULT_TABLE_COLUMNS } from "./core/table";
+import { DEFAULT_COLUMN_ORDER, DEFAULT_TABLE_COLUMNS } from "./core/table";
 import {
   EMPTY_WALL_EYES_PATH,
   EMPTY_WALL_EYES_VIEWBOX,
@@ -790,6 +790,11 @@ export class GokoView extends ItemView {
       getTableColumns: () => this.plugin.settings.tableColumns ?? [...DEFAULT_TABLE_COLUMNS],
       onSetTableColumns: (columns) => {
         this.plugin.settings.tableColumns = columns;
+        void this.plugin.saveSettings();
+      },
+      getTableColumnOrder: () => this.plugin.settings.tableColumnOrder ?? [...DEFAULT_COLUMN_ORDER],
+      onSetTableColumnOrder: (order) => {
+        this.plugin.settings.tableColumnOrder = order;
         void this.plugin.saveSettings();
       },
       onWallSelectionMode: (enabled) => this.grid?.setSelectionMode(enabled),

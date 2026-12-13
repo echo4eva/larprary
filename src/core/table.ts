@@ -18,6 +18,8 @@ export type TableOptionalColumn =
   | "progress"
   | "added";
 
+export type TableColumnId = "title" | TableOptionalColumn;
+
 export const DEFAULT_TABLE_COLUMNS: TableOptionalColumn[] = [
   "source",
   "tags",
@@ -25,12 +27,25 @@ export const DEFAULT_TABLE_COLUMNS: TableOptionalColumn[] = [
   "added",
 ];
 
-export const TABLE_COLUMN_DEFS: ReadonlyArray<{
-  id: TableOptionalColumn;
+export const DEFAULT_COLUMN_ORDER: TableColumnId[] = [
+  "title",
+  "source",
+  "tags",
+  "progress",
+  "added",
+  "note",
+  "category",
+  "author",
+];
+
+export const ALL_TABLE_COLUMN_DEFS: ReadonlyArray<{
+  id: TableColumnId;
   label: string;
   sortKey: TableSortColumn;
   cls: string;
+  pinned?: boolean;
 }> = [
+  { id: "title", label: "Title", sortKey: "title", cls: "hub-col-title", pinned: true },
   { id: "source", label: "Source", sortKey: "source", cls: "hub-col-source" },
   { id: "tags", label: "Tags", sortKey: "tags", cls: "hub-col-tags" },
   { id: "note", label: "Note", sortKey: "note", cls: "hub-col-note-prop" },
@@ -39,6 +54,59 @@ export const TABLE_COLUMN_DEFS: ReadonlyArray<{
   { id: "progress", label: "Progress", sortKey: "progress", cls: "hub-col-progress" },
   { id: "added", label: "Added", sortKey: "created", cls: "hub-col-added" },
 ];
+
+export const TABLE_COLUMN_DEFS: ReadonlyArray<{
+  id: TableOptionalColumn;
+  label: string;
+  sortKey: TableSortColumn;
+  cls: string;
+}> = ALL_TABLE_COLUMN_DEFS.filter(
+  (d): d is { id: TableOptionalColumn; label: string; sortKey: TableSortColumn; cls: string } =>
+    d.id !== "title"
+);
+
+/** Returns a complete, deduplicated column order containing every known column ID. */
+export function normalizeColumnOrder(order?: readonly string[]): TableColumnId[] {
+  const valid = new Set<string>(DEFAULT_COLUMN_ORDER);
+  const out: TableColumnId[] = [];
+  if (order) {
+    for (const id of order) {
+      if (valid.has(id) && !out.includes(id as TableColumnId)) {
+        out.push(id as TableColumnId);
+      }
+    }
+  }
+  for (const id of DEFAULT_COLUMN_ORDER) {
+    if (!out.includes(id)) out.push(id);
+  }
+  return out;
+}
+
+/** Moves `fromId` immediately before or after `toId` inside the column order. */
+export function reorderColumn(
+  order: readonly TableColumnId[],
+  fromId: TableColumnId,
+  toId: TableColumnId,
+  place: "before" | "after"
+): TableColumnId[] {
+  const normalized = normalizeColumnOrder(order);
+  if (fromId === toId) return normalized;
+  const without = normalized.filter((id) => id !== fromId);
+  const targetIndex = without.indexOf(toId);
+  if (targetIndex === -1) return normalized;
+  const insertAt = place === "before" ? targetIndex : targetIndex + 1;
+  without.splice(insertAt, 0, fromId);
+  return without;
+}
+
+/** Returns visible columns in the user's chosen left-to-right order (Title always visible). */
+export function visibleTableColumns(
+  order: readonly TableColumnId[],
+  enabled: readonly TableOptionalColumn[]
+): TableColumnId[] {
+  const enabledSet = new Set<string>(enabled);
+  return normalizeColumnOrder(order).filter((id) => id === "title" || enabledSet.has(id));
+}
 
 export type TableSortColumn =
   | "title"

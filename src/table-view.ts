@@ -1,18 +1,24 @@
-import { Menu, setIcon } from "obsidian";
+import { setIcon } from "obsidian";
 import { matchesScanFolders } from "./core/note-links";
 import type { NoteLinkEntry } from "./core/note-links";
 import { nextStatus } from "./core/reading";
 import type { ReadingStatus } from "./core/reading";
 import {
+  ALL_TABLE_COLUMN_DEFS,
+  DEFAULT_COLUMN_ORDER,
   DEFAULT_TABLE_COLUMNS,
   TABLE_COLUMN_DEFS,
   filterByReadingStatus,
+  normalizeColumnOrder,
   readingCounts,
+  reorderColumn,
   sortTableRows,
   toTableRow,
+  visibleTableColumns,
 } from "./core/table";
 import type {
   ReadingFilter,
+  TableColumnId,
   TableOptionalColumn,
   TableRowView,
   TableSortColumn,
@@ -38,6 +44,8 @@ export interface TableViewHandlers {
   getVaultFolders: () => string[];
   getTableColumns: () => TableOptionalColumn[];
   onSetTableColumns: (columns: TableOptionalColumn[]) => void;
+  getTableColumnOrder: () => TableColumnId[];
+  onSetTableColumnOrder: (order: TableColumnId[]) => void;
   onWallSelectionMode?: (enabled: boolean) => void;
   onWallSelectAll?: () => void;
   onWallClearSelection?: () => void;
@@ -79,6 +87,8 @@ export class HubTableView {
   private shown = false;
   private filterPopover: HTMLElement | null = null;
   private filterButtonEl: HTMLElement | null = null;
+  private colsPopover: HTMLElement | null = null;
+  private colsCleanup: (() => void) | null = null;
 
   constructor(
     container: HTMLElement,
@@ -155,6 +165,7 @@ export class HubTableView {
     this.navObserver?.disconnect();
     this.navObserver = null;
     this.closeFilterPopover();
+    this.closeColumnsPopover();
     this.root.remove();
   }
 
@@ -169,7 +180,10 @@ export class HubTableView {
     this.root.toggleClass("is-wall-mode", isWall);
     this.tableSegBtn.toggleClass("is-active", !isWall);
     this.wallSegBtn.toggleClass("is-active", isWall);
-    if (isWall) this.closeFilterPopover();
+    if (isWall) {
+      this.closeFilterPopover();
+      this.closeColumnsPopover();
+    }
     this.renderStatusBar();
     const h = isWall ? this.root.offsetHeight || this.toolbar.offsetHeight : this.toolbar.offsetHeight;
     if (h > 0) this.root.parentElement?.style.setProperty("--hub-nav-h", `${h}px`);
@@ -396,14 +410,18 @@ export class HubTableView {
     } else {
       const colsBtn = this.statusBar.createEl("button", {
         cls: "hub-filter-pill hub-filter-btn hub-filter-right",
-        attr: { title: "Choose which metadata columns to show in the table" },
+        attr: { title: "Show, hide, and drag to reorder table columns" },
       });
       setIcon(colsBtn.createSpan({ cls: "hub-filter-icon" }), "columns-3");
       colsBtn.createSpan({ text: "Columns" });
       colsBtn.onclick = (e) => {
         e.stopPropagation();
+        if (this.colsPopover) {
+          this.closeColumnsPopover();
+          return;
+        }
         const rect = colsBtn.getBoundingClientRect();
-        this.openColumnsMenu(rect.left, rect.bottom + 4);
+        this.openColumnsPopover(rect.left, rect.bottom + 4);
       };
 
       const selectBtn = this.statusBar.createEl("button", {
@@ -413,6 +431,7 @@ export class HubTableView {
       setIcon(selectBtn.createSpan({ cls: "hub-filter-icon" }), "check-square");
       selectBtn.createSpan({ text: "Select" });
       selectBtn.onclick = () => {
+        this.closeColumnsPopover();
         this.selectionMode = true;
         this.renderStatusBar();
         this.renderBody();
@@ -420,36 +439,210 @@ export class HubTableView {
     }
   }
 
-  private openColumnsMenu(x: number, y: number): void {
-    const active = new Set(this.activeColumns());
-    const menu = new Menu();
-    for (const def of TABLE_COLUMN_DEFS) {
-      const checked = active.has(def.id);
-      menu.addItem((item) =>
-        item
-          .setTitle(def.label)
-          .setChecked(checked)
-          .onClick(() => {
-            const next = new Set(active);
-            if (checked) next.delete(def.id);
-            else next.add(def.id);
-            const ordered = TABLE_COLUMN_DEFS.map((d) => d.id).filter((id) => next.has(id));
-            this.handlers.onSetTableColumns(ordered);
-            this.renderBody();
-          })
-      );
-    }
-    menu.addSeparator();
-    menu.addItem((item) =>
-      item
-        .setTitle("Reset to default")
-        .setIcon("rotate-ccw")
-        .onClick(() => {
-          this.handlers.onSetTableColumns([...DEFAULT_TABLE_COLUMNS]);
+  private closeColumnsPopover(): void {
+    this.colsCleanup?.();
+    this.colsCleanup = null;
+    this.colsPopover?.remove();
+    this.colsPopover = null;
+  }
+
+  /**
+   * Native-styled dropdown popover for toggling and drag-reordering table columns.
+   * Top row = leftmost column, bottom row = rightmost column.
+   */
+  private openColumnsPopover(x: number, y: number): void {
+    this.closeColumnsPopover();
+    const doc = this.root.doc;
+    const pop = doc.body.createDiv({ cls: "hub-cols-popover" });
+    this.colsPopover = pop;
+
+    const listEl = pop.createDiv({ cls: "hub-cols-list" });
+    const foot = pop.createDiv({ cls: "hub-cols-foot" });
+    foot.createSpan({ cls: "hub-cols-hint", text: "Drag to reorder" });
+    const resetBtn = foot.createEl("button", { cls: "hub-cols-reset", text: "Reset" });
+    resetBtn.onclick = (e) => {
+      e.stopPropagation();
+      this.handlers.onSetTableColumns([...DEFAULT_TABLE_COLUMNS]);
+      this.handlers.onSetTableColumnOrder([...DEFAULT_COLUMN_ORDER]);
+      paint();
+      this.renderBody();
+    };
+
+    const defById = new Map(ALL_TABLE_COLUMN_DEFS.map((d) => [d.id, d]));
+
+    let dragId: TableColumnId | null = null;
+    let dropTarget: { id: TableColumnId; place: "before" | "after" } | null = null;
+    let dragging = false;
+    let startY = 0;
+
+    const clearDropMarks = (): void => {
+      for (const el of Array.from(listEl.querySelectorAll(".hub-col-opt"))) {
+        el.removeClass("is-dragging");
+        el.removeClass("is-drop-before");
+        el.removeClass("is-drop-after");
+      }
+    };
+
+    const paint = (): void => {
+      listEl.empty();
+      const order = normalizeColumnOrder(this.handlers.getTableColumnOrder());
+      const active = new Set<string>(this.activeColumns());
+
+      for (const id of order) {
+        const def = defById.get(id);
+        if (!def) continue;
+        const isPinned = Boolean(def.pinned);
+        const isChecked = isPinned || active.has(id);
+
+        const row = listEl.createDiv({ cls: "hub-col-opt" });
+        row.dataset.colId = id;
+
+        const grip = row.createSpan({ cls: "hub-col-grip" });
+        setIcon(grip, "grip-vertical");
+
+        const check = row.createEl("input", {
+          type: "checkbox",
+          cls: "hub-col-check-box",
+          attr: { "aria-label": `Show ${def.label} column` },
+        });
+        check.checked = isChecked;
+        if (isPinned) check.disabled = true;
+
+        const toggleColumn = (): void => {
+          if (isPinned) return;
+          const next = new Set(this.activeColumns());
+          const optId = id as TableOptionalColumn;
+          if (next.has(optId)) next.delete(optId);
+          else next.add(optId);
+          const validIds = TABLE_COLUMN_DEFS.map((d) => d.id).filter((k) => next.has(k));
+          this.handlers.onSetTableColumns(validIds);
+          paint();
           this.renderBody();
-        })
-    );
-    menu.showAtPosition({ x, y });
+        };
+
+        check.onclick = (e) => {
+          e.stopPropagation();
+          toggleColumn();
+        };
+        check.onpointerdown = (e) => e.stopPropagation();
+
+        row.createSpan({ cls: "hub-col-opt-label", text: def.label });
+        if (isPinned) {
+          row.createSpan({ cls: "hub-col-opt-pin", text: "Pinned" });
+        }
+
+        row.onpointerdown = (e: PointerEvent) => {
+          if (e.button !== 0) return;
+          e.preventDefault();
+          dragId = id;
+          dropTarget = null;
+          dragging = false;
+          startY = e.clientY;
+
+          const onMove = (ev: PointerEvent): void => {
+            if (!dragId) return;
+            if (!dragging && Math.abs(ev.clientY - startY) < 4) return;
+            dragging = true;
+            clearDropMarks();
+            const srcRow = listEl.querySelector<HTMLElement>(`.hub-col-opt[data-col-id="${dragId}"]`);
+            srcRow?.addClass("is-dragging");
+
+            const rows = Array.from(listEl.querySelectorAll<HTMLElement>(".hub-col-opt"));
+            let hit: { el: HTMLElement; id: TableColumnId; place: "before" | "after" } | null = null;
+            for (const candidate of rows) {
+              const cid = candidate.dataset.colId as TableColumnId | undefined;
+              if (!cid || cid === dragId) continue;
+              const rect = candidate.getBoundingClientRect();
+              if (ev.clientY >= rect.top && ev.clientY <= rect.bottom) {
+                const mid = rect.top + rect.height / 2;
+                hit = { el: candidate, id: cid, place: ev.clientY < mid ? "before" : "after" };
+                break;
+              }
+            }
+            if (!hit && rows.length > 0) {
+              const first = rows[0];
+              const last = rows[rows.length - 1];
+              const firstRect = first.getBoundingClientRect();
+              const lastRect = last.getBoundingClientRect();
+              if (ev.clientY < firstRect.top && first.dataset.colId !== dragId) {
+                hit = { el: first, id: first.dataset.colId as TableColumnId, place: "before" };
+              } else if (ev.clientY > lastRect.bottom && last.dataset.colId !== dragId) {
+                hit = { el: last, id: last.dataset.colId as TableColumnId, place: "after" };
+              }
+            }
+
+            if (hit) {
+              dropTarget = { id: hit.id, place: hit.place };
+              hit.el.addClass(hit.place === "before" ? "is-drop-before" : "is-drop-after");
+            } else {
+              dropTarget = null;
+            }
+          };
+
+          const onUp = (): void => {
+            doc.removeEventListener("pointermove", onMove, true);
+            doc.removeEventListener("pointerup", onUp, true);
+            doc.removeEventListener("pointercancel", onUp, true);
+            const wasDragging = dragging;
+            const from = dragId;
+            const target = dropTarget;
+            dragId = null;
+            dropTarget = null;
+            dragging = false;
+            clearDropMarks();
+
+            if (wasDragging && from && target) {
+              const nextOrder = reorderColumn(
+                this.handlers.getTableColumnOrder(),
+                from,
+                target.id,
+                target.place
+              );
+              this.handlers.onSetTableColumnOrder(nextOrder);
+              paint();
+              this.renderBody();
+            } else if (!wasDragging && !isPinned) {
+              toggleColumn();
+            }
+          };
+
+          doc.addEventListener("pointermove", onMove, true);
+          doc.addEventListener("pointerup", onUp, true);
+          doc.addEventListener("pointercancel", onUp, true);
+        };
+      }
+    };
+
+    paint();
+
+    // Position inside viewport bounds
+    const place = (): void => {
+      const win = doc.defaultView;
+      const w = pop.offsetWidth || 210;
+      const h = pop.offsetHeight || 280;
+      const maxX = Math.max(8, (win?.innerWidth ?? 800) - w - 8);
+      const maxY = Math.max(8, (win?.innerHeight ?? 600) - h - 8);
+      pop.style.left = `${Math.max(8, Math.min(x, maxX))}px`;
+      pop.style.top = `${Math.max(8, Math.min(y, maxY))}px`;
+    };
+    doc.defaultView?.requestAnimationFrame(place);
+
+    const onOutside = (e: PointerEvent): void => {
+      if (!pop.contains(e.target as Node)) this.closeColumnsPopover();
+    };
+    const onKey = (e: KeyboardEvent): void => {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        e.stopPropagation();
+        this.closeColumnsPopover();
+      }
+    };
+    doc.addEventListener("pointerdown", onOutside, true);
+    doc.addEventListener("keydown", onKey, true);
+    this.colsCleanup = () => {
+      doc.removeEventListener("pointerdown", onOutside, true);
+      doc.removeEventListener("keydown", onKey, true);
+    };
   }
 
   private activeColumns(): TableOptionalColumn[] {
@@ -524,17 +717,21 @@ export class HubTableView {
       };
     }
 
-    const enabledIds = new Set(this.activeColumns());
-    const optionalCols = TABLE_COLUMN_DEFS.filter((d) => enabledIds.has(d.id));
-    const cols: Array<{ key: TableSortColumn; label: string; cls: string }> = [
-      { key: "title", label: "Title", cls: "hub-col-title" },
-      ...optionalCols.map((d) => ({ key: d.sortKey, label: d.label, cls: d.cls })),
-    ];
+    const orderedVisibleIds = visibleTableColumns(
+      this.handlers.getTableColumnOrder(),
+      this.activeColumns()
+    );
+    const defById = new Map(ALL_TABLE_COLUMN_DEFS.map((d) => [d.id, d]));
+    const cols: Array<{ id: TableColumnId; key: TableSortColumn; label: string; cls: string }> =
+      orderedVisibleIds
+        .map((id) => defById.get(id))
+        .filter((d): d is NonNullable<typeof d> => Boolean(d))
+        .map((d) => ({ id: d.id, key: d.sortKey, label: d.label, cls: d.cls }));
 
     thead.oncontextmenu = (e) => {
       e.preventDefault();
       e.stopPropagation();
-      this.openColumnsMenu(e.clientX, e.clientY);
+      this.openColumnsPopover(e.clientX, e.clientY);
     };
 
     for (const col of cols) {
@@ -556,7 +753,7 @@ export class HubTableView {
 
     const tbody = table.createEl("tbody");
     for (const row of sorted) {
-      this.paintRow(tbody, row, showCheckboxes, optionalCols.map((d) => d.id));
+      this.paintRow(tbody, row, showCheckboxes, orderedVisibleIds);
     }
   }
 
@@ -564,7 +761,7 @@ export class HubTableView {
     tbody: HTMLElement,
     row: TableRowView,
     showCheckboxes: boolean,
-    visibleColumns: TableOptionalColumn[]
+    visibleColumns: TableColumnId[]
   ): void {
     const tr = tbody.createEl("tr", { cls: "hub-row" });
     const isSelected = this.selectedIds.has(row.id);
@@ -636,38 +833,42 @@ export class HubTableView {
       };
     }
 
-    // 1. Title cell: [Icon] Title + inline 1-click Open button
-    const titleTd = tr.createEl("td", { cls: "hub-col-title" });
-    const titleWrap = titleTd.createDiv({ cls: "hub-title-cell" });
-    const iconEl = titleWrap.createSpan({
-      cls: `hub-kind-icon is-${row.kind.code}`,
-      attr: { "aria-label": row.kind.label, title: row.kind.label },
-    });
-    setIcon(iconEl, row.kind.icon);
-
-    const textStack = titleWrap.createDiv({ cls: "hub-title-stack" });
-    textStack.createSpan({ cls: "hub-title-text", text: row.title });
-    // Mobile-only compact subline (hidden on desktop >= 640px)
-    const mobileMeta = textStack.createDiv({ cls: "hub-mobile-sub" });
-    mobileMeta.createSpan({ text: row.source });
-    mobileMeta.createSpan({ text: " · " });
-    mobileMeta.createSpan({ cls: `hub-mobile-status is-${row.badge.tone}`, text: row.badge.label });
-
-    const openBtn = titleWrap.createEl("button", {
-      cls: "hub-open-btn",
-      text: "Open",
-      attr: { title: "Open in Obsidian (⌘/Alt+click for default browser · Shift+click for note)" },
-    });
-    openBtn.onclick = (e) => {
-      e.stopPropagation();
-      this.handlers.onOpen(row.model, {
-        preferMarkdown: e.shiftKey,
-        externalBrowser: e.metaKey || e.ctrlKey || e.altKey,
-      });
-    };
-
     for (const colId of visibleColumns) {
       switch (colId) {
+        case "title": {
+          const titleTd = tr.createEl("td", { cls: "hub-col-title" });
+          const titleWrap = titleTd.createDiv({ cls: "hub-title-cell" });
+          const iconEl = titleWrap.createSpan({
+            cls: `hub-kind-icon is-${row.kind.code}`,
+            attr: { "aria-label": row.kind.label, title: row.kind.label },
+          });
+          setIcon(iconEl, row.kind.icon);
+
+          const textStack = titleWrap.createDiv({ cls: "hub-title-stack" });
+          textStack.createSpan({ cls: "hub-title-text", text: row.title });
+          // Mobile-only compact subline (hidden on desktop >= 640px)
+          const mobileMeta = textStack.createDiv({ cls: "hub-mobile-sub" });
+          mobileMeta.createSpan({ text: row.source });
+          mobileMeta.createSpan({ text: " · " });
+          mobileMeta.createSpan({
+            cls: `hub-mobile-status is-${row.badge.tone}`,
+            text: row.badge.label,
+          });
+
+          const openBtn = titleWrap.createEl("button", {
+            cls: "hub-open-btn",
+            text: "Open",
+            attr: { title: "Open in Obsidian (⌘/Alt+click for default browser · Shift+click for note)" },
+          });
+          openBtn.onclick = (e) => {
+            e.stopPropagation();
+            this.handlers.onOpen(row.model, {
+              preferMarkdown: e.shiftKey,
+              externalBrowser: e.metaKey || e.ctrlKey || e.altKey,
+            });
+          };
+          break;
+        }
         case "source": {
           const srcTd = tr.createEl("td", { cls: "hub-col-source" });
           srcTd.createSpan({ cls: "hub-source-text", text: row.source });

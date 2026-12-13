@@ -1,10 +1,14 @@
 import { describe, expect, it } from "vitest";
 import {
+  DEFAULT_COLUMN_ORDER,
   filterByReadingStatus,
   formatShortDate,
+  normalizeColumnOrder,
   readingCounts,
+  reorderColumn,
   sortTableRows,
   toTableRow,
+  visibleTableColumns,
 } from "../src/core/table";
 import type { ClippingRecord } from "../src/core/scan";
 import type { TileModel } from "../src/core/tile";
@@ -88,5 +92,22 @@ describe("Zotero compact table helpers", () => {
     expect(sortTableRows(rows, "note", "asc").map((r) => r.id)).toEqual(["b", "a"]);
     expect(sortTableRows(rows, "category", "asc").map((r) => r.id)).toEqual(["b", "a"]);
     expect(sortTableRows(rows, "author", "asc").map((r) => r.id)).toEqual(["b", "a"]);
+  });
+
+  it("reorders and filters visible table columns cleanly", () => {
+    const moved = reorderColumn(DEFAULT_COLUMN_ORDER, "progress", "title", "before");
+    expect(moved[0]).toBe("progress");
+    expect(moved[1]).toBe("title");
+
+    const movedAfter = reorderColumn(moved, "added", "title", "after");
+    expect(movedAfter.indexOf("added")).toBe(movedAfter.indexOf("title") + 1);
+
+    const visible = visibleTableColumns(movedAfter, ["progress", "added", "note"]);
+    expect(visible).toEqual(["progress", "title", "added", "note"]);
+
+    expect(normalizeColumnOrder(["source", "unknown", "source"]).slice(0, 2)).toEqual([
+      "source",
+      "title",
+    ]);
   });
 });

@@ -7085,6 +7085,136 @@ input[type="range"].hub-inspector-slider {
   text-align: center;
 }
 
+/* Native-styled drag-to-reorder Columns dropdown popover */
+.hub-cols-popover {
+  position: fixed;
+  z-index: 60;
+  width: 214px;
+  padding: 4px;
+  border-radius: var(--radius-m);
+  border: 1px solid var(--background-modifier-border);
+  background: var(--background-primary);
+  box-shadow: var(--shadow-s);
+  font-family: var(--font-interface);
+  user-select: none;
+}
+
+.hub-cols-list {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.hub-col-opt {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 5px 8px;
+  min-height: 28px;
+  border-radius: var(--radius-s);
+  font-size: var(--font-ui-small, 13px);
+  color: var(--text-normal);
+  cursor: grab;
+}
+
+.hub-col-opt:hover {
+  background: var(--background-modifier-hover);
+}
+
+.hub-col-opt.is-dragging {
+  opacity: 0.45;
+  cursor: grabbing;
+  background: var(--background-modifier-hover);
+}
+
+.hub-col-opt.is-drop-before::before,
+.hub-col-opt.is-drop-after::after {
+  content: "";
+  position: absolute;
+  left: 6px;
+  right: 6px;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--interactive-accent);
+  pointer-events: none;
+}
+
+.hub-col-opt.is-drop-before::before {
+  top: -1px;
+}
+
+.hub-col-opt.is-drop-after::after {
+  bottom: -1px;
+}
+
+.hub-col-grip {
+  display: inline-flex;
+  align-items: center;
+  color: var(--text-faint);
+  flex-shrink: 0;
+}
+
+.hub-col-opt:hover .hub-col-grip {
+  color: var(--text-muted);
+}
+
+.hub-col-grip svg {
+  width: 13px;
+  height: 13px;
+}
+
+.hub-col-check-box {
+  margin: 0 !important;
+  flex-shrink: 0;
+  cursor: pointer;
+}
+
+.hub-col-opt-label {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.hub-col-opt-pin {
+  font-size: 10.5px;
+  color: var(--text-faint);
+  flex-shrink: 0;
+}
+
+.hub-cols-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 4px;
+  padding: 6px 8px 2px;
+  border-top: 1px solid var(--background-modifier-border);
+}
+
+.hub-cols-hint {
+  font-size: 11px;
+  color: var(--text-faint);
+}
+
+.hub-cols-reset {
+  padding: 2px 7px;
+  height: 22px;
+  font-size: 11px;
+  border: 0;
+  border-radius: var(--radius-s);
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+  box-shadow: none;
+}
+
+.hub-cols-reset:hover {
+  background: var(--background-modifier-hover);
+  color: var(--text-normal);
+}
+
 /* Unify inspector & detail panel typography with Obsidian's clean UI font (override Goko's monospace) */
 .goko-inspector,
 .goko-inspector .goko-detail-label,
