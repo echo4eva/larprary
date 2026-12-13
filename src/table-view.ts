@@ -559,6 +559,7 @@ export class HubTableView {
       selectBtn.onclick = () => {
         this.closeColumnsPopover();
         this.selectionMode = true;
+        this.handlers.onSelect([...this.selectedIds]);
         this.renderStatusBar();
         this.renderBody();
       };

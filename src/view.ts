@@ -609,6 +609,7 @@ export class GokoView extends ItemView {
     this.grid.onIslandOffer = () => void this.createGridFromIdea();
 
     this.grid.onSelectionModeChanged = (active: boolean) => {
+      if (active) this.inspector?.show([]);
       this.tableView?.setWallSelection(
         this.grid?.selectedIds().length ?? 0,
         this.shownTiles.length,
@@ -617,8 +618,8 @@ export class GokoView extends ItemView {
     };
 
     this.grid.onSelectionChanged = (ids: string[]) => {
-      // The panel is what a plain click is for now, so it is told first.
-      this.inspector?.show(this.grid?.selectedTiles() ?? []);
+      // Never open the Inspector while in Select mode — clicking cards there is for picking, not inspecting.
+      this.inspector?.show(this.grid?.isSelectionMode ? [] : (this.grid?.selectedTiles() ?? []));
       this.tableView?.setWallSelection(
         ids.length,
         this.shownTiles.length,
@@ -779,7 +780,8 @@ export class GokoView extends ItemView {
     this.tableView = new HubTableView(this.contentEl, {
       onSelect: (ids) => {
         this.tableSelectedIds = ids;
-        const single = ids.length === 1 ? this.findModel(ids[0]) : null;
+        const selecting = this.tableView?.isSelecting ?? false;
+        const single = !selecting && ids.length === 1 ? this.findModel(ids[0]) : null;
         this.inspector?.show(single ? [single] : []);
       },
       onOpen: (model, opts) => {
@@ -848,7 +850,10 @@ export class GokoView extends ItemView {
         void this.plugin.saveSettings();
         this.refresh();
       },
-      onWallSelectionMode: (enabled) => this.grid?.setSelectionMode(enabled),
+      onWallSelectionMode: (enabled) => {
+        this.grid?.setSelectionMode(enabled);
+        if (enabled) this.inspector?.show([]);
+      },
       onWallSelectAll: () => this.grid?.selectAll(),
       onWallClearSelection: () => this.grid?.clearSelection(),
       onDragLifted: (lifted) => this.sidebar?.setDropHint(lifted),
@@ -2644,17 +2649,15 @@ export class GokoView extends ItemView {
       this.tableView?.showClippings(heading, combined, this.tableSelectedIds);
       const validIds = new Set(combined.map((m) => m.id));
       this.tableSelectedIds = this.tableSelectedIds.filter((id) => validIds.has(id));
+      const selecting = this.tableView?.isSelecting ?? false;
       const selected =
-        this.tableSelectedIds.length === 1 ? this.findModel(this.tableSelectedIds[0]) : null;
+        !selecting && this.tableSelectedIds.length === 1
+          ? this.findModel(this.tableSelectedIds[0])
+          : null;
       this.inspector?.show(selected ? [selected] : []);
     } else {
       this.tableView?.showWallHeader(heading, combined.length);
-      // The panel is showing a copy of these records taken when the selection
-      // was made, so it is handed the fresh ones for the reason the detail
-      // overlay is: a summary or a tag written since — by the model, by a rule,
-      // by hand in the note — is on the wall behind it now. After setTiles and
-      // not before, or it would be given the wall as it was.
-      this.inspector?.show(this.grid?.selectedTiles() ?? []);
+      this.inspector?.show(this.grid?.isSelectionMode ? [] : (this.grid?.selectedTiles() ?? []));
     }
     // The same list, so a filter narrows both and neither can drift.
   }
