@@ -291,7 +291,14 @@ export default class GokoPlugin extends Plugin {
     );
     this.registerView(
       VIEW_TYPE_EPUB,
-      (leaf: WorkspaceLeaf) => new EpubReaderView(leaf, this.index, this.progressTracker)
+      (leaf: WorkspaceLeaf) =>
+        new EpubReaderView(
+          leaf,
+          this.index,
+          this.progressTracker,
+          () => this.settings,
+          () => this.saveSettings()
+        )
     );
     this.registerExtensions(["epub"], VIEW_TYPE_EPUB);
     this.registerEvent(

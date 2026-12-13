@@ -272,6 +272,8 @@ export interface GokoSettings {
   wallShowCategory: boolean;
   /** Canonical URL keys archived/hidden from the From Notes feed (original notes are untouched). */
   archivedNoteLinks: string[];
+  /** Persisted EPUB reader font size in pixels. */
+  epubFontSize: number;
 }
 
 export const DEFAULT_SETTINGS: GokoSettings = {
@@ -332,6 +334,7 @@ export const DEFAULT_SETTINGS: GokoSettings = {
   wallShowTags: false,
   wallShowCategory: false,
   archivedNoteLinks: [],
+  epubFontSize: 17,
 };
 
 /**

@@ -7833,7 +7833,7 @@ button.hub-note-filter-btn svg {
   gap: 10px;
   padding: 8px 12px;
   border-bottom: 1px solid var(--background-modifier-border);
-  background: var(--background-secondary);
+  background: var(--background-primary);
   flex-shrink: 0;
 }
 

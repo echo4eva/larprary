@@ -1,6 +1,7 @@
 import { FileView, Notice, TFile, WorkspaceLeaf, setIcon } from "obsidian";
 import "foliate-js/view.js";
 import { readEpubCfi } from "./core/reading";
+import type { GokoSettings } from "./core/settings";
 import type { ClippingIndex } from "./index-store";
 import type { ProgressTracker } from "./progress-tracker";
 
@@ -55,9 +56,15 @@ export class EpubReaderView extends FileView {
   constructor(
     leaf: WorkspaceLeaf,
     private index: ClippingIndex,
-    private progressTracker: ProgressTracker
+    private progressTracker: ProgressTracker,
+    private getSettings?: () => GokoSettings,
+    private onSaveSettings?: () => Promise<void>
   ) {
     super(leaf);
+    const savedSize = this.getSettings?.().epubFontSize;
+    if (typeof savedSize === "number" && savedSize >= 12 && savedSize <= 28) {
+      this.fontSizePx = savedSize;
+    }
   }
 
   getViewType(): string {
@@ -106,6 +113,9 @@ export class EpubReaderView extends FileView {
     nextBtn.onclick = () => void this.foliate?.next();
 
     this.pctEl = right.createSpan({ cls: "hub-epub-pct", text: "0%" });
+    if (!this.getSettings?.().showDetailedProgress) {
+      this.pctEl.hide();
+    }
 
     // Slim progress strip
     const bar = this.contentEl.createDiv({ cls: "hub-epub-progress" });
@@ -118,14 +128,9 @@ export class EpubReaderView extends FileView {
     this.tocList = this.tocDrawer.createDiv({ cls: "hub-epub-toc-list" });
     this.stageEl = body.createDiv({ cls: "hub-epub-stage" });
 
-    this.registerDomEvent(this.contentEl, "keydown", (event: KeyboardEvent) => {
-      if (event.key === "ArrowLeft" || event.key === "PageUp") {
-        event.preventDefault();
-        void this.foliate?.prev();
-      } else if (event.key === "ArrowRight" || event.key === "PageDown" || event.key === " ") {
-        event.preventDefault();
-        void this.foliate?.next();
-      }
+    this.registerDomEvent(this.contentEl.doc, "keydown", (event: KeyboardEvent) => {
+      if (this.app.workspace.activeLeaf !== this.leaf) return;
+      this.handleReaderKey(event);
     });
   }
 
@@ -156,7 +161,11 @@ export class EpubReaderView extends FileView {
         this.onRelocate(file.path, detail);
       });
 
-      el.addEventListener("load", () => this.applyReaderStyles());
+      el.addEventListener("load", (event: Event) => {
+        this.applyReaderStyles();
+        const doc = (event as CustomEvent<{ doc?: Document }>).detail?.doc;
+        doc?.addEventListener("keydown", (ke: KeyboardEvent) => this.handleReaderKey(ke));
+      });
 
       await el.open(bookFile);
       this.renderToc(el.book?.toc ?? []);
@@ -203,8 +212,28 @@ export class EpubReaderView extends FileView {
     this.tocDrawer?.toggleClass("is-open", this.tocOpen);
   }
 
+  private handleReaderKey(event: KeyboardEvent): void {
+    if (event.metaKey || event.ctrlKey || event.altKey) return;
+    const target = event.target as HTMLElement | null;
+    const tag = target?.tagName?.toLowerCase();
+    if (tag === "input" || tag === "textarea" || target?.isContentEditable) return;
+
+    if (event.key === "ArrowLeft" || event.key === "PageUp") {
+      event.preventDefault();
+      void this.foliate?.prev();
+    } else if (event.key === "ArrowRight" || event.key === "PageDown" || event.key === " ") {
+      event.preventDefault();
+      void this.foliate?.next();
+    }
+  }
+
   private adjustFont(delta: number): void {
     this.fontSizePx = Math.max(12, Math.min(28, this.fontSizePx + delta));
+    const settings = this.getSettings?.();
+    if (settings) {
+      settings.epubFontSize = this.fontSizePx;
+      void this.onSaveSettings?.();
+    }
     this.applyReaderStyles();
   }
 

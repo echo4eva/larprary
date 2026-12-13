@@ -2,6 +2,8 @@ import { App, Notice, Platform, TFile, normalizePath, requestUrl } from "obsidia
 import type { ArchiveService } from "./archive-service";
 import { stampsFor } from "./core/dates";
 import { extensionForMime, kindForMime } from "./core/formats";
+import { extractEpubMeta } from "./core/epub-meta";
+import type { EpubMeta } from "./core/epub-meta";
 import { domainOf } from "./core/scan";
 import { pdfPathOf, readPdfIntoNote } from "./core/pdf";
 import type { PdfRead, PdfTally } from "./core/pdf";
@@ -216,8 +218,26 @@ export class CaptureService {
     const created = options.created ?? this.reserveCreated(1)[0];
 
     this.report(0.3, `Saving ${kind}…`);
+    const isEpub = extensionForMime(blob.type) === "epub";
+    let epubMeta: EpubMeta | null = null;
+    if (isEpub) {
+      try {
+        epubMeta = await extractEpubMeta(await blob.arrayBuffer());
+      } catch {
+        epubMeta = null;
+      }
+    }
+
     const attachment = await this.saveAttachment(blob);
     if (!attachment) return;
+
+    let epubCoverPath = "";
+    if (epubMeta?.cover) {
+      const coverBuf = new Uint8Array(epubMeta.cover.bytes.byteLength);
+      coverBuf.set(epubMeta.cover.bytes);
+      const coverBlob = new Blob([coverBuf], { type: epubMeta.cover.mime });
+      epubCoverPath = (await this.saveAttachment(coverBlob)) ?? "";
+    }
 
     this.report(0.7, "Creating clipping…");
     const stamp = todayStamp();
@@ -225,7 +245,8 @@ export class CaptureService {
     // Guarded rather than || chained: noteNameFor answers "Untitled clipping"
     // for an empty title, never "", so a fallback behind it would never run and
     // every paste would come out untitled.
-    const title = label.trim() ? noteNameFor(label, "") : `Pasted ${kind} ${stamp}`;
+    const preferredLabel = epubMeta?.title?.trim() || label.trim();
+    const title = preferredLabel ? noteNameFor(preferredLabel, "") : `Pasted ${kind} ${stamp}`;
     const grid = this.targetGrid();
     const clippings = normalizePath(this.folderForGrid(grid));
     if (!this.app.vault.getFolderByPath(clippings)) {
@@ -239,6 +260,12 @@ export class CaptureService {
         notePath,
         buildPastedImageNote(title, attachment, created, grid)
       );
+      if (epubCoverPath || epubMeta?.author) {
+        await this.app.fileManager.processFrontMatter(file, (fm: Record<string, unknown>) => {
+          if (epubCoverPath) fm.cover = epubCoverPath;
+          if (epubMeta?.author) fm.author = epubMeta.author;
+        });
+      }
       // Same as the link path: ingest alone leaves the grid unaware.
       await this.index.handleModify(file);
     } catch (error) {
