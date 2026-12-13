@@ -1,0 +1,274 @@
+import { FileView, Notice, TFile, WorkspaceLeaf, setIcon } from "obsidian";
+import "foliate-js/view.js";
+import { readEpubCfi } from "./core/reading";
+import type { ClippingIndex } from "./index-store";
+import type { ProgressTracker } from "./progress-tracker";
+
+export const VIEW_TYPE_EPUB = "content-hub-epub";
+
+interface FoliateTocItem {
+  label?: string;
+  href?: string;
+  subitems?: FoliateTocItem[];
+}
+
+interface FoliateRelocateDetail {
+  fraction?: number;
+  cfi?: string;
+  tocItem?: FoliateTocItem;
+}
+
+interface FoliateViewElement extends HTMLElement {
+  book?: {
+    metadata?: { title?: string | Record<string, string>; author?: unknown };
+    toc?: FoliateTocItem[];
+  };
+  open: (file: File) => Promise<void>;
+  init: (opts: { lastLocation?: string; showTextStart?: boolean }) => Promise<void>;
+  prev: (distance?: number) => Promise<void>;
+  next: (distance?: number) => Promise<void>;
+  goTo: (target: string | number) => Promise<void>;
+  close: () => void;
+  renderer?: HTMLElement & {
+    setStyles?: (css: string) => void;
+  };
+}
+
+/**
+ * Built-in EPUB reader tab inside Obsidian powered by foliate-js (Readest's engine).
+ * Saves exact CFI position and completion percentage straight to the linked clipping's
+ * YAML frontmatter so reading progress syncs across Mac and iPhone via Obsidian Sync.
+ */
+export class EpubReaderView extends FileView {
+  private foliate: FoliateViewElement | null = null;
+  private titleEl: HTMLElement | null = null;
+  private chapterEl: HTMLElement | null = null;
+  private pctEl: HTMLElement | null = null;
+  private barFillEl: HTMLElement | null = null;
+  private tocDrawer: HTMLElement | null = null;
+  private tocList: HTMLElement | null = null;
+  private stageEl: HTMLElement | null = null;
+  private fontSizePx = 17;
+  private clippingPath: string | null = null;
+  private tocOpen = false;
+
+  constructor(
+    leaf: WorkspaceLeaf,
+    private index: ClippingIndex,
+    private progressTracker: ProgressTracker
+  ) {
+    super(leaf);
+  }
+
+  getViewType(): string {
+    return VIEW_TYPE_EPUB;
+  }
+
+  getDisplayText(): string {
+    return this.file?.basename ?? "EPUB Reader";
+  }
+
+  getIcon(): string {
+    return "book-open";
+  }
+
+  canAcceptExtension(extension: string): boolean {
+    return extension.toLowerCase() === "epub";
+  }
+
+  async onOpen(): Promise<void> {
+    this.contentEl.empty();
+    this.contentEl.addClass("hub-epub-view");
+
+    // Top reader bar
+    const header = this.contentEl.createDiv({ cls: "hub-epub-bar" });
+    const left = header.createDiv({ cls: "hub-epub-bar-group" });
+    const tocBtn = left.createEl("button", { cls: "hub-epub-btn", attr: { "aria-label": "Table of contents" } });
+    setIcon(tocBtn, "list");
+    tocBtn.onclick = () => this.toggleToc();
+
+    const meta = left.createDiv({ cls: "hub-epub-meta" });
+    this.titleEl = meta.createDiv({ cls: "hub-epub-title", text: "EPUB Reader" });
+    this.chapterEl = meta.createDiv({ cls: "hub-epub-chapter", text: "" });
+
+    const right = header.createDiv({ cls: "hub-epub-bar-group" });
+    const smaller = right.createEl("button", { cls: "hub-epub-btn", text: "A-" });
+    smaller.onclick = () => this.adjustFont(-2);
+    const larger = right.createEl("button", { cls: "hub-epub-btn", text: "A+" });
+    larger.onclick = () => this.adjustFont(2);
+
+    const prevBtn = right.createEl("button", { cls: "hub-epub-btn", attr: { "aria-label": "Previous page" } });
+    setIcon(prevBtn, "chevron-left");
+    prevBtn.onclick = () => void this.foliate?.prev();
+
+    const nextBtn = right.createEl("button", { cls: "hub-epub-btn", attr: { "aria-label": "Next page" } });
+    setIcon(nextBtn, "chevron-right");
+    nextBtn.onclick = () => void this.foliate?.next();
+
+    this.pctEl = right.createSpan({ cls: "hub-epub-pct", text: "0%" });
+
+    // Slim progress strip
+    const bar = this.contentEl.createDiv({ cls: "hub-epub-progress" });
+    this.barFillEl = bar.createDiv({ cls: "hub-epub-progress-fill" });
+
+    // Body: TOC drawer + foliate-view stage
+    const body = this.contentEl.createDiv({ cls: "hub-epub-body" });
+    this.tocDrawer = body.createDiv({ cls: "hub-epub-toc" });
+    this.tocDrawer.createDiv({ cls: "hub-epub-toc-head", text: "Contents" });
+    this.tocList = this.tocDrawer.createDiv({ cls: "hub-epub-toc-list" });
+    this.stageEl = body.createDiv({ cls: "hub-epub-stage" });
+
+    this.registerDomEvent(this.contentEl, "keydown", (event: KeyboardEvent) => {
+      if (event.key === "ArrowLeft" || event.key === "PageUp") {
+        event.preventDefault();
+        void this.foliate?.prev();
+      } else if (event.key === "ArrowRight" || event.key === "PageDown" || event.key === " ") {
+        event.preventDefault();
+        void this.foliate?.next();
+      }
+    });
+  }
+
+  async onLoadFile(file: TFile): Promise<void> {
+    await super.onLoadFile(file);
+    this.closeBook();
+    if (!this.stageEl) return;
+
+    this.clippingPath = this.progressTracker.findClippingForAttachment(file.path);
+    const linkedRecord = this.clippingPath ? this.index.get(this.clippingPath) : null;
+    const savedCfi = linkedRecord ? readEpubCfi(linkedRecord) : this.readFallbackCfi(file.path);
+
+    if (this.titleEl) this.titleEl.setText(linkedRecord?.title || file.basename);
+    if (this.chapterEl) this.chapterEl.setText("Loading book...");
+
+    try {
+      const bytes = await this.app.vault.readBinary(file);
+      const bookFile = new File([bytes], file.name, { type: "application/epub+zip" });
+
+      const el = this.stageEl.doc.createElement("foliate-view") as FoliateViewElement;
+      el.className = "hub-foliate";
+      this.stageEl.empty();
+      this.stageEl.appendChild(el);
+      this.foliate = el;
+
+      el.addEventListener("relocate", (event: Event) => {
+        const detail = (event as CustomEvent<FoliateRelocateDetail>).detail;
+        this.onRelocate(file.path, detail);
+      });
+
+      el.addEventListener("load", () => this.applyReaderStyles());
+
+      await el.open(bookFile);
+      this.renderToc(el.book?.toc ?? []);
+
+      const rawTitle = el.book?.metadata?.title;
+      const resolvedTitle =
+        typeof rawTitle === "string"
+          ? rawTitle
+          : rawTitle && typeof rawTitle === "object"
+            ? Object.values(rawTitle)[0]
+            : file.basename;
+      if (this.titleEl && resolvedTitle) this.titleEl.setText(resolvedTitle);
+
+      await el.init({ lastLocation: savedCfi || undefined, showTextStart: !savedCfi });
+      this.applyReaderStyles();
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      new Notice(`Content Hub: could not open EPUB (${msg})`);
+      if (this.chapterEl) this.chapterEl.setText("Could not open this EPUB file.");
+    }
+  }
+
+  async onUnloadFile(file: TFile): Promise<void> {
+    this.closeBook();
+    await super.onUnloadFile(file);
+  }
+
+  async onClose(): Promise<void> {
+    this.closeBook();
+  }
+
+  private closeBook(): void {
+    try {
+      this.foliate?.close();
+    } catch {
+      // Safe teardown if book failed mid-open.
+    }
+    this.foliate?.remove();
+    this.foliate = null;
+  }
+
+  private toggleToc(): void {
+    this.tocOpen = !this.tocOpen;
+    this.tocDrawer?.toggleClass("is-open", this.tocOpen);
+  }
+
+  private adjustFont(delta: number): void {
+    this.fontSizePx = Math.max(12, Math.min(28, this.fontSizePx + delta));
+    this.applyReaderStyles();
+  }
+
+  private applyReaderStyles(): void {
+    const styles = getComputedStyle(this.contentEl.doc.body);
+    const fg = styles.getPropertyValue("--text-normal").trim() || "#1f2328";
+    const bg = styles.getPropertyValue("--background-primary").trim() || "#ffffff";
+    const link = styles.getPropertyValue("--text-accent").trim() || "#2563eb";
+    this.foliate?.renderer?.setStyles?.(`
+      :root { color-scheme: light dark; }
+      html, body {
+        color: ${fg} !important;
+        background: ${bg} !important;
+        font-size: ${this.fontSizePx}px !important;
+        line-height: 1.65 !important;
+      }
+      a { color: ${link} !important; }
+    `);
+  }
+
+  private renderToc(items: FoliateTocItem[], depth = 0): void {
+    if (!this.tocList) return;
+    if (depth === 0) this.tocList.empty();
+    for (const item of items) {
+      const row = this.tocList.createEl("button", {
+        cls: "hub-epub-toc-item",
+        text: item.label?.trim() || "Section",
+      });
+      row.style.paddingLeft = `${12 + depth * 14}px`;
+      row.onclick = () => {
+        if (item.href) void this.foliate?.goTo(item.href);
+        if (window.innerWidth < 720) this.toggleToc();
+      };
+      if (item.subitems?.length) this.renderToc(item.subitems, depth + 1);
+    }
+  }
+
+  private onRelocate(filePath: string, detail: FoliateRelocateDetail): void {
+    const fraction = Math.max(0, Math.min(1, detail.fraction ?? 0));
+    const pct = Math.round(fraction * 100);
+    if (this.pctEl) this.pctEl.setText(`${pct}%`);
+    if (this.barFillEl) this.barFillEl.style.width = `${pct}%`;
+    if (this.chapterEl) {
+      this.chapterEl.setText(detail.tocItem?.label?.trim() || "");
+    }
+    if (detail.cfi) this.saveFallbackCfi(filePath, detail.cfi);
+    if (this.clippingPath) {
+      this.progressTracker.recordProgress(this.clippingPath, fraction, detail.cfi);
+    }
+  }
+
+  private readFallbackCfi(filePath: string): string {
+    try {
+      return window.localStorage.getItem(`content-hub:epub-cfi:${filePath}`) ?? "";
+    } catch {
+      return "";
+    }
+  }
+
+  private saveFallbackCfi(filePath: string, cfi: string): void {
+    try {
+      window.localStorage.setItem(`content-hub:epub-cfi:${filePath}`, cfi);
+    } catch {
+      // Ignore private-mode storage errors.
+    }
+  }
+}

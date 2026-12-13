@@ -29,6 +29,8 @@ const MIME_BY_EXT: Record<string, string> = {
   webm: "video/webm",
   mkv: "video/x-matroska",
   avi: "video/x-msvideo",
+  pdf: "application/pdf",
+  epub: "application/epub+zip",
 };
 
 /** The MIME type for a path by its extension, or null for one the wall cannot take. */

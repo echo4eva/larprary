@@ -60,6 +60,9 @@ import { ConfirmSweepModal } from "./confirm";
 import { findOrphans, removeMedia, staleKeys } from "./sweep";
 import { GokoSettingTab } from "./settings-tab";
 import { GokoView, VIEW_TYPE_GRID } from "./view";
+import { NoteLinksService } from "./note-links-service";
+import { ProgressTracker } from "./progress-tracker";
+import { EpubReaderView, VIEW_TYPE_EPUB } from "./epub-view";
 
 export default class GokoPlugin extends Plugin {
   settings: GokoSettings = DEFAULT_SETTINGS;
@@ -69,6 +72,8 @@ export default class GokoPlugin extends Plugin {
   annotator!: AnnotateService;
   placement!: PlacementService;
   vision!: VisionService;
+  noteLinks!: NoteLinksService;
+  progressTracker!: ProgressTracker;
   /** What the bell on every open wall shows. The session's, never saved. */
   notifications = new NotificationCenter();
   private arrivals!: ArrivalCheck;
@@ -218,6 +223,9 @@ export default class GokoPlugin extends Plugin {
       this.annotator
     );
     this.arrivals = new ArrivalCheck(this, () => this.settings, this.index, this.vision, this.notifications);
+    this.noteLinks = new NoteLinksService(this.app, () => this.settings.clippingsFolder, this.index);
+    this.progressTracker = new ProgressTracker(this.app, this.index, () => this.settings.clippingsFolder);
+    this.register(() => this.progressTracker.dispose());
     // A re-clip of something already saved: the rules may have changed since
     // it was first kept, and either way the encounter is stamped so the
     // recently-updated order can carry it to the top.
@@ -254,6 +262,16 @@ export default class GokoPlugin extends Plugin {
       VIEW_TYPE_GRID,
       (leaf: WorkspaceLeaf) => new GokoView(leaf, this)
     );
+    this.registerView(
+      VIEW_TYPE_EPUB,
+      (leaf: WorkspaceLeaf) => new EpubReaderView(leaf, this.index, this.progressTracker)
+    );
+    this.registerExtensions(["epub"], VIEW_TYPE_EPUB);
+    this.registerEvent(
+      this.app.workspace.on("active-leaf-change", (leaf) => {
+        this.progressTracker.attachToLeaf(leaf);
+      })
+    );
     // obsidian://goko?url=… — the share-sheet route in. An iOS Shortcut
     // hands the shared link straight here, so clipping from another app
     // never touches the clipboard. Prose around the link is tolerated
@@ -285,14 +303,33 @@ export default class GokoPlugin extends Plugin {
     this.addSettingTab(new GokoSettingTab(this.app, this));
     installRepair(this);
 
-    this.addRibbonIcon(GOKO_ICON_ID, "Open Goko", () => {
+    this.addRibbonIcon(GOKO_ICON_ID, "Open Content Hub", () => {
       void this.activateView();
     });
 
     this.addCommand({
       id: "open",
-      name: "Open the wall",
+      name: "Open Content Hub",
       callback: () => void this.activateView(),
+    });
+
+    this.addCommand({
+      id: "toggle-view-mode",
+      name: "Toggle Table / Wall view",
+      checkCallback: (checking: boolean) => {
+        const view = this.app.workspace.getActiveViewOfType(GokoView);
+        if (!view) return false;
+        if (!checking) view.toggleViewMode();
+        return true;
+      },
+    });
+
+    this.addCommand({
+      id: "show-from-notes",
+      name: "Show links from notes",
+      callback: () => {
+        void this.activateView().then((view) => view?.showFromNotes());
+      },
     });
 
     // Registered as a command rather than left to the view's own key
@@ -441,6 +478,7 @@ export default class GokoPlugin extends Plugin {
       // closed is counted from the finished library.
       void this.syncRegistry().then(() => this.index.rebuild()).then(() => {
         this.arrivals.count();
+        void this.noteLinks.scanAll();
         // Archiving runs behind the grid, which is already showing remote
         // covers, and tiles swap to local files as they arrive. With
         // downloads off the pass still runs, for the previews of files
@@ -460,6 +498,7 @@ export default class GokoPlugin extends Plugin {
       this.app.vault.on("create", (f: TAbstractFile) => {
         if (!(f instanceof TFile)) return;
         void this.followMedia(f, null);
+        if (this.app.workspace.layoutReady) void this.noteLinks.onFileChanged(f);
         if (!admits(f.path)) return;
         const isNew = this.index.get(f.path) === undefined;
         // Read now, not once the note is indexed: by then the layout may be
@@ -478,7 +517,9 @@ export default class GokoPlugin extends Plugin {
     );
     this.registerEvent(
       this.app.vault.on("modify", (f: TAbstractFile) => {
-        if (!(f instanceof TFile) || !admits(f.path)) return;
+        if (!(f instanceof TFile)) return;
+        void this.noteLinks.onFileChanged(f);
+        if (!admits(f.path)) return;
         void this.index.handleModify(f).then(() => {
           // A note given a video, a GIF or a HEIC after it was written gets
           // its still now rather than on the next launch: see adoptEmbeds.
@@ -490,6 +531,7 @@ export default class GokoPlugin extends Plugin {
     this.registerEvent(
       this.app.vault.on("delete", (f: TAbstractFile) => {
         this.index.handleDelete(f.path);
+        this.noteLinks.onFileDeleted(f.path);
         if (f instanceof TFile) void this.followDeletedMedia(f);
       })
     );
@@ -497,6 +539,7 @@ export default class GokoPlugin extends Plugin {
       this.app.vault.on("rename", (f: TAbstractFile, oldPath: string) => {
         if (!(f instanceof TFile)) return;
         void this.followMedia(f, oldPath);
+        this.noteLinks.onFileRenamed(oldPath, f);
         if (!admits(oldPath)) return;
         void this.index.handleRename(f, oldPath).then(() => {
           // A note written elsewhere, where Obsidian puts a new one, and

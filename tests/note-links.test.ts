@@ -1,0 +1,46 @@
+import { describe, expect, it } from "vitest";
+import { aggregateNoteLinks, canonicalLinkKey, extractLinksFromMarkdown } from "../src/core/note-links";
+
+describe("From Notes external link extraction", () => {
+  it("extracts bare URLs, markdown links, and angle URLs while skipping code and frontmatter", () => {
+    const md = [
+      "---",
+      "source: https://ignored-frontmatter.example.com",
+      "---",
+      "",
+      "- Cool personal site: https://karl.blog/small-web.",
+      "- Read [Local-First Software](https://www.inkandswitch.com/local-first/) soon",
+      "- Direct <https://are.na/explore>",
+      "- Ignore inline code `https://code.example.com/skip`",
+      "- Ignore image ![photo](https://cdn.example.com/pic.png)",
+      "```ts",
+      "const u = 'https://fenced.example.com/skip';",
+      "```",
+    ].join("\n");
+
+    const hits = extractLinksFromMarkdown(md, "Daily/2026-12-12.md", 1000);
+    expect(hits.map((h) => h.url)).toEqual([
+      "https://karl.blog/small-web",
+      "https://www.inkandswitch.com/local-first/",
+      "https://are.na/explore",
+    ]);
+    expect(hits[0].context).toContain("Cool personal site:");
+    expect(hits[1].title).toBe("Local-First Software");
+    expect(hits[0].line).toBe(5);
+  });
+
+  it("deduplicates across notes, upgrades titles, and marks already-saved URLs", () => {
+    const a = extractLinksFromMarkdown("Check https://karl.blog/small-web", "Daily/2026-12-10.md", 100);
+    const b = extractLinksFromMarkdown("Love [Small Web](https://karl.blog/small-web/)", "Daily/2026-12-12.md", 200);
+    const saved = new Map<string, string>([
+      [canonicalLinkKey("https://karl.blog/small-web"), "Clippings/small-web.md"],
+    ]);
+
+    const entries = aggregateNoteLinks([...a, ...b], saved);
+    expect(entries).toHaveLength(1);
+    expect(entries[0].title).toBe("Small Web");
+    expect(entries[0].occurrences).toHaveLength(2);
+    expect(entries[0].occurrences[0].notePath).toBe("Daily/2026-12-12.md");
+    expect(entries[0].savedPath).toBe("Clippings/small-web.md");
+  });
+});

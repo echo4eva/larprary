@@ -1,0 +1,149 @@
+import { TFile, normalizePath } from "obsidian";
+import type { App } from "obsidian";
+import {
+  aggregateNoteLinks,
+  canonicalLinkKey,
+  extractLinksFromMarkdown,
+} from "./core/note-links";
+import type { NoteLinkEntry, RawNoteLink } from "./core/note-links";
+import type { ClippingIndex } from "./index-store";
+
+interface CachedNote {
+  mtime: number;
+  hits: RawNoteLink[];
+}
+
+/**
+ * Scans Markdown notes outside the clippings folder for external URLs
+ * (both bare pasted URLs and Markdown links) to power the virtual "From Notes" view.
+ */
+export class NoteLinksService {
+  private cache = new Map<string, CachedNote>();
+  private entries: NoteLinkEntry[] = [];
+  private listeners = new Set<() => void>();
+  private scanning = false;
+  private dirty = true;
+
+  constructor(
+    private app: App,
+    private clippingsFolder: () => string,
+    private index: ClippingIndex
+  ) {}
+
+  onChange(fn: () => void): () => void {
+    this.listeners.add(fn);
+    return () => this.listeners.delete(fn);
+  }
+
+  private emit(): void {
+    for (const fn of this.listeners) fn();
+  }
+
+  private isExcluded(path: string): boolean {
+    const folder = normalizePath(this.clippingsFolder()).replace(/\/+$/, "");
+    if (!folder) return false;
+    return path === folder || path.startsWith(`${folder}/`);
+  }
+
+  /** Current deduplicated links across notes, newest first. */
+  list(): NoteLinkEntry[] {
+    return this.entries;
+  }
+
+  /** Count of unsaved links currently discovered in notes. */
+  unsavedCount(): number {
+    let n = 0;
+    for (const e of this.entries) if (!e.savedPath) n++;
+    return n;
+  }
+
+  markDirty(): void {
+    this.dirty = true;
+  }
+
+  async ensureScanned(): Promise<NoteLinkEntry[]> {
+    if (!this.dirty && this.entries.length > 0) return this.entries;
+    await this.scanAll();
+    return this.entries;
+  }
+
+  async scanAll(): Promise<void> {
+    if (this.scanning) return;
+    this.scanning = true;
+    try {
+      const files = this.app.vault.getMarkdownFiles();
+      const seen = new Set<string>();
+
+      for (const file of files) {
+        if (this.isExcluded(file.path)) continue;
+        seen.add(file.path);
+        const prev = this.cache.get(file.path);
+        if (prev && prev.mtime === file.stat.mtime) continue;
+        try {
+          const content = await this.app.vault.cachedRead(file);
+          this.cache.set(file.path, {
+            mtime: file.stat.mtime,
+            hits: extractLinksFromMarkdown(content, file.path, file.stat.mtime),
+          });
+        } catch {
+          // Skip unreadable files without breaking the rest of the scan.
+        }
+      }
+
+      for (const path of [...this.cache.keys()]) {
+        if (!seen.has(path)) this.cache.delete(path);
+      }
+
+      this.rebuild();
+      this.dirty = false;
+      this.emit();
+    } finally {
+      this.scanning = false;
+    }
+  }
+
+  async onFileChanged(file: TFile): Promise<void> {
+    if (file.extension !== "md") return;
+    if (this.isExcluded(file.path)) {
+      // A clipping changed: re-evaluate savedPath badges without re-reading notes.
+      this.rebuild();
+      this.emit();
+      return;
+    }
+    try {
+      const content = await this.app.vault.cachedRead(file);
+      this.cache.set(file.path, {
+        mtime: file.stat.mtime,
+        hits: extractLinksFromMarkdown(content, file.path, file.stat.mtime),
+      });
+      this.rebuild();
+      this.emit();
+    } catch {
+      // Ignore transient read errors during sync.
+    }
+  }
+
+  onFileDeleted(path: string): void {
+    if (this.cache.delete(path)) {
+      this.rebuild();
+      this.emit();
+    }
+  }
+
+  onFileRenamed(oldPath: string, file: TFile): void {
+    this.cache.delete(oldPath);
+    void this.onFileChanged(file);
+  }
+
+  private rebuild(): void {
+    const savedByUrl = new Map<string, string>();
+    for (const rec of this.index.records()) {
+      if (rec.source) savedByUrl.set(canonicalLinkKey(rec.source), rec.path);
+    }
+    const allHits: RawNoteLink[] = [];
+    for (const cached of this.cache.values()) {
+      for (const hit of cached.hits) allHits.push(hit);
+    }
+    this.entries = aggregateNoteLinks(allHits, savedByUrl);
+  }
+}

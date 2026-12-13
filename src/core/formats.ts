@@ -25,6 +25,7 @@ const RENDERABLE_IMAGE = new Set(["png", "jpg", "jpeg", "jfif", "gif", "webp", "
  */
 const OPAQUE_IMAGE = new Set([
   "pdf",
+  "epub",
   "tif",
   "tiff",
   "heic",
@@ -172,6 +173,7 @@ const MIME_TO_EXT: Record<string, string> = {
   // Not a picture's MIME type, and the only format here that says so. See
   // OPAQUE_IMAGE above for why it is nonetheless in this table.
   "application/pdf": "pdf",
+  "application/epub+zip": "epub",
 };
 
 /**

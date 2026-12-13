@@ -37,6 +37,8 @@ export interface SidebarHandlers {
   onPick: (grid: string, folder?: string) => void;
   /** Show every clipping in the vault, filed or not. */
   onPickAll: () => void;
+  /** Show external links scanned from daily and regular notes. */
+  onPickFromNotes?: () => void;
   /** The grid's own menu, at the pointer: rename, icon, colour, delete. */
   onGridMenu: (grid: string, x: number, y: number) => void;
   /** A folder's own menu, at the pointer. */
@@ -66,6 +68,10 @@ export class Sidebar {
   private activeFolder: string | null = null;
   /** Whether the wall is showing the whole library rather than one grid. */
   private showingAll = false;
+  /** Whether the virtual "From Notes" link feed is active. */
+  private showingFromNotes = false;
+  /** Count of unsaved external links discovered in daily and regular notes. */
+  private fromNotesCount = 0;
   /**
    * Whether a search is narrowing the wall. The counts are then counts of
    * matches, and a row with none is dimmed rather than dropped: it is still
@@ -139,13 +145,16 @@ export class Sidebar {
     active: string,
     folder: string | null,
     all: boolean,
-    searching = false
+    searching = false,
+    fromNotes: { active?: boolean; count?: number } = {}
   ): void {
     this.model = model;
     this.active = active;
     this.activeFolder = folder;
     this.showingAll = all;
     this.searching = searching;
+    this.showingFromNotes = Boolean(fromNotes.active);
+    this.fromNotesCount = fromNotes.count ?? this.fromNotesCount;
     this.apply();
   }
 
@@ -251,6 +260,7 @@ export class Sidebar {
     // onto what it is for.
     this.libraryRow(model.all.count);
     this.row(model.home, { home: true });
+    if (this.handlers.onPickFromNotes) this.fromNotesRow(this.fromNotesCount);
 
     this.list.createDiv({ cls: "goko-sidebar-rule" });
 
@@ -319,7 +329,7 @@ export class Sidebar {
   /** Every clipping in the vault. Not a grid: nothing is filed into it. */
   private libraryRow(count: number): void {
     const row = this.list.createEl("button", { cls: "goko-sidebar-row is-system" });
-    if (this.showingAll) row.addClass("is-on");
+    if (this.showingAll && !this.showingFromNotes) row.addClass("is-on");
     const glyph = row.createSpan({ cls: "goko-sidebar-glyph" });
     setIcon(glyph, "book-open");
     row.createSpan({ cls: "goko-sidebar-name", text: "Library" });
@@ -331,6 +341,20 @@ export class Sidebar {
     };
   }
 
+  /** Virtual feed of external URLs found across daily and regular notes. */
+  private fromNotesRow(count: number): void {
+    const row = this.list.createEl("button", { cls: "goko-sidebar-row is-system" });
+    if (this.showingFromNotes) row.addClass("is-on");
+    const glyph = row.createSpan({ cls: "goko-sidebar-glyph" });
+    setIcon(glyph, "link");
+    row.createSpan({ cls: "goko-sidebar-name", text: "From Notes" });
+    row.createSpan({ cls: "goko-sidebar-count", text: count > 0 ? String(count) : "" });
+    row.onclick = (event) => {
+      event.stopPropagation();
+      this.handlers.onPickFromNotes?.();
+    };
+  }
+
   private caption(text: string): void {
     this.list.createDiv({ cls: "goko-sidebar-caption", text });
   }
@@ -339,7 +363,7 @@ export class Sidebar {
     const name = entry.grid.name;
     const row = this.list.createEl("button", { cls: "goko-sidebar-row" });
     row.dataset.grid = name;
-    if (name === this.active && !this.activeFolder && !this.showingAll) row.addClass("is-on");
+    if (name === this.active && !this.activeFolder && !this.showingAll && !this.showingFromNotes) row.addClass("is-on");
     if (entry.smart) row.addClass("is-smart");
     if (options.home) row.addClass("is-system");
 
@@ -404,7 +428,7 @@ export class Sidebar {
       const sub = this.list.createEl("button", { cls: "goko-sidebar-row is-folder" });
       sub.dataset.grid = name;
       sub.dataset.folder = held.folder.name;
-      if (name === this.active && held.folder.name === this.activeFolder && !this.showingAll) {
+      if (name === this.active && held.folder.name === this.activeFolder && !this.showingAll && !this.showingFromNotes) {
         sub.addClass("is-on");
       }
       // The elbow that says this row belongs to the one above it. A span

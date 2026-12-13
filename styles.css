@@ -6002,3 +6002,759 @@ body.is-mobile .goko-actionbar button.goko-bar-button {
   color: var(--text-faint);
   text-align: center;
 }
+
+
+/* ==========================================================================
+   Content Hub (Goko Fork): Zotero Compact Table, Completion, and EPUB Reader
+   ========================================================================== */
+
+.goko-view.is-hub-table .goko-viewport,
+.goko-view.is-hub-table .goko-dock,
+.goko-view.is-hub-table .goko-wall-empty,
+.goko-view.is-hub-table .goko-search-empty {
+  display: none !important;
+}
+
+.hub-wall-toggle {
+  display: none;
+  position: absolute;
+  top: 12px;
+  right: calc(var(--goko-inspector-w, 0px) + 14px);
+  z-index: 30;
+  padding: 5px 12px;
+  font-size: 12px;
+  font-weight: 600;
+  border-radius: 6px;
+  border: 1px solid var(--background-modifier-border);
+  background: var(--background-primary);
+  color: var(--text-normal);
+  box-shadow: var(--shadow-s);
+  cursor: pointer;
+}
+
+.hub-wall-toggle.is-showing {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.hub-table-root {
+  display: none;
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: var(--goko-sidebar-w, 0px);
+  right: var(--goko-inspector-w, 0px);
+  flex-direction: column;
+  background: var(--background-primary);
+  color: var(--text-normal);
+  z-index: 12;
+  overflow: hidden;
+  transition: left 180ms ease, right 220ms ease;
+}
+
+.hub-table-root.is-showing {
+  display: flex;
+}
+
+.hub-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  padding: 8px 14px;
+  border-bottom: 1px solid var(--background-modifier-border);
+  background: var(--background-secondary);
+  flex-shrink: 0;
+}
+
+.hub-toolbar-left {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  min-width: 0;
+}
+
+.hub-toolbar-heading {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--text-normal);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.hub-toolbar-count {
+  font-size: 12px;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.hub-toolbar-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.hub-search-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.hub-search-icon {
+  position: absolute;
+  left: 8px;
+  display: inline-flex;
+  color: var(--text-muted);
+  pointer-events: none;
+}
+
+.hub-search-icon svg {
+  width: 13px;
+  height: 13px;
+}
+
+.hub-search-input {
+  height: 28px;
+  width: 210px;
+  padding: 0 10px 0 28px !important;
+  font-size: 12px !important;
+  border-radius: 5px;
+  border: 1px solid var(--background-modifier-border);
+  background: var(--background-primary);
+  color: var(--text-normal);
+}
+
+.hub-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 28px;
+  padding: 0 10px;
+  font-size: 12px;
+  font-weight: 600;
+  border-radius: 5px;
+  border: 1px solid var(--background-modifier-border);
+  background: var(--background-primary);
+  color: var(--text-normal);
+  cursor: pointer;
+}
+
+.hub-btn-primary {
+  background: var(--interactive-accent);
+  color: var(--text-on-accent);
+  border-color: transparent;
+}
+
+.hub-btn-icon {
+  display: inline-flex;
+}
+
+.hub-btn-icon svg {
+  width: 13px;
+  height: 13px;
+}
+
+.hub-seg {
+  display: inline-flex;
+  border: 1px solid var(--background-modifier-border);
+  border-radius: 5px;
+  overflow: hidden;
+  background: var(--background-primary);
+}
+
+.hub-seg-btn {
+  height: 26px;
+  padding: 0 10px;
+  font-size: 12px;
+  font-weight: 500;
+  border: none;
+  border-radius: 0;
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+  box-shadow: none;
+}
+
+.hub-seg-btn.is-active {
+  background: var(--interactive-accent);
+  color: var(--text-on-accent);
+  font-weight: 600;
+}
+
+.hub-status-bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 14px;
+  border-bottom: 1px solid var(--background-modifier-border);
+  background: var(--background-primary);
+  overflow-x: auto;
+  flex-shrink: 0;
+}
+
+.hub-filter-pill {
+  height: 24px;
+  padding: 0 10px;
+  font-size: 11px;
+  font-weight: 500;
+  border-radius: 12px;
+  border: 1px solid var(--background-modifier-border);
+  background: var(--background-secondary);
+  color: var(--text-muted);
+  cursor: pointer;
+  white-space: nowrap;
+  box-shadow: none;
+}
+
+.hub-filter-pill.is-active {
+  background: var(--interactive-accent);
+  color: var(--text-on-accent);
+  border-color: transparent;
+  font-weight: 600;
+}
+
+.hub-filter-right {
+  margin-left: auto;
+}
+
+.hub-table-scroller {
+  flex: 1;
+  overflow-y: auto;
+  overflow-x: auto;
+}
+
+.hub-table {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+  font-size: 13px;
+}
+
+.hub-th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  text-align: left;
+  padding: 7px 10px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-muted);
+  background: var(--background-secondary);
+  border-bottom: 1px solid var(--background-modifier-border);
+  cursor: pointer;
+  user-select: none;
+  white-space: nowrap;
+}
+
+.hub-th.is-sorted {
+  color: var(--text-normal);
+}
+
+.hub-col-title { width: 44%; }
+.hub-col-source { width: 16%; }
+.hub-col-tags { width: 15%; }
+.hub-col-progress { width: 15%; }
+.hub-col-added { width: 10%; }
+.hub-col-note { width: 22%; }
+.hub-col-action { width: 14%; }
+
+.hub-row {
+  height: 34px;
+  border-bottom: 1px solid var(--background-modifier-border);
+  cursor: pointer;
+}
+
+.hub-row:hover {
+  background: var(--background-modifier-hover);
+}
+
+.hub-row.is-selected {
+  background: color-mix(in srgb, var(--interactive-accent) 14%, transparent);
+}
+
+.hub-row td {
+  padding: 5px 10px;
+  vertical-align: middle;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.hub-title-cell {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.hub-kind-icon {
+  display: inline-flex;
+  flex-shrink: 0;
+  color: var(--text-muted);
+}
+
+.hub-kind-icon svg {
+  width: 14px;
+  height: 14px;
+}
+
+.hub-kind-icon.is-epub { color: var(--color-purple, #8b5cf6); }
+.hub-kind-icon.is-pdf { color: var(--color-red, #ef4444); }
+.hub-kind-icon.is-web { color: var(--text-accent); }
+.hub-kind-icon.is-video { color: var(--color-orange, #f97316); }
+
+.hub-title-stack {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.hub-title-text {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 500;
+  color: var(--text-normal);
+}
+
+.hub-mobile-sub {
+  display: none;
+  font-size: 11px;
+  color: var(--text-muted);
+  margin-top: 2px;
+}
+
+.hub-open-btn {
+  flex-shrink: 0;
+  height: 22px;
+  padding: 0 8px;
+  font-size: 11px;
+  font-weight: 600;
+  border-radius: 4px;
+  border: 1px solid var(--text-accent);
+  background: var(--background-primary);
+  color: var(--text-accent);
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity 120ms ease;
+  box-shadow: none;
+}
+
+.hub-row:hover .hub-open-btn,
+.hub-row.is-selected .hub-open-btn,
+.hub-open-btn:focus-visible {
+  opacity: 1;
+}
+
+.hub-source-text,
+.hub-added-text {
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.hub-tags-wrap {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  overflow: hidden;
+}
+
+.hub-tag-chip {
+  font-size: 11px;
+  padding: 1px 6px;
+  border-radius: 10px;
+  background: var(--background-secondary);
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.hub-tag-more {
+  font-size: 10px;
+  color: var(--text-faint);
+}
+
+.hub-progress-cell {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.hub-progress-track {
+  width: 44px;
+  height: 5px;
+  border-radius: 3px;
+  background: var(--background-modifier-border);
+  overflow: hidden;
+  flex-shrink: 0;
+}
+
+.hub-progress-fill {
+  height: 100%;
+  border-radius: 3px;
+  background: var(--text-muted);
+}
+
+.hub-progress-fill.is-amber { background: #d97706; }
+.hub-progress-fill.is-green { background: #16a34a; }
+
+.hub-status-pill {
+  height: 20px;
+  min-width: 52px;
+  padding: 0 8px;
+  font-size: 11px;
+  font-weight: 600;
+  border-radius: 10px;
+  border: 1px solid var(--background-modifier-border);
+  background: var(--background-secondary);
+  color: var(--text-muted);
+  cursor: pointer;
+  box-shadow: none;
+}
+
+.hub-status-pill.is-amber {
+  background: rgba(217, 119, 6, 0.14);
+  border-color: rgba(217, 119, 6, 0.35);
+  color: #d97706;
+}
+
+.hub-status-pill.is-green {
+  background: rgba(22, 163, 74, 0.14);
+  border-color: rgba(22, 163, 74, 0.35);
+  color: #16a34a;
+}
+
+.hub-notelink-title {
+  display: block;
+  max-width: 100%;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--text-accent);
+  font-size: 13px;
+  font-weight: 500;
+  text-align: left;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+  box-shadow: none;
+}
+
+.hub-notelink-title:hover {
+  text-decoration: underline;
+}
+
+.hub-notelink-ctx {
+  font-size: 11px;
+  color: var(--text-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.hub-note-jump {
+  max-width: 100%;
+  height: 22px;
+  padding: 0 8px;
+  font-size: 11px;
+  border-radius: 4px;
+  border: 1px solid var(--background-modifier-border);
+  background: var(--background-secondary);
+  color: var(--text-normal);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+  box-shadow: none;
+}
+
+.hub-save-btn {
+  height: 22px;
+  padding: 0 10px;
+  font-size: 11px;
+  font-weight: 600;
+  border-radius: 4px;
+  border: 1px solid var(--interactive-accent);
+  background: transparent;
+  color: var(--interactive-accent);
+  cursor: pointer;
+  box-shadow: none;
+}
+
+.hub-save-btn:hover {
+  background: var(--interactive-accent);
+  color: var(--text-on-accent);
+}
+
+.hub-empty {
+  padding: 56px 24px;
+  text-align: center;
+}
+
+.hub-empty-title {
+  font-size: 15px;
+  font-weight: 600;
+  margin-bottom: 6px;
+}
+
+.hub-empty-hint {
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+/* Inspector completion & progress controls */
+.hub-inspector-reading {
+  margin: 10px 0 12px;
+  padding: 10px;
+  border-radius: 6px;
+  border: 1px solid var(--background-modifier-border);
+  background: var(--background-primary);
+}
+
+.hub-inspector-section-label {
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-muted);
+  margin-bottom: 6px;
+}
+
+.hub-inspector-pills {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 4px;
+}
+
+.hub-inspector-pill {
+  height: 24px;
+  padding: 0 4px;
+  font-size: 11px;
+  font-weight: 500;
+  border-radius: 12px;
+  border: 1px solid var(--background-modifier-border);
+  background: var(--background-secondary);
+  color: var(--text-muted);
+  cursor: pointer;
+  box-shadow: none;
+}
+
+.hub-inspector-pill.is-active {
+  background: var(--interactive-accent);
+  color: var(--text-on-accent);
+  border-color: transparent;
+  font-weight: 600;
+}
+
+.hub-inspector-progress {
+  margin-top: 10px;
+}
+
+.hub-inspector-progress-head {
+  display: flex;
+  justify-content: space-between;
+  font-size: 11px;
+  color: var(--text-muted);
+  margin-bottom: 4px;
+}
+
+.hub-inspector-progress-pct {
+  font-weight: 600;
+  color: var(--text-normal);
+}
+
+.hub-inspector-slider {
+  width: 100%;
+  margin: 0;
+}
+
+/* Built-in foliate-js EPUB Reader View */
+.hub-epub-view {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  padding: 0 !important;
+  overflow: hidden;
+  background: var(--background-primary);
+}
+
+.hub-epub-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--background-modifier-border);
+  background: var(--background-secondary);
+  flex-shrink: 0;
+}
+
+.hub-epub-bar-group {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.hub-epub-meta {
+  min-width: 0;
+}
+
+.hub-epub-title {
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.hub-epub-chapter {
+  font-size: 11px;
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.hub-epub-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 26px;
+  min-width: 28px;
+  padding: 0 7px;
+  font-size: 11px;
+  font-weight: 600;
+  border-radius: 5px;
+  border: 1px solid var(--background-modifier-border);
+  background: var(--background-primary);
+  color: var(--text-normal);
+  cursor: pointer;
+  box-shadow: none;
+}
+
+.hub-epub-pct {
+  font-size: 12px;
+  font-weight: 600;
+  min-width: 36px;
+  text-align: right;
+  color: var(--text-muted);
+}
+
+.hub-epub-progress {
+  height: 3px;
+  width: 100%;
+  background: var(--background-modifier-border);
+  flex-shrink: 0;
+}
+
+.hub-epub-progress-fill {
+  height: 100%;
+  width: 0%;
+  background: var(--interactive-accent);
+  transition: width 150ms ease;
+}
+
+.hub-epub-body {
+  position: relative;
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.hub-epub-toc {
+  display: none;
+  width: 240px;
+  flex-shrink: 0;
+  border-right: 1px solid var(--background-modifier-border);
+  background: var(--background-secondary);
+  overflow-y: auto;
+  padding: 10px 6px;
+}
+
+.hub-epub-toc.is-open {
+  display: block;
+}
+
+.hub-epub-toc-head {
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  color: var(--text-muted);
+  padding: 4px 10px 8px;
+}
+
+.hub-epub-toc-item {
+  display: block;
+  width: 100%;
+  text-align: left;
+  padding: 6px 10px;
+  font-size: 12px;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--text-normal);
+  cursor: pointer;
+  box-shadow: none;
+}
+
+.hub-epub-toc-item:hover {
+  background: var(--background-modifier-hover);
+}
+
+.hub-epub-stage {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  overflow: hidden;
+}
+
+.hub-foliate {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+/* Mobile 390px layout (D8): 2-line compact rows + slide-up sheet */
+@media (max-width: 640px) {
+  .hub-search-input {
+    width: 140px;
+  }
+
+  .hub-table thead,
+  .hub-col-source,
+  .hub-col-tags,
+  .hub-col-progress,
+  .hub-col-added {
+    display: none;
+  }
+
+  .hub-col-title {
+    width: 100%;
+  }
+
+  .hub-row {
+    height: auto;
+  }
+
+  .hub-row td {
+    padding: 9px 12px;
+  }
+
+  .hub-mobile-sub {
+    display: block;
+  }
+
+  .hub-mobile-status.is-amber { color: #d97706; font-weight: 600; }
+  .hub-mobile-status.is-green { color: #16a34a; font-weight: 600; }
+
+  .hub-open-btn {
+    opacity: 1;
+  }
+}

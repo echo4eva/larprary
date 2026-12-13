@@ -41,6 +41,9 @@ import {
 } from "./grid-sheets";
 import { DetailView } from "./detail";
 import { Inspector } from "./inspector";
+import { HubTableView } from "./table-view";
+import { openHubItem, openInWebViewer, openNoteAtLine } from "./reader-router";
+import type { ReadingStatus } from "./core/reading";
 import { placesFor } from "./core/places";
 import { classifyDrop, describeSkipped, titleForDropped, wantsDrop } from "./core/drop";
 import { isCoverType } from "./core/cover-drop";
@@ -261,6 +264,12 @@ export class GokoView extends ItemView {
   private spaceBar: SpaceBar | null = null;
   private sidebar: Sidebar | null = null;
   private inspector: Inspector | null = null;
+  private tableView: HubTableView | null = null;
+  private wallModePill: HTMLElement | null = null;
+  private showingFromNotes = false;
+  private tableSelectedId: string | null = null;
+  private tableModels: TileModel[] = [];
+  private unsubNoteLinks: (() => void) | null = null;
   /**
    * The strip at the foot of the wall that holds both bars.
    *
@@ -620,6 +629,7 @@ export class GokoView extends ItemView {
       this.contentEl,
       {
         onPick: (grid, folder) => {
+          this.showingFromNotes = false;
           // Picking the grid you are already on, from inside one of its
           // folders, means "show me the grid whole" — activate() returns
           // early when the name has not changed, so the folder has to be
@@ -635,6 +645,7 @@ export class GokoView extends ItemView {
           if (staying && !folder && this.search) this.grid?.resetView(false);
         },
         onPickAll: () => this.showLibrary(),
+        onPickFromNotes: () => this.showFromNotes(),
         onGridMenu: (grid, x, y) => this.openRailGridMenu(grid, x, y),
         onFolderMenu: (grid, folder, x, y) => this.openRailFolderMenu(grid, folder, x, y),
         onCreateGrid: (name) => this.createGridNamed(name),
@@ -656,6 +667,25 @@ export class GokoView extends ItemView {
       this.contentEl,
       {
         onOpen: (id) => this.grid?.openTile(id),
+        onReadInObsidian: (id) => {
+          const model = this.findModel(id);
+          if (model) {
+            void openHubItem(this.app, model, this.plugin.archiver.cache, {
+              preferWebViewer: this.plugin.settings.openWebInViewer,
+              openLightbox: (tid) => this.grid?.openTile(tid),
+            });
+          }
+        },
+        onOpenExternal: (id) => {
+          const model = this.findModel(id);
+          if (model) {
+            void openHubItem(this.app, model, this.plugin.archiver.cache, {
+              preferWebViewer: false,
+              externalBrowser: true,
+            });
+          }
+        },
+        onSetReading: (id, status, progress) => void this.setReadingState(id, status, progress),
         onOpenNote: (id) => this.openNote(id),
         onReveal: (id) => this.revealFirstFile(id),
         onDelete: (ids) => this.confirmDelete(ids),
@@ -664,7 +694,12 @@ export class GokoView extends ItemView {
         onEditText: (id, key, value) => void this.setProperty(id, key, value ? [value] : []),
         onMoveToGrid: (ids, x, y) => this.menu?.open(this.gridMoveRows(ids), x, y),
         onMoveToFolder: (ids, x, y) => this.menu?.open(this.folderMoveRows(ids), x, y),
-        onClear: () => this.grid?.clearSelection(),
+        onClear: () => {
+          this.tableSelectedId = null;
+          this.tableView?.setSelected(null);
+          this.grid?.clearSelection();
+          this.inspector?.show([]);
+        },
         onResize: (width) => {
           this.plugin.settings.inspectorWidth = width;
           void this.plugin.saveSettings();
@@ -680,6 +715,70 @@ export class GokoView extends ItemView {
       this.plugin.settings.inspectorWidth
     );
     this.inspector.setHidden(this.plugin.settings.inspectorHidden || this.sheetMode());
+
+    this.tableView = new HubTableView(this.contentEl, {
+      onSelect: (id) => {
+        this.tableSelectedId = id;
+        const model = id ? this.findModel(id) : null;
+        this.inspector?.show(model ? [model] : []);
+      },
+      onOpen: (model, opts) => {
+        void openHubItem(this.app, model, this.plugin.archiver.cache, {
+          preferWebViewer: this.plugin.settings.openWebInViewer,
+          preferMarkdown: opts?.preferMarkdown,
+          externalBrowser: opts?.externalBrowser,
+          openLightbox: (tid) => this.grid?.openTile(tid),
+        });
+      },
+      onCycleStatus: (id, next) => {
+        const pct = next === "done" ? 100 : next === "unread" || next === "reference" ? 0 : undefined;
+        void this.setReadingState(id, next, pct);
+      },
+      onContextMenu: (id, x, y) => {
+        this.edited.clear();
+        this.vocabularies.clear();
+        this.menu?.open(this.menuItems([id]), x, y, () => this.menuItems([id]));
+      },
+      onSwitchMode: (mode) => this.setViewMode(mode),
+      onClipClipboard: () => void this.plugin.clipFromClipboard(),
+      onSearch: (query) => this.onQuery(query),
+      onOpenNoteLinkUrl: (url, external) => {
+        if (external || !this.plugin.settings.openWebInViewer) {
+          window.open(url, "_blank", "noopener");
+        } else {
+          void openInWebViewer(this.app, url).then((ok) => {
+            if (!ok) window.open(url, "_blank", "noopener");
+          });
+        }
+      },
+      onJumpToNote: (notePath, line) => void openNoteAtLine(this.app, notePath, line),
+      onSaveNoteLink: (url) => {
+        void this.plugin.capture.capture(url).then(() => {
+          void this.plugin.noteLinks.scanAll();
+        });
+      },
+      onSelectSavedClipping: (clippingPath) => {
+        this.showingFromNotes = false;
+        this.showAll = true;
+        this.tableSelectedId = clippingPath;
+        this.refresh({ replace: true });
+      },
+      onRefreshNotes: () => void this.plugin.noteLinks.scanAll(),
+    });
+
+    // Quick floating button to switch from Wall view back to Zotero Table view.
+    this.wallModePill = this.contentEl.createEl("button", {
+      cls: "hub-wall-toggle",
+      text: "Table view",
+    });
+    this.wallModePill.onclick = () => this.setViewMode("table");
+
+    this.unsubNoteLinks = this.plugin.noteLinks.onChange(() => {
+      if (this.showingFromNotes) {
+        this.tableView?.showNoteLinks(this.plugin.noteLinks.list());
+      }
+      this.paintSidebar(this.paintedTiles);
+    });
     this.watchBottomInset();
 
     /*
@@ -1463,6 +1562,12 @@ export class GokoView extends ItemView {
     this.progress = null;
     this.actionBar?.destroy();
     this.actionBar = null;
+    this.unsubNoteLinks?.();
+    this.unsubNoteLinks = null;
+    this.tableView?.root.remove();
+    this.tableView = null;
+    this.wallModePill?.remove();
+    this.wallModePill = null;
     this.inspector?.destroy();
     this.inspector = null;
     this.ruleStrip?.destroy();
@@ -2370,12 +2475,47 @@ export class GokoView extends ItemView {
       )
     );
 
-    // The panel is showing a copy of these records taken when the selection
-    // was made, so it is handed the fresh ones for the reason the detail
-    // overlay is: a summary or a tag written since — by the model, by a rule,
-    // by hand in the note — is on the wall behind it now. After setTiles and
-    // not before, or it would be given the wall as it was.
-    this.inspector?.show(this.grid?.selectedTiles() ?? []);
+    // Build unified table model list (loose items + folder items in the active view, deduped).
+    const seenIds = new Set<string>();
+    const combined: TileModel[] = [];
+    for (const t of shown) {
+      if (!seenIds.has(t.id)) {
+        seenIds.add(t.id);
+        combined.push(t);
+      }
+    }
+    for (const f of folders) {
+      for (const m of f.members) {
+        if (!seenIds.has(m.id)) {
+          seenIds.add(m.id);
+          combined.push(m);
+        }
+      }
+    }
+    this.tableModels = combined;
+    this.syncViewMode();
+
+    const useTable = this.showingFromNotes || this.plugin.settings.viewMode === "table";
+    if (this.showingFromNotes) {
+      this.tableView?.showNoteLinks(this.plugin.noteLinks.list());
+      this.inspector?.show([]);
+    } else if (useTable) {
+      const heading = this.showAll
+        ? "Library"
+        : this.openFolder
+          ? `${this.activeGrid().name} / ${this.openFolder}`
+          : this.activeGrid().name;
+      this.tableView?.showClippings(heading, combined, this.tableSelectedId);
+      const selected = this.tableSelectedId ? this.findModel(this.tableSelectedId) : null;
+      this.inspector?.show(selected ? [selected] : []);
+    } else {
+      // The panel is showing a copy of these records taken when the selection
+      // was made, so it is handed the fresh ones for the reason the detail
+      // overlay is: a summary or a tag written since — by the model, by a rule,
+      // by hand in the note — is on the wall behind it now. After setTiles and
+      // not before, or it would be given the wall as it was.
+      this.inspector?.show(this.grid?.selectedTiles() ?? []);
+    }
     // The same list, so a filter narrows both and neither can drift.
   }
 
@@ -3497,7 +3637,14 @@ export class GokoView extends ItemView {
       // Typed from everything in scope, never from the matches alone.
       defs: this.allDefs(tiles),
     });
-    this.sidebar.paint(model, this.activeGrid().name, this.openFolder, this.showAll, this.search !== null);
+    this.sidebar.paint(
+      model,
+      this.activeGrid().name,
+      this.openFolder,
+      this.showAll,
+      this.search !== null,
+      { active: this.showingFromNotes, count: this.plugin.noteLinks.unsavedCount() }
+    );
   }
 
   /**
@@ -3582,7 +3729,9 @@ export class GokoView extends ItemView {
    * land, since the wall is not a place.
    */
   private showLibrary(): void {
-    if (this.showAll) return;
+    const wasFromNotes = this.showingFromNotes;
+    this.showingFromNotes = false;
+    if (this.showAll && !wasFromNotes) return;
     this.noteMoved();
     this.showAll = true;
     this.grid?.clearSelection();
@@ -3591,6 +3740,72 @@ export class GokoView extends ItemView {
     this.spaceBar?.setFolder(null);
     this.refresh({ replace: true });
     this.grid?.resetView(false);
+  }
+
+  /** Switches to the virtual "From Notes" feed of external links pasted in daily notes. */
+  showFromNotes(): void {
+    this.showingFromNotes = true;
+    this.tableSelectedId = null;
+    this.inspector?.show([]);
+    this.syncViewMode();
+    this.tableView?.showNoteLinks(this.plugin.noteLinks.list());
+    this.paintSidebar(this.paintedTiles);
+    void this.plugin.noteLinks.ensureScanned().then((entries) => {
+      if (this.showingFromNotes) this.tableView?.showNoteLinks(entries);
+    });
+  }
+
+  /** Switches between Zotero compact Table mode and Goko Masonry Wall mode. */
+  setViewMode(mode: "table" | "wall"): void {
+    this.showingFromNotes = false;
+    if (this.plugin.settings.viewMode !== mode) {
+      this.plugin.settings.viewMode = mode;
+      void this.plugin.saveSettings();
+    }
+    this.syncViewMode();
+    this.refresh({ replace: true });
+    if (mode === "wall") this.grid?.relayout();
+  }
+
+  toggleViewMode(): void {
+    this.setViewMode(this.plugin.settings.viewMode === "table" ? "wall" : "table");
+  }
+
+  private syncViewMode(): void {
+    const tableActive = this.showingFromNotes || this.plugin.settings.viewMode === "table";
+    this.contentEl.toggleClass("is-hub-table", tableActive);
+    this.tableView?.setVisible(tableActive);
+    this.wallModePill?.toggleClass("is-showing", !tableActive);
+  }
+
+  private findModel(id: string): TileModel | null {
+    return (
+      this.tableModels.find((m) => m.id === id) ??
+      this.shownTiles.find((m) => m.id === id) ??
+      this.paintedTiles.find((m) => m.id === id) ??
+      null
+    );
+  }
+
+  private async setReadingState(
+    id: string,
+    status: ReadingStatus,
+    progress?: number
+  ): Promise<void> {
+    const file = this.app.vault.getAbstractFileByPath(normalizePath(id));
+    if (!(file instanceof TFile)) return;
+    try {
+      await this.app.fileManager.processFrontMatter(file, (fm: Record<string, unknown>) => {
+        fm.status = status;
+        if (progress !== undefined) fm.progress = Math.max(0, Math.min(100, Math.round(progress)));
+        else if (status === "done") fm.progress = 100;
+        else if (status === "unread" || status === "reference") fm.progress = 0;
+      });
+      await this.plugin.index.handleModify(file);
+      this.refresh({ replace: true });
+    } catch {
+      new Notice("Content Hub: could not update reading status");
+    }
   }
 
   private toggleSidebar(): void {

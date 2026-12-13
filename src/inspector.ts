@@ -18,6 +18,8 @@ import { startsMuted } from "./core/video-sound";
 import type { TileModel } from "./core/tile";
 import { attachTip } from "./core/tip";
 import { watchedOnYoutube } from "./core/youtube";
+import { readProgress, readStatus } from "./core/reading";
+import type { ReadingStatus } from "./core/reading";
 
 /**
  * The panel down the right of the wall: what the selected card is, and every
@@ -47,6 +49,12 @@ import { watchedOnYoutube } from "./core/youtube";
 export interface InspectorHandlers {
   /** The full screen, for the one card the button belongs to. */
   onOpen: (id: string) => void;
+  /** Open the item inside Obsidian's unified reader (Web Viewer, PDF, EPUB, Markdown). */
+  onReadInObsidian?: (id: string) => void;
+  /** Open the item's source URL in the external system browser. */
+  onOpenExternal?: (id: string) => void;
+  /** Update reading completion status and/or progress % in frontmatter. */
+  onSetReading?: (id: string, status: ReadingStatus, progress?: number) => void;
   /** The clipping's note, opened in Obsidian. */
   onOpenNote: (id: string) => void;
   /** The clipping's first file, shown in the system file manager. */
@@ -228,6 +236,7 @@ export class Inspector {
     this.paintHead([model]);
     this.paintPreview(model);
     this.paintBar([model]);
+    if (this.handlers.onSetReading) this.paintReading(model);
 
     const meta = this.body.createDiv({ cls: "goko-inspector-meta" });
     paintCardMeta(
@@ -286,8 +295,9 @@ export class Inspector {
 
     const preview = pictureOf(model);
     if (!preview) {
-      const glyph = frame.createSpan({ cls: "goko-inspector-noframe" });
-      setIcon(glyph, model.kind === "video" ? "play" : "file-text");
+      // Auto-collapse preview block when the item has no cover image so notes sit near the top.
+      frame.remove();
+      palette.remove();
       return;
     }
 
@@ -461,9 +471,12 @@ export class Inspector {
     if (models.length === 1) {
       const open = bar.createEl("button", { cls: "goko-inspector-open" });
       const glyph = open.createSpan({ cls: "goko-inspector-open-glyph" });
-      setIcon(glyph, "expand");
-      open.createSpan({ cls: "goko-inspector-open-label", text: "Open" });
-      open.onclick = () => this.handlers.onOpen(ids[0]);
+      setIcon(glyph, "book-open");
+      open.createSpan({ cls: "goko-inspector-open-label", text: "Read in Obsidian" });
+      open.onclick = () => {
+        if (this.handlers.onReadInObsidian) this.handlers.onReadInObsidian(ids[0]);
+        else this.handlers.onOpen(ids[0]);
+      };
     }
 
     const button = (
@@ -482,6 +495,9 @@ export class Inspector {
       element.onclick = () => run();
     };
 
+    if (models.length === 1 && models[0].record.source && this.handlers.onOpenExternal) {
+      button("external-link", "Open in browser", () => this.handlers.onOpenExternal?.(ids[0]));
+    }
     button("sparkles", "Describe with AI", () => this.handlers.onDescribe(ids));
     if (models.length === 1) {
       button("file-text", "Open note", () => this.handlers.onOpenNote(ids[0]));
@@ -504,6 +520,53 @@ export class Inspector {
       }
     }
     button("trash-2", "Delete", () => this.handlers.onDelete(ids), true);
+  }
+
+  /** Completion pills (Unread / Reading / Done / Ref) + interactive % progress slider. */
+  private paintReading(model: TileModel): void {
+    const status = readStatus(model.record, model.kind, model.isDocument);
+    const progress = readProgress(model.record, status);
+    const box = this.body.createDiv({ cls: "hub-inspector-reading" });
+    box.createDiv({ cls: "hub-inspector-section-label", text: "Completion" });
+
+    const pillRow = box.createDiv({ cls: "hub-inspector-pills" });
+    const choices: Array<{ id: ReadingStatus; label: string }> = [
+      { id: "unread", label: "Unread" },
+      { id: "reading", label: "Reading" },
+      { id: "done", label: "Done" },
+      { id: "reference", label: "Ref" },
+    ];
+    for (const c of choices) {
+      const btn = pillRow.createEl("button", {
+        cls: `hub-inspector-pill${status === c.id ? " is-active" : ""}`,
+        text: c.label,
+      });
+      btn.onclick = () => {
+        const nextPct = c.id === "done" ? 100 : c.id === "unread" || c.id === "reference" ? 0 : Math.max(progress, 10);
+        this.handlers.onSetReading?.(model.id, c.id, nextPct);
+      };
+    }
+
+    if (status !== "reference") {
+      const sliderWrap = box.createDiv({ cls: "hub-inspector-progress" });
+      const head = sliderWrap.createDiv({ cls: "hub-inspector-progress-head" });
+      head.createSpan({ text: "Progress" });
+      const readout = head.createSpan({ cls: "hub-inspector-progress-pct", text: `${progress}%` });
+
+      const slider = sliderWrap.createEl("input", {
+        cls: "hub-inspector-slider",
+        type: "range",
+        attr: { min: "0", max: "100", step: "5", value: String(progress) },
+      });
+      slider.oninput = () => {
+        readout.setText(`${slider.value}%`);
+      };
+      slider.onchange = () => {
+        const val = Number(slider.value);
+        const nextSt: ReadingStatus = val >= 100 ? "done" : val > 0 ? "reading" : "unread";
+        this.handlers.onSetReading?.(model.id, nextSt, val);
+      };
+    }
   }
 
   /**

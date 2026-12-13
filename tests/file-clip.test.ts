@@ -33,8 +33,13 @@ describe("mimeForPath", () => {
     expect(mimeForPath("/a/b.mov")).toBe("video/quicktime");
   });
 
-  it("is null for what the wall cannot show, and for no extension", () => {
-    expect(mimeForPath("/a/b.pdf")).toBeNull();
+  it("recognizes PDF and EPUB documents for pasting from Finder", () => {
+    expect(mimeForPath("/a/b.pdf")).toBe("application/pdf");
+    expect(mimeForPath("/a/book.epub")).toBe("application/epub+zip");
+  });
+
+  it("is null for what the hub cannot show, and for no extension", () => {
+    expect(mimeForPath("/a/b.docx")).toBeNull();
     expect(mimeForPath("/a/b")).toBeNull();
   });
 });

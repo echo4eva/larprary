@@ -246,6 +246,10 @@ export interface GokoSettings {
    * for how a vault from before the guide is told apart from a new one.
    */
   guideShown: boolean;
+  /** Default center layout: Zotero-style compact table or Goko's masonry wall. */
+  viewMode: "table" | "wall";
+  /** Open web links inside Obsidian's built-in Web Viewer core plugin on desktop. */
+  openWebInViewer: boolean;
 }
 
 export const DEFAULT_SETTINGS: GokoSettings = {
@@ -294,6 +298,8 @@ export const DEFAULT_SETTINGS: GokoSettings = {
   ytdlpPath: "",
   ffmpegPath: "",
   guideShown: false,
+  viewMode: "table",
+  openWebInViewer: true,
 };
 
 /**

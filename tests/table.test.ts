@@ -1,0 +1,63 @@
+import { describe, expect, it } from "vitest";
+import {
+  filterByReadingStatus,
+  formatShortDate,
+  readingCounts,
+  sortTableRows,
+  toTableRow,
+} from "../src/core/table";
+import type { ClippingRecord } from "../src/core/scan";
+import type { TileModel } from "../src/core/tile";
+
+function tile(id: string, rec: Partial<ClippingRecord>, kind: TileModel["kind"] = "note"): TileModel {
+  const record: ClippingRecord = {
+    path: id,
+    title: id,
+    source: "https://example.com",
+    description: "",
+    categories: [],
+    created: "2026-12-12",
+    cover: "",
+    grid: "",
+    folder: "",
+    media: [],
+    excerpt: "",
+    haystack: "",
+    properties: {},
+    ...rec,
+  };
+  return {
+    id,
+    record,
+    posterPath: "",
+    filePath: "",
+    remote: false,
+    kind,
+    animated: false,
+    width: 300,
+    height: 200,
+    provisional: false,
+    signature: "",
+  };
+}
+
+describe("Zotero compact table helpers", () => {
+  it("formats short dates cleanly for current and previous years", () => {
+    expect(formatShortDate("2026-12-12", 2026)).toBe("Dec 12");
+    expect(formatShortDate("2025-03-04", 2026)).toBe("Mar 4, 2025");
+  });
+
+  it("sorts by progress, title, and created date and filters by status", () => {
+    const rows = [
+      toTableRow(tile("a", { title: "Beta", created: "2026-12-10", properties: { status: ["done"] } }), 2026),
+      toTableRow(tile("b", { title: "Alpha", created: "2026-12-12", properties: { status: ["reading"], progress: ["45"] } }), 2026),
+      toTableRow(tile("c", { title: "Gamma", created: "2026-12-08", properties: { status: ["unread"] } }), 2026),
+    ];
+
+    expect(sortTableRows(rows, "title", "asc").map((r) => r.title)).toEqual(["Alpha", "Beta", "Gamma"]);
+    expect(sortTableRows(rows, "progress", "asc").map((r) => r.status)).toEqual(["reading", "unread", "done"]);
+    expect(sortTableRows(rows, "created", "desc").map((r) => r.id)).toEqual(["b", "a", "c"]);
+    expect(filterByReadingStatus(rows, "reading").map((r) => r.id)).toEqual(["b"]);
+    expect(readingCounts(rows)).toEqual({ unread: 1, reading: 1, done: 1, reference: 0 });
+  });
+});
