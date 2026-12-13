@@ -113,7 +113,7 @@ import { moveBeside, sidebarModel } from "./core/sidebar";
 import type { RailDrop } from "./core/sidebar";
 import { demotedFolder, demotionRefusal, insertBeside, promotedGrid, promotionRefusal } from "./core/regrid";
 import type { NarrowTarget } from "./core/palette-query";
-import { GRID_COLORS, MAX_GRID_DESCRIPTION, gridColorVar, validateGridName } from "./core/spaces";
+import { GRID_COLORS, MAX_GRID_DESCRIPTION, gridColorVar, gridTint, validateGridName } from "./core/spaces";
 import { STAGES, expandStage, shrinkStage, stageLabel } from "./core/density";
 import type { DensityStage } from "./core/density";
 import { describeFiles } from "./core/media-refs";
@@ -481,6 +481,25 @@ export class GokoView extends ItemView {
     this.grid.setTileSlots(this.tileSlots());
     this.grid.setTileCaption(this.plugin.settings.tileTitle);
     this.grid.reelFor = (model) => tilesForRecord(model.record, this.plugin.archiver.cache);
+    this.grid.categoryColorOf = (record) => {
+      const homeName = this.plugin.settings.homeGridName;
+      const grids = this.plugin.settings.grids;
+      const registered = new Set(grids.map((g) => g.name));
+      const gridName = effectiveGrid(record, homeName, registered);
+      const filed = gridName !== homeName;
+      const gridDef = filed ? grids.find((g) => g.name === gridName) : undefined;
+      const folderName = (record.folder || "").trim();
+      const folderDef = folderName
+        ? this.plugin.settings.folders.find(
+            (f) => f.name === folderName && f.grid === (filed ? gridName : "")
+          )
+        : undefined;
+      return (
+        gridColorVar(folderDef?.color) ||
+        gridColorVar(gridDef?.color) ||
+        (filed ? gridTint(gridDef ?? { name: gridName }) : null)
+      );
+    };
     this.playback = new PlaybackController(this.grid.viewportEl, this.look().autoplayVideo);
 
     // Out of the pointer's way but for its buttons, so a drop, a pan or a

@@ -368,6 +368,8 @@ export class GridRenderer {
   onOpenNoteRequested: (id: string) => void = () => {};
   /** Called on Cmd/Ctrl/Alt+click on a card outside selection mode to open its website/reader directly. */
   onQuickOpen: ((model: TileModel) => void) | null = null;
+  /** Resolves the CSS color of a clipping's category icon for tinting hover tag pills. */
+  categoryColorOf: (record: TileModel["record"]) => string | null = () => null;
   /**
    * A picture was dropped onto one card's cover band: it becomes that card's
    * cover. Answers whether the drop was taken, so a transfer nothing here
@@ -710,25 +712,22 @@ export class GridRenderer {
   }
 
   private paintBadges(meta: HTMLElement, model: TileModel): void {
-    const badges = tileBadges(model.record, this.tileSlots);
+    let badges = tileBadges(model.record, this.tileSlots);
+    if (badges.length === 0 && this.tileSlots.property === "categories") {
+      badges = tileBadges(model.record, { property: "tags" });
+    }
+    const catColor = this.categoryColorOf(model.record);
+    if (catColor) meta.style.setProperty("--hub-cat-color", catColor);
+    else meta.style.removeProperty("--hub-cat-color");
     // The title says the one thing a wall of pictures cannot say for itself.
-    // A card of words already says it, in its own type on its own sheet, so
-    // it gets neither the title nor the dark fade the title needs to be
-    // legible over a photograph.
+    // A card of words already says it, in its own type on its own sheet.
     const titled = this.tileTitle && model.kind !== "note";
-    // The fade is for anything white over a photograph, not for the title
-    // alone: a card showing two tags and no title needs it just as much.
     meta.toggleClass("has-fade", titled || badges.length > 0);
     if (badges.length === 0 && !titled) return;
 
-    // One block in one corner, tags above the name. They were in two places
-    // with the tile's whole height between them, which on a card that is
-    // mostly picture read as two unrelated things rather than as one label.
+    // Solid hover bar along the foot of the card: category-tinted tags above the title.
     const block = meta.createDiv({ cls: "goko-caption" });
     for (const badge of badges) {
-      // A pill per value, wrapping, the tail folded into a count. Each one
-      // clips with an ellipsis on its own if a single value is wider than
-      // the tile; nothing moves.
       const pills = block.createDiv({ cls: "goko-badges" });
       const { shown, more } = tilePills(badge.values);
       for (const value of shown) pills.createSpan({ cls: "goko-badge", text: value });
