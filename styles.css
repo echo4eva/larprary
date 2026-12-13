@@ -6819,54 +6819,50 @@ body.hub-col-resizing * {
   color: var(--text-normal);
 }
 
-.hub-inspector-slider,
-input[type="range"].hub-inspector-slider {
-  -webkit-appearance: none !important;
-  appearance: none !important;
-  display: block;
-  width: 100% !important;
-  max-width: none !important;
-  height: 12px !important;
+.hub-progress-slider {
+  position: relative;
+  width: 100%;
+  height: 14px;
   margin: 4px 0 2px;
-  padding: 0 !important;
-  border: 0 !important;
-  border-radius: 4px !important;
-  background: transparent !important;
-  box-shadow: none !important;
-  box-sizing: border-box;
-  overflow: hidden;
-  cursor: pointer;
-}
-
-input[type="range"].hub-inspector-slider::-webkit-slider-runnable-track {
-  height: 12px;
   border-radius: 4px;
-  background: linear-gradient(
-    to right,
-    var(--interactive-accent) 0%,
-    var(--interactive-accent) var(--hub-pct, 0%),
-    var(--background-modifier-border) var(--hub-pct, 0%),
-    var(--background-modifier-border) 100%
-  );
-}
-
-input[type="range"].hub-inspector-slider::-webkit-slider-thumb {
-  -webkit-appearance: none !important;
-  appearance: none !important;
-  width: 10px !important;
-  height: 12px !important;
-  margin-top: 0 !important;
-  border-radius: 3px !important;
-  border: 1.5px solid var(--interactive-accent) !important;
-  background: var(--background-primary) !important;
-  box-shadow: none !important;
+  background: var(--background-modifier-border);
+  cursor: pointer;
+  user-select: none;
+  touch-action: none;
   box-sizing: border-box;
-  transition: background-color 120ms ease;
 }
 
-input[type="range"].hub-inspector-slider::-webkit-slider-thumb:hover,
-input[type="range"].hub-inspector-slider:active::-webkit-slider-thumb {
-  background: var(--text-on-accent) !important;
+.hub-progress-slider:focus-visible {
+  outline: 2px solid var(--interactive-accent);
+  outline-offset: 2px;
+}
+
+.hub-progress-slider-fill {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  border-radius: 4px;
+  background: var(--interactive-accent);
+  pointer-events: none;
+}
+
+.hub-progress-slider-thumb {
+  position: absolute;
+  top: 0;
+  width: 14px;
+  height: 14px;
+  border-radius: 4px;
+  border: 1.5px solid var(--interactive-accent);
+  background: var(--background-primary);
+  box-sizing: border-box;
+  pointer-events: none;
+  transition: background-color 100ms ease;
+}
+
+.hub-progress-slider:hover .hub-progress-slider-thumb,
+.hub-progress-slider.is-dragging .hub-progress-slider-thumb {
+  background: var(--text-on-accent);
 }
 
 .goko-inspector-action.is-active {

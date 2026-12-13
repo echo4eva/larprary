@@ -626,20 +626,76 @@ export class Inspector {
       head.createSpan({ text: "Progress" });
       const readout = head.createSpan({ cls: "hub-inspector-progress-pct", text: `${progress}%` });
 
-      const slider = sliderWrap.createEl("input", {
-        cls: "hub-inspector-slider",
-        type: "range",
-        attr: { min: "0", max: "100", step: "5", value: String(progress) },
+      const track = sliderWrap.createDiv({
+        cls: "hub-progress-slider",
+        attr: {
+          role: "slider",
+          tabindex: "0",
+          "aria-label": "Reading progress",
+          "aria-valuemin": "0",
+          "aria-valuemax": "100",
+          "aria-valuenow": String(progress),
+        },
       });
-      slider.style.setProperty("--hub-pct", `${progress}%`);
-      slider.oninput = () => {
-        readout.setText(`${slider.value}%`);
-        slider.style.setProperty("--hub-pct", `${slider.value}%`);
+      const fill = track.createDiv({ cls: "hub-progress-slider-fill" });
+      const thumb = track.createDiv({ cls: "hub-progress-slider-thumb" });
+
+      let currentVal = progress;
+      const paintVal = (val: number): void => {
+        currentVal = Math.max(0, Math.min(100, Math.round(val / 5) * 5));
+        const frac = currentVal / 100;
+        readout.setText(`${currentVal}%`);
+        track.setAttribute("aria-valuenow", String(currentVal));
+        thumb.style.left = `calc(${frac} * (100% - 14px))`;
+        fill.style.width =
+          currentVal === 0 ? "0px" : `calc(${frac} * (100% - 14px) + 14px)`;
       };
-      slider.onchange = () => {
-        const val = Number(slider.value);
+      paintVal(progress);
+
+      const valueFromPointer = (clientX: number): number => {
+        const rect = track.getBoundingClientRect();
+        if (rect.width <= 14) return 0;
+        const raw = ((clientX - rect.left - 7) / (rect.width - 14)) * 100;
+        return Math.max(0, Math.min(100, Math.round(raw / 5) * 5));
+      };
+
+      const commitVal = (val: number): void => {
         const nextSt: ReadingStatus = val >= 100 ? "done" : val > 0 ? "reading" : "unread";
         this.handlers.onSetReading?.(model.id, nextSt, val);
+      };
+
+      track.onpointerdown = (e: PointerEvent) => {
+        if (e.button !== 0) return;
+        e.preventDefault();
+        const doc = track.doc;
+        track.addClass("is-dragging");
+        paintVal(valueFromPointer(e.clientX));
+
+        const onMove = (ev: PointerEvent): void => {
+          paintVal(valueFromPointer(ev.clientX));
+        };
+        const onUp = (): void => {
+          doc.removeEventListener("pointermove", onMove, true);
+          doc.removeEventListener("pointerup", onUp, true);
+          doc.removeEventListener("pointercancel", onUp, true);
+          track.removeClass("is-dragging");
+          commitVal(currentVal);
+        };
+        doc.addEventListener("pointermove", onMove, true);
+        doc.addEventListener("pointerup", onUp, true);
+        doc.addEventListener("pointercancel", onUp, true);
+      };
+
+      track.onkeydown = (e: KeyboardEvent) => {
+        if (e.key === "ArrowRight" || e.key === "ArrowUp") {
+          e.preventDefault();
+          paintVal(currentVal + 5);
+          commitVal(currentVal);
+        } else if (e.key === "ArrowLeft" || e.key === "ArrowDown") {
+          e.preventDefault();
+          paintVal(currentVal - 5);
+          commitVal(currentVal);
+        }
       };
     }
   }
