@@ -477,7 +477,7 @@ export class GokoView extends ItemView {
     this.grid = new GridRenderer(this.app, this.contentEl);
     this.grid.setDensity(this.stage());
     this.grid.setTileSlots(this.tileSlots());
-    this.grid.setTileCaption(this.plugin.settings.tileTitle);
+    this.grid.setTileCaption(this.plugin.settings.wallShowTitle !== false);
     this.grid.reelFor = (model) => tilesForRecord(model.record, this.plugin.archiver.cache);
     this.grid.categoryColorOf = (record) => {
       const homeName = this.plugin.settings.homeGridName;
@@ -846,6 +846,19 @@ export class GokoView extends ItemView {
       onSetShowDetailedProgress: (show) => {
         this.plugin.settings.showDetailedProgress = show;
         void this.plugin.saveSettings();
+        this.refresh();
+      },
+      getWallDisplay: () => ({
+        title: this.plugin.settings.wallShowTitle !== false,
+        tags: Boolean(this.plugin.settings.wallShowTags),
+        category: Boolean(this.plugin.settings.wallShowCategory),
+      }),
+      onSetWallDisplay: (next) => {
+        this.plugin.settings.wallShowTitle = next.title;
+        this.plugin.settings.wallShowTags = next.tags;
+        this.plugin.settings.wallShowCategory = next.category;
+        void this.plugin.saveSettings();
+        this.refreshTileProperties();
         this.refresh();
       },
       onWallSelectionMode: (enabled) => {
@@ -1435,10 +1448,10 @@ export class GokoView extends ItemView {
     this.applyFilter({ replace: true });
   }
 
-  /** Settings changed the tile's tag slot; the wall redraws its badges. */
+  /** Settings changed the tile's tag slot or Wall display toggles; the wall redraws its chrome. */
   refreshTileProperties(): void {
     this.grid?.setTileSlots(this.tileSlots());
-    this.grid?.setTileCaption(this.plugin.settings.tileTitle);
+    this.grid?.setTileCaption(this.plugin.settings.wallShowTitle !== false);
   }
 
   /**
@@ -1454,14 +1467,16 @@ export class GokoView extends ItemView {
     // stage(), not look.tileSize: the grouped inbox packs down over whatever
     // the wall itself resolves to.
     this.grid?.setDensity(this.stage());
-    this.grid?.setTileSlots({ property: look.tileProperty });
+    this.grid?.setTileSlots(this.tileSlots());
+    this.grid?.setTileCaption(this.plugin.settings.wallShowTitle !== false);
     // The detail view restores playback on close, so obeying the setting
     // underneath it would set the wall playing behind the backdrop.
     if (!this.detail?.isOpen) this.playback?.setEnabled(look.autoplayVideo);
   }
 
   private tileSlots(): { property: string } {
-    return { property: this.look().tileProperty };
+    if (!this.plugin.settings.wallShowTags) return { property: "" };
+    return { property: this.look().tileProperty || "tags" };
   }
 
   /** Public: the ⌘K command in main.ts drives the palette through this. */
@@ -2275,7 +2290,7 @@ export class GokoView extends ItemView {
     // playing behind the backdrop.
     if (this.detail?.isOpen) return;
     this.applyLook();
-    this.grid?.setTileCaption(this.plugin.settings.tileTitle);
+    this.grid?.setTileCaption(this.plugin.settings.wallShowTitle !== false);
   }
 
   private paint(options: { replace?: boolean }): void {
@@ -2501,13 +2516,15 @@ export class GokoView extends ItemView {
       this.grid?.setIslands(grouped ? this.islandModels(shown) : null);
       this.grid?.setSuggestions(this.isInbox() ? this.suggestionsFor(shown) : new Map());
       this.grid?.setPlaces(
-        placesFor(
-          shown.map((tile) => tile.record),
-          this.plugin.settings.grids,
-          this.plugin.settings.folders,
-          this.homeGrid(),
-          this.showAll ? "library" : "grid"
-        )
+        this.plugin.settings.wallShowCategory
+          ? placesFor(
+              shown.map((tile) => tile.record),
+              this.plugin.settings.grids,
+              this.plugin.settings.folders,
+              this.homeGrid(),
+              this.showAll ? "library" : "grid"
+            )
+          : new Map()
       );
     }
 

@@ -413,6 +413,21 @@ export class GokoSettingTab extends PluginSettingTab {
             control: { type: "toggle", key: "showDetailedProgress" },
           },
           {
+            name: "Wall: show title on hover",
+            desc: "Display the item's title bar when hovering over a card in Wall view.",
+            control: { type: "toggle", key: "wallShowTitle" },
+          },
+          {
+            name: "Wall: show tags on hover",
+            desc: "Display category-tinted tag pills above the title when hovering over a card in Wall view.",
+            control: { type: "toggle", key: "wallShowTags" },
+          },
+          {
+            name: "Wall: show category badge",
+            desc: "Display a category chip over cards in Wall view.",
+            control: { type: "toggle", key: "wallShowCategory" },
+          },
+          {
             name: "Websites with Reader Mode (opt-in)",
             desc: "Off by default. Add one domain per line (or right-click any link -> Always use Reader Mode) to auto-enable Reader Mode only on sites you trust.",
             control: {
@@ -875,11 +890,17 @@ export class GokoSettingTab extends PluginSettingTab {
         settings.gridsFollowFolders = value === true;
         return this.plugin.saveSettings().then(() => this.refreshDomState());
       }
-      case "showDetailedProgress": {
-        settings.showDetailedProgress = value === true;
+      case "showDetailedProgress":
+      case "wallShowTitle":
+      case "wallShowTags":
+      case "wallShowCategory": {
+        settings[key] = value === true;
         return this.plugin.saveSettings().then(() => {
           for (const leaf of this.app.workspace.getLeavesOfType(VIEW_TYPE_GRID)) {
-            if (leaf.view instanceof GokoView) leaf.view.refresh();
+            if (leaf.view instanceof GokoView) {
+              leaf.view.refreshTileProperties();
+              leaf.view.refresh();
+            }
           }
         });
       }
