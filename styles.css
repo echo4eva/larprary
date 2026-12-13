@@ -6905,6 +6905,186 @@ input[type="range"].hub-inspector-slider {
   }
 }
 
+/* Native Obsidian Category Modal (name + icon color + icon grid) */
+.hub-cat-modal .hub-cat-name-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+
+.hub-cat-preview {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  flex-shrink: 0;
+  border-radius: var(--radius-m);
+  border: 1px solid var(--background-modifier-border);
+  background: var(--background-secondary);
+  color: var(--text-normal);
+}
+
+.hub-cat-preview svg {
+  width: 18px;
+  height: 18px;
+}
+
+.hub-cat-name-input {
+  flex: 1;
+  min-width: 0;
+  height: 36px;
+}
+
+.hub-cat-section {
+  padding: 12px 0;
+  border-top: 1px solid var(--background-modifier-border);
+}
+
+.hub-cat-label-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8px;
+}
+
+.hub-cat-label {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-normal);
+}
+
+.hub-cat-label-hint {
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.hub-cat-colors {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.hub-cat-color-btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border-radius: 999px;
+  border: 2px solid transparent;
+  background: var(--background-secondary);
+  color: var(--text-muted);
+  cursor: pointer;
+  box-shadow: inset 0 0 0 1px var(--background-modifier-border);
+  transition: transform 100ms ease, box-shadow 120ms ease;
+}
+
+.hub-cat-color-btn:hover {
+  transform: scale(1.1);
+}
+
+.hub-cat-color-btn.is-selected {
+  box-shadow: 0 0 0 2px var(--background-primary), 0 0 0 4px var(--interactive-accent);
+}
+
+.hub-cat-color-btn.is-none svg,
+.hub-cat-color-btn.is-custom svg {
+  width: 13px;
+  height: 13px;
+}
+
+.hub-cat-color-btn.is-custom {
+  overflow: hidden;
+  border: 1px dashed var(--background-modifier-border-hover);
+}
+
+.hub-cat-color-btn.is-custom.is-selected {
+  border-style: solid;
+  border-color: transparent;
+}
+
+.hub-cat-color-native {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+  border: 0;
+  padding: 0;
+}
+
+.hub-cat-icon-search {
+  width: 100%;
+  margin-bottom: 10px;
+}
+
+.hub-cat-icons {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(34px, 1fr));
+  gap: 6px;
+  max-height: 210px;
+  overflow-y: auto;
+  padding: 2px 2px 4px;
+}
+
+.hub-cat-icon-group {
+  grid-column: 1 / -1;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-muted);
+  padding: 6px 2px 2px;
+}
+
+.hub-cat-icon-group:first-child {
+  padding-top: 0;
+}
+
+.hub-cat-icon-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border-radius: var(--radius-s);
+  border: 1px solid transparent;
+  background: var(--background-secondary);
+  color: var(--text-muted);
+  cursor: pointer;
+  box-shadow: none;
+}
+
+.hub-cat-icon-btn:hover {
+  background: var(--background-modifier-hover);
+  color: var(--text-normal);
+}
+
+.hub-cat-icon-btn.is-selected {
+  background: var(--background-primary);
+  border-color: var(--interactive-accent);
+  color: var(--interactive-accent);
+  box-shadow: inset 0 0 0 1px currentColor;
+}
+
+.hub-cat-icon-btn svg {
+  width: 16px;
+  height: 16px;
+}
+
+.hub-cat-empty {
+  grid-column: 1 / -1;
+  padding: 16px 8px;
+  font-size: 12px;
+  color: var(--text-muted);
+  text-align: center;
+}
+
 /* Unify inspector & detail panel typography with Obsidian's clean UI font (override Goko's monospace) */
 .goko-inspector,
 .goko-inspector .goko-detail-label,
@@ -7139,6 +7319,7 @@ input[type="range"].hub-inspector-slider {
 .goko-sheet-backdrop,
 .goko-detail-backdrop {
   background: var(--background-modifier-cover) !important;
+  opacity: 0.85 !important;
   backdrop-filter: none !important;
 }
 

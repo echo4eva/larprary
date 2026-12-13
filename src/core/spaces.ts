@@ -34,34 +34,31 @@ export const GRID_COLORS = [
   "pink",
 ] as const;
 
-export type GridColor = (typeof GRID_COLORS)[number];
+export type GridColor = (typeof GRID_COLORS)[number] | `#${string}`;
+
+/** Whether a string is a 6-digit hex colour (#rrggbb). */
+export function isHexColor(value: unknown): value is `#${string}` {
+  return typeof value === "string" && /^#[0-9a-f]{6}$/i.test(value);
+}
 
 /** Whether a stored value is a colour this build knows how to paint. */
 export function isGridColor(value: unknown): value is GridColor {
-  return typeof value === "string" && (GRID_COLORS as readonly string[]).includes(value);
+  return (
+    (typeof value === "string" && (GRID_COLORS as readonly string[]).includes(value)) ||
+    isHexColor(value)
+  );
 }
 
-/** The CSS variable a colour paints with, or "" for a grid with none. */
+/** The CSS colour value a colour paints with, or "" for a category with none. */
 export function gridColorVar(color: string | undefined): string {
-  return isGridColor(color) ? `var(--color-${color})` : "";
+  if (!color) return "";
+  if (isHexColor(color)) return color;
+  return (GRID_COLORS as readonly string[]).includes(color) ? `var(--color-${color})` : "";
 }
 
-/**
- * The colour a grid is drawn in, whether or not anyone chose one.
- *
- * A colour is a label's second channel: you find "Design" among six chips by
- * its colour and confirm it by its name, which only works if every grid has
- * one. Most never will be given one by hand, and a wall of identical grey
- * chips makes the colour channel useless for all of them rather than for the
- * few that were skipped.
- *
- * So an unchosen colour is derived from the name instead: stable, because the
- * same name always hashes the same way, and distinct, because eight colours
- * over the handful of grids one person keeps rarely collide. A colour set by
- * hand always wins — this fills a gap, it does not overrule a choice.
- */
 export function gridTint(grid: { name: string; color?: string }): string {
-  if (isGridColor(grid.color)) return `var(--color-${grid.color})`;
+  const explicit = gridColorVar(grid.color);
+  if (explicit) return explicit;
   return `var(--color-${GRID_COLORS[nameHash(grid.name) % GRID_COLORS.length]})`;
 }
 

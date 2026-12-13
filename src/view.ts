@@ -40,9 +40,9 @@ import {
   openGridActions,
   openGridEditor,
   openGridsManager,
-  openNewGrid,
   openNewSmartGrid,
 } from "./grid-sheets";
+import { CategoryModal } from "./category-modal";
 import { DetailView } from "./detail";
 import { Inspector } from "./inspector";
 import { HubTableView } from "./table-view";
@@ -4555,8 +4555,19 @@ export class GokoView extends ItemView {
         detailIcon: grid.color === color ? "check" : undefined,
         onSelect: () => void save({ ...grid, color }),
       })),
+      {
+        icon: "pipette",
+        label: "Custom color\u2026",
+        divider: true,
+        onSelect: () => this.openCategoryModal(grid),
+      },
     ];
     items.push({ icon: "palette", label: "Colour", submenu: colours });
+    items.push({
+      icon: "sliders-horizontal",
+      label: "Edit icon & color\u2026",
+      onSelect: () => this.openCategoryModal(grid),
+    });
     items.push({
       icon: "text",
       label: "Description",
@@ -4730,15 +4741,17 @@ export class GokoView extends ItemView {
   }
 
   private editActiveGrid(): void {
+    const active = this.activeGrid();
+    if (!isSmartGrid(active)) {
+      this.openCategoryModal(active);
+      return;
+    }
     if (!this.sheet) return;
     const index = this.activeGridIndex();
-    // Not closed first: openGridEditor opens the sheet itself when none is up,
-    // and Sheet.open closes whatever was. Closing here left the editor pushing
-    // onto a sheet that no longer existed, which push declines to do.
     openGridEditor(
       this.sheet,
       this.gridsController(),
-      this.activeGrid(),
+      active,
       index === -1 ? undefined : index,
       () => this.refresh()
     );
@@ -5274,11 +5287,38 @@ export class GokoView extends ItemView {
    * neither has to know the other exists.
    */
   private promptNewGrid(then?: (saved: GridSpace) => void): void {
-    if (!this.sheet) return;
-    openNewGrid(this.sheet, this.gridsController(), (saved) => {
-      then?.(saved);
-      this.refresh();
-    });
+    this.openCategoryModal(undefined, then);
+  }
+
+  private openCategoryModal(existing?: GridSpace, then?: (saved: GridSpace) => void): void {
+    const settings = this.plugin.settings;
+    const isHome = existing ? existing.name === settings.homeGridName : false;
+    const others = settings.grids
+      .map((g) => g.name)
+      .filter((n) => !existing || n !== existing.name);
+
+    new CategoryModal(this.app, {
+      existing,
+      validateName: (raw) =>
+        validateGridName(
+          raw,
+          others,
+          isHome ? "" : settings.homeGridName,
+          existing?.name
+        ) ??
+        (this.byFolders && !isHome && !(existing && isSmartGrid(existing))
+          ? validatePathName(raw, [], "category name")
+          : null),
+      onSubmit: async (next) => {
+        if (existing) {
+          await this.renameGridDef(existing.name, next);
+        } else {
+          await this.createGridDef(next);
+        }
+        then?.(next);
+        this.refresh();
+      },
+    }).open();
   }
 
   /** Empty rules rather than none: it is what tells the editor which kind of

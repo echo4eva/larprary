@@ -2,7 +2,10 @@ import { describe, expect, it } from "vitest";
 import {
   assignableValue,
   effectiveGrid,
+  gridColorVar,
+  gridTint,
   groupedGrids,
+  isGridColor,
   isSmartGrid,
   filterByGrid,
   hotkeyPosition,
@@ -297,5 +300,16 @@ describe("groupedGrids", () => {
 
   it("has no smart group at all when nothing computes its membership", () => {
     expect(groupedGrids([manual("Home"), manual("Manga")]).smart).toEqual([]);
+  });
+});
+
+describe("category colors", () => {
+  it("supports both named Obsidian theme colors and custom 6-digit hex colors", () => {
+    expect(isGridColor("purple")).toBe(true);
+    expect(isGridColor("#7c3aed")).toBe(true);
+    expect(isGridColor("chartreuse")).toBe(false);
+    expect(gridColorVar("blue")).toBe("var(--color-blue)");
+    expect(gridColorVar("#ff6b6b")).toBe("#ff6b6b");
+    expect(gridTint({ name: "Reading", color: "#ff6b6b" })).toBe("#ff6b6b");
   });
 });
