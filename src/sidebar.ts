@@ -553,7 +553,10 @@ export class Sidebar {
       event.dataTransfer.dropEffect = "move";
       row.addClass("is-target");
     });
-    row.addEventListener("dragleave", () => row.removeClass("is-target"));
+    row.addEventListener("dragleave", (event: DragEvent) => {
+      if (event.relatedTarget instanceof Node && row.contains(event.relatedTarget)) return;
+      row.removeClass("is-target");
+    });
     row.addEventListener("drop", (event: DragEvent) => {
       row.removeClass("is-target");
       const raw = event.dataTransfer?.getData(DRAG_TYPE);

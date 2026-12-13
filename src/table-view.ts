@@ -780,14 +780,20 @@ export class HubTableView {
       e.dataTransfer.setData(DRAG_TYPE, dragIds.join("\n"));
       e.dataTransfer.effectAllowed = "move";
       tr.addClass("is-dragging");
+
+      // Show only the icon + title in the drag ghost (never the full row with buttons/tags/progress)
+      const ghost = this.root.doc.body.createDiv({ cls: "hub-drag-ghost" });
+      const ghostIcon = ghost.createSpan({ cls: `hub-drag-ghost-icon is-${row.kind.code}` });
+      setIcon(ghostIcon, row.kind.icon);
+      ghost.createSpan({ cls: "hub-drag-ghost-title", text: row.title });
       if (dragIds.length > 1) {
-        const ghost = this.root.doc.body.createDiv({
-          cls: "hub-drag-badge",
-          text: `${dragIds.length} items`,
+        ghost.createSpan({
+          cls: "hub-drag-ghost-count",
+          text: `+${dragIds.length - 1}`,
         });
-        e.dataTransfer.setDragImage(ghost, -10, -10);
-        window.setTimeout(() => ghost.remove(), 0);
       }
+      e.dataTransfer.setDragImage(ghost, 14, 16);
+      window.setTimeout(() => ghost.remove(), 0);
       this.handlers.onDragLifted?.(true);
     };
     tr.ondragend = () => {
