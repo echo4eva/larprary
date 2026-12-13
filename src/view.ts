@@ -1931,10 +1931,10 @@ export class GokoView extends ItemView {
     const rows = (): MenuItem[] => groupedMenu([this.coverRows(ids), this.propertyRows(ids)]);
     const items = rows();
     if (items.length === 0) {
-      new Notice("Goko: no editable properties are enabled in Settings");
+      new Notice("Library: no editable properties are enabled in Settings");
       return;
     }
-    this.menu?.open(items, x, y, rows, true);
+    this.showNativeMenu(items, x, y);
   }
 
   /**
@@ -1973,8 +1973,7 @@ export class GokoView extends ItemView {
   private editProperty(ids: string[], key: string, x: number, y: number): void {
     if (ids.length === 0) return;
     if (!isEditable(key, this.editPolicy())) return;
-    const rows = (): MenuItem[] => this.propertyMenu(ids, key);
-    this.menu?.open(rows(), x, y, rows, true);
+    this.showNativeMenu(this.propertyMenu(ids, key), x, y);
   }
 
   private openNote(id: string): void {
@@ -2723,7 +2722,7 @@ export class GokoView extends ItemView {
       return items;
     };
 
-    this.menu?.open(build(), x, y, build);
+    this.showNativeMenu(build(), x, y);
   }
 
   /**
@@ -4664,12 +4663,22 @@ export class GokoView extends ItemView {
    * of the window is left for a phone, which has no rail to do it in.
    */
   /** Renders any MenuItem[] tree using Obsidian's native Menu (zero dark dim, native submenus). */
-  private showNativeMenu(items: MenuItem[], x: number, y: number): void {
+  private showNativeMenu(
+    items: MenuItem[],
+    x: number,
+    y: number,
+    onDismiss?: () => void
+  ): void {
+    let picked = false;
     const populate = (menu: Menu, list: MenuItem[]): void => {
       list.forEach((entry, idx) => {
         if ((entry.divider || entry.heading) && idx > 0) menu.addSeparator();
         menu.addItem((item) => {
-          item.setTitle(entry.label);
+          const title =
+            entry.detail && entry.detailIcon !== "check"
+              ? `${entry.label} (${entry.detail})`
+              : entry.label;
+          item.setTitle(title);
           if (entry.icon) item.setIcon(entry.icon);
           if (entry.disabled) item.setDisabled(true);
           if (entry.detailIcon === "check") item.setChecked(true);
@@ -4690,13 +4699,21 @@ export class GokoView extends ItemView {
             const sub = itemInternal.setSubmenu?.();
             if (sub) populate(sub, entry.submenu);
           } else if (entry.onSelect) {
-            item.onClick(() => entry.onSelect?.(""));
+            item.onClick(() => {
+              picked = true;
+              entry.onSelect?.("");
+            });
           }
         });
       });
     };
     const menu = new Menu();
     populate(menu, items);
+    if (onDismiss) {
+      menu.onHide(() => {
+        if (!picked) onDismiss();
+      });
+    }
     menu.showAtPosition({ x, y });
   }
 
@@ -5243,8 +5260,8 @@ export class GokoView extends ItemView {
       },
     }));
     const anchor = this.spaceBar?.switcherAnchor() ?? { x: 0, y: 0 };
-    this.menu?.open(items, anchor.x, anchor.y, undefined, false, () => {
-      new Notice(`Goko: saved to ${home}`);
+    this.showNativeMenu(items, anchor.x, anchor.y, () => {
+      new Notice(`Library: saved to ${home}`);
       void this.plugin.capture.capture(url, "");
     });
   }
@@ -5326,7 +5343,7 @@ export class GokoView extends ItemView {
    * and the check has to move as you step through them.
    */
   private openSettings(x: number, y: number): void {
-    this.menu?.open(this.settingsItems(), x, y, () => this.settingsItems());
+    this.showNativeMenu(this.settingsItems(), x, y);
   }
 
   private settingsItems(): MenuItem[] {
@@ -5378,20 +5395,14 @@ export class GokoView extends ItemView {
           ]),
       {
         icon: "pencil",
-        label: "Edit category",
+        label: "Edit category\u2026",
         divider: true,
         detail: active.name,
-        // The same changes the grid's row offers, made in the rail beside it.
-        // Where there is no rail to make them in, the grid's sheet.
-        ...(this.sidebar?.isShowing
-          ? { submenu: this.gridEditItems(active.name) }
-          : { onSelect: () => this.editActiveGrid() }),
+        onSelect: () => this.editActiveGrid(),
       },
       {
         icon: "folder-input",
-        label: "Make it a folder",
-        // Home and views cannot be folders; see demotionRefusal. Shown and
-        // inert for them, as Delete grid is, so the menu keeps its shape.
+        label: "Nest inside category",
         disabled: isHome || isSmartGrid(active) || this.demoteTargetRows(active.name).length === 0,
         submenu: isHome || isSmartGrid(active) ? undefined : this.demoteTargetRows(active.name),
       },

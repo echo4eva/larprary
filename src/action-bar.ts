@@ -46,7 +46,6 @@ export class ActionBar {
   private describe: HTMLElement;
   private suggest: HTMLElement;
   private trash: HTMLElement;
-  private folderable = false;
   private suggestible = false;
   private suppressed = false;
   private held: string[] = [];
@@ -120,9 +119,8 @@ export class ActionBar {
     this.trash = this.button("trash-2", "Delete", "⌫", handlers.onDelete);
   }
 
-  /** Folders live on grids that can be filed into; elsewhere the button goes. */
-  setFolderable(folderable: boolean): void {
-    this.folderable = folderable;
+  /** Folders live in the unified Move to category menu now. */
+  setFolderable(_folderable: boolean): void {
     this.applyKind();
   }
 
@@ -138,7 +136,8 @@ export class ActionBar {
   private applyKind(): void {
     const clippings = this.kind === "clippings";
     this.properties.toggle(clippings);
-    this.folder.toggle(clippings && this.folderable);
+    // Categories and nested subcategories live in one unified Move to category menu.
+    this.folder.toggle(false);
     // A folder has nothing for the model to look at and no suggestion of its
     // own, so those two go with the properties.
     this.describe.toggle(clippings);
@@ -146,6 +145,7 @@ export class ActionBar {
     // Removing a folder takes nothing away on its own, so the button says
     // so; what it does to the clippings inside is the question it asks.
     retip(this.trash, clippings ? "Delete" : "Remove", "⌫");
+    this.trash.setAttribute("aria-label", clippings ? "Delete" : "Remove");
   }
 
   /** Shown only while something selected has a suggestion to follow. */

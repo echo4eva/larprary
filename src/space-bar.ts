@@ -148,6 +148,7 @@ export class SpaceBar {
     const open = this.search.createEl("button", { cls: "goko-bar-button goko-space-search-button" });
     setGlyph(open.createSpan({ cls: "goko-bar-glyph" }), "search");
     attachTip(open, "Search", "");
+    open.setAttribute("aria-label", "Search");
     open.onclick = (event: MouseEvent) => {
       event.stopPropagation();
       this.openSearch();
@@ -188,6 +189,7 @@ export class SpaceBar {
     this.searchScope = this.search.createEl("button", { cls: "goko-space-search-scope" });
     this.searchFound = this.searchScope.createSpan({ cls: "goko-space-search-found" });
     attachTip(this.searchScope, "Search the whole library", "");
+    this.searchScope.setAttribute("aria-label", "Search the whole library");
     this.searchScope.onclick = (event: MouseEvent) => {
       event.stopPropagation();
       if (this.searchScope.hasClass("is-switch")) handlers.onSearchScope();
@@ -196,6 +198,7 @@ export class SpaceBar {
     const clear = this.search.createEl("button", { cls: "goko-space-search-clear" });
     setIcon(clear.createSpan({ cls: "goko-space-search-clear-glyph" }), "x");
     attachTip(clear, "Clear search", "");
+    clear.setAttribute("aria-label", "Clear search");
     clear.onclick = (event: MouseEvent) => {
       event.stopPropagation();
       handlers.onEndSearch();
@@ -222,7 +225,7 @@ export class SpaceBar {
       handlers.onFilter(rect.left, rect.top - LAUNCH_GAP);
     };
 
-    this.manage = button("manage", "Grid settings", "", ["layout-grid"]);
+    this.manage = button("manage", "Wall settings", "", ["layout-grid"]);
     this.manage.onclick = (event: MouseEvent) => {
       event.stopPropagation();
       // Left edge, so the flip in placeMenu leaves it opening rightward and
