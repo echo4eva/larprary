@@ -6620,9 +6620,51 @@ body.is-mobile .goko-actionbar button.goko-bar-button {
   color: var(--text-normal);
 }
 
-.hub-inspector-slider {
-  width: 100%;
-  margin: 0;
+.hub-inspector-slider,
+input[type="range"].hub-inspector-slider {
+  display: block;
+  width: 100% !important;
+  max-width: none !important;
+  margin: 2px 0 0;
+  box-sizing: border-box;
+}
+
+/* Unify inspector & detail panel typography with Obsidian's clean UI font (override Goko's monospace) */
+.goko-inspector,
+.goko-inspector .goko-detail-label,
+.goko-inspector .goko-detail-value,
+.goko-inspector .goko-detail-link,
+.goko-inspector .goko-detail-chip,
+.goko-inspector .goko-detail-add,
+.goko-inspector .goko-detail-empty,
+.goko-inspector .goko-detail-input,
+.goko-inspector .goko-detail-textarea,
+.goko-inspector textarea,
+.goko-inspector .goko-inspector-summary,
+.goko-inspector .goko-inspector-fact,
+.goko-inspector .goko-inspector-place,
+.goko-detail .goko-detail-label,
+.goko-detail .goko-detail-value {
+  font-family: var(--font-interface) !important;
+}
+
+.goko-inspector .goko-detail-label {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  color: var(--text-muted);
+}
+
+.goko-inspector .goko-detail-value,
+.goko-inspector .goko-detail-link,
+.goko-inspector textarea {
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.goko-inspector .goko-detail-chip,
+.goko-inspector .goko-inspector-fact {
+  font-size: 12px;
 }
 
 /* Built-in foliate-js EPUB Reader View */
