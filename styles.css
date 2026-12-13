@@ -6784,7 +6784,7 @@ body.hub-col-resizing * {
 .hub-inspector-pill {
   height: 24px;
   padding: 0 4px;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 500;
   border-radius: 12px;
   border: 1px solid var(--background-modifier-border);
@@ -6808,13 +6808,15 @@ body.hub-col-resizing * {
 .hub-inspector-progress-head {
   display: flex;
   justify-content: space-between;
-  font-size: 11px;
+  font-size: 12px;
+  font-weight: 500;
   line-height: 1.35;
   color: var(--text-muted);
-  margin-bottom: 10px;
+  margin-bottom: 8px;
 }
 
 .hub-inspector-progress-pct {
+  font-size: 12px;
   font-weight: 600;
   color: var(--text-normal);
 }
@@ -7437,26 +7439,21 @@ body.hub-col-resizing * {
   font-family: var(--font-interface) !important;
 }
 
-/* Clean sentence-case labels in both left and right sidebars (no all-caps) */
+/* Clean sentence-case labels in both left and right sidebars (normalized 12px scale) */
 .goko-sidebar .goko-sidebar-caption,
 .goko-inspector .goko-inspector-count,
 .goko-inspector .goko-inspector-summary,
 .goko-inspector .goko-detail-label,
+.goko-inspector .hub-inspector-section-label,
+.goko-inspector .hub-inspector-progress-head,
 .goko-detail .goko-detail-label,
 .hub-epub-toc-head {
   text-transform: none !important;
   letter-spacing: normal !important;
-}
-
-.goko-sidebar .goko-sidebar-caption {
-  font-size: 12px;
-  font-weight: 500;
-}
-
-.goko-inspector .goko-detail-label {
-  font-size: 12px;
-  font-weight: 500;
-  color: var(--text-muted);
+  font-size: 12px !important;
+  font-weight: 500 !important;
+  line-height: 1.35 !important;
+  color: var(--text-muted) !important;
 }
 
 /* Editable inspector title: regular wrapping text at rest, subtle hover cue */
@@ -7475,7 +7472,7 @@ body.hub-col-resizing * {
   box-shadow: none !important;
   color: var(--text-normal) !important;
   font-family: var(--font-interface) !important;
-  font-size: 13.5px !important;
+  font-size: 13px !important;
   font-weight: 500;
   line-height: 1.45;
   white-space: normal !important;
@@ -7490,16 +7487,24 @@ body.hub-col-resizing * {
   background: var(--background-modifier-hover) !important;
 }
 
+/* Normalized 13px value scale across Title, Source, Summary, Note, and inputs */
 .goko-inspector .goko-detail-value,
+.goko-inspector .goko-detail-field.is-note .goko-detail-value,
 .goko-inspector .goko-detail-link,
-.goko-inspector textarea {
-  font-size: 13px;
-  line-height: 1.45;
+.goko-inspector .goko-detail-note,
+.goko-inspector textarea,
+.goko-inspector input[type="text"] {
+  font-size: 13px !important;
+  line-height: 1.45 !important;
 }
 
+/* Normalized 12px chip, pill, and file-fact scale */
 .goko-inspector .goko-detail-chip,
-.goko-inspector .goko-inspector-fact {
-  font-size: 12px;
+.goko-inspector .goko-inspector-fact,
+.goko-inspector .goko-inspector-fact-label,
+.goko-inspector .goko-inspector-fact-value {
+  font-size: 12px !important;
+  line-height: 1.35 !important;
 }
 
 /* Built-in foliate-js EPUB Reader View */
