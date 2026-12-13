@@ -530,6 +530,13 @@ export class GokoView extends ItemView {
     this.grid.onMediaSwapped = (media) => this.playback?.settle(media);
 
     this.grid.onOpenNoteRequested = (id: string) => this.openNote(id);
+    this.grid.onQuickOpen = (model) => {
+      void openHubItem(this.app, model, this.plugin.archiver.cache, {
+        preferWebViewer: this.plugin.settings.openWebInViewer,
+        readerModeDomains: this.plugin.settings.readerModeDomains ?? [],
+        openLightbox: (tid) => this.openLightbox(tid),
+      });
+    };
     this.grid.onCoverDropped = (id: string, transfer: DataTransfer) => {
       // The same test the band was offered by, so a band that lit for a
       // picture takes that picture and not a document dragged along with it.

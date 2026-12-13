@@ -356,7 +356,7 @@ export class HubTableView {
       } else {
         const selectBtn = this.statusBar.createEl("button", {
           cls: "hub-filter-pill hub-filter-btn hub-filter-right",
-          attr: { title: "Select multiple cards for bulk actions (or ⌘/Ctrl+click cards)" },
+          attr: { title: "Select multiple cards for bulk actions (or Shift+click cards)" },
         });
         setIcon(selectBtn.createSpan({ cls: "hub-filter-icon" }), "check-square");
         selectBtn.createSpan({ text: "Select" });
@@ -479,7 +479,7 @@ export class HubTableView {
 
       const selectBtn = this.statusBar.createEl("button", {
         cls: "hub-filter-pill hub-filter-btn",
-        attr: { title: "Select multiple items for bulk actions (or ⌘/Ctrl+click rows)" },
+        attr: { title: "Select multiple items for bulk actions (or Shift+click rows)" },
       });
       setIcon(selectBtn.createSpan({ cls: "hub-filter-icon" }), "check-square");
       selectBtn.createSpan({ text: "Select" });
@@ -1052,7 +1052,15 @@ export class HubTableView {
     };
 
     tr.onclick = (e) => {
-      toggleRow(e.shiftKey, e.metaKey || e.ctrlKey);
+      if (!this.selectionMode && (e.metaKey || e.ctrlKey || e.altKey)) {
+        e.preventDefault();
+        this.handlers.onOpen(row.model, {
+          preferMarkdown: false,
+          externalBrowser: false,
+        });
+        return;
+      }
+      toggleRow(e.shiftKey, false);
     };
 
     tr.ondblclick = (e) => {

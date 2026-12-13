@@ -366,6 +366,8 @@ export class GridRenderer {
   onOpenFolder: (name: string) => void = () => {};
   /** A card with no picture was opened: its note is the thing to show. */
   onOpenNoteRequested: (id: string) => void = () => {};
+  /** Called on Cmd/Ctrl/Alt+click on a card outside selection mode to open its website/reader directly. */
+  onQuickOpen: ((model: TileModel) => void) | null = null;
   /**
    * A picture was dropped onto one card's cover band: it becomes that card's
    * cover. Answers whether the drop was taken, so a transfer nothing here
@@ -3016,7 +3018,12 @@ export class GridRenderer {
         return;
       }
 
-      if (event.metaKey || event.ctrlKey) {
+      if (event.metaKey || event.ctrlKey || event.altKey) {
+        if (this.onQuickOpen) {
+          event.preventDefault();
+          this.onQuickOpen(model);
+          return;
+        }
         this.selectOnly(model.id, toggleSelection(this.baseFor("clippings"), model.id));
         return;
       }
