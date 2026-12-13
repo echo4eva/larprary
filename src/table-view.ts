@@ -128,6 +128,9 @@ export class HubTableView {
   private shown = false;
   private filterPopover: HTMLElement | null = null;
   private filterButtonEl: HTMLElement | null = null;
+  private notesUnsavedPillEl: HTMLElement | null = null;
+  private notesAllPillEl: HTMLElement | null = null;
+  private notesArchiveBtnEl: HTMLElement | null = null;
   private colsPopover: HTMLElement | null = null;
   private colsCleanup: (() => void) | null = null;
   private virtualState: VirtualTableState | null = null;
@@ -329,6 +332,96 @@ export class HubTableView {
     this.handlers.onSelect([]);
     this.renderStatusBar();
     this.renderBody();
+  }
+
+  /** Focuses the top search bar so keyboard users can jump straight to filtering. */
+  focusSearch(): void {
+    this.searchInput.focus();
+    this.searchInput.select();
+  }
+
+  /** Steps selection up or down by 1 row in Table or From Notes, scrolling virtualized rows cleanly into view. */
+  stepSelection(delta: -1 | 1, extendRange = false): void {
+    if (this.mode === "notes") {
+      if (this.visibleNoteUrls.length === 0) return;
+      const anchor = this.lastNoteAnchorUrl ?? [...this.selectedNoteUrls].pop() ?? null;
+      const curIdx = anchor ? this.visibleNoteUrls.indexOf(anchor) : -1;
+      const nextIdx =
+        curIdx === -1
+          ? delta > 0
+            ? 0
+            : this.visibleNoteUrls.length - 1
+          : Math.max(0, Math.min(this.visibleNoteUrls.length - 1, curIdx + delta));
+      const nextUrl = this.visibleNoteUrls[nextIdx];
+      if (!extendRange) this.selectedNoteUrls.clear();
+      this.selectedNoteUrls.add(nextUrl);
+      this.lastNoteAnchorUrl = nextUrl;
+      this.scrollRowIntoView(nextIdx);
+      this.renderStatusBar();
+      this.renderBody();
+      return;
+    }
+
+    if (this.visibleIds.length === 0) return;
+    const anchor = this.lastAnchorId ?? [...this.selectedIds].pop() ?? null;
+    const curIdx = anchor ? this.visibleIds.indexOf(anchor) : -1;
+    const nextIdx =
+      curIdx === -1
+        ? delta > 0
+          ? 0
+          : this.visibleIds.length - 1
+        : Math.max(0, Math.min(this.visibleIds.length - 1, curIdx + delta));
+    const nextId = this.visibleIds[nextIdx];
+    if (!extendRange) this.selectedIds.clear();
+    this.selectedIds.add(nextId);
+    this.lastAnchorId = nextId;
+    this.scrollRowIntoView(nextIdx);
+    this.handlers.onSelect([...this.selectedIds]);
+    this.renderStatusBar();
+    this.renderBody();
+  }
+
+  /** Opens the currently focused/selected row via keyboard Enter. */
+  openFocused(external = false): void {
+    if (this.mode === "notes") {
+      const targetUrl = this.lastNoteAnchorUrl ?? [...this.selectedNoteUrls][0];
+      if (targetUrl) this.handlers.onOpenNoteLinkUrl(targetUrl, external);
+      return;
+    }
+    const targetId = this.lastAnchorId ?? [...this.selectedIds][0];
+    if (!targetId) return;
+    const model = this.models.find((m) => m.id === targetId);
+    if (model) this.handlers.onOpen(model, { externalBrowser: external });
+  }
+
+  /** Selects every currently visible row in Library Table or From Notes. */
+  selectAllVisible(): void {
+    if (this.mode === "notes") {
+      if (this.visibleNoteUrls.length === 0) return;
+      this.selectedNoteUrls = new Set(this.visibleNoteUrls);
+      this.renderStatusBar();
+      this.renderBody();
+      return;
+    }
+    if (this.visibleIds.length === 0) return;
+    this.selectedIds = new Set(this.visibleIds);
+    this.handlers.onSelect([...this.selectedIds]);
+    this.renderStatusBar();
+    this.renderBody();
+  }
+
+  private scrollRowIntoView(index: number): void {
+    const rowH = this.virtualState?.rowHeight ?? this.estimatedRowHeight();
+    const headerH = 32;
+    const top = index * rowH;
+    const bottom = top + rowH;
+    const viewTop = this.scroller.scrollTop;
+    const viewBottom = viewTop + Math.max(rowH, this.scroller.clientHeight - headerH);
+    if (top < viewTop) {
+      this.scroller.scrollTop = top;
+    } else if (bottom > viewBottom) {
+      this.scroller.scrollTop = Math.max(0, bottom - (this.scroller.clientHeight - headerH));
+    }
   }
 
   get isViewingArchivedNotes(): boolean {
@@ -536,11 +629,16 @@ export class HubTableView {
         { id: "unsaved", label: `Unsaved (${unsaved})` },
         { id: "all", label: `All links (${activeLinks.length})` },
       ];
+      this.notesUnsavedPillEl = null;
+      this.notesAllPillEl = null;
+      this.notesArchiveBtnEl = null;
       for (const p of pills) {
         const btn = this.statusBar.createEl("button", {
           cls: `hub-filter-pill${this.notesFilter === p.id ? " is-active" : ""}`,
           text: p.label,
         });
+        if (p.id === "unsaved") this.notesUnsavedPillEl = btn;
+        else this.notesAllPillEl = btn;
         btn.onclick = () => {
           this.notesFilter = p.id;
           this.selectedNoteUrls.clear();
@@ -664,6 +762,7 @@ export class HubTableView {
         cls: `hub-archive-btn${this.notesFilter === "archived" ? " is-active" : ""}`,
         attr: { type: "button", "aria-label": trashLabel },
       });
+      this.notesArchiveBtnEl = archiveToggle;
       setIcon(archiveToggle, "trash-2");
       archiveToggle.onclick = () => {
         this.notesFilter = this.notesFilter === "archived" ? "unsaved" : "archived";
@@ -2081,6 +2180,26 @@ export class HubTableView {
     this.filterPopover = null;
   }
 
+  private syncNotesStatusCounts(): void {
+    if (this.mode !== "notes") return;
+    const folderFiltered = this.applyFolderFilter(this.noteLinks, this.handlers.getScanFolders());
+    const archivedSet = new Set(this.handlers.getArchivedNoteLinks?.() ?? []);
+    const activeLinks = folderFiltered.filter((e) => !archivedSet.has(e.normalizedUrl));
+    const archivedCount = folderFiltered.length - activeLinks.length;
+    const unsaved = activeLinks.filter((e) => !e.savedPath).length;
+    this.notesUnsavedPillEl?.setText(`Unsaved (${unsaved})`);
+    this.notesAllPillEl?.setText(`All links (${activeLinks.length})`);
+    if (this.notesArchiveBtnEl) {
+      const label =
+        this.notesFilter === "archived"
+          ? "Back to From Notes"
+          : archivedCount > 0
+            ? `Archived links (${archivedCount})`
+            : "Archived links";
+      this.notesArchiveBtnEl.setAttribute("aria-label", label);
+    }
+  }
+
   private paintFolderButton(folders: string[]): void {
     const btn = this.filterButtonEl;
     if (!btn) return;
@@ -2149,6 +2268,7 @@ export class HubTableView {
       const next = [...selected].sort((a, b) => a.localeCompare(b));
       this.handlers.onSetScanFolders(next);
       this.paintFolderButton(next);
+      this.syncNotesStatusCounts();
       syncClearBtn();
       this.renderBody();
     };

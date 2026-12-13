@@ -87,6 +87,9 @@ export class Sidebar {
   private shown = false;
   /** Folders collapsed by grid name. Session state: a fold is not a setting. */
   private folded = new Set<string>();
+  /** Spring-loaded drag-hover timer to auto-expand folded parent categories. */
+  private springTimer = 0;
+  private springGrid = "";
   /**
    * The row being dragged to a new place, if one is. Kept here because a
    * drag's data cannot be read until the drop, and every row it passes has
@@ -582,19 +585,38 @@ export class Sidebar {
     // Marked as well as wired: while a card is in flight every row that can
     // take it says so, rather than each one waiting to be found.
     row.addClass("is-droppable");
+    const clearSpring = (): void => {
+      if (this.springTimer) {
+        window.clearTimeout(this.springTimer);
+        this.springTimer = 0;
+        this.springGrid = "";
+      }
+    };
     row.addEventListener("dragover", (event: DragEvent) => {
       const types = event.dataTransfer?.types;
       if (!types || (!types.includes(DRAG_TYPE) && !types.includes(NOTE_LINK_DRAG_TYPE))) return;
       event.preventDefault();
       event.dataTransfer.dropEffect = "move";
       row.addClass("is-target");
+      // Spring-loaded expand: hovering a dragged item over a folded parent category opens its subcategories after 450ms.
+      if (!folder && this.folded.has(grid) && this.springGrid !== grid) {
+        clearSpring();
+        this.springGrid = grid;
+        this.springTimer = window.setTimeout(() => {
+          this.springTimer = 0;
+          this.springGrid = "";
+          if (this.folded.delete(grid)) this.render();
+        }, 450);
+      }
     });
     row.addEventListener("dragleave", (event: DragEvent) => {
       if (event.relatedTarget instanceof Node && row.contains(event.relatedTarget)) return;
       row.removeClass("is-target");
+      if (this.springGrid === grid) clearSpring();
     });
     row.addEventListener("drop", (event: DragEvent) => {
       row.removeClass("is-target");
+      clearSpring();
       const clipRaw = event.dataTransfer?.getData(DRAG_TYPE);
       if (clipRaw) {
         event.preventDefault();

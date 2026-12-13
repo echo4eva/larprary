@@ -49,7 +49,7 @@ import { archiveNoteLinkKeys, unarchiveNoteLinkKeys } from "./core/note-links";
 import type { NoteLinkEntry } from "./core/note-links";
 import { HubTableView } from "./table-view";
 import { openHubItem, openInWebViewer, openNoteAtLine } from "./reader-router";
-import { readStatus } from "./core/reading";
+import { readProgress, readStatus } from "./core/reading";
 import type { ReadingStatus } from "./core/reading";
 import { placesFor } from "./core/places";
 import { classifyDrop, describeSkipped, titleForDropped, wantsDrop } from "./core/drop";
@@ -1012,6 +1012,53 @@ export class GokoView extends ItemView {
         return;
       }
 
+      // Table & From Notes keyboard navigation: ↑/↓ step rows, Enter opens, / or Cmd+F searches,
+      // Cmd+A selects all, Backspace/Delete deletes (Library) or archives/restores (From Notes).
+      if (quiet && !typing && this.tableView?.isVisible) {
+        const mod = event.metaKey || event.ctrlKey;
+        if ((mod && event.key.toLowerCase() === "f") || (!mod && !event.altKey && event.key === "/")) {
+          event.preventDefault();
+          event.stopPropagation();
+          this.tableView.focusSearch();
+          return;
+        }
+        if (mod && event.key.toLowerCase() === "a") {
+          event.preventDefault();
+          event.stopPropagation();
+          this.tableView.selectAllVisible();
+          return;
+        }
+        if (!mod && !event.altKey && (event.key === "ArrowDown" || event.key === "j")) {
+          event.preventDefault();
+          event.stopPropagation();
+          this.tableView.stepSelection(1, event.shiftKey);
+          return;
+        }
+        if (!mod && !event.altKey && (event.key === "ArrowUp" || event.key === "k")) {
+          event.preventDefault();
+          event.stopPropagation();
+          this.tableView.stepSelection(-1, event.shiftKey);
+          return;
+        }
+        if (!event.isComposing && event.key === "Enter" && !event.shiftKey) {
+          event.preventDefault();
+          event.stopPropagation();
+          this.tableView.openFocused(mod || event.altKey);
+          return;
+        }
+        if (
+          (event.key === "Backspace" || event.key === "Delete") &&
+          !this.showingFromNotes &&
+          !mod &&
+          this.tableSelectedIds.length > 0
+        ) {
+          event.preventDefault();
+          event.stopPropagation();
+          this.confirmDelete([...this.tableSelectedIds]);
+          return;
+        }
+      }
+
       if (
         (event.key === "Backspace" || event.key === "Delete") &&
         this.showingFromNotes &&
@@ -1062,6 +1109,53 @@ export class GokoView extends ItemView {
 
       // Escape backs out of a folder once nothing else is up to close: the
       // palette, a sheet, a menu and the selection all take it first.
+      // Table & From Notes keyboard navigation: ↑/↓ step rows, Enter opens, / or Cmd+F searches,
+      // Cmd+A selects all, Backspace/Delete deletes (Library) or archives/restores (From Notes).
+      if (quiet && !typing && this.tableView?.isVisible) {
+        const mod = event.metaKey || event.ctrlKey;
+        if ((mod && event.key.toLowerCase() === "f") || (!mod && !event.altKey && event.key === "/")) {
+          event.preventDefault();
+          event.stopPropagation();
+          this.tableView.focusSearch();
+          return;
+        }
+        if (mod && event.key.toLowerCase() === "a") {
+          event.preventDefault();
+          event.stopPropagation();
+          this.tableView.selectAllVisible();
+          return;
+        }
+        if (!mod && !event.altKey && (event.key === "ArrowDown" || event.key === "j")) {
+          event.preventDefault();
+          event.stopPropagation();
+          this.tableView.stepSelection(1, event.shiftKey);
+          return;
+        }
+        if (!mod && !event.altKey && (event.key === "ArrowUp" || event.key === "k")) {
+          event.preventDefault();
+          event.stopPropagation();
+          this.tableView.stepSelection(-1, event.shiftKey);
+          return;
+        }
+        if (!event.isComposing && event.key === "Enter" && !event.shiftKey) {
+          event.preventDefault();
+          event.stopPropagation();
+          this.tableView.openFocused(mod || event.altKey);
+          return;
+        }
+        if (
+          (event.key === "Backspace" || event.key === "Delete") &&
+          !this.showingFromNotes &&
+          !mod &&
+          this.tableSelectedIds.length > 0
+        ) {
+          event.preventDefault();
+          event.stopPropagation();
+          this.confirmDelete([...this.tableSelectedIds]);
+          return;
+        }
+      }
+
       if (
         (event.key === "Backspace" || event.key === "Delete") &&
         this.showingFromNotes &&
@@ -3992,7 +4086,7 @@ export class GokoView extends ItemView {
   }
 
   /** Archives From Notes URLs so they leave the inbox count without modifying the source notes. */
-  private async archiveNoteLinks(urls: string[]): Promise<void> {
+  private async archiveNoteLinks(urls: string[], record = true): Promise<void> {
     const unique = [...new Set(urls.filter(Boolean))];
     if (unique.length === 0) return;
     const prev = this.plugin.settings.archivedNoteLinks ?? [];
@@ -4005,11 +4099,18 @@ export class GokoView extends ItemView {
     this.paintSidebar(this.paintedTiles);
     if (added > 0) {
       new Notice(added === 1 ? "Library: archived 1 link" : `Library: archived ${added} links`);
+      if (record) {
+        this.history.push({
+          label: added === 1 ? "Archive link" : `Archive ${added} links`,
+          undo: () => this.unarchiveNoteLinks(unique, false),
+          redo: () => this.archiveNoteLinks(unique, false),
+        });
+      }
     }
   }
 
   /** Restores archived From Notes URLs back into the active From Notes feed. */
-  private async unarchiveNoteLinks(urls: string[]): Promise<void> {
+  private async unarchiveNoteLinks(urls: string[], record = true): Promise<void> {
     const unique = [...new Set(urls.filter(Boolean))];
     if (unique.length === 0) return;
     const prev = this.plugin.settings.archivedNoteLinks ?? [];
@@ -4022,6 +4123,13 @@ export class GokoView extends ItemView {
     this.paintSidebar(this.paintedTiles);
     if (removed > 0) {
       new Notice(removed === 1 ? "Library: restored 1 link" : `Library: restored ${removed} links`);
+      if (record) {
+        this.history.push({
+          label: removed === 1 ? "Restore link" : `Restore ${removed} links`,
+          undo: () => this.archiveNoteLinks(unique, false),
+          redo: () => this.unarchiveNoteLinks(unique, false),
+        });
+      }
     }
   }
 
@@ -4719,28 +4827,58 @@ export class GokoView extends ItemView {
   private async setReadingStateBatch(
     ids: string[],
     status: ReadingStatus,
-    progress?: number
+    progress?: number,
+    record = true
   ): Promise<void> {
-    let updated = 0;
+    const before: Array<{ id: string; status: ReadingStatus; progress: number }> = [];
     for (const id of ids) {
+      const rec = this.plugin.index.get(id);
+      if (rec) {
+        const st = readStatus(rec);
+        before.push({ id, status: st, progress: readProgress(rec, st) });
+      }
+    }
+
+    const applyOne = async (
+      id: string,
+      st: ReadingStatus,
+      pct?: number
+    ): Promise<boolean> => {
       const file = this.app.vault.getAbstractFileByPath(normalizePath(id));
-      if (!(file instanceof TFile)) continue;
+      if (!(file instanceof TFile)) return false;
       try {
         await this.app.fileManager.processFrontMatter(file, (fm: Record<string, unknown>) => {
-          fm.status = status;
-          if (progress !== undefined) fm.progress = Math.max(0, Math.min(100, Math.round(progress)));
-          else if (status === "done") fm.progress = 100;
-          else if (status === "unread" || status === "reference") fm.progress = 0;
+          fm.status = st;
+          if (pct !== undefined) fm.progress = Math.max(0, Math.min(100, Math.round(pct)));
+          else if (st === "done") fm.progress = 100;
+          else if (st === "unread" || st === "reference") fm.progress = 0;
         });
         await this.plugin.index.handleModify(file);
-        updated++;
+        return true;
       } catch {
-        // continue with remaining files
+        return false;
       }
+    };
+
+    let updated = 0;
+    for (const id of ids) {
+      if (await applyOne(id, status, progress)) updated++;
     }
     if (updated > 0) {
       this.refresh({ replace: true });
-      if (ids.length > 1) new Notice(`Updated ${updated} items to ${status}`);
+      if (ids.length > 1) new Notice(`Library: updated ${updated} items to ${status}`);
+      if (record && before.length > 0) {
+        this.history.push({
+          label: `Set status to ${status}`,
+          undo: async () => {
+            for (const prev of before) await applyOne(prev.id, prev.status, prev.progress);
+            this.refresh({ replace: true });
+          },
+          redo: async () => {
+            await this.setReadingStateBatch(ids, status, progress, false);
+          },
+        });
+      }
     } else if (ids.length > 0) {
       new Notice("Library: could not update reading status");
     }
