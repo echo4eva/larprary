@@ -1,4 +1,4 @@
-import { Modal, Notice, Setting } from "obsidian";
+import { Modal, Notice } from "obsidian";
 import type { App } from "obsidian";
 import { cleanUrl, isHttpUrl } from "./core/resolve";
 
@@ -19,7 +19,7 @@ export class ClipUrlModal extends Modal {
   onOpen(): void {
     const { contentEl } = this;
     contentEl.empty();
-    contentEl.addClass("hub-clip-modal");
+    contentEl.addClass("hub-clip-modal", "hub-props-modal");
     this.setTitle("Clip URL");
 
     let inputEl: HTMLInputElement | null = null;
@@ -44,34 +44,33 @@ export class ClipUrlModal extends Modal {
       void this.onSubmit(url);
     };
 
-    new Setting(contentEl)
-      .setName("Link")
-      .setDesc("Paste or type a web URL to save into your library.")
-      .addText((text) => {
-        inputEl = text.inputEl;
-        text
-          .setPlaceholder("https://example.com/article")
-          .setValue(this.urlValue)
-          .onChange((val) => {
-            this.urlValue = val;
-          });
-        text.inputEl.addClass("hub-props-full-input");
-        text.inputEl.onkeydown = (e) => {
-          if (e.key === "Enter") {
-            e.preventDefault();
-            submit();
-          }
-        };
-      });
+    const field = contentEl.createDiv({ cls: "hub-props-field" });
+    field.createEl("label", { cls: "hub-props-label", text: "Link" });
+    inputEl = field.createEl("input", {
+      type: "url",
+      cls: "hub-props-input",
+      attr: { placeholder: "https://example.com/article" },
+    });
+    inputEl.value = this.urlValue;
+    inputEl.oninput = () => {
+      this.urlValue = inputEl!.value;
+    };
+    inputEl.onkeydown = (e) => {
+      if (e.key === "Enter") {
+        e.preventDefault();
+        submit();
+      }
+    };
 
-    new Setting(contentEl)
-      .addButton((btn) => btn.setButtonText("Cancel").onClick(() => this.close()))
-      .addButton((btn) =>
-        btn
-          .setButtonText("Clip URL")
-          .setCta()
-          .onClick(() => submit())
-      );
+    const footer = contentEl.createDiv({ cls: "hub-props-footer" });
+    const cancelBtn = footer.createEl("button", { text: "Cancel", attr: { type: "button" } });
+    cancelBtn.onclick = () => this.close();
+    const submitBtn = footer.createEl("button", {
+      cls: "mod-cta",
+      text: "Clip URL",
+      attr: { type: "button" },
+    });
+    submitBtn.onclick = () => submit();
 
     window.requestAnimationFrame(() => inputEl?.focus());
   }
