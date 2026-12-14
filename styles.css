@@ -4615,25 +4615,28 @@ button.goko-detail-chip.is-empty:hover {
 
 /* The note row is the one property still read as a line of text and clicked
    as a whole: a button reset to look like a value until pointed at. */
+.goko-detail-field.is-note button.goko-detail-value,
 .goko-detail-field.is-note .goko-detail-value {
+  display: block !important;
+  justify-content: flex-start !important;
   box-sizing: border-box;
-  width: 100%;
-  height: auto;
-  min-height: 0;
-  margin: 0;
-  padding: 3px 6px;
-  border: none;
+  width: calc(100% + 12px);
+  height: auto !important;
+  min-height: 0 !important;
+  margin: -3px -6px;
+  padding: 3px 6px !important;
+  border: none !important;
   border-radius: var(--goko-inner-radius, 6px);
-  background: transparent;
-  background-image: none;
-  box-shadow: none;
-  color: var(--text-muted);
-  font-family: var(--font-monospace);
-  font-size: 11px;
+  background: transparent !important;
+  background-image: none !important;
+  box-shadow: none !important;
+  color: var(--text-normal);
+  font-family: var(--font-interface) !important;
+  font-size: 13px;
   font-weight: 400;
-  line-height: 1.5;
-  white-space: pre-wrap;
-  text-align: left;
+  line-height: 1.45;
+  white-space: pre-wrap !important;
+  text-align: left !important;
   cursor: pointer;
   transition: background-color 120ms ease, color 120ms ease;
 }
