@@ -197,60 +197,65 @@ export function noteField(
   writes: MetaWrites
 ): void {
   if (!source.editable(NOTE_KEY)) return;
-  const held = (model.record.properties[NOTE_KEY] ?? []).join(" ");
+  let held = (model.record.properties[NOTE_KEY] ?? []).join(" ");
 
   const block = host.createDiv({ cls: "goko-detail-field is-editable is-note" });
   block.createDiv({ cls: "goko-detail-label", text: "Note" });
 
-  const show = block.createEl("button", {
-    cls: "goko-detail-value goko-detail-edit",
-    text: held || NOTE_PROMPT,
+  const area = block.createEl("textarea", {
+    cls: "goko-detail-note is-inline",
+    attr: {
+      rows: "1",
+      placeholder: NOTE_PROMPT,
+      "aria-label": "Note",
+    },
   });
-  if (!held) show.addClass("is-empty");
+  area.value = held;
 
-  show.onclick = () => {
-    const area = block.createEl("textarea", {
-      cls: "goko-detail-note",
-      attr: { rows: "2" },
-    });
-    area.value = held;
-    show.hide();
+  const fitHeight = (): void => {
+    area.style.height = "auto";
+    const focused = area.ownerDocument.activeElement === area;
+    const minH = focused ? 44 : 24;
+    area.style.height = `${Math.max(minH, area.scrollHeight)}px`;
+  };
+  fitHeight();
+  window.requestAnimationFrame(() => {
+    if (area.isConnected) fitHeight();
+  });
 
-    const fitHeight = (): void => {
-      area.style.height = "auto";
-      area.style.height = `${Math.max(44, area.scrollHeight)}px`;
-    };
+  const commit = (save: boolean): void => {
+    const next = area.value.trim();
+    if (!save) {
+      area.value = held;
+      fitHeight();
+      return;
+    }
+    if (next === held) {
+      fitHeight();
+      return;
+    }
+    held = next;
+    area.value = next;
     fitHeight();
-    area.focus();
-    area.setSelectionRange(area.value.length, area.value.length);
+    writes.onEditText(model.id, NOTE_KEY, next);
+  };
 
-    let settled = false;
-    const finish = (save: boolean): void => {
-      if (settled) return;
-      settled = true;
-      const next = area.value.trim();
-      area.remove();
-      show.show();
-      if (!save || next === held) return;
-      show.textContent = next || NOTE_PROMPT;
-      show.toggleClass("is-empty", !next);
-      writes.onEditText(model.id, NOTE_KEY, next);
-    };
-
-    area.oninput = () => fitHeight();
-    area.onblur = () => finish(true);
-    area.onkeydown = (event) => {
-      // The host's own key handler takes Escape to close and the arrows to
-      // move. While typing, none of that may fire.
-      event.stopPropagation();
-      if (event.key === "Escape") {
-        event.preventDefault();
-        finish(false);
-      } else if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
-        event.preventDefault();
-        finish(true);
-      }
-    };
+  area.onfocus = () => fitHeight();
+  area.oninput = () => fitHeight();
+  area.onblur = () => commit(true);
+  area.onkeydown = (event) => {
+    // The host's own key handler takes Escape to close and the arrows to
+    // move. While typing, none of that may fire.
+    event.stopPropagation();
+    if (event.key === "Escape") {
+      event.preventDefault();
+      commit(false);
+      area.blur();
+    } else if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
+      event.preventDefault();
+      commit(true);
+      area.blur();
+    }
   };
 }
 
