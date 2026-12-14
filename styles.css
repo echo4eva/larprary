@@ -362,6 +362,29 @@
   border-left: 1px solid var(--background-modifier-border);
   border-bottom-left-radius: 4px;
   pointer-events: none;
+  transition: border-color 100ms ease;
+}
+
+.goko-sidebar-row.is-folder.is-nested-deep .goko-sidebar-elbow {
+  left: calc(var(--goko-rail-pad) + (var(--hub-depth, 1) - 1) * 14px + 3px);
+}
+
+/* Selected subcategory: let the L-shaped tree elbow become the accent selection indicator
+   instead of drawing a separate straight vertical bar on the far left edge. */
+.goko-sidebar:not(.is-compact) .goko-sidebar-row.is-folder.is-on::before {
+  display: none;
+}
+
+.goko-sidebar:not(.is-compact) .goko-sidebar-row.is-folder.is-on .goko-sidebar-elbow {
+  border-left: 2px solid var(--interactive-accent);
+  border-bottom: 2px solid var(--interactive-accent);
+  border-bottom-left-radius: 5px;
+  height: calc(50% + 1px);
+  width: 10px;
+}
+
+.goko-sidebar-row.is-active-parent {
+  color: var(--text-normal);
 }
 
 /* Obsidian's own icon variable rather than a width on the svg: its icons are

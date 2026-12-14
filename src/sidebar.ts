@@ -494,8 +494,17 @@ export class Sidebar {
       !this.showingAll &&
       !this.showingFromNotes &&
       !this.activeSavedViewId
-    )
+    ) {
       row.addClass("is-on");
+    } else if (
+      name === this.active &&
+      this.activeFolder &&
+      !this.showingAll &&
+      !this.showingFromNotes &&
+      !this.activeSavedViewId
+    ) {
+      row.addClass("is-active-parent");
+    }
     if (entry.smart) row.addClass("is-smart");
     if (options.home) row.addClass("is-system");
 
@@ -571,8 +580,23 @@ export class Sidebar {
         sub.addClass("is-nested-deep");
         sub.style.setProperty("--hub-depth", String(depth));
       }
-      if (name === this.active && held.folder.name === this.activeFolder && !this.showingAll && !this.showingFromNotes) {
+      if (
+        name === this.active &&
+        held.folder.name === this.activeFolder &&
+        !this.showingAll &&
+        !this.showingFromNotes &&
+        !this.activeSavedViewId
+      ) {
         sub.addClass("is-on");
+      } else if (
+        name === this.active &&
+        this.activeFolder &&
+        this.activeFolder.startsWith(`${held.folder.name}/`) &&
+        !this.showingAll &&
+        !this.showingFromNotes &&
+        !this.activeSavedViewId
+      ) {
+        sub.addClass("is-active-parent");
       }
       // The elbow that says this row belongs to the one above it. A span
       // rather than a border on the row, so it can be an L rather than a
