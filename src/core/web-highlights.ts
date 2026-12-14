@@ -347,28 +347,28 @@ export function buildWebviewHighlightsScript(
             "*{box-sizing:border-box;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Inter,sans-serif;}" +
             ".pop{position:fixed;pointer-events:auto;background:" + t.bg + ";color:" + t.text + ";" +
             "border:1px solid " + t.border + ";border-radius:8px;box-shadow:0 8px 24px rgba(0,0,0,0.28);" +
-            "padding:5px 6px;display:flex;flex-direction:column;gap:6px;max-width:312px;}" +
+            "padding:6px 8px;display:flex;flex-direction:column;gap:7px;max-width:min(390px,calc(100vw - 16px));}" +
             ".row{display:flex;align-items:center;gap:4px;flex-wrap:nowrap;}" +
             ".btn{appearance:none;border:none;background:transparent;color:" + t.text + ";font-size:12px;font-weight:500;" +
-            "height:26px;padding:0 8px;border-radius:5px;cursor:pointer;display:inline-flex;align-items:center;gap:5px;white-space:nowrap;}" +
+            "height:26px;padding:0 8px;border-radius:5px;cursor:pointer;display:inline-flex;align-items:center;gap:5px;white-space:nowrap;flex-shrink:0;}" +
             ".btn:hover{background:" + t.surface + ";}" +
             ".btn.primary{background:" + t.accent + ";color:" + t.onAccent + ";}" +
             ".btn.primary:hover{filter:brightness(1.06);}" +
             ".btn.danger{color:" + t.muted + ";}" +
             ".btn.danger:hover{background:" + t.surface + ";color:" + t.danger + ";}" +
             ".sep{width:1px;height:16px;background:" + t.border + ";margin:0 2px;flex-shrink:0;}" +
-            ".dots{display:flex;align-items:center;gap:5px;padding:0 2px;}" +
+            ".dots{display:flex;align-items:center;gap:5px;padding:0 2px;flex-shrink:0;}" +
             ".dot{width:15px;height:15px;border-radius:50%;border:none;padding:0;cursor:pointer;flex-shrink:0;" +
             "box-shadow:inset 0 0 0 1px rgba(0,0,0,0.18);transition:transform 90ms ease;}" +
             ".dot:hover{transform:scale(1.16);}" +
             ".dot.on{box-shadow:0 0 0 2px " + t.bg + ",0 0 0 3.5px " + t.text + ";}" +
-            ".note-box{display:flex;flex-direction:column;gap:5px;width:276px;}" +
-            ".ta{width:100%;min-height:56px;max-height:140px;padding:6px 8px;border-radius:6px;" +
+            ".note-box{display:flex;flex-direction:column;gap:6px;width:100%;}" +
+            ".ta{width:100%;min-height:58px;max-height:160px;padding:7px 9px;border-radius:6px;" +
             "border:1px solid " + t.border + ";background:" + t.surface + ";color:" + t.text + ";" +
-            "font-size:12px;line-height:1.45;resize:vertical;outline:none;}" +
+            "font-size:12.5px;line-height:1.45;resize:none;outline:none;}" +
             ".ta:focus{border-color:" + t.accent + ";}" +
             ".ta::placeholder{color:" + t.muted + ";}" +
-            ".foot{display:flex;align-items:center;justify-content:flex-end;gap:4px;}";
+            ".foot{display:flex;align-items:center;justify-content:flex-end;gap:5px;width:100%;}";
         }
 
         if (window.__HUB_HL_BOUND__) return;
@@ -443,6 +443,7 @@ export function buildWebviewHighlightsScript(
 
           const dots = document.createElement("div");
           dots.className = "dots";
+          const dotEls = [];
           for (const c of state.colors) {
             const d = document.createElement("button");
             d.className = "dot" + (c.id === chosenColor ? " on" : "");
@@ -452,10 +453,14 @@ export function buildWebviewHighlightsScript(
               ev.stopPropagation();
               chosenColor = c.id;
               state.defaultColor = c.id;
+              for (const el of dotEls) el.classList.toggle("on", el === d);
+              // When the note composer is open, switch color in place without discarding the draft.
+              if (pop.querySelector(".note-box")) return;
               send({ type: "highlight", text: selText, color: c.id });
               window.getSelection()?.removeAllRanges();
               hide();
             };
+            dotEls.push(d);
             dots.appendChild(d);
           }
           row.appendChild(dots);
