@@ -55,6 +55,12 @@ export function readEpubCfi(record: ClippingRecord): string {
   return (record.properties.epub_cfi?.[0] ?? "").trim();
 }
 
+/** Saved 1-based PDF page number from frontmatter, or 0 if unset. */
+export function readPdfPage(record: ClippingRecord): number {
+  const raw = Number((record.properties.pdf_page?.[0] ?? "").trim());
+  return Number.isInteger(raw) && raw > 0 ? raw : 0;
+}
+
 /** Normalized status from a clipping's frontmatter. Defaults to "none" until set. */
 export function readStatus(
   record: ClippingRecord,

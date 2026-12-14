@@ -94,6 +94,82 @@ describe("sharedOf and withShared", () => {
     expect(merged.autoplayVideo).toBe(true);
     expect(merged.activeGrid).toBe("Manga");
   });
+
+  it("syncs Library vault settings (saved views, archived links, colors, display toggles) and unions offline changes", () => {
+    const settings = {
+      ...DEFAULT_SETTINGS,
+      savedFilters: [
+        {
+          id: "sv-1",
+          name: "Unread videos",
+          filter: {
+            match: "all" as const,
+            rules: [{ id: "r1", field: "status" as const, op: "is" as const, value: "unread" }],
+          },
+        },
+      ],
+      archivedNoteLinks: ["https://example.com/old"],
+      noteLinkFolders: ["Daily"],
+      readerModeDomains: ["paulgraham.com"],
+      statusColorMode: "accent" as const,
+      itemIconColorMode: "custom" as const,
+      showDetailedProgress: true,
+      wallGroupSubfolders: false,
+      annotationExportStyle: "callout" as const,
+      // Device-local settings must stay out of SharedConfig:
+      sidebarWidth: 260,
+      inspectorWidth: 340,
+      tableColumnWidths: { title: 420 },
+    };
+
+    const shared = sharedOf(settings);
+    expect(isDefaultShared(shared)).toBe(false);
+    expect(shared.savedFilters).toHaveLength(1);
+    expect(shared.archivedNoteLinks).toEqual(["https://example.com/old"]);
+    expect(shared.noteLinkFolders).toEqual(["Daily"]);
+    expect(shared.readerModeDomains).toEqual(["paulgraham.com"]);
+    expect(shared.statusColorMode).toBe("accent");
+    expect(shared.itemIconColorMode).toBe("custom");
+    expect(shared.showDetailedProgress).toBe(true);
+    expect(shared.wallGroupSubfolders).toBe(false);
+    expect(shared.annotationExportStyle).toBe("callout");
+    expect(shared).not.toHaveProperty("sidebarWidth");
+    expect(shared).not.toHaveProperty("inspectorWidth");
+    expect(shared).not.toHaveProperty("tableColumnWidths");
+
+    // Round-trip through Markdown serialization
+    const md = serializeShared(shared, []);
+    const parsed = parseShared(extractShared(md), defaultShared());
+    expect(parsed.savedFilters).toEqual(shared.savedFilters);
+    expect(parsed.archivedNoteLinks).toEqual(shared.archivedNoteLinks);
+    expect(parsed.noteLinkFolders).toEqual(shared.noteLinkFolders);
+    expect(parsed.statusColorMode).toBe("accent");
+    expect(parsed.itemIconColorMode).toBe("custom");
+    expect(parsed.wallGroupSubfolders).toBe(false);
+    expect(parsed.annotationExportStyle).toBe("callout");
+
+    // Conflict-free rebase unions offline archived links and saved views from both devices
+    const phoneConfig: SharedConfig = {
+      ...defaultShared(),
+      archivedNoteLinks: ["https://example.com/phone-archived", "https://example.com/old"],
+      savedFilters: [
+        {
+          id: "sv-phone",
+          name: "Phone reading",
+          filter: {
+            match: "all",
+            rules: [{ id: "r2", field: "status", op: "is", value: "reading" }],
+          },
+        },
+      ],
+    };
+    const merged = rebaseShared(phoneConfig, parsed);
+    expect(merged.archivedNoteLinks).toEqual([
+      "https://example.com/old",
+      "https://example.com/phone-archived",
+    ]);
+    expect(merged.savedFilters?.map((v) => v.id)).toEqual(["sv-1", "sv-phone"]);
+  });
 });
 
 describe("parseShared", () => {

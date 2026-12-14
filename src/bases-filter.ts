@@ -264,6 +264,18 @@ export class BasesFilterPopover {
     if (!pop) return;
     const vw = this.doc.documentElement.clientWidth;
     const vh = this.doc.documentElement.clientHeight;
+    if (vw < 600) {
+      pop.style.left = "8px";
+      pop.style.right = "8px";
+      pop.style.width = "auto";
+      pop.style.maxHeight = `${Math.max(220, Math.round(vh * 0.74))}px`;
+      const top = Math.max(8, Math.min(this.anchorRect.bottom + 6, Math.round(vh * 0.25)));
+      pop.style.top = `${Math.round(top)}px`;
+      return;
+    }
+    pop.style.right = "";
+    pop.style.width = "";
+    pop.style.maxHeight = "";
     const rect = pop.getBoundingClientRect();
     const popW = rect.width || Math.min(540, vw - 16);
     const popH = rect.height || 180;

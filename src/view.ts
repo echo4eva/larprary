@@ -1134,6 +1134,13 @@ export class GokoView extends ItemView {
         }
       }
 
+      if (event.key === "Escape" && !event.isComposing && this.sidebar?.isDrawerOpen) {
+        event.preventDefault();
+        event.stopPropagation();
+        this.sidebar.closeDrawer();
+        return;
+      }
+
       // Escape ends a search once nothing else is up to close, and before it
       // backs out of a folder: the search is the layer on top of the place.
       if (event.key === "Escape" && !event.isComposing && this.escapeEndsSearch(event)) {
@@ -5633,9 +5640,13 @@ export class GokoView extends ItemView {
     void this.plugin.saveSettings();
   }
 
-  /** Cycles the left sidebar through Expanded → Icons only → Collapsed → Expanded. */
+  /** Cycles the left sidebar (desktop: Expanded → Icons only → Collapsed; mobile/narrow: slide-over drawer). */
   cycleSidebarMode(): void {
     if (!this.sidebar) return;
+    if (this.sidebar.isDrawerMode) {
+      this.sidebar.toggleDrawer();
+      return;
+    }
     const next = nextSidebarMode(this.sidebar.currentMode);
     this.sidebar.setMode(next);
     this.persistSidebarMode(next);

@@ -10459,3 +10459,392 @@ kbd.hub-kbd {
 .hub-reader-notes-sidebar {
   z-index: 35;
 }
+
+/* ── Mobile UI/UX overhaul: slide-over sidebar drawer, touch controls, responsive toolbar/table/readers ── */
+
+.goko-sidebar-backdrop,
+.goko-inspector-backdrop {
+  position: absolute;
+  inset: 0;
+  z-index: 40;
+  background: rgba(0, 0, 0, 0.36);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 180ms ease;
+}
+
+.goko-sidebar-backdrop.is-showing,
+.goko-inspector-backdrop.is-showing {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.goko-sidebar-drawer-head {
+  display: none;
+}
+
+.goko-sidebar.is-drawer {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 45;
+  width: min(292px, 84vw) !important;
+  max-width: 84vw;
+  background: var(--background-secondary);
+  border-right: 1px solid var(--background-modifier-border);
+  box-shadow: 10px 0 28px rgba(0, 0, 0, 0.24);
+  transform: translateX(-100%);
+  transition: transform 200ms ease;
+  padding-bottom: env(safe-area-inset-bottom, 12px);
+}
+
+.goko-sidebar.is-drawer.is-showing {
+  transform: translateX(0);
+}
+
+.goko-sidebar.is-drawer .goko-sidebar-handle {
+  display: none;
+}
+
+.goko-sidebar.is-drawer .goko-sidebar-drawer-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 12px 8px 14px;
+  border-bottom: 1px solid var(--background-modifier-border);
+  flex-shrink: 0;
+}
+
+.goko-sidebar-drawer-title {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text-normal);
+}
+
+.goko-sidebar-drawer-close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  padding: 0 !important;
+  border: 0 !important;
+  border-radius: 8px;
+  background: transparent !important;
+  box-shadow: none !important;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+.goko-sidebar-drawer-close:hover {
+  background: var(--background-modifier-hover) !important;
+  color: var(--text-normal);
+}
+
+.goko-sidebar.is-drawer .goko-sidebar-row,
+.goko-sidebar.is-drawer .goko-sidebar-add {
+  min-height: 38px;
+  padding-top: 6px;
+  padding-bottom: 6px;
+  font-size: 14px;
+}
+
+.goko-sidebar-more {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  margin-left: 2px;
+  border-radius: 6px;
+  color: var(--text-muted);
+  flex-shrink: 0;
+}
+
+.goko-sidebar-more:hover {
+  background: var(--background-modifier-hover);
+  color: var(--text-normal);
+}
+
+.goko-sidebar-more svg {
+  width: 14px;
+  height: 14px;
+}
+
+/* Mobile Inspector bottom sheet polish */
+.goko-inspector.is-sheet {
+  z-index: 44;
+  max-height: 82dvh;
+  padding-bottom: max(14px, env(safe-area-inset-bottom, 14px));
+}
+
+/* Row context menu button: hidden on desktop mouse pointers, visible on mobile/touch */
+.hub-row-more-btn {
+  display: none;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0 !important;
+  border: 0 !important;
+  border-radius: 6px;
+  background: transparent !important;
+  box-shadow: none !important;
+  color: var(--text-muted);
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.hub-row-more-btn:hover {
+  background: var(--background-modifier-hover) !important;
+  color: var(--text-normal);
+}
+
+.hub-row-more-btn svg {
+  width: 15px;
+  height: 15px;
+}
+
+/* Mobile status subline tones use the user's configured status color variables */
+.hub-mobile-status.is-muted {
+  color: var(--hub-status-unread-fg, var(--text-muted));
+}
+.hub-mobile-status.is-amber {
+  color: var(--hub-status-reading-fg, var(--color-orange));
+}
+.hub-mobile-status.is-seen {
+  color: var(--hub-status-seen-fg, var(--text-muted));
+}
+.hub-mobile-status.is-green {
+  color: var(--hub-status-done-fg, var(--color-green));
+}
+.hub-mobile-status.is-ref {
+  color: var(--hub-status-reference-fg, var(--text-muted));
+}
+
+/* Touch devices (phones & tablets): reveal hover-only controls so nothing is hidden behind mouse hover */
+@media (hover: none) {
+  .hub-row .hub-open-btn,
+  .hub-row .hub-save-btn,
+  .hub-row .hub-row-more-btn {
+    opacity: 1 !important;
+    pointer-events: auto !important;
+  }
+
+  .hub-row .hub-row-more-btn {
+    display: inline-flex;
+  }
+
+  .hub-card-icon-actions {
+    opacity: 1 !important;
+    pointer-events: auto !important;
+  }
+}
+
+body.is-mobile .hub-row .hub-open-btn,
+body.is-mobile .hub-row .hub-save-btn,
+body.is-mobile .hub-row .hub-row-more-btn {
+  opacity: 1 !important;
+  pointer-events: auto !important;
+}
+
+body.is-mobile .hub-row .hub-row-more-btn {
+  display: inline-flex;
+}
+
+body.is-mobile .hub-card-icon-actions {
+  opacity: 1 !important;
+  pointer-events: auto !important;
+}
+
+/* Prevent iOS Safari viewport zoom when tapping text inputs */
+body.is-mobile .hub-search-input,
+body.is-mobile .hub-bf-input,
+body.is-mobile .hub-bf-select,
+body.is-mobile .hub-bf-conj,
+body.is-mobile .hub-rename-input,
+body.is-mobile .hub-wv-quotes-search,
+body.is-mobile .hub-wv-note-draft,
+body.is-mobile .hub-wv-note-edit,
+body.is-mobile .hub-quote-note-input,
+body.is-mobile .goko-inspector input,
+body.is-mobile .goko-inspector textarea {
+  font-size: 16px !important;
+}
+
+body.is-mobile .hub-toolbar-left .hub-sidebar-toggle-btn,
+body.is-mobile .hub-more-btn {
+  width: 34px;
+  height: 34px;
+}
+
+body.is-mobile .hub-filter-pill {
+  min-height: 30px;
+  padding: 4px 10px;
+}
+
+body.is-mobile .hub-status-pill {
+  min-height: 32px;
+  padding: 4px 10px;
+}
+
+/* Narrow viewports & phones: 2-row compact native toolbar, horizontal-scrolling pills, clean single-screen table */
+@media (max-width: 680px) {
+  .hub-toolbar {
+    flex-wrap: wrap;
+    row-gap: 8px;
+    padding: 8px 10px;
+    height: auto;
+  }
+
+  .hub-toolbar-left {
+    flex: 1 1 auto;
+    min-width: 0;
+    gap: 6px;
+  }
+
+  .hub-toolbar-heading {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    max-width: 52vw;
+  }
+
+  .hub-toolbar-count {
+    display: none;
+  }
+
+  .hub-toolbar-right {
+    display: contents;
+  }
+
+  .hub-search-wrap {
+    order: 10;
+    flex: 1 0 100%;
+    width: 100%;
+    max-width: none;
+  }
+
+  .hub-search-input {
+    width: 100%;
+  }
+
+  .hub-btn.hub-btn-primary {
+    padding: 0 9px;
+    height: 30px;
+    font-size: 12px;
+  }
+
+  .hub-seg-btn {
+    padding: 0 8px;
+    height: 26px;
+    font-size: 12px;
+  }
+
+  .hub-status-bar {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    overflow-y: hidden;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+    padding: 6px 10px;
+    gap: 6px;
+  }
+
+  .hub-status-bar::-webkit-scrollbar {
+    display: none;
+  }
+
+  .hub-status-bar > * {
+    flex-shrink: 0;
+  }
+
+  .hub-table-scroller {
+    overflow-x: hidden;
+    padding-bottom: env(safe-area-inset-bottom, 16px);
+  }
+
+  .hub-table {
+    width: 100% !important;
+    min-width: 0 !important;
+  }
+
+  .hub-col-resizer {
+    display: none;
+  }
+
+  .hub-col-source,
+  .hub-col-tags,
+  .hub-col-date,
+  .hub-col-author,
+  .hub-col-category,
+  .hub-col-note-prop,
+  .hub-col-note {
+    display: none !important;
+  }
+
+  .hub-col-title {
+    width: auto !important;
+  }
+
+  .hub-col-progress {
+    width: 96px !important;
+  }
+
+  .hub-row td {
+    padding-top: 8px;
+    padding-bottom: 8px;
+  }
+
+  .hub-mobile-sub {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    font-size: 11.5px;
+    color: var(--text-muted);
+    margin-top: 2px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .hub-row .hub-row-more-btn {
+    display: inline-flex;
+  }
+
+  /* EPUB & PDF readers on narrow phones: overlay TOC and full-width Notes sidebar */
+  .hub-epub-bar {
+    padding: 6px 8px;
+    gap: 6px;
+  }
+
+  .hub-epub-chapter {
+    display: none;
+  }
+
+  .hub-epub-toc.is-open {
+    position: absolute;
+    inset: 0 auto 0 0;
+    z-index: 25;
+    width: min(270px, 82vw);
+    box-shadow: 8px 0 24px rgba(0, 0, 0, 0.22);
+  }
+
+  .hub-reader-notes-sidebar {
+    width: 100% !important;
+    max-width: 100vw !important;
+    min-width: 0 !important;
+    border-left: none;
+    padding-bottom: env(safe-area-inset-bottom, 12px);
+  }
+
+  .hub-reader-notes-sidebar .hub-wv-resize-handle {
+    display: none;
+  }
+
+  .hub-bf-popover {
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+}

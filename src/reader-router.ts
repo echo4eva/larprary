@@ -1,6 +1,6 @@
 import { Notice, Platform, TFile, normalizePath } from "obsidian";
 import type { App } from "obsidian";
-import { epubPathOf, itemKindBadge } from "./core/reading";
+import { epubPathOf, itemKindBadge, readPdfPage } from "./core/reading";
 import { isReaderModeDomain } from "./core/web-progress";
 import { openInDefaultBrowser } from "./core/system";
 import { pdfPathOf } from "./core/pdf";
@@ -132,12 +132,15 @@ export async function openHubItem(
     }
   }
 
-  // 2. PDF document -> open inside Obsidian's native PDF viewer tab
+  // 2. PDF document -> open inside Obsidian's native PDF viewer tab (resuming synced page)
   const pdfPath = pdfPathOf(rec, (key) => cache.get(key)?.file ?? "");
   if (pdfPath) {
     const file = app.vault.getAbstractFileByPath(normalizePath(pdfPath));
     if (file instanceof TFile) {
-      await app.workspace.getLeaf("tab").openFile(file);
+      const savedPage = readPdfPage(rec);
+      await app.workspace
+        .getLeaf("tab")
+        .openFile(file, savedPage > 1 ? { eState: { subpath: `#page=${savedPage}` } } : undefined);
       return;
     }
   }

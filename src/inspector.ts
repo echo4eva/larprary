@@ -120,6 +120,7 @@ export interface InspectorHandlers {
 const SHUT_MS = 280;
 
 export class Inspector {
+  private backdrop: HTMLElement;
   private root: HTMLElement;
   private body: HTMLElement;
   private handle: HTMLElement;
@@ -147,13 +148,51 @@ export class Inspector {
     width: number
   ) {
     this.width = clampInspectorWidth(width);
+    this.backdrop = container.createDiv({ cls: "goko-inspector-backdrop" });
+    this.backdrop.onclick = (e) => {
+      e.stopPropagation();
+      this.handlers.onClear();
+    };
     this.root = container.createDiv({ cls: "goko-inspector" });
     if (Platform.isMobile) this.root.addClass("is-sheet");
     this.body = this.root.createDiv({ cls: "goko-inspector-body" });
     this.handle = this.root.createDiv({ cls: "goko-inspector-handle" });
     this.handle.setAttribute("aria-hidden", "true");
     this.installResize();
+    this.installSheetSwipe();
     this.apply();
+  }
+
+  /** Allows mobile users to swipe down near the top of the Inspector sheet to dismiss it. */
+  private installSheetSwipe(): void {
+    let startY = 0;
+    let tracking = false;
+    this.root.addEventListener(
+      "touchstart",
+      (e: TouchEvent) => {
+        if (!this.root.hasClass("is-sheet") || !this.shown || e.touches.length !== 1) return;
+        const rect = this.root.getBoundingClientRect();
+        const relY = e.touches[0].clientY - rect.top;
+        // Swipe from the top grab header, or anywhere when scrolled to top.
+        if (relY <= 56 || this.body.scrollTop <= 0) {
+          startY = e.touches[0].clientY;
+          tracking = true;
+        }
+      },
+      { passive: true }
+    );
+    this.root.addEventListener(
+      "touchend",
+      (e: TouchEvent) => {
+        if (!tracking || e.changedTouches.length !== 1) return;
+        tracking = false;
+        const dy = e.changedTouches[0].clientY - startY;
+        if (dy > 64 && this.body.scrollTop <= 0) {
+          this.handlers.onClear();
+        }
+      },
+      { passive: true }
+    );
   }
 
   /** Hidden by the setting, whatever the pane is doing. */
@@ -203,10 +242,13 @@ export class Inspector {
     const paneWidth = knownWidth ?? this.container.getBoundingClientRect().width;
     // Hidden background tab measures 0px: keep current DOM intact so switching back is instant.
     if (paneWidth === 0) return;
+    const isSheet = Platform.isMobile || paneWidth < 680;
     const nextShown =
       this.models.length === 1 &&
-      (Platform.isMobile ? !this.hidden : inspectorVisible(paneWidth, this.hidden));
-    if (nextShown !== this.shown) this.apply(paneWidth);
+      (isSheet ? !this.hidden : inspectorVisible(paneWidth, this.hidden));
+    if (nextShown !== this.shown || isSheet !== this.root.hasClass("is-sheet")) {
+      this.apply(paneWidth);
+    }
   }
 
   private renderSignature(model: TileModel): string {
@@ -254,9 +296,10 @@ export class Inspector {
     // selection are, so it stays shut.
     // The pane test is the desktop's alone: a phone is narrower than any
     // threshold a column would need, and the sheet is not a column.
+    const isSheet = Platform.isMobile || paneWidth < 680;
     const shown =
       this.models.length === 1 &&
-      (Platform.isMobile ? !this.hidden : inspectorVisible(paneWidth, this.hidden));
+      (isSheet ? !this.hidden : inspectorVisible(paneWidth, this.hidden));
     const changed = shown !== this.shown;
     this.shown = shown;
     // A closed panel starts the next viewing from the setting again.
@@ -265,15 +308,17 @@ export class Inspector {
       this.lastRenderKey = "";
     }
 
+    this.root.toggleClass("is-sheet", isSheet);
     this.root.toggleClass("is-showing", shown);
-    this.root.style.width = Platform.isMobile ? "" : `${this.width}px`;
+    this.backdrop.toggleClass("is-showing", isSheet && shown);
+    this.root.style.width = isSheet ? "" : `${this.width}px`;
     // Reserve the inspector's exact width on the right of the wall so cards
     // reflow cleanly beside the drawer instead of getting covered.
     this.container.style.setProperty(
       "--goko-inspector-w",
-      shown && !Platform.isMobile ? `${this.width}px` : "0px"
+      shown && !isSheet ? `${this.width}px` : "0px"
     );
-    if (changed && !Platform.isMobile) this.handlers.onLayout?.();
+    if (changed && !isSheet) this.handlers.onLayout?.();
 
     if (shown) {
       const nextKey = this.renderSignature(this.models[0]);

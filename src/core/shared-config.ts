@@ -1,9 +1,23 @@
 import { DEFAULT_SETTINGS } from "./settings";
 import type { GokoSettings } from "./settings";
+import type { BasesConjunction, BasesField, BasesFilterRule, BasesOperator, SavedBasesView } from "./bases-filter";
+import type { AnnotationExportStyle } from "./export-annotations";
 import { readFolderWidth } from "./folders";
 import type { FolderSpace } from "./folders";
 import { MAX_GRID_DESCRIPTION, isGridColor } from "./spaces";
 import type { GridSpace } from "./spaces";
+import {
+  DEFAULT_ITEM_ICON_COLORS,
+  DEFAULT_STATUS_COLORS,
+  normalizeItemIconColors,
+  normalizeStatusColors,
+} from "./status-colors";
+import type {
+  ItemIconColorMap,
+  ItemIconColorMode,
+  StatusColorMap,
+  StatusColorMode,
+} from "./status-colors";
 import type { GridLook } from "./look";
 import { hashUrl } from "./hash";
 
@@ -37,6 +51,27 @@ export interface SharedConfig {
    */
   homeGridLook?: GridLook;
   filterProperties: string[];
+  /** Saved Bases filter views pinned in the sidebar across all devices. */
+  savedFilters?: SavedBasesView[];
+  /** Canonical URL keys archived/hidden from the From vault feed. */
+  archivedNoteLinks?: string[];
+  /** Scanned vault folders for the From vault feed (empty = entire vault). */
+  noteLinkFolders?: string[];
+  /** Domains explicitly opted into Web Viewer Reader Mode. */
+  readerModeDomains?: string[];
+  /** Vault-wide status pill / progress bar coloring. */
+  statusColorMode?: StatusColorMode;
+  statusColors?: StatusColorMap;
+  /** Vault-wide item-type icon coloring. */
+  itemIconColorMode?: ItemIconColorMode;
+  itemIconColors?: ItemIconColorMap;
+  /** Vault-wide display & export preferences. */
+  showDetailedProgress?: boolean;
+  wallShowTitle?: boolean;
+  wallShowTags?: boolean;
+  wallShowCategory?: boolean;
+  wallGroupSubfolders?: boolean;
+  annotationExportStyle?: AnnotationExportStyle;
 }
 
 /*
@@ -77,7 +112,7 @@ export function sharedOf(settings: GokoSettings): SharedConfig {
   // Copied, not referenced. The caller pushes grids onto this list, and
   // handing out the array inside DEFAULT_SETTINGS would let a vault with no
   // grids yet write real user data into a module-level constant.
-  return {
+  const out: SharedConfig = {
     grids: [...settings.grids],
     folders: [...settings.folders],
     homeGridName: settings.homeGridName,
@@ -85,6 +120,55 @@ export function sharedOf(settings: GokoSettings): SharedConfig {
     homeGridLook: settings.homeGridLook,
     filterProperties: [...settings.filterProperties],
   };
+  if (settings.savedFilters?.length) {
+    out.savedFilters = settings.savedFilters.map((v) => ({
+      id: v.id,
+      name: v.name,
+      filter: { match: v.filter.match, rules: v.filter.rules.map((r) => ({ ...r })) },
+    }));
+  }
+  if (settings.archivedNoteLinks?.length) {
+    out.archivedNoteLinks = [...settings.archivedNoteLinks];
+  }
+  if (settings.noteLinkFolders?.length) {
+    out.noteLinkFolders = [...settings.noteLinkFolders];
+  }
+  if (settings.readerModeDomains?.length) {
+    out.readerModeDomains = [...settings.readerModeDomains];
+  }
+  if (settings.statusColorMode && settings.statusColorMode !== DEFAULT_SETTINGS.statusColorMode) {
+    out.statusColorMode = settings.statusColorMode;
+  }
+  const normStatus = normalizeStatusColors(settings.statusColors);
+  if (JSON.stringify(normStatus) !== JSON.stringify(DEFAULT_STATUS_COLORS)) {
+    out.statusColors = normStatus;
+  }
+  if (settings.itemIconColorMode && settings.itemIconColorMode !== DEFAULT_SETTINGS.itemIconColorMode) {
+    out.itemIconColorMode = settings.itemIconColorMode;
+  }
+  const normIcons = normalizeItemIconColors(settings.itemIconColors);
+  if (JSON.stringify(normIcons) !== JSON.stringify(DEFAULT_ITEM_ICON_COLORS)) {
+    out.itemIconColors = normIcons;
+  }
+  if (settings.showDetailedProgress !== DEFAULT_SETTINGS.showDetailedProgress) {
+    out.showDetailedProgress = settings.showDetailedProgress;
+  }
+  if (settings.wallShowTitle !== DEFAULT_SETTINGS.wallShowTitle) {
+    out.wallShowTitle = settings.wallShowTitle;
+  }
+  if (settings.wallShowTags !== DEFAULT_SETTINGS.wallShowTags) {
+    out.wallShowTags = settings.wallShowTags;
+  }
+  if (settings.wallShowCategory !== DEFAULT_SETTINGS.wallShowCategory) {
+    out.wallShowCategory = settings.wallShowCategory;
+  }
+  if (settings.wallGroupSubfolders !== DEFAULT_SETTINGS.wallGroupSubfolders) {
+    out.wallGroupSubfolders = settings.wallGroupSubfolders;
+  }
+  if (settings.annotationExportStyle !== DEFAULT_SETTINGS.annotationExportStyle) {
+    out.annotationExportStyle = settings.annotationExportStyle;
+  }
+  return out;
 }
 
 /**
@@ -109,7 +193,21 @@ export function isDefaultShared(shared: SharedConfig): boolean {
     shared.homeGridIcon === base.homeGridIcon &&
     shared.homeGridLook === undefined &&
     shared.filterProperties.length === base.filterProperties.length &&
-    shared.filterProperties.every((p, i) => p === base.filterProperties[i])
+    shared.filterProperties.every((p, i) => p === base.filterProperties[i]) &&
+    !(shared.savedFilters && shared.savedFilters.length > 0) &&
+    !(shared.archivedNoteLinks && shared.archivedNoteLinks.length > 0) &&
+    !(shared.noteLinkFolders && shared.noteLinkFolders.length > 0) &&
+    !(shared.readerModeDomains && shared.readerModeDomains.length > 0) &&
+    shared.statusColorMode === undefined &&
+    shared.statusColors === undefined &&
+    shared.itemIconColorMode === undefined &&
+    shared.itemIconColors === undefined &&
+    shared.showDetailedProgress === undefined &&
+    shared.wallShowTitle === undefined &&
+    shared.wallShowTags === undefined &&
+    shared.wallShowCategory === undefined &&
+    shared.wallGroupSubfolders === undefined &&
+    shared.annotationExportStyle === undefined
   );
 }
 
@@ -117,7 +215,37 @@ export function withShared(
   settings: GokoSettings,
   shared: SharedConfig
 ): GokoSettings {
-  return { ...settings, ...shared };
+  return {
+    ...settings,
+    grids: [...shared.grids],
+    folders: [...shared.folders],
+    homeGridName: shared.homeGridName,
+    homeGridIcon: shared.homeGridIcon,
+    homeGridLook: shared.homeGridLook,
+    filterProperties: [...shared.filterProperties],
+    savedFilters: shared.savedFilters ? shared.savedFilters.map((v) => ({
+      id: v.id,
+      name: v.name,
+      filter: { match: v.filter.match, rules: v.filter.rules.map((r) => ({ ...r })) },
+    })) : [],
+    archivedNoteLinks: shared.archivedNoteLinks ? [...shared.archivedNoteLinks] : [],
+    noteLinkFolders: shared.noteLinkFolders ? [...shared.noteLinkFolders] : [],
+    readerModeDomains: shared.readerModeDomains ? [...shared.readerModeDomains] : [],
+    statusColorMode: shared.statusColorMode ?? DEFAULT_SETTINGS.statusColorMode,
+    statusColors: shared.statusColors
+      ? normalizeStatusColors(shared.statusColors)
+      : { ...DEFAULT_STATUS_COLORS },
+    itemIconColorMode: shared.itemIconColorMode ?? DEFAULT_SETTINGS.itemIconColorMode,
+    itemIconColors: shared.itemIconColors
+      ? normalizeItemIconColors(shared.itemIconColors)
+      : { ...DEFAULT_ITEM_ICON_COLORS },
+    showDetailedProgress: shared.showDetailedProgress ?? DEFAULT_SETTINGS.showDetailedProgress,
+    wallShowTitle: shared.wallShowTitle ?? DEFAULT_SETTINGS.wallShowTitle,
+    wallShowTags: shared.wallShowTags ?? DEFAULT_SETTINGS.wallShowTags,
+    wallShowCategory: shared.wallShowCategory ?? DEFAULT_SETTINGS.wallShowCategory,
+    wallGroupSubfolders: shared.wallGroupSubfolders ?? DEFAULT_SETTINGS.wallGroupSubfolders,
+    annotationExportStyle: shared.annotationExportStyle ?? DEFAULT_SETTINGS.annotationExportStyle,
+  };
 }
 
 /** What a folder turned grid starts as, before anyone has said more. */
@@ -146,7 +274,28 @@ export function rebaseShared(extra: SharedConfig, base: SharedConfig): SharedCon
     const known = folders.some((f) => f.name === folder.name && f.grid === folder.grid);
     if (!known) folders.push(folder);
   }
-  return { ...base, grids, folders };
+  const out: SharedConfig = { ...base, grids, folders };
+
+  // Union archived From vault links so offline archiving on two devices never drops either.
+  const archived = Array.from(
+    new Set([...(base.archivedNoteLinks ?? []), ...(extra.archivedNoteLinks ?? [])])
+  );
+  if (archived.length > 0) out.archivedNoteLinks = archived;
+
+  // Union saved filter views by ID (keeping base on ties).
+  const views = [...(base.savedFilters ?? [])];
+  for (const view of extra.savedFilters ?? []) {
+    if (!views.some((v) => v.id === view.id)) views.push(view);
+  }
+  if (views.length > 0) out.savedFilters = views;
+
+  // Union reader-mode domains.
+  const domains = Array.from(
+    new Set([...(base.readerModeDomains ?? []), ...(extra.readerModeDomains ?? [])])
+  );
+  if (domains.length > 0) out.readerModeDomains = domains;
+
+  return out;
 }
 
 function isGrid(value: unknown): value is GridSpace {
@@ -233,6 +382,62 @@ function strings(value: unknown): string[] | null {
   return value.every((v): v is string => typeof v === "string") ? [...value] : null;
 }
 
+const VALID_CONJUNCTIONS = new Set<BasesConjunction>(["all", "any", "none"]);
+const VALID_FIELDS = new Set<BasesField>([
+  "tags",
+  "category",
+  "status",
+  "title",
+  "source",
+  "author",
+  "notes",
+  "quotes",
+]);
+const VALID_OPS = new Set<BasesOperator>([
+  "contains",
+  "not-contains",
+  "is",
+  "is-not",
+  "starts-with",
+  "ends-with",
+  "is-empty",
+  "is-not-empty",
+]);
+
+function readSavedView(value: unknown): SavedBasesView | null {
+  if (typeof value !== "object" || value === null) return null;
+  const v = value as Partial<SavedBasesView>;
+  if (typeof v.id !== "string" || !v.id.trim()) return null;
+  if (typeof v.name !== "string" || !v.name.trim()) return null;
+  if (!v.filter || typeof v.filter !== "object") return null;
+  const match = VALID_CONJUNCTIONS.has(v.filter.match) ? v.filter.match : "all";
+  if (!Array.isArray(v.filter.rules)) return null;
+  const rules: BasesFilterRule[] = [];
+  for (const rawRule of v.filter.rules) {
+    if (typeof rawRule !== "object" || rawRule === null) continue;
+    const r = rawRule as Partial<BasesFilterRule>;
+    if (
+      typeof r.id === "string" &&
+      r.id &&
+      VALID_FIELDS.has(r.field as BasesField) &&
+      VALID_OPS.has(r.op as BasesOperator) &&
+      typeof r.value === "string"
+    ) {
+      rules.push({
+        id: r.id,
+        field: r.field as BasesField,
+        op: r.op as BasesOperator,
+        value: r.value,
+      });
+    }
+  }
+  return { id: v.id, name: v.name.trim(), filter: { match, rules } };
+}
+
+function isColorMode(value: unknown): value is StatusColorMode {
+  return value === "custom" || value === "accent" || value === "gray";
+}
+
 /**
  * Reads what a shared file claims, field by field, keeping whatever this
  * device already had wherever the file does not say something usable.
@@ -253,7 +458,7 @@ export function parseShared(raw: unknown, fallback: SharedConfig): SharedConfig 
     : [];
   const properties = strings(from.filterProperties);
 
-  return {
+  const out: SharedConfig = {
     grids: grids ?? fallback.grids,
     folders,
     homeGridName:
@@ -267,6 +472,63 @@ export function parseShared(raw: unknown, fallback: SharedConfig): SharedConfig 
     homeGridLook: readLook(from.homeGridLook),
     filterProperties: properties ?? fallback.filterProperties,
   };
+
+  if (Array.isArray(from.savedFilters)) {
+    const parsedViews = from.savedFilters
+      .map(readSavedView)
+      .filter((v): v is SavedBasesView => v !== null);
+    if (parsedViews.length > 0) out.savedFilters = parsedViews;
+  }
+  const archived = strings(from.archivedNoteLinks);
+  if (archived && archived.length > 0) out.archivedNoteLinks = archived;
+
+  const noteFolders = strings(from.noteLinkFolders);
+  if (noteFolders && noteFolders.length > 0) out.noteLinkFolders = noteFolders;
+
+  const domains = strings(from.readerModeDomains);
+  if (domains && domains.length > 0) out.readerModeDomains = domains;
+
+  if (isColorMode(from.statusColorMode) && from.statusColorMode !== DEFAULT_SETTINGS.statusColorMode) {
+    out.statusColorMode = from.statusColorMode;
+  }
+  if (from.statusColors && typeof from.statusColors === "object" && !Array.isArray(from.statusColors)) {
+    const norm = normalizeStatusColors(from.statusColors as Partial<Record<keyof StatusColorMap, string>>);
+    if (JSON.stringify(norm) !== JSON.stringify(DEFAULT_STATUS_COLORS)) {
+      out.statusColors = norm;
+    }
+  }
+  if (isColorMode(from.itemIconColorMode) && from.itemIconColorMode !== DEFAULT_SETTINGS.itemIconColorMode) {
+    out.itemIconColorMode = from.itemIconColorMode;
+  }
+  if (from.itemIconColors && typeof from.itemIconColors === "object" && !Array.isArray(from.itemIconColors)) {
+    const norm = normalizeItemIconColors(from.itemIconColors as Partial<Record<keyof ItemIconColorMap, string>>);
+    if (JSON.stringify(norm) !== JSON.stringify(DEFAULT_ITEM_ICON_COLORS)) {
+      out.itemIconColors = norm;
+    }
+  }
+  if (typeof from.showDetailedProgress === "boolean" && from.showDetailedProgress !== DEFAULT_SETTINGS.showDetailedProgress) {
+    out.showDetailedProgress = from.showDetailedProgress;
+  }
+  if (typeof from.wallShowTitle === "boolean" && from.wallShowTitle !== DEFAULT_SETTINGS.wallShowTitle) {
+    out.wallShowTitle = from.wallShowTitle;
+  }
+  if (typeof from.wallShowTags === "boolean" && from.wallShowTags !== DEFAULT_SETTINGS.wallShowTags) {
+    out.wallShowTags = from.wallShowTags;
+  }
+  if (typeof from.wallShowCategory === "boolean" && from.wallShowCategory !== DEFAULT_SETTINGS.wallShowCategory) {
+    out.wallShowCategory = from.wallShowCategory;
+  }
+  if (typeof from.wallGroupSubfolders === "boolean" && from.wallGroupSubfolders !== DEFAULT_SETTINGS.wallGroupSubfolders) {
+    out.wallGroupSubfolders = from.wallGroupSubfolders;
+  }
+  if (
+    (from.annotationExportStyle === "blockquote" || from.annotationExportStyle === "callout") &&
+    from.annotationExportStyle !== DEFAULT_SETTINGS.annotationExportStyle
+  ) {
+    out.annotationExportStyle = from.annotationExportStyle;
+  }
+
+  return out;
 }
 
 /**

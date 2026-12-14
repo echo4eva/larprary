@@ -70,7 +70,9 @@ export interface SidebarHandlers {
 }
 
 export class Sidebar {
+  private backdrop: HTMLElement;
   private root: HTMLElement;
+  private drawerHead: HTMLElement;
   private list: HTMLElement;
   private handle: HTMLElement;
   private model: SidebarModel | null = null;
@@ -95,6 +97,9 @@ export class Sidebar {
   private width = 0;
   private mode: SidebarMode = "expanded";
   private shown = false;
+  /** Mobile / narrow slide-over drawer state (never shifts layout width). */
+  private drawerMode = false;
+  private drawerOpen = false;
   /** Folders collapsed by grid name. Session state: a fold is not a setting. */
   private folded = new Set<string>();
   /** Spring-loaded drag-hover timer to auto-expand folded parent categories. */
@@ -122,12 +127,81 @@ export class Sidebar {
     width: number
   ) {
     this.width = clampSidebarWidth(width);
+    this.backdrop = container.createDiv({ cls: "goko-sidebar-backdrop" });
+    this.backdrop.onclick = (e) => {
+      e.stopPropagation();
+      this.closeDrawer();
+    };
     this.root = container.createDiv({ cls: "goko-sidebar" });
+    this.drawerHead = this.root.createDiv({ cls: "goko-sidebar-drawer-head" });
+    this.drawerHead.createSpan({ cls: "goko-sidebar-drawer-title", text: "Library" });
+    const closeBtn = this.drawerHead.createEl("button", {
+      cls: "goko-sidebar-drawer-close",
+      attr: { type: "button", title: "Close sidebar" },
+    });
+    setIcon(closeBtn, "x");
+    closeBtn.onclick = (e) => {
+      e.stopPropagation();
+      this.closeDrawer();
+    };
     this.list = this.root.createDiv({ cls: "goko-sidebar-list" });
     this.handle = this.root.createDiv({ cls: "goko-sidebar-handle" });
     this.handle.setAttribute("aria-hidden", "true");
     this.installResize();
+    this.installDrawerSwipe();
     this.apply();
+  }
+
+  /** True when the sidebar operates as an overlay drawer (mobile or narrow pane). */
+  get isDrawerMode(): boolean {
+    return this.drawerMode;
+  }
+
+  get isDrawerOpen(): boolean {
+    return this.drawerMode && this.drawerOpen;
+  }
+
+  openDrawer(): void {
+    if (!this.drawerMode || this.drawerOpen) return;
+    this.drawerOpen = true;
+    this.apply();
+  }
+
+  closeDrawer(): void {
+    if (!this.drawerOpen) return;
+    this.drawerOpen = false;
+    this.apply();
+  }
+
+  toggleDrawer(): void {
+    if (this.drawerOpen) this.closeDrawer();
+    else this.openDrawer();
+  }
+
+  private installDrawerSwipe(): void {
+    let startX = 0;
+    let startY = 0;
+    this.root.addEventListener(
+      "touchstart",
+      (e: TouchEvent) => {
+        if (!this.drawerMode || !this.drawerOpen || e.touches.length !== 1) return;
+        startX = e.touches[0].clientX;
+        startY = e.touches[0].clientY;
+      },
+      { passive: true }
+    );
+    this.root.addEventListener(
+      "touchend",
+      (e: TouchEvent) => {
+        if (!this.drawerMode || !this.drawerOpen || e.changedTouches.length !== 1) return;
+        const dx = e.changedTouches[0].clientX - startX;
+        const dy = Math.abs(e.changedTouches[0].clientY - startY);
+        if (dx < -54 && Math.abs(dx) > dy * 1.3) {
+          this.closeDrawer();
+        }
+      },
+      { passive: true }
+    );
   }
 
   /** Sets one of the three sidebar display states: expanded, icons-only, or collapsed. */
@@ -187,13 +261,16 @@ export class Sidebar {
     this.apply();
   }
 
-  /** The rail stands aside on a pane too narrow to give it room. */
+  /** The rail stands aside on a pane too narrow to give it room, switching to a slide-over drawer. */
   measure(knownWidth?: number): void {
     const paneWidth = knownWidth ?? this.container.getBoundingClientRect().width;
     // Background tab (display:none) measures 0px: keep current DOM intact so switching back is instant.
     if (paneWidth === 0) return;
-    const nextShown = !Platform.isMobile && sidebarModeVisible(paneWidth, this.mode) && !!this.model;
-    if (nextShown !== this.shown) this.apply(paneWidth);
+    const nextDrawer = Platform.isMobile || paneWidth < 680;
+    const nextShown = nextDrawer
+      ? this.drawerOpen && !!this.model
+      : sidebarModeVisible(paneWidth, this.mode) && !!this.model;
+    if (nextDrawer !== this.drawerMode || nextShown !== this.shown) this.apply(paneWidth);
   }
 
   /**
@@ -273,26 +350,40 @@ export class Sidebar {
       if (this.shown && this.model) this.render();
       return;
     }
-    // A phone has no room and no pointer for this; the grid menu does the work.
-    const shown = !Platform.isMobile && sidebarModeVisible(paneWidth, this.mode) && !!this.model;
-    const compact = this.mode === "icons";
-    const effectiveWidth = !shown ? 0 : compact ? SIDEBAR_ICONS_WIDTH : this.width;
+    const drawer = Platform.isMobile || paneWidth < 680;
+    if (!drawer && this.drawerOpen) this.drawerOpen = false;
+    this.drawerMode = drawer;
+
+    const shown = drawer
+      ? this.drawerOpen && !!this.model
+      : sidebarModeVisible(paneWidth, this.mode) && !!this.model;
+    const compact = !drawer && this.mode === "icons";
+    const effectiveWidth = drawer
+      ? 0
+      : !shown
+        ? 0
+        : compact
+          ? SIDEBAR_ICONS_WIDTH
+          : this.width;
     const prevWidth = this.root.style.width;
+    const targetRootWidth = drawer ? "" : `${effectiveWidth}px`;
     const changed =
       shown !== this.shown ||
+      this.root.hasClass("is-drawer") !== drawer ||
       this.root.hasClass("is-compact") !== compact ||
-      prevWidth !== `${effectiveWidth}px`;
+      prevWidth !== targetRootWidth;
     this.shown = shown;
 
+    this.root.toggleClass("is-drawer", drawer);
     this.root.toggleClass("is-showing", shown);
     this.root.toggleClass("is-compact", compact);
-    this.root.style.width = `${effectiveWidth}px`;
-    // What the wall is inset by. Zero when the rail is away, so the wall keeps
-    // the whole pane rather than a gap where a rail used to be.
+    this.backdrop.toggleClass("is-showing", drawer && shown);
+    this.root.style.width = targetRootWidth;
+    // What the wall/table is inset by. Zero when the rail is away or overlaid as a mobile drawer.
     this.container.style.setProperty("--goko-sidebar-w", `${effectiveWidth}px`);
     if (shown) this.render();
     else this.list.empty();
-    if (changed) this.handlers.onLayout();
+    if (changed && !drawer) this.handlers.onLayout();
   }
 
   private render(): void {
@@ -351,9 +442,22 @@ export class Sidebar {
     setIcon(glyph, "funnel");
     row.createSpan({ cls: "goko-sidebar-name", text: entry.name });
     row.createSpan({ cls: "goko-sidebar-count", text: entry.count > 0 ? String(entry.count) : "" });
+    if (this.drawerMode && this.handlers.onSavedViewMenu) {
+      const more = row.createSpan({
+        cls: "goko-sidebar-more",
+        attr: { title: "Saved view options" },
+      });
+      setIcon(more, "more-horizontal");
+      more.onclick = (event) => {
+        event.stopPropagation();
+        const rect = more.getBoundingClientRect();
+        this.handlers.onSavedViewMenu?.(entry.id, rect.right, rect.bottom + 4);
+      };
+    }
     row.onclick = (event) => {
       event.stopPropagation();
       this.handlers.onPickSavedView?.(entry.id);
+      if (this.drawerMode) this.closeDrawer();
     };
     row.oncontextmenu = (event: MouseEvent) => {
       event.preventDefault();
@@ -437,6 +541,7 @@ export class Sidebar {
     row.onclick = (event) => {
       event.stopPropagation();
       this.handlers.onPickAll();
+      if (this.drawerMode) this.closeDrawer();
     };
     const homeName = this.model?.home.grid.name;
     if (homeName) {
@@ -477,6 +582,7 @@ export class Sidebar {
     row.onclick = (event) => {
       event.stopPropagation();
       this.handlers.onPickFromNotes?.();
+      if (this.drawerMode) this.closeDrawer();
     };
   }
 
@@ -554,9 +660,23 @@ export class Sidebar {
       };
     }
 
+    if (this.drawerMode && !options.home) {
+      const more = row.createSpan({
+        cls: "goko-sidebar-more",
+        attr: { title: "Category options" },
+      });
+      setIcon(more, "more-horizontal");
+      more.onclick = (event) => {
+        event.stopPropagation();
+        const rect = more.getBoundingClientRect();
+        this.handlers.onGridMenu(name, rect.right, rect.bottom + 4);
+      };
+    }
+
     row.onclick = (event) => {
       event.stopPropagation();
       this.handlers.onPick(name);
+      if (this.drawerMode) this.closeDrawer();
     };
     // A menu at the pointer, as a card's is. Home has one too, for its
     // name and its icon; the menu leaves out what it cannot do.
@@ -626,9 +746,22 @@ export class Sidebar {
         sub.setAttribute("title", held.count > 0 ? `${subTip} (${held.count})` : subTip);
       }
       if (this.searching && held.count === 0) sub.addClass("is-none");
+      if (this.drawerMode) {
+        const more = sub.createSpan({
+          cls: "goko-sidebar-more",
+          attr: { title: "Subcategory options" },
+        });
+        setIcon(more, "more-horizontal");
+        more.onclick = (event) => {
+          event.stopPropagation();
+          const rect = more.getBoundingClientRect();
+          this.handlers.onFolderMenu(held.folder.grid, held.folder.name, rect.right, rect.bottom + 4);
+        };
+      }
       sub.onclick = (event) => {
         event.stopPropagation();
         this.handlers.onPick(name, held.folder.name);
+        if (this.drawerMode) this.closeDrawer();
       };
       sub.oncontextmenu = (event) => {
         event.preventDefault();

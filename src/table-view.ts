@@ -1,4 +1,4 @@
-import { setIcon } from "obsidian";
+import { Platform, setIcon } from "obsidian";
 import { DRAG_TYPE, NOTE_LINK_DRAG_TYPE } from "./core/drag";
 import type { DensityStage } from "./core/density";
 import type { WallOrder } from "./core/order";
@@ -1460,7 +1460,7 @@ export class HubTableView {
 
   private estimatedRowHeight(): number {
     const w = this.scroller.clientWidth || this.root.clientWidth;
-    return w > 0 && w < 640 ? 50 : 35;
+    return Platform.isMobile || (w > 0 && w <= 680) ? 52 : 35;
   }
 
   private mountVirtualTable(
@@ -1732,6 +1732,18 @@ export class HubTableView {
       anchorCol?: TableColumnId
     ): void => {
       const avail = Math.max(0, (this.root.clientWidth || this.scroller.clientWidth) - checkColWidth);
+      // On narrow mobile screens, let responsive CSS size the visible columns to 100% with zero horizontal scroll.
+      if (Platform.isMobile || (avail > 0 && avail < 640)) {
+        table.style.width = "100%";
+        if (this.scroller.scrollLeft !== 0) this.scroller.scrollLeft = 0;
+        for (const c of cols) {
+          const cEl = colEls.get(c.id);
+          const hEl = thEls.get(c.id);
+          if (cEl) cEl.style.width = "";
+          if (hEl) hEl.style.width = "";
+        }
+        return;
+      }
       const resolved = new Map<TableColumnId, number>();
       let sum = 0;
       for (const c of cols) {
@@ -1907,8 +1919,8 @@ export class HubTableView {
     const isSelected = this.selectedIds.has(row.id);
     if (isSelected) tr.addClass("is-selected");
 
-    // Drag single or multi-selected rows straight onto any category/nested category in the left sidebar
-    tr.draggable = true;
+    // Drag single or multi-selected rows straight onto any category/nested category in the left sidebar (desktop only)
+    tr.draggable = !Platform.isMobile;
     tr.ondragstart = (e: DragEvent) => {
       if (!e.dataTransfer) return;
       const dragIds =
@@ -2028,12 +2040,14 @@ export class HubTableView {
           textStack.createSpan({ cls: "hub-title-text", text: row.title });
           // Mobile-only compact subline (hidden on desktop >= 640px)
           const mobileMeta = textStack.createDiv({ cls: "hub-mobile-sub" });
-          mobileMeta.createSpan({ text: row.source });
-          mobileMeta.createSpan({ text: " · " });
-          mobileMeta.createSpan({
-            cls: `hub-mobile-status is-${row.badge.tone}`,
-            text: row.badge.label,
-          });
+          if (row.source) mobileMeta.createSpan({ text: row.source });
+          if (row.source && row.badge.label) mobileMeta.createSpan({ text: " · " });
+          if (row.badge.label) {
+            mobileMeta.createSpan({
+              cls: `hub-mobile-status is-${row.badge.tone}`,
+              text: row.badge.label,
+            });
+          }
 
           if (row.quoteCount > 0) {
             const preview =
@@ -2096,6 +2110,21 @@ export class HubTableView {
               preferMarkdown: e.shiftKey,
               externalBrowser: e.metaKey || e.ctrlKey || e.altKey,
             });
+          };
+
+          const rowMoreBtn = titleWrap.createEl("button", {
+            cls: "hub-row-more-btn",
+            attr: { type: "button", title: "Item actions" },
+          });
+          setIcon(rowMoreBtn, "more-horizontal");
+          rowMoreBtn.onclick = (e) => {
+            e.stopPropagation();
+            const rect = rowMoreBtn.getBoundingClientRect();
+            const targets =
+              this.selectedIds.has(row.id) && this.selectedIds.size > 1
+                ? [...this.selectedIds]
+                : [row.id];
+            this.handlers.onContextMenu(targets, rect.right, rect.bottom + 4);
           };
           break;
         }
@@ -2396,6 +2425,17 @@ export class HubTableView {
 
     const applyNotesTableWidth = (fitToViewport = true, anchorCol?: NotesColId): void => {
       const avail = Math.max(0, (this.root.clientWidth || this.scroller.clientWidth) - checkColWidth);
+      if (Platform.isMobile || (avail > 0 && avail < 640)) {
+        table.style.width = "100%";
+        if (this.scroller.scrollLeft !== 0) this.scroller.scrollLeft = 0;
+        for (const c of noteCols) {
+          const cEl = colEls.get(c.id);
+          const hEl = thEls.get(c.id);
+          if (cEl) cEl.style.width = "";
+          if (hEl) hEl.style.width = "";
+        }
+        return;
+      }
       const resolved = new Map<NotesColId, number>();
       let sum = 0;
       for (const c of noteCols) {
@@ -2561,8 +2601,8 @@ export class HubTableView {
     const firstOcc = entry.occurrences[0];
     const tooltip = firstOcc?.context ? `${entry.url}\n${firstOcc.context}` : entry.url;
 
-    // Drag single or multi-selected From Notes links straight onto any category, nested category, Inbox, or Library
-    tr.draggable = true;
+    // Drag single or multi-selected From Notes links straight onto any category, nested category, Inbox, or Library (desktop only)
+    tr.draggable = !Platform.isMobile;
     tr.ondragstart = (e: DragEvent) => {
       if (!e.dataTransfer) return;
       const dragUrls =
@@ -2738,7 +2778,7 @@ export class HubTableView {
 
       const archiveBtn = actions.createEl("button", {
         cls: "hub-save-btn hub-row-icon-btn",
-        attr: { type: "button", "aria-label": "Archive (hide from From vault)" },
+        attr: { type: "button", title: "Archive (hide from From vault)" },
       });
       setIcon(archiveBtn, "trash-2");
       archiveBtn.onclick = (e) => {
@@ -2746,6 +2786,21 @@ export class HubTableView {
         this.handlers.onArchiveNoteLinks?.([entry.url]);
       };
     }
+
+    const noteMoreBtn = actions.createEl("button", {
+      cls: "hub-row-more-btn",
+      attr: { type: "button", title: "Link actions" },
+    });
+    setIcon(noteMoreBtn, "more-horizontal");
+    noteMoreBtn.onclick = (e) => {
+      e.stopPropagation();
+      const rect = noteMoreBtn.getBoundingClientRect();
+      const targets =
+        this.selectedNoteUrls.has(entry.url) && this.selectedNoteUrls.size > 1
+          ? this.noteLinks.filter((n) => this.selectedNoteUrls.has(n.url))
+          : [entry];
+      this.handlers.onNoteLinksContextMenu?.(targets, rect.right, rect.bottom + 4);
+    };
 
     // 2. Domain (clickable to filter)
     const tdSrc = tr.createEl("td", { cls: "hub-col-source" });

@@ -177,6 +177,8 @@ export class EpubReaderView extends FileView {
       });
     }
 
+    if (this.stageEl) this.bindTouchSwipe(this.stageEl);
+
     this.registerDomEvent(this.contentEl.doc, "keydown", (event: KeyboardEvent) => {
       if (this.app.workspace.activeLeaf !== this.leaf) return;
       this.handleReaderKey(event);
@@ -216,7 +218,10 @@ export class EpubReaderView extends FileView {
         this.applyReaderStyles();
         const doc = (event as CustomEvent<{ doc?: Document }>).detail?.doc;
         this.chapterDoc = doc ?? null;
-        doc?.addEventListener("keydown", (ke: KeyboardEvent) => this.handleReaderKey(ke));
+        if (doc) {
+          doc.addEventListener("keydown", (ke: KeyboardEvent) => this.handleReaderKey(ke));
+          this.bindTouchSwipe(doc);
+        }
       });
 
       await el.open(bookFile);
@@ -288,6 +293,41 @@ export class EpubReaderView extends FileView {
   private toggleToc(): void {
     this.tocOpen = !this.tocOpen;
     this.tocDrawer?.toggleClass("is-open", this.tocOpen);
+  }
+
+  /** Enables native horizontal swipe page-turning on mobile/touchscreens. */
+  private bindTouchSwipe(target: Document | HTMLElement): void {
+    let startX = 0;
+    let startY = 0;
+    let active = false;
+    target.addEventListener(
+      "touchstart",
+      (ev: Event) => {
+        const te = ev as TouchEvent;
+        if (te.touches.length !== 1) return;
+        startX = te.touches[0].clientX;
+        startY = te.touches[0].clientY;
+        active = true;
+      },
+      { passive: true }
+    );
+    target.addEventListener(
+      "touchend",
+      (ev: Event) => {
+        if (!active) return;
+        active = false;
+        const te = ev as TouchEvent;
+        if (te.changedTouches.length !== 1) return;
+        // Do not flip pages when the user just dragged to select text for a highlight.
+        if (this.readSelectionText()) return;
+        const dx = te.changedTouches[0].clientX - startX;
+        const dy = Math.abs(te.changedTouches[0].clientY - startY);
+        if (Math.abs(dx) < 48 || Math.abs(dx) < dy * 1.4) return;
+        if (dx < 0) void this.foliate?.next();
+        else void this.foliate?.prev();
+      },
+      { passive: true }
+    );
   }
 
   private handleReaderKey(event: KeyboardEvent): void {

@@ -737,6 +737,7 @@ export class PdfNotesDock {
       const doc = view.containerEl.doc;
       const actionsHost =
         view.containerEl.querySelector<HTMLElement>(".view-actions") ??
+        view.containerEl.querySelector<HTMLElement>(".view-header-right") ??
         view.containerEl.querySelector<HTMLElement>(".pdf-toolbar-right");
       const contentHost =
         view.containerEl.querySelector<HTMLElement>(".view-content") ?? view.containerEl;

@@ -1805,7 +1805,10 @@ export default class GokoPlugin extends Plugin {
     // for; the tree here says whether it exists.
     await this.syncRegistry();
     for (const leaf of this.app.workspace.getLeavesOfType(VIEW_TYPE_GRID)) {
-      if (leaf.view instanceof GokoView) leaf.view.refreshGrids();
+      if (leaf.view instanceof GokoView) {
+        leaf.view.applyStatusColors();
+        leaf.view.refreshGrids();
+      }
     }
   }
 

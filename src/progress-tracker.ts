@@ -1,7 +1,7 @@
 import { MarkdownView, TFile, normalizePath } from "obsidian";
 import type { App, View, WorkspaceLeaf } from "obsidian";
 import { canonicalLinkKey } from "./core/note-links";
-import { epubPathOf, hasProgressBar, progressUpdate, readProgress, readStatus } from "./core/reading";
+import { epubPathOf, hasProgressBar, progressUpdate, readEpubCfi, readPdfPage, readProgress, readStatus } from "./core/reading";
 import {
   WEBVIEW_CONTENT_PROGRESS_SCRIPT,
   buildWebviewRestoreScript,
@@ -13,6 +13,7 @@ interface PendingWrite {
   timer: number;
   fraction: number;
   cfi?: string;
+  pdfPage?: number;
 }
 
 interface ElectronWebviewEl extends HTMLElement {
@@ -104,23 +105,29 @@ export class ProgressTracker {
     }
   }
 
-  /** Called by the built-in EPUB reader, Web Viewer tracker, or manual progress controls. */
-  recordProgress(clippingPath: string, fraction: number, cfi?: string, immediate = false): void {
+  /** Called by the built-in EPUB reader, PDF watcher, Web Viewer tracker, or manual progress controls. */
+  recordProgress(
+    clippingPath: string,
+    fraction: number,
+    cfi?: string,
+    immediate = false,
+    pdfPage?: number
+  ): void {
     const clamped = Math.max(0, Math.min(1, fraction));
     const prev = this.pending.get(clippingPath);
     if (prev) window.clearTimeout(prev.timer);
 
     if (immediate) {
       this.pending.delete(clippingPath);
-      void this.flush(clippingPath, clamped, cfi);
+      void this.flush(clippingPath, clamped, cfi, pdfPage);
       return;
     }
 
     const timer = window.setTimeout(() => {
       this.pending.delete(clippingPath);
-      void this.flush(clippingPath, clamped, cfi);
+      void this.flush(clippingPath, clamped, cfi, pdfPage);
     }, 1000);
-    this.pending.set(clippingPath, { timer, fraction: clamped, cfi });
+    this.pending.set(clippingPath, { timer, fraction: clamped, cfi, pdfPage });
   }
 
   dispose(): void {
@@ -131,7 +138,7 @@ export class ProgressTracker {
   private flushAllPending(): void {
     for (const [path, entry] of this.pending.entries()) {
       window.clearTimeout(entry.timer);
-      void this.flush(path, entry.fraction, entry.cfi);
+      void this.flush(path, entry.fraction, entry.cfi, entry.pdfPage);
     }
     this.pending.clear();
   }
@@ -175,6 +182,7 @@ export class ProgressTracker {
 
   private watchPdf(container: HTMLElement, clippingPath: string): void {
     let lastFraction = -1;
+    let lastPage = 0;
     const sample = (immediate = false) => {
       const pageInput = container.querySelector<HTMLInputElement>("input.pdf-page-input");
       const totalEl = container.querySelector<HTMLElement>(".pdf-page-numbers");
@@ -184,9 +192,10 @@ export class ProgressTracker {
         const total = m ? Number(m[1]) : 0;
         if (cur > 0 && total > 0) {
           const frac = cur / total;
-          if (immediate || Math.abs(frac - lastFraction) >= 0.02) {
+          if (immediate || cur !== lastPage || Math.abs(frac - lastFraction) >= 0.02) {
             lastFraction = frac;
-            this.recordProgress(clippingPath, frac, undefined, immediate);
+            lastPage = cur;
+            this.recordProgress(clippingPath, frac, undefined, immediate, cur);
           }
           return;
         }
@@ -346,16 +355,26 @@ export class ProgressTracker {
     this.flushOnDetach = () => void sample(true);
   }
 
-  private async flush(clippingPath: string, fraction: number, cfi?: string): Promise<void> {
+  private async flush(
+    clippingPath: string,
+    fraction: number,
+    cfi?: string,
+    pdfPage?: number
+  ): Promise<void> {
     const file = this.app.vault.getAbstractFileByPath(normalizePath(clippingPath));
     if (!(file instanceof TFile)) return;
     const record = this.index.get(file.path);
     const currentStatus = record ? readStatus(record) : "none";
+    const cfiChanged = Boolean(cfi && (!record || readEpubCfi(record) !== cfi));
+    const pageChanged = Boolean(
+      pdfPage && pdfPage > 0 && (!record || readPdfPage(record) !== pdfPage)
+    );
     if (!hasProgressBar(currentStatus)) {
-      if (!cfi) return;
+      if (!cfiChanged && !pageChanged) return;
       try {
         await this.app.fileManager.processFrontMatter(file, (fm: Record<string, unknown>) => {
-          fm.epub_cfi = cfi;
+          if (cfiChanged && cfi) fm.epub_cfi = cfi;
+          if (pageChanged && pdfPage) fm.pdf_page = pdfPage;
         });
         await this.index.handleModify(file);
       } catch {
@@ -369,13 +388,14 @@ export class ProgressTracker {
     // Avoid redundant frontmatter writes that churn Obsidian Sync.
     const progressChanged = Math.abs(next.progress - currentProgress) >= 2;
     const statusChanged = next.status !== currentStatus;
-    if (!progressChanged && !statusChanged && !cfi) return;
+    if (!progressChanged && !statusChanged && !cfiChanged && !pageChanged) return;
 
     try {
       await this.app.fileManager.processFrontMatter(file, (fm: Record<string, unknown>) => {
         fm.status = next.status;
         fm.progress = next.progress;
-        if (cfi) fm.epub_cfi = cfi;
+        if (cfiChanged && cfi) fm.epub_cfi = cfi;
+        if (pageChanged && pdfPage) fm.pdf_page = pdfPage;
       });
       await this.index.handleModify(file);
     } catch {
