@@ -492,7 +492,7 @@ function itemNotesField(host: HTMLElement, model: TileModel, writes: MetaWrites)
     const actions = foot.createDiv({ cls: "hub-card-icon-actions" });
     const copyBtn = actions.createEl("button", {
       cls: "hub-card-icon-btn",
-      attr: { type: "button", title: "Copy note", "aria-label": "Copy note" },
+      attr: { type: "button", title: "Copy note" },
     });
     setIcon(copyBtn, "copy");
     copyBtn.onclick = (e) => {
@@ -511,7 +511,7 @@ function itemNotesField(host: HTMLElement, model: TileModel, writes: MetaWrites)
     if (writes.onRemoveItemNote) {
       const rmBtn = actions.createEl("button", {
         cls: "hub-card-icon-btn is-remove",
-        attr: { type: "button", title: "Remove note", "aria-label": "Remove note" },
+        attr: { type: "button", title: "Remove note" },
       });
       setIcon(rmBtn, "trash-2");
       rmBtn.onclick = (e) => {
@@ -652,10 +652,9 @@ function quotesField(host: HTMLElement, model: TileModel, writes: MetaWrites): v
         attr: {
           type: "button",
           title: entry.note ? "Edit note" : "Add note",
-          "aria-label": entry.note ? "Edit note" : "Add note",
         },
       });
-      setIcon(noteBtn, entry.note ? "message-square" : "message-square-plus");
+      setIcon(noteBtn, entry.note ? "pencil" : "message-square-plus");
       noteBtn.onclick = (e) => {
         e.stopPropagation();
         const existing = noteHost.querySelector<HTMLTextAreaElement>("textarea");
@@ -668,7 +667,6 @@ function quotesField(host: HTMLElement, model: TileModel, writes: MetaWrites): v
         attr: {
           type: "button",
           title: `Highlight color: ${quoteColorLabel(entry.color)}`,
-          "aria-label": "Change highlight color",
         },
       });
       const swatch = colorBtn.createSpan({ cls: "hub-card-color-swatch" });
@@ -695,7 +693,7 @@ function quotesField(host: HTMLElement, model: TileModel, writes: MetaWrites): v
 
     const copyBtn = actions.createEl("button", {
       cls: "hub-card-icon-btn",
-      attr: { type: "button", title: "Copy quote", "aria-label": "Copy quote" },
+      attr: { type: "button", title: "Copy quote" },
     });
     setIcon(copyBtn, "copy");
     copyBtn.onclick = (e) => {
@@ -715,7 +713,7 @@ function quotesField(host: HTMLElement, model: TileModel, writes: MetaWrites): v
     if (writes.onRemoveQuote) {
       const rmBtn = actions.createEl("button", {
         cls: "hub-card-icon-btn is-remove",
-        attr: { type: "button", title: "Remove highlight", "aria-label": "Remove highlight" },
+        attr: { type: "button", title: "Remove highlight" },
       });
       setIcon(rmBtn, "trash-2");
       rmBtn.onclick = (e) => {

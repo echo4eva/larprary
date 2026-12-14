@@ -820,7 +820,6 @@ export class WebViewerCategoryBar {
         cls: `hub-wv-quotes-close${tab.searchOpen || tab.quoteQuery ? " is-active" : ""}`,
         attr: {
           type: "button",
-          "aria-label": tab.searchOpen ? "Hide search" : "Search quotes & notes",
           title: tab.searchOpen ? "Hide search" : "Search quotes & notes",
         },
       });
@@ -843,10 +842,6 @@ export class WebViewerCategoryBar {
       cls: "hub-wv-quotes-close",
       attr: {
         type: "button",
-        "aria-label":
-          tab.streamOrder === "newest"
-            ? "Newest first · click for oldest first"
-            : "Oldest first · click for newest first",
         title:
           tab.streamOrder === "newest"
             ? "Newest first · click for oldest first"
@@ -863,7 +858,7 @@ export class WebViewerCategoryBar {
 
     const closeBtn = headRight.createEl("button", {
       cls: "hub-wv-quotes-close",
-      attr: { type: "button", "aria-label": "Close sidebar", title: "Close sidebar" },
+      attr: { type: "button", title: "Close sidebar" },
     });
     setIcon(closeBtn, "x");
     closeBtn.onclick = (e) => {
@@ -1003,7 +998,7 @@ export class WebViewerCategoryBar {
       const label = quoteColorLabel(color);
       const dot = palette.createEl("button", {
         cls: `hub-wv-hl-dot${tab.selectedColor === color ? " is-selected" : ""}`,
-        attr: { type: "button", "aria-label": `${label} highlight`, title: label },
+        attr: { type: "button", title: `${label} highlight` },
       });
       dot.style.backgroundColor = quoteColorCssVar(color);
       dot.onclick = (e) => {
@@ -1056,7 +1051,6 @@ export class WebViewerCategoryBar {
             attr: {
               type: "button",
               title: `Filter by ${quoteColorLabel(color)}`,
-              "aria-label": `Filter by ${quoteColorLabel(color)}`,
             },
           });
           btn.style.backgroundColor = quoteColorCssVar(color);
@@ -1187,9 +1181,9 @@ export class WebViewerCategoryBar {
 
     const jumpBtn = actions.createEl("button", {
       cls: "hub-card-icon-btn",
-      attr: { type: "button", title: "Jump to highlight", "aria-label": "Jump to highlight" },
+      attr: { type: "button", title: "Jump to highlight" },
     });
-    setIcon(jumpBtn, "locate-fixed");
+    this.mountJumpStickFigureIcon(jumpBtn);
     jumpBtn.onclick = (e) => {
       e.stopPropagation();
       tab.activeQuoteIndex = idx;
@@ -1204,10 +1198,9 @@ export class WebViewerCategoryBar {
         attr: {
           type: "button",
           title: entry.note ? "Edit note" : "Add note",
-          "aria-label": entry.note ? "Edit note" : "Add note",
         },
       });
-      setIcon(noteBtn, entry.note ? "message-square" : "message-square-plus");
+      setIcon(noteBtn, entry.note ? "pencil" : "message-square-plus");
       noteBtn.onclick = (e) => {
         e.stopPropagation();
         const existing = noteHost.querySelector<HTMLTextAreaElement>("textarea");
@@ -1220,7 +1213,6 @@ export class WebViewerCategoryBar {
         attr: {
           type: "button",
           title: `Highlight color: ${quoteColorLabel(entry.color)}`,
-          "aria-label": "Change highlight color",
         },
       });
       const swatch = colorBtn.createSpan({ cls: "hub-card-color-swatch" });
@@ -1249,7 +1241,7 @@ export class WebViewerCategoryBar {
 
     const copyBtn = actions.createEl("button", {
       cls: "hub-card-icon-btn",
-      attr: { type: "button", title: "Copy quote", "aria-label": "Copy quote" },
+      attr: { type: "button", title: "Copy quote" },
     });
     setIcon(copyBtn, "copy");
     copyBtn.onclick = (e) => {
@@ -1269,7 +1261,7 @@ export class WebViewerCategoryBar {
     if (this.handlers.onRemoveQuoteForUrl) {
       const rmBtn = actions.createEl("button", {
         cls: "hub-card-icon-btn is-remove",
-        attr: { type: "button", title: "Remove highlight", "aria-label": "Remove highlight" },
+        attr: { type: "button", title: "Remove highlight" },
       });
       setIcon(rmBtn, "trash-2");
       rmBtn.onclick = (e) => {
@@ -1283,6 +1275,37 @@ export class WebViewerCategoryBar {
         });
       };
     }
+  }
+
+  /** Lucide-proportioned stick figure jumping icon for "Jump to highlight". */
+  private mountJumpStickFigureIcon(host: HTMLElement): void {
+    const ns = "http://www.w3.org/2000/svg";
+    const svg = host.ownerDocument.createElementNS(ns, "svg");
+    svg.setAttribute("viewBox", "0 0 24 24");
+    svg.setAttribute("fill", "none");
+    svg.setAttribute("stroke", "currentColor");
+    svg.setAttribute("stroke-width", "2");
+    svg.setAttribute("stroke-linecap", "round");
+    svg.setAttribute("stroke-linejoin", "round");
+
+    const head = host.ownerDocument.createElementNS(ns, "circle");
+    head.setAttribute("cx", "14");
+    head.setAttribute("cy", "4.5");
+    head.setAttribute("r", "2");
+    svg.appendChild(head);
+
+    const paths = [
+      "M7 7.5 12.5 9.5 18.5 7",
+      "M12.5 9.5 10.5 14",
+      "M10.5 14 15.5 14.5 17.5 19.5",
+      "M10.5 14 7.5 17.5 5 16",
+    ];
+    for (const d of paths) {
+      const p = host.ownerDocument.createElementNS(ns, "path");
+      p.setAttribute("d", d);
+      svg.appendChild(p);
+    }
+    host.appendChild(svg);
   }
 
   private renderStandaloneNoteCard(
@@ -1346,7 +1369,7 @@ export class WebViewerCategoryBar {
 
     const copyBtn = actions.createEl("button", {
       cls: "hub-card-icon-btn",
-      attr: { type: "button", title: "Copy note", "aria-label": "Copy note" },
+      attr: { type: "button", title: "Copy note" },
     });
     setIcon(copyBtn, "copy");
     copyBtn.onclick = (e) => {
@@ -1366,7 +1389,7 @@ export class WebViewerCategoryBar {
     if (this.handlers.onRemoveNoteForUrl) {
       const rmBtn = actions.createEl("button", {
         cls: "hub-card-icon-btn is-remove",
-        attr: { type: "button", title: "Remove note", "aria-label": "Remove note" },
+        attr: { type: "button", title: "Remove note" },
       });
       setIcon(rmBtn, "trash-2");
       rmBtn.onclick = (e) => {

@@ -8805,6 +8805,19 @@ button.hub-wv-quotes-save:hover {
   gap: 2px;
   margin-left: auto;
   flex-shrink: 0;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 110ms ease;
+}
+
+.hub-wv-quote-card:hover .hub-card-icon-actions,
+.hub-wv-quote-card:focus-within .hub-card-icon-actions,
+.hub-quote-card:hover .hub-card-icon-actions,
+.hub-quote-card:focus-within .hub-card-icon-actions,
+.hub-item-note-card:hover .hub-card-icon-actions,
+.hub-item-note-card:focus-within .hub-card-icon-actions {
+  opacity: 1;
+  pointer-events: auto;
 }
 
 button.hub-card-icon-btn {
@@ -8884,7 +8897,7 @@ button.hub-card-icon-btn svg {
   align-items: center;
   justify-content: space-between;
   gap: 4px;
-  padding: 2px 2px 0;
+  padding: 6px 2px 8px;
   flex-shrink: 0;
 }
 
@@ -9021,7 +9034,9 @@ input.hub-wv-quotes-search:focus {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 4px;
+  gap: 5px;
+  padding: 2px 0 4px;
+  flex-shrink: 0;
 }
 
 button.hub-wv-filter-pill {
