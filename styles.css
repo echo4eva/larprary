@@ -8470,10 +8470,10 @@ button.hub-quotes-add-btn:hover {
 textarea.hub-quote-note-input {
   display: block;
   box-sizing: border-box;
-  width: 100%;
+  width: calc(100% + 12px);
   min-height: 22px !important;
-  margin: 0;
-  padding: 3px 6px !important;
+  margin: -2px -6px;
+  padding: 2px 5px !important;
   border: 1px solid transparent !important;
   border-radius: var(--radius-s);
   background: transparent !important;
@@ -8530,7 +8530,7 @@ textarea.hub-quote-note-input:focus {
 }
 
 .hub-item-note-card {
-  padding: 7px 9px 6px;
+  padding: 8px 10px 7px;
   border-radius: 6px;
   border: 1px solid var(--background-modifier-border);
   background: var(--background-secondary);
@@ -8539,9 +8539,9 @@ textarea.hub-quote-note-input:focus {
 textarea.hub-item-note-input {
   display: block;
   box-sizing: border-box;
-  width: 100%;
+  width: calc(100% + 10px);
   min-height: 22px !important;
-  margin: 0;
+  margin: -2px -5px;
   padding: 2px 4px !important;
   border: 1px solid transparent !important;
   border-radius: var(--radius-s);
