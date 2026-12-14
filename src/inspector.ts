@@ -18,7 +18,7 @@ import { startsMuted } from "./core/video-sound";
 import type { TileModel } from "./core/tile";
 import { attachTip } from "./core/tip";
 import { watchedOnYoutube } from "./core/youtube";
-import { readProgress, readStatus } from "./core/reading";
+import { hasProgressBar, readProgress, readStatus } from "./core/reading";
 import type { ReadingStatus } from "./core/reading";
 
 /**
@@ -679,32 +679,45 @@ export class Inspector {
     }
   }
 
-  /** Completion pills (Unread / Reading / Done / Ref) + interactive % progress slider. */
+  /** Optional Status pills (Unread / Reading / Seen / Done / Reference) + conditional progress slider. */
   private paintReading(model: TileModel): void {
     const status = readStatus(model.record, model.kind, model.isDocument);
     const progress = readProgress(model.record, status);
     const box = this.body.createDiv({ cls: "hub-inspector-reading" });
-    box.createDiv({ cls: "hub-inspector-section-label", text: "Completion" });
+    box.createDiv({ cls: "hub-inspector-section-label", text: "Status" });
 
     const pillRow = box.createDiv({ cls: "hub-inspector-pills" });
     const choices: Array<{ id: ReadingStatus; label: string }> = [
       { id: "unread", label: "Unread" },
       { id: "reading", label: "Reading" },
+      { id: "seen", label: "Seen" },
       { id: "done", label: "Done" },
       { id: "reference", label: "Reference" },
     ];
     for (const c of choices) {
+      const active = status === c.id;
       const btn = pillRow.createEl("button", {
-        cls: `hub-inspector-pill${status === c.id ? " is-active" : ""}`,
+        cls: `hub-inspector-pill${active ? " is-active" : ""}`,
         text: c.label,
+        attr: { "aria-pressed": String(active) },
       });
       btn.onclick = () => {
-        const nextPct = c.id === "done" ? 100 : c.id === "unread" || c.id === "reference" ? 0 : Math.max(progress, 10);
+        // Clicking the active status pill deselects it back to no status.
+        if (active) {
+          this.handlers.onSetReading?.(model.id, "none", 0);
+          return;
+        }
+        const nextPct =
+          c.id === "done"
+            ? 100
+            : c.id === "reading"
+              ? Math.max(progress, 10)
+              : 0;
         this.handlers.onSetReading?.(model.id, c.id, nextPct);
       };
     }
 
-    if (status !== "reference") {
+    if (hasProgressBar(status)) {
       const detailed = Boolean(this.handlers.showDetailedProgress?.());
       const sliderWrap = box.createDiv({ cls: "hub-inspector-progress" });
       let readout: HTMLElement | null = null;

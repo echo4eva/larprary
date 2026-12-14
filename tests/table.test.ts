@@ -62,7 +62,7 @@ describe("Zotero compact table helpers", () => {
     expect(sortTableRows(rows, "progress", "asc").map((r) => r.status)).toEqual(["reading", "unread", "done"]);
     expect(sortTableRows(rows, "created", "desc").map((r) => r.id)).toEqual(["b", "a", "c"]);
     expect(filterByReadingStatus(rows, "reading").map((r) => r.id)).toEqual(["b"]);
-    expect(readingCounts(rows)).toEqual({ unread: 1, reading: 1, done: 1, reference: 0 });
+    expect(readingCounts(rows)).toEqual({ none: 0, unread: 1, reading: 1, seen: 0, done: 1, reference: 0 });
   });
 
   it("projects and sorts optional note, category, and author columns", () => {

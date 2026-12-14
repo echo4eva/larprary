@@ -521,6 +521,7 @@ export class HubTableView {
         { id: "all", label: `All (${projected.length})` },
         { id: "unread", label: `Unread (${counts.unread})` },
         { id: "reading", label: `Reading (${counts.reading})` },
+        { id: "seen", label: `Seen (${counts.seen})` },
         { id: "done", label: `Done (${counts.done})` },
         { id: "reference", label: `Reference (${counts.reference})` },
       ];
@@ -829,6 +830,7 @@ export class HubTableView {
       { id: "all", label: `All (${projected.length})` },
       { id: "unread", label: `Unread (${counts.unread})` },
       { id: "reading", label: `Reading (${counts.reading})` },
+      { id: "seen", label: `Seen (${counts.seen})` },
       { id: "done", label: `Done (${counts.done})` },
       { id: "reference", label: `Reference (${counts.reference})` },
     ];
@@ -1895,6 +1897,7 @@ export class HubTableView {
         case "progress": {
           const detailed = Boolean(this.handlers.getShowDetailedProgress?.());
           const progTd = tr.createEl("td", { cls: "hub-col-progress" });
+          if (row.status === "none") break;
           const progWrap = progTd.createDiv({
             cls: `hub-progress-cell${detailed ? "" : " is-bar-only"}`,
           });
@@ -1904,7 +1907,7 @@ export class HubTableView {
               attr: {
                 type: "button",
                 title: `${row.badge.label} · Click to cycle status`,
-                "aria-label": `Progress ${row.badge.label}. Click to cycle status.`,
+                "aria-label": `Status ${row.badge.label}. Click to cycle status.`,
               },
             });
             const track = barBtn.createDiv({ cls: "hub-progress-track" });
@@ -1923,7 +1926,7 @@ export class HubTableView {
             const pill = progWrap.createEl("button", {
               cls: `hub-status-pill is-${row.badge.tone}`,
               text: row.badge.label,
-              attr: { title: `Status: ${row.status}. Click to cycle.` },
+              attr: { title: `Status: ${row.badge.label}. Click to cycle.` },
             });
             pill.onclick = (e) => {
               e.stopPropagation();

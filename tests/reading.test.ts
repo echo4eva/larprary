@@ -51,16 +51,20 @@ function makeTile(over: Partial<TileModel> = {}, recOver: Partial<ClippingRecord
 }
 
 describe("reading status and progress", () => {
-  it("defaults web links to unread and pure local images to reference", () => {
-    expect(readStatus(makeRecord())).toBe("unread");
-    expect(readStatus(makeRecord({ source: "" }), "image", false)).toBe("reference");
-    expect(readStatus(makeRecord({ source: "" }), "image", true)).toBe("unread");
+  it("defaults items without explicit status or progress to none", () => {
+    expect(readStatus(makeRecord())).toBe("none");
+    expect(readStatus(makeRecord({ source: "" }), "image", false)).toBe("none");
+    expect(readStatus(makeRecord({ source: "" }), "image", true)).toBe("none");
   });
 
-  it("parses frontmatter status aliases and progress percentages", () => {
+  it("parses frontmatter status aliases including seen and progress percentages", () => {
     const rec = makeRecord({ properties: { status: ["In Progress"], progress: ["45%"] } });
     expect(readStatus(rec)).toBe("reading");
     expect(readProgress(rec)).toBe(45);
+
+    const seen = makeRecord({ properties: { status: ["seen"] } });
+    expect(readStatus(seen)).toBe("seen");
+    expect(readProgress(seen)).toBe(0);
 
     const done = makeRecord({ properties: { status: ["completed"] } });
     expect(readStatus(done)).toBe("done");
@@ -72,24 +76,35 @@ describe("reading status and progress", () => {
     expect(readStatus(makeRecord({ properties: { progress: ["100"] } }))).toBe("done");
   });
 
-  it("cycles status cleanly in 1 click", () => {
+  it("cycles status cleanly in 1 click including none and seen", () => {
+    expect(nextStatus("none")).toBe("unread");
     expect(nextStatus("unread")).toBe("reading");
-    expect(nextStatus("reading")).toBe("done");
+    expect(nextStatus("reading")).toBe("seen");
+    expect(nextStatus("seen")).toBe("done");
     expect(nextStatus("done")).toBe("reference");
-    expect(nextStatus("reference")).toBe("unread");
+    expect(nextStatus("reference")).toBe("none");
   });
 
-  it("formats badges and updates progress from reading scroll fractions", () => {
+  it("formats badges and updates progress only for reading-tracked statuses", () => {
     expect(formatProgressBadge("reading", 45)).toEqual({
       status: "reading",
       label: "45%",
       tone: "amber",
       pct: 45,
     });
+    expect(formatProgressBadge("none", 0)).toEqual({
+      status: "none",
+      label: "",
+      tone: "none",
+      pct: null,
+    });
+    expect(formatProgressBadge("seen", 0).pct).toBeNull();
     expect(formatProgressBadge("reference", 0).pct).toBeNull();
     expect(progressUpdate("unread", 0.42)).toEqual({ status: "reading", progress: 42 });
     expect(progressUpdate("reading", 0.96)).toEqual({ status: "done", progress: 100 });
-    expect(progressUpdate("reference", 0.5)).toEqual({ status: "reference", progress: 50 });
+    expect(progressUpdate("seen", 0.5)).toEqual({ status: "seen", progress: 0 });
+    expect(progressUpdate("none", 0.5)).toEqual({ status: "none", progress: 0 });
+    expect(progressUpdate("reference", 0.5)).toEqual({ status: "reference", progress: 0 });
   });
 
   it("detects EPUB, PDF, video, social, web, and image kinds", () => {

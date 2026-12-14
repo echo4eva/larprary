@@ -904,6 +904,7 @@ export class GokoView extends ItemView {
         const statuses: Array<{ id: ReadingStatus; label: string; icon: string }> = [
           { id: "unread", label: "Unread", icon: "circle" },
           { id: "reading", label: "Reading", icon: "book-open" },
+          { id: "seen", label: "Seen", icon: "eye" },
           { id: "done", label: "Done", icon: "check-circle-2" },
           { id: "reference", label: "Reference", icon: "bookmark" },
         ];
@@ -916,6 +917,13 @@ export class GokoView extends ItemView {
               .onClick(() => void this.setReadingStateBatch(ids, st.id))
           );
         }
+        menu.addSeparator();
+        menu.addItem((item) =>
+          item
+            .setTitle("Clear status")
+            .setIcon("x")
+            .onClick(() => void this.setReadingStateBatch(ids, "none", 0))
+        );
         menu.showAtPosition({ x, y });
       },
       onBulkDelete: (ids) => this.confirmDelete(ids),
@@ -4486,17 +4494,18 @@ export class GokoView extends ItemView {
       menu.addSeparator();
     }
 
-    // Completion status choices (works for 1 or N items)
+    // Status choices (works for 1 or N items)
     const statusSet = new Set(models.map((m) => readStatus(m.record, m.kind, m.isDocument)));
     const sharedStatus = statusSet.size === 1 ? [...statusSet][0] : null;
     const statuses: Array<{ id: ReadingStatus; label: string; icon: string }> = [
       { id: "unread", label: "Unread", icon: "circle" },
       { id: "reading", label: "Reading", icon: "clock" },
+      { id: "seen", label: "Seen", icon: "eye" },
       { id: "done", label: "Done", icon: "check-circle" },
       { id: "reference", label: "Reference", icon: "bookmark" },
     ];
     menu.addItem((item) => {
-      item.setTitle("Completion status").setIcon("check-square");
+      item.setTitle("Status").setIcon("check-square");
       const sub = (item as unknown as { setSubmenu?: () => Menu }).setSubmenu?.();
       if (sub) {
         for (const st of statuses) {
@@ -4506,18 +4515,30 @@ export class GokoView extends ItemView {
               .setIcon(st.icon)
               .setChecked(sharedStatus === st.id)
               .onClick(() => {
+                if (sharedStatus === st.id) {
+                  void this.setReadingStateBatch(validIds, "none", 0);
+                  return;
+                }
                 const pct =
                   st.id === "done"
                     ? 100
-                    : st.id === "unread" || st.id === "reference"
+                    : st.id === "unread" || st.id === "seen" || st.id === "reference"
                       ? 0
                       : undefined;
                 void this.setReadingStateBatch(validIds, st.id, pct);
               })
           );
         }
+        sub.addSeparator();
+        sub.addItem((s) =>
+          s
+            .setTitle("Clear status")
+            .setIcon("x")
+            .setChecked(sharedStatus === "none")
+            .onClick(() => void this.setReadingStateBatch(validIds, "none", 0))
+        );
       } else {
-        const nextSt = sharedStatus === "done" ? "unread" : "done";
+        const nextSt = sharedStatus === "done" ? "none" : "done";
         item.onClick(() => void this.setReadingStateBatch(validIds, nextSt));
       }
     });
@@ -4853,10 +4874,21 @@ export class GokoView extends ItemView {
       if (!(file instanceof TFile)) return false;
       try {
         await this.app.fileManager.processFrontMatter(file, (fm: Record<string, unknown>) => {
+          if (st === "none") {
+            delete fm.status;
+            delete fm.progress;
+            return;
+          }
           fm.status = st;
-          if (pct !== undefined) fm.progress = Math.max(0, Math.min(100, Math.round(pct)));
-          else if (st === "done") fm.progress = 100;
-          else if (st === "unread" || st === "reference") fm.progress = 0;
+          if (st === "seen" || st === "reference") {
+            delete fm.progress;
+          } else if (pct !== undefined) {
+            fm.progress = Math.max(0, Math.min(100, Math.round(pct)));
+          } else if (st === "done") {
+            fm.progress = 100;
+          } else if (st === "unread") {
+            fm.progress = 0;
+          }
         });
         await this.plugin.index.handleModify(file);
         return true;

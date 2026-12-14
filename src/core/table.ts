@@ -51,7 +51,7 @@ export const ALL_TABLE_COLUMN_DEFS: ReadonlyArray<{
   { id: "note", label: "Note", sortKey: "note", cls: "hub-col-note-prop" },
   { id: "category", label: "Category", sortKey: "category", cls: "hub-col-category" },
   { id: "author", label: "Author", sortKey: "author", cls: "hub-col-author" },
-  { id: "progress", label: "Progress", sortKey: "progress", cls: "hub-col-progress" },
+  { id: "progress", label: "Status", sortKey: "progress", cls: "hub-col-progress" },
   { id: "added", label: "Added", sortKey: "created", cls: "hub-col-added" },
 ];
 
@@ -204,8 +204,10 @@ export function filterByReadingStatus(
 const STATUS_RANK: Record<ReadingStatus, number> = {
   reading: 1,
   unread: 2,
-  done: 3,
-  reference: 4,
+  seen: 3,
+  done: 4,
+  reference: 5,
+  none: 6,
 };
 
 /** Sorts projected table rows by any Zotero column. */
@@ -254,8 +256,10 @@ export function sortTableRows(
 /** Counts items by reading status for sidebar and toolbar badges. */
 export function readingCounts(rows: TableRowView[]): Record<ReadingStatus, number> {
   const counts: Record<ReadingStatus, number> = {
+    none: 0,
     unread: 0,
     reading: 0,
+    seen: 0,
     done: 0,
     reference: 0,
   };

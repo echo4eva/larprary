@@ -1,7 +1,7 @@
 import { MarkdownView, TFile, normalizePath } from "obsidian";
 import type { App, View, WorkspaceLeaf } from "obsidian";
 import { canonicalLinkKey } from "./core/note-links";
-import { epubPathOf, progressUpdate, readProgress, readStatus } from "./core/reading";
+import { epubPathOf, hasProgressBar, progressUpdate, readProgress, readStatus } from "./core/reading";
 import {
   WEBVIEW_CONTENT_PROGRESS_SCRIPT,
   buildWebviewRestoreScript,
@@ -350,7 +350,19 @@ export class ProgressTracker {
     const file = this.app.vault.getAbstractFileByPath(normalizePath(clippingPath));
     if (!(file instanceof TFile)) return;
     const record = this.index.get(file.path);
-    const currentStatus = record ? readStatus(record) : "unread";
+    const currentStatus = record ? readStatus(record) : "none";
+    if (!hasProgressBar(currentStatus)) {
+      if (!cfi) return;
+      try {
+        await this.app.fileManager.processFrontMatter(file, (fm: Record<string, unknown>) => {
+          fm.epub_cfi = cfi;
+        });
+        await this.index.handleModify(file);
+      } catch {
+        // Ignore write conflicts during background sync.
+      }
+      return;
+    }
     const currentProgress = record ? readProgress(record, currentStatus) : 0;
     const next = progressUpdate(currentStatus, fraction);
 

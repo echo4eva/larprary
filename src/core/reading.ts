@@ -3,15 +3,15 @@ import { domainOf } from "./scan";
 import type { ClippingRecord } from "./scan";
 import type { TileModel } from "./tile";
 
-export type ReadingStatus = "unread" | "reading" | "done" | "reference";
+export type ReadingStatus = "none" | "unread" | "reading" | "seen" | "done" | "reference";
 
 export type ItemKindCode = "web" | "pdf" | "epub" | "video" | "social" | "image" | "note";
 
 export interface ProgressBadge {
   status: ReadingStatus;
   label: string;
-  tone: "muted" | "amber" | "green" | "ref";
-  /** 0..100 when a progress bar should render; null for reference items. */
+  tone: "none" | "muted" | "amber" | "seen" | "green" | "ref";
+  /** 0..100 when a progress bar should render; null for none/seen/reference items. */
   pct: number | null;
 }
 
@@ -22,7 +22,12 @@ export interface ItemKindBadge {
   label: string;
 }
 
-const VALID_STATUSES = new Set<ReadingStatus>(["unread", "reading", "done", "reference"]);
+const VALID_STATUSES = new Set<ReadingStatus>(["unread", "reading", "seen", "done", "reference"]);
+
+/** True when a status tracks reading progress with a bar/slider. */
+export function hasProgressBar(status: ReadingStatus): boolean {
+  return status === "unread" || status === "reading" || status === "done";
+}
 const SOCIAL_HOSTS = new Set(["x.com", "twitter.com", "threads.net", "instagram.com", "bsky.app", "mastodon.social"]);
 const VIDEO_HOSTS = new Set(["youtube.com", "youtu.be", "vimeo.com", "twitch.tv"]);
 
@@ -50,11 +55,16 @@ export function readEpubCfi(record: ClippingRecord): string {
   return (record.properties.epub_cfi?.[0] ?? "").trim();
 }
 
-/** Normalized reading status from a clipping's frontmatter. */
-export function readStatus(record: ClippingRecord, modelKind?: TileModel["kind"], isDocument?: boolean): ReadingStatus {
+/** Normalized status from a clipping's frontmatter. Defaults to "none" until set. */
+export function readStatus(
+  record: ClippingRecord,
+  _modelKind?: TileModel["kind"],
+  _isDocument?: boolean
+): ReadingStatus {
   const raw = (record.properties.status?.[0] ?? "").trim().toLowerCase();
   if (raw === "ref") return "reference";
   if (raw === "in progress" || raw === "in-progress") return "reading";
+  if (raw === "viewed" || raw === "watched") return "seen";
   if (raw === "read" || raw === "completed" || raw === "finished" || raw === "archived") return "done";
   if (VALID_STATUSES.has(raw as ReadingStatus)) return raw as ReadingStatus;
 
@@ -64,11 +74,7 @@ export function readStatus(record: ClippingRecord, modelKind?: TileModel["kind"]
     if (pct > 0) return "reading";
   }
 
-  // Pure saved images with no external web source default to Reference rather than Unread.
-  if (modelKind === "image" && !isDocument && !record.source.trim() && !epubPathOf(record)) {
-    return "reference";
-  }
-  return "unread";
+  return "none";
 }
 
 function rawProgress(record: ClippingRecord): number | null {
@@ -84,22 +90,26 @@ export function readProgress(record: ClippingRecord, status?: ReadingStatus): nu
   const st = status ?? readStatus(record);
   const raw = rawProgress(record);
   if (st === "done") return 100;
-  if (st === "reference") return 0;
+  if (!hasProgressBar(st)) return 0;
   if (raw !== null) return raw;
   return 0;
 }
 
-/** Cycles status in 1 click: unread -> reading -> done -> reference -> unread. */
+/** Cycles status in 1 click: none -> unread -> reading -> seen -> done -> reference -> none. */
 export function nextStatus(current: ReadingStatus): ReadingStatus {
   switch (current) {
+    case "none":
+      return "unread";
     case "unread":
       return "reading";
     case "reading":
+      return "seen";
+    case "seen":
       return "done";
     case "done":
       return "reference";
     case "reference":
-      return "unread";
+      return "none";
   }
 }
 
@@ -116,11 +126,15 @@ export function formatProgressBadge(status: ReadingStatus, progress: number): Pr
         tone: "amber",
         pct: clamped,
       };
+    case "unread":
+      return { status, label: "Unread", tone: "muted", pct: 0 };
+    case "seen":
+      return { status, label: "Seen", tone: "seen", pct: null };
     case "reference":
       return { status, label: "Reference", tone: "ref", pct: null };
-    case "unread":
+    case "none":
     default:
-      return { status: "unread", label: "Unread", tone: "muted", pct: 0 };
+      return { status: "none", label: "", tone: "none", pct: null };
   }
 }
 
@@ -130,8 +144,8 @@ export function progressUpdate(
   fraction: number
 ): { status: ReadingStatus; progress: number } {
   const clamped = Math.max(0, Math.min(100, Math.round(fraction * 100)));
-  if (currentStatus === "reference") {
-    return { status: "reference", progress: clamped };
+  if (!hasProgressBar(currentStatus)) {
+    return { status: currentStatus, progress: 0 };
   }
   if (clamped >= 95) return { status: "done", progress: 100 };
   if (clamped >= 3) return { status: "reading", progress: clamped };
