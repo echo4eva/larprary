@@ -320,7 +320,7 @@
   left: 0;
   width: 2px;
   border-radius: 1px;
-  background: var(--interactive-accent);
+  background: var(--hub-row-accent, var(--interactive-accent));
 }
 
 .goko-sidebar-row.is-on .goko-sidebar-glyph {
@@ -376,8 +376,8 @@
 }
 
 .goko-sidebar:not(.is-compact) .goko-sidebar-row.is-folder.is-on .goko-sidebar-elbow {
-  border-left: 2px solid var(--interactive-accent);
-  border-bottom: 2px solid var(--interactive-accent);
+  border-left: 2px solid var(--hub-row-accent, var(--interactive-accent));
+  border-bottom: 2px solid var(--hub-row-accent, var(--interactive-accent));
   border-bottom-left-radius: 5px;
   height: calc(50% + 1px);
   width: 10px;
@@ -1218,14 +1218,14 @@ body.goko-resizing {
    stay off so a pill can never take a click meant for the card. */
 .goko-meta {
   position: absolute;
-  inset: 0;
+  inset: 0 -1px -1px -1px;
   /* Above the picture, the reel and our own chrome: these are what a hover is
      for, and nothing a hover also brings up may cover them. */
   z-index: var(--goko-layer-badges);
   padding: 0;
   display: flex;
   flex-direction: column;
-  /* Flush solid bar along the bottom edge of the card. */
+  /* Flush solid bar along the bottom edge of the card (1px bleed prevents sub-pixel thumbnail leak when scaled). */
   justify-content: flex-end;
   opacity: 0;
   visibility: hidden;
@@ -1799,7 +1799,7 @@ body.goko-resizing {
   min-width: 0;
   width: 100%;
   box-sizing: border-box;
-  padding: 8px 10px 9px;
+  padding: 8px 11px 10px;
   background: var(--background-primary);
   border-top: 1px solid var(--background-modifier-border);
   color: var(--text-normal);
@@ -1826,12 +1826,12 @@ body.goko-resizing {
   max-width: 100%;
   padding: 2px 7px;
   border-radius: 999px;
-  background: color-mix(in srgb, var(--hub-cat-color, var(--interactive-accent)) 14%, transparent);
-  border: 1px solid color-mix(in srgb, var(--hub-cat-color, var(--interactive-accent)) 28%, transparent);
+  background: var(--background-modifier-hover);
+  border: 1px solid var(--background-modifier-border);
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
   box-shadow: none;
-  color: var(--hub-cat-color, var(--interactive-accent));
+  color: var(--text-muted);
   font-family: var(--font-interface);
   font-size: 11px;
   font-weight: 500;
@@ -5769,7 +5769,17 @@ body.is-mobile .goko-actionbar button.goko-bar-button {
    name, the tags and the reel. Both sets in one place at once is more marks
    than a picture can carry. */
 
-.goko-tile:hover .goko-marks,
+/* Top-left media kind icon (play / PDF / etc.) stays hidden at rest and appears only on hover. */
+.goko-marks {
+  opacity: 0;
+}
+
+@media (hover: hover) {
+  .goko-tile:hover .goko-marks {
+    opacity: 1;
+  }
+}
+
 .goko-tile:hover .goko-count,
 .goko-tile:hover .goko-place {
   opacity: 0;

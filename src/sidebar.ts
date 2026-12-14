@@ -516,6 +516,9 @@ export class Sidebar {
     // inbox is not a board, so it is drawn plain, as the library is.
     const color = options.home ? HOME_TINT : gridTint(entry.grid);
     glyph.style.color = color;
+    if (!options.home && color) {
+      row.style.setProperty("--hub-row-accent", color);
+    }
 
     if (this.renaming && this.renaming.grid === name && this.renaming.folder === null) this.nameField(row);
     else row.createSpan({ cls: "goko-sidebar-name", text: name });
@@ -604,7 +607,11 @@ export class Sidebar {
       sub.createSpan({ cls: "goko-sidebar-elbow" });
       const folderGlyph = sub.createSpan({ cls: "goko-sidebar-glyph" });
       setIcon(folderGlyph, held.folder.icon || "folder");
-      folderGlyph.style.color = gridColorVar(held.folder.color) || color;
+      const folderColor = gridColorVar(held.folder.color) || color;
+      folderGlyph.style.color = folderColor;
+      if (folderColor && folderColor !== HOME_TINT) {
+        sub.style.setProperty("--hub-row-accent", folderColor);
+      }
       if (this.renaming && this.renaming.grid === name && this.renaming.folder === held.folder.name) {
         this.nameField(sub);
       } else {

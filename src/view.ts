@@ -2849,7 +2849,7 @@ export class GokoView extends ItemView {
       this.grid?.setIslands(grouped ? this.islandModels(wallShown) : null);
       this.grid?.setSuggestions(this.isInbox() ? this.suggestionsFor(wallShown) : new Map());
       this.grid?.setPlaces(
-        this.plugin.settings.wallShowCategory
+        this.plugin.settings.wallShowCategory && !this.openFolder
           ? placesFor(
               wallShown.map((tile) => tile.record),
               this.plugin.settings.grids,
