@@ -8310,7 +8310,7 @@ button.hub-wv-cat-btn.is-busy .hub-wv-cat-icon .svg-icon {
    Quotes UI: D9 Inspector section + Table/Wall count badge & D10 Web Viewer sidebar
    ========================================================================== */
 
-/* Quiet quote count badge beside title in Table view */
+/* Quiet quote & note count badges beside title in Table view */
 .hub-table-root button.hub-quote-badge {
   display: inline-flex;
   align-items: center;
@@ -8318,12 +8318,12 @@ button.hub-wv-cat-btn.is-busy .hub-wv-cat-icon .svg-icon {
   height: 19px !important;
   min-height: 19px !important;
   padding: 0 5px !important;
-  border: 1px solid color-mix(in srgb, var(--interactive-accent) 34%, var(--background-modifier-border)) !important;
+  border: 1px solid var(--background-modifier-border) !important;
   border-radius: 4px !important;
   background: var(--background-primary) !important;
   background-image: none !important;
   box-shadow: none !important;
-  color: var(--text-accent) !important;
+  color: var(--text-muted) !important;
   font-family: var(--font-interface) !important;
   font-size: 11px !important;
   font-weight: 600 !important;
@@ -8335,17 +8335,6 @@ button.hub-wv-cat-btn.is-busy .hub-wv-cat-icon .svg-icon {
 }
 
 .hub-table-root button.hub-quote-badge:hover {
-  background: var(--interactive-accent) !important;
-  border-color: var(--interactive-accent) !important;
-  color: var(--text-on-accent) !important;
-}
-
-.hub-table-root button.hub-note-badge {
-  border-color: var(--background-modifier-border) !important;
-  color: var(--text-muted) !important;
-}
-
-.hub-table-root button.hub-note-badge:hover {
   background: var(--interactive-accent) !important;
   border-color: var(--interactive-accent) !important;
   color: var(--text-on-accent) !important;
@@ -8388,19 +8377,14 @@ button.hub-wv-cat-btn.is-busy .hub-wv-cat-icon .svg-icon {
   gap: 3px;
   padding: 1px 5px;
   border-radius: 4px;
-  border: 1px solid color-mix(in srgb, var(--interactive-accent) 34%, var(--background-modifier-border));
+  border: 1px solid var(--background-modifier-border);
   background: var(--background-primary);
-  color: var(--text-accent);
+  color: var(--text-muted);
   font-family: var(--font-interface);
   font-size: 10.5px;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
   flex-shrink: 0;
-}
-
-.hub-wall-note-badge {
-  border-color: var(--background-modifier-border);
-  color: var(--text-muted);
 }
 
 /* Inspector Quotes (N) section */
