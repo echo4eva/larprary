@@ -439,6 +439,7 @@ function itemNotesField(host: HTMLElement, model: TileModel, writes: MetaWrites)
   const ordered = entries.map((entry, idx) => ({ entry, idx })).reverse();
   ordered.forEach(({ entry, idx }) => {
     const card = list.createDiv({ cls: "hub-item-note-card" });
+    setIcon(card.createSpan({ cls: "hub-item-note-gutter-icon" }), "sticky-note");
     const area = card.createEl("textarea", {
       cls: "hub-item-note-input",
       attr: { rows: "1", "aria-label": `Note ${idx + 1}` },

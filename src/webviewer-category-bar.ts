@@ -1315,6 +1315,7 @@ export class WebViewerCategoryBar {
     idx: number
   ): void {
     const card = list.createDiv({ cls: "hub-item-note-card" });
+    setIcon(card.createSpan({ cls: "hub-item-note-gutter-icon" }), "sticky-note");
     const area = card.createEl("textarea", {
       cls: "hub-item-note-input",
       attr: { rows: "1", "aria-label": `Note ${idx + 1}` },

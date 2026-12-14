@@ -8514,10 +8514,28 @@ textarea.hub-quote-note-input:focus {
 }
 
 .hub-item-note-card {
-  padding: 8px 10px 7px;
+  position: relative;
+  padding: 8px 10px 7px 26px;
   border-radius: 6px;
   border: 1px solid var(--background-modifier-border);
   background: var(--background-secondary);
+}
+
+.hub-item-note-gutter-icon {
+  position: absolute;
+  top: 10px;
+  left: 8px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-faint);
+  pointer-events: none;
+  user-select: none;
+}
+
+.hub-item-note-gutter-icon svg {
+  width: 13px;
+  height: 13px;
 }
 
 textarea.hub-item-note-input {
