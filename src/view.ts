@@ -943,13 +943,30 @@ export class GokoView extends ItemView {
         tags: Boolean(this.plugin.settings.wallShowTags),
         category: Boolean(this.plugin.settings.wallShowCategory),
         groupSubfolders: this.plugin.settings.wallGroupSubfolders !== false,
+        autoplayVideo: this.look().autoplayVideo,
+        tileSize: this.stage(),
+        order: this.order,
       }),
       onSetWallDisplay: (next) => {
+        const sizeChanged = next.tileSize !== this.stage();
+        const orderChanged = next.order !== this.order;
+        const autoplayChanged = next.autoplayVideo !== this.look().autoplayVideo;
         this.plugin.settings.wallShowTitle = next.title;
         this.plugin.settings.wallShowTags = next.tags;
         this.plugin.settings.wallShowCategory = next.category;
         this.plugin.settings.wallGroupSubfolders = next.groupSubfolders;
-        void this.plugin.saveSettings();
+        if (autoplayChanged) {
+          void this.setLookKey("autoplayVideo", next.autoplayVideo);
+        } else {
+          void this.plugin.saveSettings();
+        }
+        if (sizeChanged) {
+          this.setTileSize(next.tileSize);
+        }
+        if (orderChanged) {
+          if (next.order === "shuffled") this.shuffle();
+          else this.setOrder(next.order);
+        }
         this.refreshTileProperties();
         this.refresh({ replace: true });
       },
@@ -963,7 +980,6 @@ export class GokoView extends ItemView {
         this.sidebar?.currentMode ??
         resolveSidebarMode(this.plugin.settings.sidebarMode, this.plugin.settings.sidebarHidden),
       onCycleSidebar: () => this.cycleSidebarMode(),
-      onOpenWallSettings: (x, y) => this.openSettings(x, y),
       getActiveFilterCount: () =>
         activeCount(this.activeFilter()) + activeBasesRuleCount(this.basesFilter),
       onReadingFilterChanged: () => this.applyFilter({ silent: true }),
@@ -5531,7 +5547,7 @@ export class GokoView extends ItemView {
    * already a sheet along the bottom.
    */
   private sheetMode(): boolean {
-    return !Platform.isMobile && this.plugin.settings.detailStyle === "sheet";
+    return false;
   }
 
   private sheetHost: HTMLElement | null = null;
@@ -6435,25 +6451,6 @@ export class GokoView extends ItemView {
       // two levels into the plugin's settings, which is where it was looked
       // for and not found. setLookKey already writes to the right place.
       ...this.gridLookItems(look, own),
-      // How a picked card is shown. A desktop's choice; see sheetMode.
-      ...(Platform.isMobile
-        ? []
-        : [
-            {
-              icon: this.sheetMode() ? "panel-bottom" : "panel-right",
-              label: "Card details",
-              detail: this.sheetMode() ? "Sheet" : "Side panel",
-              submenu: (["panel", "sheet"] as const).map((style) => ({
-                icon: style === "sheet" ? "panel-bottom" : "panel-right",
-                label: style === "sheet" ? "Sheet" : "Side panel",
-                detailIcon: this.plugin.settings.detailStyle === style ? "check" : undefined,
-                onSelect: () => {
-                  this.plugin.settings.detailStyle = style;
-                  void this.plugin.saveSettings();
-                },
-              })),
-            },
-          ]),
       {
         icon: "pencil",
         label: "Edit category\u2026",

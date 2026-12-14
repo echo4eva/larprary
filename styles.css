@@ -10032,3 +10032,66 @@ input.hub-bf-val-input:focus {
   top: 7px;
   bottom: 7px;
 }
+
+
+/* ── Wall Display popover: Tile size segmented bar & Order dropdown ── */
+
+.hub-display-popover {
+  width: 248px;
+}
+
+.hub-display-seg {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 2px;
+  padding: 2px;
+  margin: 0 4px 6px;
+  border-radius: var(--radius-s);
+  background: var(--background-secondary);
+  border: 1px solid var(--background-modifier-border);
+}
+
+button.hub-display-seg-btn {
+  height: 24px !important;
+  min-height: 24px !important;
+  padding: 0 !important;
+  border: 0 !important;
+  border-radius: 4px !important;
+  background: transparent !important;
+  color: var(--text-muted) !important;
+  font-family: var(--font-interface) !important;
+  font-size: 11.5px !important;
+  font-weight: 500 !important;
+  box-shadow: none !important;
+  cursor: pointer;
+}
+
+button.hub-display-seg-btn:hover {
+  color: var(--text-normal) !important;
+  background: var(--background-modifier-hover) !important;
+}
+
+button.hub-display-seg-btn.is-active {
+  background: var(--interactive-accent) !important;
+  color: var(--text-on-accent) !important;
+}
+
+.hub-display-select-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 4px 8px 6px;
+}
+
+.hub-display-select.dropdown {
+  height: 26px;
+  padding: 0 24px 0 8px;
+  font-size: 12px;
+  border-radius: var(--radius-s);
+  border: 1px solid var(--background-modifier-border);
+  background-color: var(--background-secondary);
+  color: var(--text-normal);
+  box-shadow: none;
+  cursor: pointer;
+}

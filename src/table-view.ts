@@ -1,5 +1,7 @@
 import { setIcon } from "obsidian";
 import { DRAG_TYPE, NOTE_LINK_DRAG_TYPE } from "./core/drag";
+import type { DensityStage } from "./core/density";
+import type { WallOrder } from "./core/order";
 import type { SidebarMode } from "./core/sidebar";
 import { matchesScanFolders } from "./core/note-links";
 import type { NoteLinkEntry } from "./core/note-links";
@@ -74,19 +76,24 @@ export interface TableViewHandlers {
     tags: boolean;
     category: boolean;
     groupSubfolders: boolean;
+    autoplayVideo: boolean;
+    tileSize: DensityStage;
+    order: WallOrder;
   };
   onSetWallDisplay?: (next: {
     title: boolean;
     tags: boolean;
     category: boolean;
     groupSubfolders: boolean;
+    autoplayVideo: boolean;
+    tileSize: DensityStage;
+    order: WallOrder;
   }) => void;
   onOpenFilterMenu?: (x: number, y: number, anchor?: HTMLElement) => void;
   onClearAllFilters?: () => void;
   onOpenFromNotes?: () => void;
   getSidebarMode?: () => SidebarMode;
   onCycleSidebar?: () => void;
-  onOpenWallSettings?: (x: number, y: number) => void;
   getActiveFilterCount?: () => number;
   onReadingFilterChanged?: (filter: ReadingFilter) => void;
   onBulkMove?: (ids: string[], x: number, y: number) => void;
@@ -638,7 +645,7 @@ export class HubTableView {
         if (this.handlers.getWallDisplay && this.handlers.onSetWallDisplay) {
           const dispBtn = this.statusBar.createEl("button", {
             cls: `hub-filter-pill hub-filter-btn${rightCls()}`,
-            attr: { title: "Choose what appears on Wall cards and on hover" },
+            attr: { title: "Wall layout, tile size, sort order, and card display" },
           });
           setIcon(dispBtn.createSpan({ cls: "hub-filter-icon" }), "sliders-horizontal");
           dispBtn.createSpan({ text: "Display" });
@@ -650,21 +657,6 @@ export class HubTableView {
             }
             const rect = dispBtn.getBoundingClientRect();
             this.openWallDisplayPopover(rect.left, rect.bottom + 4, dispBtn);
-          };
-        }
-
-        if (this.handlers.onOpenWallSettings) {
-          const settingsBtn = this.statusBar.createEl("button", {
-            cls: `hub-filter-pill hub-filter-btn${rightCls()}`,
-            attr: { title: "Wall settings (tile size, order, category)" },
-          });
-          setIcon(settingsBtn.createSpan({ cls: "hub-filter-icon" }), "layout-grid");
-          settingsBtn.createSpan({ text: "Wall" });
-          settingsBtn.onclick = (e) => {
-            e.stopPropagation();
-            this.closeColumnsPopover();
-            const rect = settingsBtn.getBoundingClientRect();
-            this.handlers.onOpenWallSettings?.(rect.left, rect.bottom + 4);
           };
         }
 
@@ -1082,7 +1074,7 @@ export class HubTableView {
     this.colsPopover = null;
   }
 
-  /** Native Obsidian-styled Wall display popover with native toggle switches. */
+  /** Native Obsidian-styled Wall display popover (tile size, sort, card toggles, autoplay). */
   private openWallDisplayPopover(x: number, y: number, anchorEl?: HTMLElement): void {
     this.closeColumnsPopover();
     const getDisplay = this.handlers.getWallDisplay;
@@ -1093,12 +1085,57 @@ export class HubTableView {
     const pop = doc.body.createDiv({ cls: "hub-cols-popover hub-display-popover" });
     this.colsPopover = pop;
 
-    const head = pop.createDiv({ cls: "hub-display-head" });
-    head.createSpan({ cls: "hub-display-title", text: "Card display" });
+    const state = { ...getDisplay() };
 
-    const listEl = pop.createDiv({ cls: "hub-cols-list" });
+    // 1. Tile size segmented control (XS / S / M / L / XL)
+    const sizeHead = pop.createDiv({ cls: "hub-display-head" });
+    sizeHead.createSpan({ cls: "hub-display-title", text: "Tile size" });
+    const sizeSeg = pop.createDiv({ cls: "hub-display-seg" });
+    const sizes: Array<{ id: DensityStage; short: string; label: string }> = [
+      { id: "xs", short: "XS", label: "Tiny" },
+      { id: "s", short: "S", label: "Small" },
+      { id: "m", short: "M", label: "Medium" },
+      { id: "l", short: "L", label: "Large" },
+      { id: "xl", short: "XL", label: "Huge" },
+    ];
+    const sizeBtns = new Map<DensityStage, HTMLButtonElement>();
+    for (const s of sizes) {
+      const btn = sizeSeg.createEl("button", {
+        cls: `hub-display-seg-btn${state.tileSize === s.id ? " is-active" : ""}`,
+        text: s.short,
+        attr: { type: "button", title: s.label },
+      });
+      sizeBtns.set(s.id, btn);
+      btn.onclick = (e) => {
+        e.stopPropagation();
+        state.tileSize = s.id;
+        for (const [k, el] of sizeBtns.entries()) el.toggleClass("is-active", k === s.id);
+        setDisplay({ ...state });
+      };
+    }
+
+    // 2. Sort order dropdown
+    const orderRow = pop.createDiv({ cls: "hub-display-select-row" });
+    orderRow.createSpan({ cls: "hub-display-title", text: "Order" });
+    const orderSelect = orderRow.createEl("select", { cls: "dropdown hub-display-select" });
+    const orders: Array<{ id: WallOrder; label: string }> = [
+      { id: "newest", label: "Newest first" },
+      { id: "updated", label: "Recently updated" },
+      { id: "shuffled", label: "Shuffled" },
+    ];
+    for (const o of orders) {
+      const opt = orderSelect.createEl("option", { value: o.id, text: o.label });
+      if (state.order === o.id) opt.selected = true;
+    }
+    orderSelect.onchange = () => {
+      state.order = orderSelect.value as WallOrder;
+      setDisplay({ ...state });
+    };
+
+    // 3. Card display & playback switches
+    const listEl = pop.createDiv({ cls: "hub-cols-list hub-cols-sep" });
     const rows: Array<{
-      key: "title" | "tags" | "category" | "groupSubfolders";
+      key: "title" | "tags" | "category" | "groupSubfolders" | "autoplayVideo";
       label: string;
       icon: string;
     }> = [
@@ -1106,9 +1143,9 @@ export class HubTableView {
       { key: "tags", label: "Tags on hover", icon: "tag" },
       { key: "category", label: "Category badge", icon: "folder" },
       { key: "groupSubfolders", label: "Group subfolders", icon: "folders" },
+      { key: "autoplayVideo", label: "Autoplay videos", icon: "play" },
     ];
 
-    const state = { ...getDisplay() };
     for (const r of rows) {
       const row = listEl.createDiv({ cls: "hub-display-row" });
       const iconEl = row.createSpan({ cls: "hub-display-icon" });
@@ -1138,8 +1175,8 @@ export class HubTableView {
       const vw = doc.documentElement.clientWidth;
       const vh = doc.documentElement.clientHeight;
       const rect = pop.getBoundingClientRect();
-      const popW = rect.width || 236;
-      const popH = rect.height || 140;
+      const popW = rect.width || 248;
+      const popH = rect.height || 260;
       const anchorRight = anchorEl ? anchorEl.getBoundingClientRect().right : x + popW;
       const left = x + popW > vw - 12 ? anchorRight - popW : x;
       pop.style.left = `${Math.max(8, Math.min(left, vw - popW - 8))}px`;
