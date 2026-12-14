@@ -25,12 +25,23 @@ import type GokoPlugin from "./main";
 import { GRID_COLORS, isHexColor } from "./core/spaces";
 import {
   COLORED_STATUSES,
+  DEFAULT_ITEM_ICON_COLORS,
   DEFAULT_STATUS_COLORS,
+  ITEM_ICON_COLOR_MODE_LABELS,
+  ITEM_ICON_KINDS,
   STATUS_COLOR_MODE_LABELS,
+  normalizeItemIconColors,
   normalizeStatusColors,
+  resolveItemIconColor,
   resolveStatusStyle,
 } from "./core/status-colors";
-import type { ColoredStatus, StatusColorChoice, StatusColorMode } from "./core/status-colors";
+import type {
+  ColoredStatus,
+  ItemIconColorMode,
+  StatusColorChoice,
+  StatusColorMode,
+} from "./core/status-colors";
+import type { ItemKindCode } from "./core/reading";
 
 /** How the effort levels read in the pane. Keys are what `claude --effort` takes. */
 const EFFORT_LABELS: Record<Effort, string> = {
@@ -247,6 +258,105 @@ export class GokoSettingTab extends PluginSettingTab {
       });
       resetBtn.onclick = () => {
         this.plugin.settings.statusColors = { ...DEFAULT_STATUS_COLORS };
+        void this.plugin.saveSettings();
+        this.applyStatusColorsToOpenViews();
+        render();
+      };
+    };
+
+    render();
+    return () => host.remove();
+  }
+
+  /** Renders the 7-row per-type item icon color swatch picker when itemIconColorMode is "custom". */
+  private paintItemIconColorsPicker(setting: Setting): () => void {
+    const host = setting.settingEl.createDiv({ cls: "hub-status-colors-panel" });
+    const render = (): void => {
+      host.empty();
+      const colors = normalizeItemIconColors(this.plugin.settings.itemIconColors);
+
+      const pick = (kind: ItemKindCode, choice: StatusColorChoice): void => {
+        this.plugin.settings.itemIconColors = { ...colors, [kind]: choice };
+        void this.plugin.saveSettings();
+        this.applyStatusColorsToOpenViews();
+        render();
+      };
+
+      for (const { id, label, icon } of ITEM_ICON_KINDS) {
+        const current = colors[id];
+        const cssColor = resolveItemIconColor(id, "custom", colors);
+        const row = host.createDiv({ cls: "hub-sc-row" });
+
+        const preview = row.createDiv({ cls: "hub-sc-kind-preview" });
+        const iconSpan = preview.createSpan({ cls: "hub-sc-kind-icon" });
+        setIcon(iconSpan, icon);
+        iconSpan.style.color = cssColor;
+        preview.createSpan({ cls: "hub-sc-kind-label", text: label });
+
+        const swatches = row.createDiv({ cls: "hub-sc-swatches" });
+
+        const grayBtn = swatches.createEl("button", {
+          cls: `hub-sc-swatch is-gray${current === "gray" ? " is-selected" : ""}`,
+          attr: { type: "button", title: "Gray" },
+        });
+        grayBtn.onclick = () => pick(id, "gray");
+
+        const accentBtn = swatches.createEl("button", {
+          cls: `hub-sc-swatch is-accent${current === "accent" ? " is-selected" : ""}`,
+          attr: { type: "button", title: "Obsidian accent" },
+        });
+        accentBtn.onclick = () => pick(id, "accent");
+
+        for (const c of GRID_COLORS) {
+          const title = c.charAt(0).toUpperCase() + c.slice(1);
+          const btn = swatches.createEl("button", {
+            cls: `hub-sc-swatch${current === c ? " is-selected" : ""}`,
+            attr: { type: "button", title },
+          });
+          btn.style.backgroundColor = `var(--color-${c})`;
+          btn.onclick = () => pick(id, c);
+        }
+
+        const isCustom = isHexColor(current);
+        const customLabel = swatches.createEl("label", {
+          cls: `hub-sc-swatch is-custom${isCustom ? " is-selected" : ""}`,
+          attr: { title: isCustom ? current.toUpperCase() : "Custom color" },
+        });
+        if (isCustom) {
+          customLabel.style.backgroundColor = current;
+        } else {
+          setIcon(customLabel, "pipette");
+        }
+        const colorInput = customLabel.createEl("input", {
+          type: "color",
+          cls: "hub-cat-color-native",
+        });
+        colorInput.value = isCustom ? current : "#8b5cf6";
+        colorInput.oninput = () => {
+          const hex = colorInput.value.toLowerCase();
+          if (isHexColor(hex)) {
+            this.plugin.settings.itemIconColors = { ...colors, [id]: hex };
+            customLabel.addClass("is-selected");
+            customLabel.style.backgroundColor = hex;
+            customLabel.querySelector("svg")?.remove();
+            iconSpan.style.color = hex;
+            this.applyStatusColorsToOpenViews();
+          }
+        };
+        colorInput.onchange = () => {
+          void this.plugin.saveSettings();
+          render();
+        };
+      }
+
+      const foot = host.createDiv({ cls: "hub-sc-foot" });
+      const resetBtn = foot.createEl("button", {
+        cls: "hub-sc-reset",
+        text: "Reset defaults",
+        attr: { type: "button" },
+      });
+      resetBtn.onclick = () => {
+        this.plugin.settings.itemIconColors = { ...DEFAULT_ITEM_ICON_COLORS };
         void this.plugin.saveSettings();
         this.applyStatusColorsToOpenViews();
         render();
@@ -525,6 +635,24 @@ export class GokoSettingTab extends PluginSettingTab {
             render: (setting) => {
               setting.settingEl.addClass("hub-status-colors-setting");
               return this.paintStatusColorsPicker(setting);
+            },
+          },
+          {
+            name: "Item icon colors",
+            desc: "Color scheme for item type icons (web links, videos, social posts, PDFs, EPUBs, images, notes).",
+            control: {
+              type: "dropdown",
+              key: "itemIconColorMode",
+              options: ITEM_ICON_COLOR_MODE_LABELS,
+            },
+          },
+          {
+            name: "Per-type icon colors",
+            desc: "Pick any color for each item type icon shown in Table and From vault.",
+            visible: () => (settings.itemIconColorMode ?? "gray") === "custom",
+            render: (setting) => {
+              setting.settingEl.addClass("hub-status-colors-setting");
+              return this.paintItemIconColorsPicker(setting);
             },
           },
           {
@@ -1004,6 +1132,14 @@ export class GokoSettingTab extends PluginSettingTab {
       case "statusColorMode": {
         settings.statusColorMode =
           value === "accent" || value === "gray" ? (value as StatusColorMode) : "custom";
+        return this.plugin.saveSettings().then(() => {
+          this.applyStatusColorsToOpenViews();
+          this.update();
+        });
+      }
+      case "itemIconColorMode": {
+        settings.itemIconColorMode =
+          value === "accent" || value === "custom" ? (value as ItemIconColorMode) : "gray";
         return this.plugin.saveSettings().then(() => {
           this.applyStatusColorsToOpenViews();
           this.update();

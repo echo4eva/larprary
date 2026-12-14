@@ -1,8 +1,13 @@
 import type { SavedBasesView } from "./bases-filter";
 import type { AnnotationExportStyle } from "./export-annotations";
 import type { DensityStage } from "./density";
-import { DEFAULT_STATUS_COLORS } from "./status-colors";
-import type { StatusColorMap, StatusColorMode } from "./status-colors";
+import { DEFAULT_ITEM_ICON_COLORS, DEFAULT_STATUS_COLORS } from "./status-colors";
+import type {
+  ItemIconColorMap,
+  ItemIconColorMode,
+  StatusColorMap,
+  StatusColorMode,
+} from "./status-colors";
 import type { GridLook, LookScope } from "./look";
 import type { FolderSpace } from "./folders";
 import type { GridSpace, SharedClipTarget } from "./spaces";
@@ -293,6 +298,10 @@ export interface GokoSettings {
   statusColorMode: StatusColorMode;
   /** Per-status color choices when statusColorMode is "custom". */
   statusColors: StatusColorMap;
+  /** How item-type icons in Table/From vault are colored: gray, Obsidian accent, or custom per type. */
+  itemIconColorMode: ItemIconColorMode;
+  /** Per-type icon color choices when itemIconColorMode is "custom". */
+  itemIconColors: ItemIconColorMap;
 }
 
 export const DEFAULT_SETTINGS: GokoSettings = {
@@ -361,6 +370,8 @@ export const DEFAULT_SETTINGS: GokoSettings = {
   annotationExportStyle: "blockquote",
   statusColorMode: "custom",
   statusColors: { ...DEFAULT_STATUS_COLORS },
+  itemIconColorMode: "gray",
+  itemIconColors: { ...DEFAULT_ITEM_ICON_COLORS },
 };
 
 /**

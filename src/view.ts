@@ -120,7 +120,7 @@ import { BulkTagModal } from "./bulk-tag-modal";
 import { formatItemAnnotationsMarkdown } from "./core/export-annotations";
 import { canonicalLinkKey } from "./core/note-links";
 import { BulkExportModal, BulkImportModal } from "./import-export-modal";
-import { buildStatusColorCssVars } from "./core/status-colors";
+import { buildItemIconColorCssVars, buildStatusColorCssVars } from "./core/status-colors";
 import { TagManagerModal } from "./tag-manager-modal";
 import { PENDING_RETRY_MS, PendingSources } from "./core/pending";
 import { SpaceBar } from "./space-bar";
@@ -4592,12 +4592,18 @@ export class GokoView extends ItemView {
     new Notice("Library: copied quotes & notes as Markdown");
   }
 
-  /** Applies configured status tag & progress bar colors as CSS variables on the view root. */
+  /** Applies configured status & item-icon colors as CSS variables on the view root. */
   applyStatusColors(): void {
-    const vars = buildStatusColorCssVars(
-      this.plugin.settings.statusColorMode ?? "custom",
-      this.plugin.settings.statusColors
-    );
+    const vars = {
+      ...buildStatusColorCssVars(
+        this.plugin.settings.statusColorMode ?? "custom",
+        this.plugin.settings.statusColors
+      ),
+      ...buildItemIconColorCssVars(
+        this.plugin.settings.itemIconColorMode ?? "gray",
+        this.plugin.settings.itemIconColors
+      ),
+    };
     for (const [k, v] of Object.entries(vars)) {
       this.contentEl.style.setProperty(k, v);
     }

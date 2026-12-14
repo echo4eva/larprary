@@ -7,6 +7,7 @@
  *   - "gray": monochrome gray for every status and progress bar
  */
 
+import type { ItemKindCode } from "./reading";
 import { GRID_COLORS, isHexColor } from "./spaces";
 
 export type StatusColorMode = "custom" | "accent" | "gray";
@@ -130,6 +131,81 @@ export function buildStatusColorCssVars(
     vars[`--hub-st-${id}-fill`] = style.fill;
     vars[`--hub-st-${id}-solid-bg`] = style.solidBg;
     vars[`--hub-st-${id}-solid-fg`] = style.solidFg;
+  }
+  return vars;
+}
+
+export type ItemIconColorMode = "gray" | "accent" | "custom";
+
+export type ItemIconColorMap = Record<ItemKindCode, StatusColorChoice>;
+
+export const ITEM_ICON_KINDS: ReadonlyArray<{
+  id: ItemKindCode;
+  label: string;
+  icon: string;
+}> = [
+  { id: "web", label: "Web link", icon: "globe" },
+  { id: "video", label: "Video", icon: "play-circle" },
+  { id: "social", label: "Social post", icon: "message-square" },
+  { id: "pdf", label: "PDF", icon: "file-text" },
+  { id: "epub", label: "EPUB", icon: "book-open" },
+  { id: "image", label: "Image", icon: "image" },
+  { id: "note", label: "Note", icon: "file" },
+];
+
+export const DEFAULT_ITEM_ICON_COLORS: ItemIconColorMap = {
+  web: "gray",
+  video: "gray",
+  social: "gray",
+  pdf: "gray",
+  epub: "gray",
+  image: "gray",
+  note: "gray",
+};
+
+export const ITEM_ICON_COLOR_MODE_LABELS: Record<ItemIconColorMode, string> = {
+  gray: "Gray for all",
+  accent: "Obsidian accent for all",
+  custom: "Custom per type",
+};
+
+export function normalizeItemIconColors(
+  raw?: Partial<Record<ItemKindCode, string>> | null
+): ItemIconColorMap {
+  const out: ItemIconColorMap = { ...DEFAULT_ITEM_ICON_COLORS };
+  if (!raw) return out;
+  for (const { id } of ITEM_ICON_KINDS) {
+    const candidate = raw[id];
+    if (isStatusColorChoice(candidate)) {
+      out[id] = candidate;
+    }
+  }
+  return out;
+}
+
+/** Resolves the CSS color token for one item kind icon. */
+export function resolveItemIconColor(
+  kind: ItemKindCode,
+  mode: ItemIconColorMode = "gray",
+  customColors?: Partial<Record<ItemKindCode, string>> | null
+): string {
+  const choice: StatusColorChoice =
+    mode === "accent"
+      ? "accent"
+      : mode === "gray"
+        ? "gray"
+        : normalizeItemIconColors(customColors)[kind];
+  return cssTokenForChoice(choice) ?? "var(--text-muted)";
+}
+
+/** Builds CSS custom properties (`--hub-kind-*`) for all 7 item kind icons. */
+export function buildItemIconColorCssVars(
+  mode: ItemIconColorMode = "gray",
+  customColors?: Partial<Record<ItemKindCode, string>> | null
+): Record<string, string> {
+  const vars: Record<string, string> = {};
+  for (const { id } of ITEM_ICON_KINDS) {
+    vars[`--hub-kind-${id}`] = resolveItemIconColor(id, mode, customColors);
   }
   return vars;
 }

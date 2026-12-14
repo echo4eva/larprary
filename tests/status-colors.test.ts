@@ -1,8 +1,12 @@
 import { describe, expect, it } from "vitest";
 import {
+  DEFAULT_ITEM_ICON_COLORS,
   DEFAULT_STATUS_COLORS,
+  buildItemIconColorCssVars,
   buildStatusColorCssVars,
+  normalizeItemIconColors,
   normalizeStatusColors,
+  resolveItemIconColor,
   resolveStatusStyle,
 } from "../src/core/status-colors";
 
@@ -45,5 +49,21 @@ describe("status-colors", () => {
     const vars = buildStatusColorCssVars("custom", custom);
     expect(vars["--hub-st-seen-fg"]).toBe("var(--color-purple)");
     expect(vars["--hub-st-reading-fill"]).toBe("#ff6600");
+  });
+
+  it("supports gray, accent, and custom per-type item icon colors", () => {
+    expect(DEFAULT_ITEM_ICON_COLORS.web).toBe("gray");
+    expect(resolveItemIconColor("video", "gray")).toBe("var(--text-muted)");
+    expect(resolveItemIconColor("web", "accent")).toBe("var(--interactive-accent)");
+
+    const custom = normalizeItemIconColors({ video: "orange", pdf: "#e11d48", epub: "bad" });
+    expect(custom.video).toBe("orange");
+    expect(custom.pdf).toBe("#e11d48");
+    expect(custom.epub).toBe("gray");
+
+    const vars = buildItemIconColorCssVars("custom", custom);
+    expect(vars["--hub-kind-video"]).toBe("var(--color-orange)");
+    expect(vars["--hub-kind-pdf"]).toBe("#e11d48");
+    expect(vars["--hub-kind-web"]).toBe("var(--text-muted)");
   });
 });
