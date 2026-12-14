@@ -132,16 +132,10 @@
   --goko-stage-lift: 0 24px 70px rgba(0, 0, 0, 0.45);
   /* Stronger than a label, which is what makes a matched run read as one. */
   --goko-mark: #fff;
-  /* The plugin's own accent, not the vault's.
-     --color-accent is a user setting and can be any hue at any lightness, so
-     rules built on it have no contrast guarantee and occasionally land
-     somewhere ugly against a panel that is otherwise all greys. These two are
-     tuned per theme instead: lifted here so it reads against near-black,
-     deepened in light so it carries white. It stays chromatic because the
-     selection ring sits over arbitrary photographs, where white and black both
-     occur constantly and a neutral ring simply disappears. */
-  --goko-accent: #6ea8fe;
-  --goko-on-accent: #0b0d12;
+  /* Follow the user's native Obsidian accent color across Wall selection rings,
+     marquee boxes, drop targets, and active states. */
+  --goko-accent: var(--interactive-accent);
+  --goko-on-accent: var(--text-on-accent);
   /* Tile shadows are the thing that gives a light wall away fastest: an
      alpha tuned against near-black is a bruise against white. */
   --goko-tile-lift: 0 6px 18px rgba(0, 0, 0, 0.3);
@@ -211,8 +205,8 @@
   --goko-peek-ring: rgba(28, 28, 32, 0.6);
   --goko-stage-lift: 0 20px 56px rgba(0, 0, 0, 0.18);
   --goko-mark: rgba(10, 10, 12, 1);
-  --goko-accent: #2563c9;
-  --goko-on-accent: #ffffff;
+  --goko-accent: var(--interactive-accent);
+  --goko-on-accent: var(--text-on-accent);
   --goko-tile-lift: 0 4px 14px rgba(0, 0, 0, 0.12);
   --goko-tile-rest: 0 4px 14px rgba(0, 0, 0, 0);
   --goko-tile-lift-selected: 0 6px 18px rgba(0, 0, 0, 0.16);
@@ -6121,7 +6115,7 @@ body.is-mobile .goko-actionbar button.goko-bar-button {
   cursor: pointer;
 }
 
-.goko-viewport.is-select-mode .goko-tile .goko-frame::after {
+.goko-viewport.is-select-mode .goko-tile .goko-frame::before {
   content: "";
   position: absolute;
   top: 8px;
@@ -6133,10 +6127,10 @@ body.is-mobile .goko-actionbar button.goko-bar-button {
   background: rgba(0, 0, 0, 0.28);
   box-shadow: 0 1px 4px rgba(0, 0, 0, 0.28);
   pointer-events: none;
-  z-index: 6;
+  z-index: calc(var(--goko-layer-badges) + 2);
 }
 
-.goko-viewport.is-select-mode .goko-tile.is-selected .goko-frame::after {
+.goko-viewport.is-select-mode .goko-tile.is-selected .goko-frame::before {
   border-color: var(--interactive-accent);
   background: var(--interactive-accent);
   box-shadow: inset 0 0 0 3px var(--text-on-accent), 0 1px 4px rgba(0, 0, 0, 0.3);
