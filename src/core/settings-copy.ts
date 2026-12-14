@@ -187,6 +187,15 @@ export const COPY = copy({
     ),
     aliases: ["archive", "offline", "save media", "copy", "web clipper"],
   },
+  downloadVideos: {
+    name: "Download videos",
+    desc: "Keep full video files in the vault instead of only their thumbnail image.",
+    lines: onOff(
+      "Videos from YouTube, X, Instagram, TikTok and other sites are downloaded.",
+      "Only the thumbnail image is saved. Better for Obsidian Sync storage limits."
+    ),
+    aliases: ["video", "thumbnail", "sync", "storage", "youtube", "shorts", "mp4"],
+  },
   maxSizeMb: {
     name: "Maximum file size (MB)",
     desc: "Pictures and videos larger than this aren't downloaded.",
@@ -199,10 +208,10 @@ export const COPY = copy({
   },
   useResolvers: {
     name: "Use community media resolvers",
-    desc: "X doesn't give out a post's video, so Goko asks api.fxtwitter.com, a community service. It gets only the post's handle and ID.",
+    desc: "X doesn't publish post media directly, so Library asks api.fxtwitter.com using only the handle and ID.",
     lines: onOff(
-      "Videos in posts from X are downloaded.",
-      "Posts from X keep their preview image. Instagram is always read from Instagram itself."
+      "Posts from X get their photos and video thumbnails (plus videos if Download videos is on).",
+      "Posts from X fall back to whatever preview image X gives crawlers."
     ),
     aliases: ["fxtwitter", "twitter", "x.com", "instagram", "privacy", "mirror"],
   },

@@ -1,11 +1,14 @@
 import { describe, expect, it } from "vitest";
 import {
+  SHARED_CONFIG_KEYS,
   configHash,
   defaultShared,
   descendsFrom,
+  extractLegacyLocalShared,
   extractShared,
   isDefaultShared,
   lineageOf,
+  mergeLegacyLocalShared,
   nextLineage,
   parseShared,
   publishesShared,
@@ -169,6 +172,56 @@ describe("sharedOf and withShared", () => {
       "https://example.com/phone-archived",
     ]);
     expect(merged.savedFilters?.map((v) => v.id)).toEqual(["sv-1", "sv-phone"]);
+  });
+
+  it("migrates legacy top-level data.json archivedNoteLinks and savedFilters without wiping them", () => {
+    const legacyDataJson = {
+      archivedNoteLinks: ["https://example.com/cleared-1", "https://example.com/cleared-2"],
+      savedFilters: [
+        {
+          id: "sv-kappa",
+          name: "kappa",
+          filter: {
+            match: "all",
+            rules: [{ id: "r1", field: "status", op: "is", value: "unread" }],
+          },
+        },
+      ],
+      wallGroupSubfolders: false,
+      downloadVideos: true,
+    };
+
+    const legacy = extractLegacyLocalShared(legacyDataJson);
+    expect(legacy).not.toBeNull();
+    expect(legacy?.archivedNoteLinks).toEqual([
+      "https://example.com/cleared-1",
+      "https://example.com/cleared-2",
+    ]);
+    expect(legacy?.savedFilters?.map((v) => v.name)).toEqual(["kappa"]);
+    expect(legacy?.wallGroupSubfolders).toBe(false);
+    expect(legacy?.downloadVideos).toBe(true);
+
+    // Existing _Goko.md written before those fields existed in SharedConfig
+    const oldShared: SharedConfig = {
+      ...defaultShared(),
+      grids: [{ name: "tools", icon: "hammer" }],
+    };
+
+    const { merged, changed } = mergeLegacyLocalShared(oldShared, legacy!);
+    expect(changed).toBe(true);
+    expect(merged.grids).toEqual([{ name: "tools", icon: "hammer" }]);
+    expect(merged.archivedNoteLinks).toEqual([
+      "https://example.com/cleared-1",
+      "https://example.com/cleared-2",
+    ]);
+    expect(merged.savedFilters?.map((v) => v.id)).toEqual(["sv-kappa"]);
+    expect(merged.wallGroupSubfolders).toBe(false);
+    expect(merged.downloadVideos).toBe(true);
+
+    // Every optional shared key is listed in SHARED_CONFIG_KEYS so saveLocal strips it cleanly
+    expect(SHARED_CONFIG_KEYS).toContain("archivedNoteLinks");
+    expect(SHARED_CONFIG_KEYS).toContain("savedFilters");
+    expect(SHARED_CONFIG_KEYS).toContain("downloadVideos");
   });
 });
 

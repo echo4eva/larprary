@@ -277,12 +277,14 @@ function videoThumbnail(videos: unknown): string {
  * the page. A video with no mp4 stands as its still rather than dropping the
  * page, so the carousel keeps the length and the order the pin has.
  */
-function frameMedia(frame: Json): ResolvedMedia | null {
+function frameMedia(frame: Json, downloadVideos = true): ResolvedMedia | null {
   const blocks = Array.isArray(frame.blocks) ? frame.blocks.map(asObject) : [];
   for (const block of [...blocks, frame]) {
     if (!block) continue;
-    const video = bestVideo(block.video ?? block.videos);
-    if (video) return { url: video, kind: "video" };
+    if (downloadVideos) {
+      const video = bestVideo(block.video ?? block.videos);
+      if (video) return { url: video, kind: "video" };
+    }
     const image = bestImage(asObject(block.image)?.images ?? block.images);
     if (image) return { url: image, kind: "image" };
     const still = videoThumbnail(block.video ?? block.videos);
@@ -291,12 +293,12 @@ function frameMedia(frame: Json): ResolvedMedia | null {
   return null;
 }
 
-function framesOf(list: unknown): ResolvedMedia[] {
+function framesOf(list: unknown, downloadVideos = true): ResolvedMedia[] {
   if (!Array.isArray(list)) return [];
   const out: ResolvedMedia[] = [];
   for (const entry of list) {
     const frame = asObject(entry);
-    const media = frame ? frameMedia(frame) : null;
+    const media = frame ? frameMedia(frame, downloadVideos) : null;
     if (media) out.push(media);
   }
   return out;
@@ -350,16 +352,21 @@ function personName(value: unknown): string {
  * Returns null for any answer it does not recognise, including a refusal,
  * so the caller can go back to the page.
  */
-export function parsePinResource(payload: unknown, id: string): ResolvedLink | null {
+export function parsePinResource(
+  payload: unknown,
+  id: string,
+  options: { downloadVideos?: boolean } = {}
+): ResolvedLink | null {
+  const downloadVideos = options.downloadVideos ?? true;
   const pin = asObject(asObject(asObject(payload)?.resource_response)?.data);
   if (!pin) return null;
 
-  const pages = framesOf(asObject(pin.story_pin_data)?.pages);
-  const slots = framesOf(asObject(pin.carousel_data)?.carousel_slots);
+  const pages = framesOf(asObject(pin.story_pin_data)?.pages, downloadVideos);
+  const slots = framesOf(asObject(pin.carousel_data)?.carousel_slots, downloadVideos);
   const cover = bestImage(pin.images);
 
   let media: ResolvedMedia[] = [];
-  let sourceVideoUrl = bestVideo(pin.videos);
+  let sourceVideoUrl = downloadVideos ? bestVideo(pin.videos) : "";
   if (!sourceVideoUrl && pages.length > 1) {
     media = pages;
   } else if (!sourceVideoUrl && slots.length > 1) {
@@ -367,10 +374,14 @@ export function parsePinResource(payload: unknown, id: string): ResolvedLink | n
   } else {
     // A single-page idea pin is how Pinterest stores most pins now, and one
     // whose page is a video is a video pin under another name.
-    if (!sourceVideoUrl && pages.length === 1 && pages[0].kind === "video") {
+    if (downloadVideos && !sourceVideoUrl && pages.length === 1 && pages[0].kind === "video") {
       sourceVideoUrl = pages[0].url;
     }
-    const picture = cover || pages.find((page) => page.kind === "image")?.url || "";
+    const picture =
+      cover ||
+      pages.find((page) => page.kind === "image")?.url ||
+      videoThumbnail(pin.videos) ||
+      "";
     if (picture) media = [{ url: picture, kind: "image" }];
   }
   if (media.length === 0 && !sourceVideoUrl) return null;
@@ -414,10 +425,14 @@ export function parsePinResource(payload: unknown, id: string): ResolvedLink | n
  * titled "Best ideas on Pinterest" in the reader's language. Nothing on it
  * is about the pin, so nothing of it is kept but the pin's address.
  */
-export function parsePinPage(html: string, id: string): ResolvedLink {
+export function parsePinPage(
+  html: string,
+  id: string,
+  options: { downloadVideos?: boolean } = {}
+): ResolvedLink {
   const url = pinPermalink(id);
   const meta = readMetaTags(html);
-  const page = parsePageMeta(html, url);
+  const page = parsePageMeta(html, url, options);
 
   const media: ResolvedMedia[] = [];
   const seen = new Set<string>();

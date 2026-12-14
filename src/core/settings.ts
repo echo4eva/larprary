@@ -53,11 +53,17 @@ export interface GokoSettings {
   openVideosMuted: boolean;
   maxBytes: number;
   /**
+   * Whether to download full video files (from YouTube, X, Instagram, TikTok,
+   * etc.) into the vault. Off by default so only the video's thumbnail image
+   * is saved — much friendlier to Obsidian Sync storage limits.
+   */
+  downloadVideos: boolean;
+  /**
    * The longest ordinary YouTube video to download, in minutes; 0 downloads
    * none, which is the default. Such a video is otherwise kept as its cover
    * and a link back to YouTube: a copy of a music video at a size that fits
    * the attachment cap is not what saving the link was for. Shorts are
-   * downloaded whatever this says.
+   * downloaded whatever this says (when downloadVideos is on).
    */
   youtubeVideoMinutes: number;
   thumbnailWidth: number;
@@ -312,6 +318,7 @@ export const DEFAULT_SETTINGS: GokoSettings = {
   autoplayVideo: false,
   openVideosMuted: true,
   maxBytes: 26214400,
+  downloadVideos: false,
   youtubeVideoMinutes: 0,
   thumbnailWidth: 400,
   useResolvers: true,

@@ -72,7 +72,37 @@ export interface SharedConfig {
   wallShowCategory?: boolean;
   wallGroupSubfolders?: boolean;
   annotationExportStyle?: AnnotationExportStyle;
+  /** Whether full videos are downloaded into the vault (false = thumbnail image only). */
+  downloadVideos?: boolean;
 }
+
+/**
+ * Every settings key owned by SharedConfig (stored in Clippings/_Goko.md +
+ * sharedBackup, never duplicated at the top level of data.json).
+ */
+export const SHARED_CONFIG_KEYS: readonly (keyof SharedConfig)[] = [
+  "grids",
+  "folders",
+  "homeGridName",
+  "homeGridIcon",
+  "homeGridLook",
+  "filterProperties",
+  "savedFilters",
+  "archivedNoteLinks",
+  "noteLinkFolders",
+  "readerModeDomains",
+  "statusColorMode",
+  "statusColors",
+  "itemIconColorMode",
+  "itemIconColors",
+  "showDetailedProgress",
+  "wallShowTitle",
+  "wallShowTags",
+  "wallShowCategory",
+  "wallGroupSubfolders",
+  "annotationExportStyle",
+  "downloadVideos",
+];
 
 /*
  * Markdown, holding JSON in a fenced block, rather than a .json file.
@@ -168,6 +198,9 @@ export function sharedOf(settings: GokoSettings): SharedConfig {
   if (settings.annotationExportStyle !== DEFAULT_SETTINGS.annotationExportStyle) {
     out.annotationExportStyle = settings.annotationExportStyle;
   }
+  if (settings.downloadVideos !== DEFAULT_SETTINGS.downloadVideos) {
+    out.downloadVideos = settings.downloadVideos;
+  }
   return out;
 }
 
@@ -207,7 +240,8 @@ export function isDefaultShared(shared: SharedConfig): boolean {
     shared.wallShowTags === undefined &&
     shared.wallShowCategory === undefined &&
     shared.wallGroupSubfolders === undefined &&
-    shared.annotationExportStyle === undefined
+    shared.annotationExportStyle === undefined &&
+    shared.downloadVideos === undefined
   );
 }
 
@@ -245,6 +279,7 @@ export function withShared(
     wallShowCategory: shared.wallShowCategory ?? DEFAULT_SETTINGS.wallShowCategory,
     wallGroupSubfolders: shared.wallGroupSubfolders ?? DEFAULT_SETTINGS.wallGroupSubfolders,
     annotationExportStyle: shared.annotationExportStyle ?? DEFAULT_SETTINGS.annotationExportStyle,
+    downloadVideos: shared.downloadVideos ?? DEFAULT_SETTINGS.downloadVideos,
   };
 }
 
@@ -527,8 +562,159 @@ export function parseShared(raw: unknown, fallback: SharedConfig): SharedConfig 
   ) {
     out.annotationExportStyle = from.annotationExportStyle;
   }
+  if (typeof from.downloadVideos === "boolean" && from.downloadVideos !== DEFAULT_SETTINGS.downloadVideos) {
+    out.downloadVideos = from.downloadVideos;
+  }
 
   return out;
+}
+
+/**
+ * Extracts any vault-shared settings that were still sitting at the top level
+ * of a pre-migration `data.json` (for example, `archivedNoteLinks` or
+ * `savedFilters` saved before those keys were promoted into `_Goko.md`).
+ *
+ * Returns null when nothing non-default needs migrating.
+ */
+export function extractLegacyLocalShared(raw: unknown): Partial<SharedConfig> | null {
+  if (typeof raw !== "object" || raw === null) return null;
+  const parsed = parseShared(raw, defaultShared());
+  const legacy: Partial<SharedConfig> = {};
+  let hasAny = false;
+
+  if (parsed.savedFilters && parsed.savedFilters.length > 0) {
+    legacy.savedFilters = parsed.savedFilters;
+    hasAny = true;
+  }
+  if (parsed.archivedNoteLinks && parsed.archivedNoteLinks.length > 0) {
+    legacy.archivedNoteLinks = parsed.archivedNoteLinks;
+    hasAny = true;
+  }
+  if (parsed.noteLinkFolders && parsed.noteLinkFolders.length > 0) {
+    legacy.noteLinkFolders = parsed.noteLinkFolders;
+    hasAny = true;
+  }
+  if (parsed.readerModeDomains && parsed.readerModeDomains.length > 0) {
+    legacy.readerModeDomains = parsed.readerModeDomains;
+    hasAny = true;
+  }
+  if (parsed.statusColorMode !== undefined) {
+    legacy.statusColorMode = parsed.statusColorMode;
+    hasAny = true;
+  }
+  if (parsed.statusColors !== undefined) {
+    legacy.statusColors = parsed.statusColors;
+    hasAny = true;
+  }
+  if (parsed.itemIconColorMode !== undefined) {
+    legacy.itemIconColorMode = parsed.itemIconColorMode;
+    hasAny = true;
+  }
+  if (parsed.itemIconColors !== undefined) {
+    legacy.itemIconColors = parsed.itemIconColors;
+    hasAny = true;
+  }
+  if (parsed.showDetailedProgress !== undefined) {
+    legacy.showDetailedProgress = parsed.showDetailedProgress;
+    hasAny = true;
+  }
+  if (parsed.wallShowTitle !== undefined) {
+    legacy.wallShowTitle = parsed.wallShowTitle;
+    hasAny = true;
+  }
+  if (parsed.wallShowTags !== undefined) {
+    legacy.wallShowTags = parsed.wallShowTags;
+    hasAny = true;
+  }
+  if (parsed.wallShowCategory !== undefined) {
+    legacy.wallShowCategory = parsed.wallShowCategory;
+    hasAny = true;
+  }
+  if (parsed.wallGroupSubfolders !== undefined) {
+    legacy.wallGroupSubfolders = parsed.wallGroupSubfolders;
+    hasAny = true;
+  }
+  if (parsed.annotationExportStyle !== undefined) {
+    legacy.annotationExportStyle = parsed.annotationExportStyle;
+    hasAny = true;
+  }
+  if (parsed.downloadVideos !== undefined) {
+    legacy.downloadVideos = parsed.downloadVideos;
+    hasAny = true;
+  }
+
+  return hasAny ? legacy : null;
+}
+
+/**
+ * Folds legacy pre-migration `data.json` values into the synced SharedConfig
+ * without clobbering anything `_Goko.md` already holds. Arrays are unioned;
+ * scalar/color overrides apply only when `_Goko.md` has not set them yet.
+ */
+export function mergeLegacyLocalShared(
+  current: SharedConfig,
+  legacy: Partial<SharedConfig>
+): { merged: SharedConfig; changed: boolean } {
+  const merged: SharedConfig = { ...current };
+
+  if (legacy.archivedNoteLinks && legacy.archivedNoteLinks.length > 0) {
+    merged.archivedNoteLinks = Array.from(
+      new Set([...(current.archivedNoteLinks ?? []), ...legacy.archivedNoteLinks])
+    );
+  }
+  if (legacy.savedFilters && legacy.savedFilters.length > 0) {
+    const views = [...(current.savedFilters ?? [])];
+    for (const view of legacy.savedFilters) {
+      if (!views.some((v) => v.id === view.id)) views.push(view);
+    }
+    merged.savedFilters = views;
+  }
+  if (legacy.noteLinkFolders && legacy.noteLinkFolders.length > 0) {
+    merged.noteLinkFolders = Array.from(
+      new Set([...(current.noteLinkFolders ?? []), ...legacy.noteLinkFolders])
+    );
+  }
+  if (legacy.readerModeDomains && legacy.readerModeDomains.length > 0) {
+    merged.readerModeDomains = Array.from(
+      new Set([...(current.readerModeDomains ?? []), ...legacy.readerModeDomains])
+    );
+  }
+
+  if (merged.statusColorMode === undefined && legacy.statusColorMode !== undefined) {
+    merged.statusColorMode = legacy.statusColorMode;
+  }
+  if (merged.statusColors === undefined && legacy.statusColors !== undefined) {
+    merged.statusColors = legacy.statusColors;
+  }
+  if (merged.itemIconColorMode === undefined && legacy.itemIconColorMode !== undefined) {
+    merged.itemIconColorMode = legacy.itemIconColorMode;
+  }
+  if (merged.itemIconColors === undefined && legacy.itemIconColors !== undefined) {
+    merged.itemIconColors = legacy.itemIconColors;
+  }
+  if (merged.showDetailedProgress === undefined && legacy.showDetailedProgress !== undefined) {
+    merged.showDetailedProgress = legacy.showDetailedProgress;
+  }
+  if (merged.wallShowTitle === undefined && legacy.wallShowTitle !== undefined) {
+    merged.wallShowTitle = legacy.wallShowTitle;
+  }
+  if (merged.wallShowTags === undefined && legacy.wallShowTags !== undefined) {
+    merged.wallShowTags = legacy.wallShowTags;
+  }
+  if (merged.wallShowCategory === undefined && legacy.wallShowCategory !== undefined) {
+    merged.wallShowCategory = legacy.wallShowCategory;
+  }
+  if (merged.wallGroupSubfolders === undefined && legacy.wallGroupSubfolders !== undefined) {
+    merged.wallGroupSubfolders = legacy.wallGroupSubfolders;
+  }
+  if (merged.annotationExportStyle === undefined && legacy.annotationExportStyle !== undefined) {
+    merged.annotationExportStyle = legacy.annotationExportStyle;
+  }
+  if (merged.downloadVideos === undefined && legacy.downloadVideos !== undefined) {
+    merged.downloadVideos = legacy.downloadVideos;
+  }
+
+  return { merged, changed: configHash(merged) !== configHash(current) };
 }
 
 /**

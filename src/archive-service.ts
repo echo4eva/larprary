@@ -56,7 +56,7 @@ import { hashUrl } from "./core/hash";
 import { dedupeMedia, normalizeUrl, sourceVideoKeyFor } from "./core/normalize";
 import { pinimgStandIn } from "./core/pinterest";
 import { isOpaque } from "./core/alpha";
-import { isThreadsUrl, supportsSourceDownload } from "./core/resolve";
+import { fxApiUrl, isThreadsUrl, parseFxTweet, supportsSourceDownload, xStatus } from "./core/resolve";
 import { youtubeDurationCap } from "./core/youtube";
 import { sniffVideoUrl } from "./sniff";
 import { USER_AGENT } from "./capture";
@@ -482,9 +482,12 @@ export class ArchiveService {
     report: ProblemSink = this.announceNow
   ): Promise<void> {
     this.adoptLocalMedia(record);
+    const downloadVideos = this.settings().downloadVideos;
     const canonical = dedupeMedia(record.media).filter((m) => {
       // An embedded file in the vault is already archived by definition.
       if (!/^https?:\/\//i.test(m.url)) return false;
+      // When full video downloads are off, skip remote videos so only images/thumbnails are saved.
+      if (!downloadVideos && m.kind === "video") return false;
       const entry = this.cache.get(m.key);
       if (entry?.file) return false;
       return retryFailed || !entry?.failed;
@@ -701,6 +704,7 @@ export class ArchiveService {
    */
   private fetchesSourceVideo(source: string): boolean {
     return supportsSourceDownload(source, {
+      downloadVideos: this.settings().downloadVideos,
       youtubeVideoMinutes: this.settings().youtubeVideoMinutes,
     });
   }
@@ -963,8 +967,12 @@ export class ArchiveService {
     sourceVideoUrl?: string,
     video: Pick<SourceVideoOptions, "title" | "report"> = {}
   ): Promise<{ byUrl: Map<string, string>; sourceVideo: string | null }> {
+    const downloadVideos = this.settings().downloadVideos;
     const byUrl = new Map<string, string>();
-    const canonical: CanonicalMedia[] = media.map((m) => ({
+    const selectedMedia = downloadVideos
+      ? media
+      : media.filter((m) => m.kind !== "video");
+    const canonical: CanonicalMedia[] = selectedMedia.map((m) => ({
       key: normalizeUrl(m.url),
       url: m.url,
       kind: m.kind,
@@ -979,28 +987,26 @@ export class ArchiveService {
       outcomes.forEach((outcome, index) => {
         this.cache.mergeOutcome(outcome);
         if (!outcome.file) return;
-        byUrl.set(media[index].url, outcome.file);
+        byUrl.set(selectedMedia[index].url, outcome.file);
         if (outcome.kind === "video") haveVideo = true;
       });
     }
 
-    // Only reach for the post's own video when the resolver did not already
-    // produce it. fxtwitter hands back X's mp4 directly, and fetching it
-    // twice would archive the same clip under two names. The address the
-    // page itself gave goes first: it is a plain request, so it works on a
-    // phone, and it fills the slot yt-dlp would have, so nothing below and
-    // no later pass on any device fetches the video again.
+    // Only reach for the post's own video when video downloads are enabled and
+    // the resolver did not already produce it.
     let sourceVideo: string | null = null;
-    if (!haveVideo && sourceVideoUrl) {
-      onStage?.("Fetching video…");
-      sourceVideo = await this.downloadPageVideo(source, sourceVideoUrl);
-    }
-    if (!haveVideo && !sourceVideo && this.fetchesSourceVideo(source)) {
-      onStage?.("Fetching video…");
-      sourceVideo = await this.downloadSourceVideoFor(source, true, {
-        ...this.sourceVideoLimits(source),
-        ...video,
-      });
+    if (downloadVideos) {
+      if (!haveVideo && sourceVideoUrl) {
+        onStage?.("Fetching video…");
+        sourceVideo = await this.downloadPageVideo(source, sourceVideoUrl);
+      }
+      if (!haveVideo && !sourceVideo && this.fetchesSourceVideo(source)) {
+        onStage?.("Fetching video…");
+        sourceVideo = await this.downloadSourceVideoFor(source, true, {
+          ...this.sourceVideoLimits(source),
+          ...video,
+        });
+      }
     }
 
     // Scoped to what was just archived: capture must never wait behind the
@@ -1202,6 +1208,16 @@ export class ArchiveService {
       : null;
 
     if (!candidate) {
+      const status = xStatus(record.source);
+      if (status && this.settings().useResolvers) {
+        const xThumb = await this.fetchXCover(status, record.source);
+        if (xThumb) {
+          candidate = { key, url: xThumb, kind: "image", alt: record.title };
+        }
+      }
+    }
+
+    if (!candidate) {
       const page = await this.fetchPageImage(record.source);
       // The page may name a picture the clipping holds already, such as the
       // SVG that no longer stops this being asked. It then has nothing else
@@ -1225,6 +1241,27 @@ export class ArchiveService {
     await this.ensureFolder();
     const [outcome] = await archiveAll([candidate], record.source, this.deps(), 1);
     if (outcome) this.cache.mergeOutcome(outcome);
+  }
+
+  /** Grabs the first photo or video thumbnail for an X/Twitter clipping (e.g. from Web Clipper). */
+  private async fetchXCover(
+    status: { user: string; id: string },
+    sourceUrl: string
+  ): Promise<string | null> {
+    try {
+      const response = await requestUrl({
+        url: fxApiUrl(status),
+        method: "GET",
+        headers: { "User-Agent": USER_AGENT },
+        throw: false,
+      });
+      if (response.status < 200 || response.status >= 300) return null;
+      const parsed = parseFxTweet(response.json, sourceUrl, { downloadVideos: false });
+      const firstImage = parsed?.media.find((m) => m.kind === "image");
+      return firstImage?.url ?? null;
+    } catch {
+      return null;
+    }
   }
 
   /**

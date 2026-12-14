@@ -397,8 +397,14 @@ const DOWNLOADABLE_HOSTS = new Set([
 
 export interface SourceDownloadOptions {
   /**
+   * Whether downloading videos is enabled at all. Defaults to true for callers
+   * that omit it; plugin settings default to false (thumbnail image only).
+   */
+  downloadVideos?: boolean;
+  /**
    * The longest ordinary YouTube video to download, in minutes, from
-   * settings. Absent or 0 downloads none. Shorts are downloaded either way.
+   * settings. Absent or 0 downloads none. Shorts are downloaded either way
+   * when downloadVideos is enabled.
    */
   youtubeVideoMinutes?: number;
 }
@@ -414,6 +420,7 @@ export function supportsSourceDownload(
   url: string,
   options: SourceDownloadOptions = {}
 ): boolean {
+  if (options.downloadVideos === false) return false;
   try {
     const host = new URL(url).hostname.replace(/^www\./, "").toLowerCase();
     if (!DOWNLOADABLE_HOSTS.has(host)) return false;
@@ -502,7 +509,7 @@ function pickArticleVideo(variants: unknown): string {
  * never mention follows, then the cover image last: it is the article's
  * banner, and a video makes the better tile.
  */
-function parseArticleMedia(article: Record<string, unknown>): ResolvedMedia[] {
+function parseArticleMedia(article: Record<string, unknown>, downloadVideos = true): ResolvedMedia[] {
   const byId = new Map<string, ResolvedMedia>();
   for (const raw of Array.isArray(article.media_entities) ? article.media_entities : []) {
     const entity = asRecord(raw);
@@ -510,6 +517,14 @@ function parseArticleMedia(article: Record<string, unknown>): ResolvedMedia[] {
     if (!entity || !info) continue;
     const id = asText(entity.media_id);
     const isVideo = asText(info.__typename) === "ApiVideo";
+    if (isVideo && !downloadVideos) {
+      const thumb =
+        asText(asRecord(info.preview_image)?.original_img_url) ||
+        asText(info.thumbnail_url) ||
+        asText(info.original_img_url);
+      if (id && thumb) byId.set(id, { url: thumb, kind: "image" });
+      continue;
+    }
     const url = isVideo ? pickArticleVideo(info.variants) : asText(info.original_img_url);
     if (id && url) byId.set(id, { url, kind: isVideo ? "video" : "image" });
   }
@@ -547,11 +562,16 @@ function parseArticleMedia(article: Record<string, unknown>): ResolvedMedia[] {
 }
 
 /** Turns an fxtwitter payload into a resolved link. Pure. */
-export function parseFxTweet(payload: unknown, sourceUrl: string): ResolvedLink | null {
+export function parseFxTweet(
+  payload: unknown,
+  sourceUrl: string,
+  options: { downloadVideos?: boolean } = {}
+): ResolvedLink | null {
   if (!payload || typeof payload !== "object") return null;
   const tweet = (payload as { tweet?: unknown }).tweet;
   if (!tweet || typeof tweet !== "object") return null;
 
+  const downloadVideos = options.downloadVideos ?? true;
   const t = tweet as Record<string, unknown>;
   const author = (t.author ?? {}) as Record<string, unknown>;
   const mediaBlock = (t.media ?? {}) as Record<string, unknown>;
@@ -564,14 +584,22 @@ export function parseFxTweet(payload: unknown, sourceUrl: string): ResolvedLink 
     for (const raw of list) {
       if (!raw || typeof raw !== "object") continue;
       const item = raw as Record<string, unknown>;
-      const url = asText(item.url);
-      if (!url || seen.has(url)) continue;
-      seen.add(url);
       // X serves every GIF as a silent, looping MP4, and fxtwitter labels it
       // "gif" rather than "video". It is still a video file: filed as an
       // image, the tile points an <img> at an .mp4 and the card is dropped.
       const type = asText(item.type);
-      media.push({ url, kind: type === "video" || type === "gif" ? "video" : "image" });
+      const isVideo = type === "video" || type === "gif";
+      if (isVideo && !downloadVideos) {
+        const thumb = asText(item.thumbnail_url);
+        if (!thumb || seen.has(thumb)) continue;
+        seen.add(thumb);
+        media.push({ url: thumb, kind: "image" });
+        continue;
+      }
+      const url = asText(item.url);
+      if (!url || seen.has(url)) continue;
+      seen.add(url);
+      media.push({ url, kind: isVideo ? "video" : "image" });
     }
   }
 
@@ -579,7 +607,7 @@ export function parseFxTweet(payload: unknown, sourceUrl: string): ResolvedLink 
   // article link, and every video and image hangs off the article instead.
   const article = asRecord(t.article);
   if (article) {
-    for (const item of parseArticleMedia(article)) {
+    for (const item of parseArticleMedia(article, downloadVideos)) {
       if (seen.has(item.url)) continue;
       seen.add(item.url);
       media.push(item);
@@ -600,7 +628,12 @@ export function parseFxTweet(payload: unknown, sourceUrl: string): ResolvedLink 
 }
 
 /** Builds a resolved link from a page's own Open Graph metadata. Pure. */
-export function parsePageMeta(html: string, sourceUrl: string): ResolvedLink {
+export function parsePageMeta(
+  html: string,
+  sourceUrl: string,
+  options: { downloadVideos?: boolean } = {}
+): ResolvedLink {
+  const downloadVideos = options.downloadVideos ?? true;
   const meta = readMetaTags(html);
   const media: ResolvedMedia[] = [];
   const seen = new Set<string>();
@@ -619,15 +652,13 @@ export function parsePageMeta(html: string, sourceUrl: string): ResolvedLink {
   };
 
   // Video first: a page that has one wants it shown over its poster. Only
-  // when the page says it is a video file, though, or says nothing: og:video
-  // is as often a player as a file. YouTube names its embed page there, with
-  // og:video:type text/html, and an archiver that trusted the address saved
-  // that page as the clip's video on any device that could not read the
-  // response's type. The page's type is the one thing that says so before
-  // anything is fetched.
-  const videoType = meta.get("og:video:type");
-  if (!videoType || kindForMime(videoType) === "video") {
-    add(meta.get("og:video:secure_url") ?? meta.get("og:video:url") ?? meta.get("og:video"), "video");
+  // when downloading videos is enabled and the page says it is a video file
+  // (or says nothing): og:video is as often a player as a file.
+  if (downloadVideos) {
+    const videoType = meta.get("og:video:type");
+    if (!videoType || kindForMime(videoType) === "video") {
+      add(meta.get("og:video:secure_url") ?? meta.get("og:video:url") ?? meta.get("og:video"), "video");
+    }
   }
   add(meta.get("og:image:secure_url") ?? meta.get("og:image:url") ?? meta.get("og:image"), "image");
   add(meta.get("twitter:image"), "image");

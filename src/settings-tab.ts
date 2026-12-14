@@ -785,11 +785,16 @@ export class GokoSettingTab extends PluginSettingTab {
             control: { type: "toggle", key: "archiveOnCreate" },
           },
           {
+            ...words(COPY.downloadVideos),
+            control: { type: "toggle", key: "downloadVideos" },
+          },
+          {
             ...words(COPY.maxSizeMb),
             control: { type: "number", key: "maxSizeMb", validate: numberCheck("maxSizeMb") },
           },
           {
             ...words(COPY.youtubeVideoMinutes),
+            visible: () => settings.downloadVideos,
             control: {
               type: "number",
               key: "youtubeVideoMinutes",
@@ -1115,6 +1120,10 @@ export class GokoSettingTab extends PluginSettingTab {
         // The row that moves notes into grid folders shows only while this
         // is on, so it appears and goes as the switch is flipped.
         settings.gridsFollowFolders = value === true;
+        return this.plugin.saveSettings().then(() => this.refreshDomState());
+      }
+      case "downloadVideos": {
+        settings.downloadVideos = value === true;
         return this.plugin.saveSettings().then(() => this.refreshDomState());
       }
       case "statusColorMode": {

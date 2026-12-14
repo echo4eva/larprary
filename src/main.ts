@@ -55,12 +55,15 @@ import { describesOnLanding, isArrivalMode } from "./core/arrivals";
 import {
   PLAIN_FOLDER_ICON,
   PLAIN_GRID_ICON,
+  SHARED_CONFIG_KEYS,
   SHARED_FILE,
   configHash,
   defaultShared,
   descendsFrom,
+  extractLegacyLocalShared,
   extractShared,
   lineageOf,
+  mergeLegacyLocalShared,
   nextLineage,
   publishesShared,
   parseShared,
@@ -127,6 +130,9 @@ export default class GokoPlugin extends Plugin {
   /** The fingerprint of the config in the shared file as this device last
       saw it, so a save that would write the same config again does not. */
   private fileHash = "";
+  /** Pre-migration vault-shared keys found at the top level of data.json on load. */
+  private legacyLocalShared: Partial<SharedConfig> | null = null;
+  private hadLegacyLocalSharedKeys = false;
   /**
    * Grids and folders the registry dropped this session because their folder
    * was not there, so one whose folder comes back returns as it was; see
@@ -1789,26 +1795,55 @@ export default class GokoPlugin extends Plugin {
     }
 
     if (await adapter.exists(path)) {
+      let readOk = false;
       try {
         const body = await adapter.read(path);
         this.wroteShared = body;
         const raw = extractShared(body);
         if (raw !== null) {
           await this.takeShared(parseShared(raw, sharedOf(this.settings)), lineageOf(raw), !backup);
-          return;
+          readOk = true;
         }
       } catch {
         // Fall through to the notice below.
       }
-      // Unreadable, or half-written by a sync still in flight. What this
-      // device already has beats nothing, and the next save republishes it.
-      new Notice("Library: could not read the shared grid configuration.");
+      if (!readOk) {
+        // Unreadable, or half-written by a sync still in flight. What this
+        // device already has beats nothing, and the next save republishes it.
+        new Notice("Library: could not read the shared grid configuration.");
+        return;
+      }
+      await this.migrateLegacyLocalShared();
       return;
     }
 
     // Nothing to read, so this device publishes what it has — or stays quiet,
     // if what it has is only the defaults. writeShared decides which.
+    await this.migrateLegacyLocalShared();
     await this.writeShared();
+  }
+
+  /**
+   * Preserves any vault-shared settings (like archivedNoteLinks or savedFilters)
+   * that lived at the top level of `data.json` before they were promoted into
+   * `Clippings/_Goko.md`, folding them in once and stripping the legacy keys.
+   */
+  private async migrateLegacyLocalShared(): Promise<void> {
+    const legacy = this.legacyLocalShared;
+    const hadKeys = this.hadLegacyLocalSharedKeys;
+    this.legacyLocalShared = null;
+    this.hadLegacyLocalSharedKeys = false;
+    if (legacy) {
+      const { merged, changed } = mergeLegacyLocalShared(sharedOf(this.settings), legacy);
+      if (changed) {
+        this.settings = withShared(this.settings, merged);
+        await this.writeShared();
+        return;
+      }
+    }
+    if (hadKeys) {
+      await this.saveLocal();
+    }
   }
 
   /**
@@ -1826,7 +1861,7 @@ export default class GokoPlugin extends Plugin {
     if (fresh || descendsFrom(read, lineage, held)) {
       this.settings = withShared(this.settings, read);
       this.sharedBase = { hash: configHash(read), lineage };
-      this.keepBackup();
+      await this.keepBackup();
       return;
     }
     this.settings = withShared(this.settings, rebaseShared(read, held));
@@ -1866,7 +1901,7 @@ export default class GokoPlugin extends Plugin {
       await this.app.vault.adapter.mkdir(folder);
     }
     await this.app.vault.adapter.write(path, body);
-    this.keepBackup();
+    await this.keepBackup();
   }
 
   /** The copy of what this device last held, from its own settings. */
@@ -1877,11 +1912,11 @@ export default class GokoPlugin extends Plugin {
   }
 
   /** Keeps what this device holds now as its copy, with its lineage. */
-  private keepBackup(): void {
+  private async keepBackup(): Promise<void> {
     const copy = { ...sharedOf(this.settings), lineage: this.sharedBase.lineage };
     if (JSON.stringify(copy) === JSON.stringify(this.settings.sharedBackup)) return;
     this.settings.sharedBackup = copy;
-    void this.saveLocal();
+    await this.saveLocal();
   }
 
   /**
@@ -1920,12 +1955,19 @@ export default class GokoPlugin extends Plugin {
       if (leaf.view instanceof GokoView) {
         leaf.view.applyStatusColors();
         leaf.view.refreshGrids();
+        leaf.view.refreshFromNotesState();
       }
     }
   }
 
   async loadSettings(): Promise<void> {
     const data = (await this.loadData()) as Partial<GokoSettings> | null;
+    this.legacyLocalShared = extractLegacyLocalShared(data);
+    this.hadLegacyLocalSharedKeys = Boolean(
+      data &&
+        typeof data === "object" &&
+        SHARED_CONFIG_KEYS.some((key) => Object.prototype.hasOwnProperty.call(data, key))
+    );
     this.settings = Object.assign({}, DEFAULT_SETTINGS, data ?? {});
     // Read before anything saves, because the first save writes the key and
     // makes every vault look like one that has run this version before. A
@@ -1982,7 +2024,7 @@ export default class GokoPlugin extends Plugin {
    */
   private async saveLocal(): Promise<void> {
     const local = { ...this.settings } as Partial<GokoSettings>;
-    for (const key of Object.keys(sharedOf(this.settings))) {
+    for (const key of SHARED_CONFIG_KEYS) {
       delete local[key as keyof GokoSettings];
     }
     await this.saveData(local);

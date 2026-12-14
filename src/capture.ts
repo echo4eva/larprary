@@ -44,6 +44,7 @@ import {
 import { instagramWithheld } from "./core/instagram-html";
 import { ThreadsEmbed, isThreadsAvatar, parseThreadsEmbed, threadsEmbedUrl } from "./core/threads";
 import { hasMediaToArchive, pictureRefused } from "./core/page-video";
+import { knownHostThumbnail } from "./core/page-cover";
 import { headerValue } from "./core/response-headers";
 import {
   PIN_RESOURCE_HEADERS,
@@ -657,7 +658,23 @@ export class CaptureService {
     }
 
     const raw = await this.resolvePage(url);
-    if (!raw || !isThreadsUrl(url)) return raw;
+    if (!raw) {
+      const known = knownHostThumbnail(url);
+      if (known) {
+        return {
+          ...bareLink(url),
+          media: [{ url: known.url, kind: "image" }],
+        };
+      }
+      return null;
+    }
+    if (raw.media.length === 0) {
+      const known = knownHostThumbnail(url);
+      if (known) {
+        return { ...raw, media: [{ url: known.url, kind: "image" }] };
+      }
+    }
+    if (!isThreadsUrl(url)) return raw;
 
     // Read as a post rather than a page: the text becomes the title and the
     // handle the author, since og:title only says "Name (@handle) on Threads".
@@ -690,7 +707,9 @@ export class CaptureService {
             ...page,
             media: page.media.filter((item) => item.kind === "video" || !isThreadsAvatar(item.url)),
           };
-      return embed.video ? { ...link, sourceVideoUrl: embed.video } : link;
+      return embed.video && this.settings().downloadVideos
+        ? { ...link, sourceVideoUrl: embed.video }
+        : link;
     }
 
     // The embed answered nothing: a post removed, made private, or a page
@@ -798,7 +817,7 @@ export class CaptureService {
       ...base,
       media: embed.media,
       author: base.author || embed.author,
-      sourceVideoUrl: embed.sourceVideoUrl,
+      sourceVideoUrl: this.settings().downloadVideos ? embed.sourceVideoUrl : undefined,
     };
   }
 
@@ -814,11 +833,12 @@ export class CaptureService {
    */
   private async resolvePinterest(id: string, page?: string): Promise<ResolvedLink | null> {
     this.report(0.2, "Reading the pin\u2026");
-    const pin = parsePinResource(await this.fetchPinResource(id), id);
+    const downloadVideos = this.settings().downloadVideos;
+    const pin = parsePinResource(await this.fetchPinResource(id), id, { downloadVideos });
     if (pin) return pin;
 
     const html = page ?? (await this.fetchText(pinPermalink(id)));
-    return html ? parsePinPage(html, id) : null;
+    return html ? parsePinPage(html, id, { downloadVideos }) : null;
   }
 
   private async fetchPinResource(id: string): Promise<unknown> {
@@ -864,7 +884,9 @@ export class CaptureService {
         throw: false,
       });
       if (response.status < 200 || response.status >= 300) return null;
-      return parseFxTweet(response.json, url);
+      return parseFxTweet(response.json, url, {
+        downloadVideos: this.settings().downloadVideos,
+      });
     } catch {
       return null;
     }
@@ -887,7 +909,9 @@ export class CaptureService {
       const direct = kindForMime(type);
       if (direct) return directMediaLink(url, direct);
 
-      const meta = parsePageMeta(response.text, url);
+      const meta = parsePageMeta(response.text, url, {
+        downloadVideos: this.settings().downloadVideos,
+      });
       // The same bytes, read a second way. A link to a piece of writing is
       // worth more than a thumbnail of it, and the page is already in hand,
       // so this costs a parse rather than a request.
