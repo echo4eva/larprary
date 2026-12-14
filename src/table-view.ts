@@ -472,15 +472,27 @@ export class HubTableView {
 
   showClippings(heading: string, models: TileModel[], selectedIds: string[]): void {
     const modeChanged = this.mode !== "clippings";
+    const sameHeading = this.headingEl.textContent === heading;
+    const valid = new Set(models.map((m) => m.id));
+    const nextSel = new Set(selectedIds.filter((id) => valid.has(id)));
+    const sameSel =
+      nextSel.size === this.selectedIds.size &&
+      [...nextSel].every((id) => this.selectedIds.has(id));
+    const sameModels =
+      !modeChanged &&
+      models.length === this.models.length &&
+      models.every((m, i) => m.id === this.models[i].id && m.signature === this.models[i].signature);
+
     this.mode = "clippings";
     this.lastNoteLinksRef = null;
     this.models = models;
-    const valid = new Set(models.map((m) => m.id));
-    this.selectedIds = new Set(selectedIds.filter((id) => valid.has(id)));
-    this.headingEl.setText(heading);
+    this.selectedIds = nextSel;
+    if (!sameHeading) this.headingEl.setText(heading);
     if (modeChanged) this.scroller.scrollTop = 0;
     this.renderStatusBar();
-    this.renderBody();
+    if (!sameModels || !sameSel) {
+      this.renderBody();
+    }
   }
 
   showNoteLinks(entries: NoteLinkEntry[]): void {

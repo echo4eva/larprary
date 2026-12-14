@@ -289,6 +289,7 @@ export class GridRenderer {
    * wall restages instead of every survivor sliding to a new spot.
    */
   private restaging = false;
+  private suppressEnter = false;
   /** Elements playing their leave animation, no longer eligible for reuse. */
   private leaving = new Set<TileElement>();
 
@@ -967,22 +968,36 @@ export class GridRenderer {
    * DOM instead of recycling the subtrees being vacated in front of it.
    * Releasing at once means the arrivals reuse them.
    */
-  setTiles(tiles: TileModel[], options: { replace?: boolean } = {}): void {
+  setTiles(tiles: TileModel[], options: { replace?: boolean; silent?: boolean } = {}): void {
+    const sameOrder =
+      tiles.length === this.tiles.length &&
+      tiles.every((t, i) => t.id === this.tiles[i].id && t.signature === this.tiles[i].signature);
+    if (sameOrder && options.silent) return;
+
     this.tiles = tiles;
     this.byId = new Map(tiles.map((t) => [t.id, t]));
 
-    // New to the data, as opposed to merely scrolled into view. On a replace
-    // everything counts as arriving, including whatever survived the change.
-    this.entering = options.replace
-      ? new Set(tiles.map((t) => t.id))
-      : new Set(tiles.filter((t) => !this.known.has(t.id)).map((t) => t.id));
-    this.restaging = options.replace === true;
+    // On silent filter updates, keep every surviving card solid at opacity 1
+    // and snap cleanly into the filtered layout without flashing the wall dark.
+    if (options.silent) {
+      this.entering = new Set();
+      this.restaging = true;
+      this.suppressEnter = true;
+    } else {
+      // New to the data, as opposed to merely scrolled into view. On a replace
+      // everything counts as arriving, including whatever survived the change.
+      this.entering = options.replace
+        ? new Set(tiles.map((t) => t.id))
+        : new Set(tiles.filter((t) => !this.known.has(t.id)).map((t) => t.id));
+      this.restaging = options.replace === true;
+      this.suppressEnter = false;
+    }
     this.known = new Set(tiles.map((t) => t.id));
 
     for (const [id, element] of [...this.mounted]) {
       if (!this.byId.has(id)) {
         this.mounted.delete(id);
-        if (options.replace) this.release(element);
+        if (options.replace || options.silent) this.release(element);
         else this.playLeave(element);
       }
     }
@@ -3147,6 +3162,7 @@ export class GridRenderer {
     // Spent. Tiles mounted by a later scroll are following the wall, not
     // restaging with it, so they glide as usual.
     this.restaging = false;
+    this.suppressEnter = false;
 
     this.paintSelection();
     this.onRendered();
@@ -3166,7 +3182,7 @@ export class GridRenderer {
       this.installFolder(root, model.id);
       const spotlit = model.id === this.spotlightId;
       if (spotlit) root.addClass("is-spotlit");
-      if (!this.knownFolders.has(model.id) || this.restaging || spotlit) {
+      if (!this.suppressEnter && (!this.knownFolders.has(model.id) || this.restaging || spotlit)) {
         // The spotlit card leads: no stagger, it is the one thing arriving.
         const delay = spotlit ? 0 : Math.min(order, ENTER_STAGGER_CAP) * ENTER_STAGGER_MS;
         root.style.setProperty("--goko-enter-delay", `${delay}ms`);

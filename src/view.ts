@@ -913,7 +913,7 @@ export class GokoView extends ItemView {
       onOpenWallSettings: (x, y) => this.openSettings(x, y),
       getActiveFilterCount: () =>
         activeCount(this.activeFilter()) + activeBasesRuleCount(this.basesFilter),
-      onReadingFilterChanged: () => this.applyFilter({ replace: true }),
+      onReadingFilterChanged: () => this.applyFilter({ silent: true }),
       onBulkMove: (ids, x, y) => this.showNativeMenu(this.gridMoveRows(ids), x, y),
       onBulkStatus: (ids, x, y) => {
         const statuses: Array<{ id: ReadingStatus; label: string; icon: string }> = [
@@ -2667,7 +2667,7 @@ export class GokoView extends ItemView {
    * heap of per-record allocation to answer a question that only concerned
    * which of the existing tiles to show.
    */
-  private applyFilter(options: { replace?: boolean }): void {
+  private applyFilter(options: { replace?: boolean; silent?: boolean }): void {
     const filter = this.activeFilter();
     const basesActive = !isBasesFilterEmpty(this.basesFilter);
     const anyFilterActive = !isFilterEmpty(filter) || basesActive;
@@ -2849,13 +2849,8 @@ export class GokoView extends ItemView {
     if (isFilterEmpty(next)) {
       this.basesFilter = emptyBasesFilter();
     }
-    // Straight to the narrowing pass; the tiles behind it have not changed.
-    this.applyFilter({ replace: true });
-    // Placed at the top, as a grid switch is. Left to relayout, the camera
-    // kept the tile nearest the centre of the wall you were looking at and
-    // followed it to wherever the new set put it, which after clearing a
-    // filter meant somewhere far down the full wall. A narrowed or widened
-    // wall is a different set of things, and it starts from the top.
+    // Straight to the narrowing pass without fading surviving cards to opacity 0.
+    this.applyFilter({ silent: true });
     this.grid?.resetView(false);
   }
 
@@ -2939,12 +2934,22 @@ export class GokoView extends ItemView {
         ).length;
       },
       onChange: (next) => {
+        const prevIds = this.shownTiles.map((t) => t.id).join("\n");
+        const prevTableIds = this.tableModels.map((t) => t.id).join("\n");
         this.basesFilter = next;
-        this.applyFilter({ replace: true });
-        if (this.plugin.settings.viewMode !== "table" && !this.showingFromNotes) {
+        this.applyFilter({ silent: true });
+        const nextIds = this.shownTiles.map((t) => t.id).join("\n");
+        const nextTableIds = this.tableModels.map((t) => t.id).join("\n");
+        if (
+          this.plugin.settings.viewMode !== "table" &&
+          !this.showingFromNotes &&
+          nextIds !== prevIds
+        ) {
           this.grid?.resetView(false);
         }
-        this.tableView?.refreshStatusBar();
+        if (nextIds === prevIds && nextTableIds === prevTableIds) {
+          this.tableView?.refreshStatusBar();
+        }
       },
       onClose: () => {
         this.basesFilter = {
