@@ -109,6 +109,10 @@ export interface GridSpace {
    * inside it) are automatically marked as Reference instead of Unread.
    */
   autoReference?: boolean;
+  /** Optional preferred layout ("table" or "wall") when switching to this category. */
+  defaultViewMode?: "table" | "wall";
+  /** Optional tags automatically added to items clipped or moved into this category. */
+  defaultTags?: string[];
 }
 
 /**
@@ -137,6 +141,68 @@ export function isAutoReferenceDestination(
     }
   }
   return false;
+}
+
+/** Collects default tags configured on the destination category and any ancestor nested categories. */
+export function defaultTagsForDestination(
+  grid: string,
+  folder: string,
+  grids: readonly GridSpace[],
+  folders: readonly { name: string; grid: string; defaultTags?: string[] }[],
+  homeGridName = ""
+): string[] {
+  const out: string[] = [];
+  const seen = new Set<string>();
+  const addAll = (tags?: readonly string[]): void => {
+    for (const raw of tags ?? []) {
+      const clean = raw.trim().replace(/^#+/, "");
+      if (!clean) continue;
+      const key = clean.toLowerCase();
+      if (seen.has(key)) continue;
+      seen.add(key);
+      out.push(clean);
+    }
+  };
+  const gridKey = grid === homeGridName ? "" : grid;
+  if (gridKey) {
+    const g = grids.find((entry) => entry.name === gridKey);
+    addAll(g?.defaultTags);
+  }
+  if (folder) {
+    const parts = folder.split("/").filter(Boolean);
+    let acc = "";
+    for (const part of parts) {
+      acc = acc ? `${acc}/${part}` : part;
+      const f = folders.find((entry) => entry.grid === gridKey && entry.name === acc);
+      addAll(f?.defaultTags);
+    }
+  }
+  return out;
+}
+
+/** Resolves the preferred view mode ("table" | "wall") for a category/folder, or null to inherit. */
+export function defaultViewModeForDestination(
+  grid: string,
+  folder: string,
+  grids: readonly GridSpace[],
+  folders: readonly { name: string; grid: string; defaultViewMode?: "table" | "wall" }[],
+  homeGridName = ""
+): "table" | "wall" | null {
+  const gridKey = grid === homeGridName ? "" : grid;
+  if (folder) {
+    const parts = folder.split("/").filter(Boolean);
+    // Check deepest nested folder first, walking up to parent
+    for (let i = parts.length; i >= 1; i--) {
+      const candidate = parts.slice(0, i).join("/");
+      const f = folders.find((entry) => entry.grid === gridKey && entry.name === candidate);
+      if (f?.defaultViewMode) return f.defaultViewMode;
+    }
+  }
+  if (gridKey) {
+    const g = grids.find((entry) => entry.name === gridKey);
+    if (g?.defaultViewMode) return g.defaultViewMode;
+  }
+  return null;
 }
 
 /**

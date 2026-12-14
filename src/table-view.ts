@@ -71,10 +71,13 @@ export interface TableViewHandlers {
   getWallDisplay?: () => { title: boolean; tags: boolean; category: boolean };
   onSetWallDisplay?: (next: { title: boolean; tags: boolean; category: boolean }) => void;
   onOpenFilterMenu?: (x: number, y: number, anchor?: HTMLElement) => void;
+  onClearAllFilters?: () => void;
+  onOpenFromNotes?: () => void;
   onOpenWallSettings?: (x: number, y: number) => void;
   getActiveFilterCount?: () => number;
   onReadingFilterChanged?: (filter: ReadingFilter) => void;
   onBulkMove?: (ids: string[], x: number, y: number) => void;
+  onBulkTag?: (ids: string[]) => void;
   onBulkStatus?: (ids: string[], x: number, y: number) => void;
   onBulkDelete?: (ids: string[]) => void;
   onBulkAddNoteLinks?: (urls: string[], x: number, y: number) => void;
@@ -114,7 +117,7 @@ export class HubTableView {
   private lastNoteAnchorUrl: string | null = null;
   private visibleNoteUrls: string[] = [];
   private visibleNoteByUrl = new Map<string, NoteLinkEntry>();
-  private notesSortCol: "recent" | "title" | "source" | "note" = "recent";
+  private notesSortCol: "recent" | "refs" | "title" | "source" | "note" = "recent";
   private notesSortDir: "asc" | "desc" = "desc";
   private notesColWidths: Partial<Record<"link" | "source" | "note", number>> = {};
   private wallSelectionMode = false;
@@ -691,6 +694,18 @@ export class HubTableView {
         };
       }
 
+      const mostLinkedBtn = this.statusBar.createEl("button", {
+        cls: `hub-filter-pill${this.notesSortCol === "refs" ? " is-active" : ""}`,
+        text: "Most linked",
+        attr: { title: "Sort by how many vault notes reference each link" },
+      });
+      mostLinkedBtn.onclick = () => {
+        this.notesSortCol = this.notesSortCol === "refs" ? "recent" : "refs";
+        this.scroller.scrollTop = 0;
+        this.renderStatusBar();
+        this.renderBody();
+      };
+
       const multiNotes = this.notesSelectionMode || this.selectedNoteUrls.size > 1;
       if (multiNotes) {
         const count = this.selectedNoteUrls.size;
@@ -802,7 +817,7 @@ export class HubTableView {
             : "Archived links";
       const archiveToggle = this.statusBar.createEl("button", {
         cls: `hub-archive-btn${this.notesFilter === "archived" ? " is-active" : ""}`,
-        attr: { type: "button", "aria-label": trashLabel },
+        attr: { type: "button", title: trashLabel },
       });
       this.notesArchiveBtnEl = archiveToggle;
       setIcon(archiveToggle, "trash-2");
@@ -959,7 +974,7 @@ export class HubTableView {
     if (this.handlers.onBulkMove) {
       const moveBtn = this.statusBar.createEl("button", {
         cls: "hub-filter-pill hub-filter-btn",
-        attr: { "aria-label": "Move selected items to a category" },
+        attr: { title: "Move selected items to a category" },
       });
       setIcon(moveBtn.createSpan({ cls: "hub-filter-icon" }), "folder-input");
       moveBtn.createSpan({ text: "Move" });
@@ -970,10 +985,23 @@ export class HubTableView {
       };
     }
 
+    if (this.handlers.onBulkTag) {
+      const tagBtn = this.statusBar.createEl("button", {
+        cls: "hub-filter-pill hub-filter-btn",
+        attr: { title: "Add or remove tags on selected items" },
+      });
+      setIcon(tagBtn.createSpan({ cls: "hub-filter-icon" }), "tag");
+      tagBtn.createSpan({ text: "Tag" });
+      tagBtn.onclick = (e) => {
+        e.stopPropagation();
+        this.handlers.onBulkTag?.(ids);
+      };
+    }
+
     if (this.handlers.onBulkStatus) {
       const statusBtn = this.statusBar.createEl("button", {
         cls: "hub-filter-pill hub-filter-btn",
-        attr: { "aria-label": "Set reading status for selected items" },
+        attr: { title: "Set status for selected items" },
       });
       setIcon(statusBtn.createSpan({ cls: "hub-filter-icon" }), "check-circle-2");
       statusBtn.createSpan({ text: "Status" });
@@ -987,7 +1015,7 @@ export class HubTableView {
     if (this.handlers.onBulkDelete) {
       const delBtn = this.statusBar.createEl("button", {
         cls: "hub-filter-pill hub-filter-btn hub-filter-danger",
-        attr: { "aria-label": "Delete selected items" },
+        attr: { title: "Delete selected items" },
       });
       setIcon(delBtn.createSpan({ cls: "hub-filter-icon" }), "trash-2");
       delBtn.createSpan({ text: "Delete" });
@@ -1439,18 +1467,66 @@ export class HubTableView {
     );
 
     if (sorted.length === 0) {
+      const hasExternalFilter =
+        (this.handlers.getActiveFilterCount?.() ?? 0) > 0 || this.searchQuery.trim().length > 0;
       const empty = this.scroller.createDiv({ cls: "hub-empty" });
       empty.createDiv({
         cls: "hub-empty-title",
-        text: this.models.length === 0 ? "No items in this view yet" : "No items match this status filter",
+        text:
+          this.models.length === 0
+            ? hasExternalFilter
+              ? "No items match your filters"
+              : "No items in this view yet"
+            : "No items match this status filter",
       });
       empty.createDiv({
         cls: "hub-empty-hint",
         text:
           this.models.length === 0
-            ? "Paste a URL (Cmd+V), drop a PDF or EPUB here, or check From vault in the left rail."
-            : "Switch back to All to see every item in this category.",
+            ? hasExternalFilter
+              ? "Adjust your search or clear active filters to see everything here."
+              : "Clip a URL, drop a PDF or EPUB here, or pull links from your vault."
+            : "Switch back to All to see every item in this view.",
       });
+      const actions = empty.createDiv({ cls: "hub-empty-actions" });
+      if (this.models.length === 0 && hasExternalFilter) {
+        const clearBtn = actions.createEl("button", {
+          cls: "mod-cta",
+          text: "Clear filters",
+          attr: { type: "button" },
+        });
+        clearBtn.onclick = () => {
+          this.searchQuery = "";
+          this.searchInput.value = "";
+          this.readingFilter = "all";
+          this.handlers.onClearAllFilters?.();
+          this.handlers.onSearch("");
+        };
+      } else if (this.models.length === 0) {
+        const clipBtn = actions.createEl("button", {
+          cls: "mod-cta",
+          text: "Clip URL",
+          attr: { type: "button" },
+        });
+        clipBtn.onclick = () => this.handlers.onClipClipboard();
+        if (this.handlers.onOpenFromNotes) {
+          const fromVaultBtn = actions.createEl("button", {
+            text: "Browse From vault",
+            attr: { type: "button" },
+          });
+          fromVaultBtn.onclick = () => this.handlers.onOpenFromNotes?.();
+        }
+      } else {
+        const showAllBtn = actions.createEl("button", {
+          text: "Show all",
+          attr: { type: "button" },
+        });
+        showAllBtn.onclick = () => {
+          this.readingFilter = "all";
+          this.renderStatusBar();
+          this.renderBody();
+        };
+      }
       return;
     }
 
@@ -1834,7 +1910,7 @@ export class HubTableView {
           const titleWrap = titleTd.createDiv({ cls: "hub-title-cell" });
           const iconEl = titleWrap.createSpan({
             cls: `hub-kind-icon is-${row.kind.code}`,
-            attr: { "aria-label": row.kind.label, title: row.kind.label },
+            attr: { title: row.kind.label },
           });
           setIcon(iconEl, row.kind.icon);
 
@@ -2078,6 +2154,13 @@ export class HubTableView {
       );
     });
     if (this.notesSortCol === "recent") return filtered;
+    if (this.notesSortCol === "refs") {
+      return [...filtered].sort(
+        (a, b) =>
+          b.occurrences.length - a.occurrences.length ||
+          a.title.localeCompare(b.title, undefined, { sensitivity: "base" })
+      );
+    }
     const dir = this.notesSortDir === "asc" ? 1 : -1;
     return [...filtered].sort((a, b) => {
       let av = "";
@@ -2657,7 +2740,7 @@ export class HubTableView {
           : archivedCount > 0
             ? `Archived links (${archivedCount})`
             : "Archived links";
-      this.notesArchiveBtnEl.setAttribute("aria-label", label);
+      this.notesArchiveBtnEl.setAttribute("title", label);
     }
   }
 

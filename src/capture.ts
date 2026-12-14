@@ -11,7 +11,7 @@ import { readPdfText } from "./pdf-cover";
 import { PreviewNotices, needsAdopting } from "./core/preview-route";
 import { readArticle } from "./article";
 import { normalizeUrl } from "./core/normalize";
-import { fileableGrid, isAutoReferenceDestination } from "./core/spaces";
+import { defaultTagsForDestination, fileableGrid, isAutoReferenceDestination } from "./core/spaces";
 import { withCreated, withGridKey } from "./core/drop";
 import { freePath, takenIgnoringCase } from "./core/placement";
 import type { ClippingIndex } from "./index-store";
@@ -154,7 +154,7 @@ export class CaptureService {
     try {
       text = await navigator.clipboard.readText();
     } catch {
-      new Notice("Goko: could not read the clipboard");
+      new Notice("Library: could not read the clipboard");
       return;
     }
     await this.capture(text);
@@ -195,7 +195,7 @@ export class CaptureService {
       await this.app.vault.createBinary(attachment, await blob.arrayBuffer());
     } catch (error) {
       this.onProgress?.(null);
-      new Notice(`Goko: could not save the image (${String(error)})`);
+      new Notice(`Library: could not save the image (${String(error)})`);
       return null;
     }
     return attachment;
@@ -212,7 +212,7 @@ export class CaptureService {
   async captureMedia(blob: Blob, label = "", options: CaptureOptions = {}): Promise<void> {
     const kind = kindForMime(blob.type);
     if (!kind) {
-      if (!options.quiet) new Notice("Goko: that is not a picture or a video");
+      if (!options.quiet) new Notice("Library: that is not a picture or a video");
       return;
     }
     const created = options.created ?? this.reserveCreated(1)[0];
@@ -260,22 +260,18 @@ export class CaptureService {
         notePath,
         buildPastedImageNote(title, attachment, created, grid)
       );
-      const autoRef = this.isAutoReferenceGrid(grid);
-      if (epubCoverPath || epubMeta?.author || autoRef) {
+      if (epubCoverPath || epubMeta?.author) {
         await this.app.fileManager.processFrontMatter(file, (fm: Record<string, unknown>) => {
           if (epubCoverPath) fm.cover = epubCoverPath;
           if (epubMeta?.author) fm.author = epubMeta.author;
-          if (autoRef) {
-            fm.status = "reference";
-            fm.progress = 0;
-          }
         });
       }
+      await this.applyCategoryDefaultsIfNeeded(file, grid);
       // Same as the link path: ingest alone leaves the grid unaware.
       await this.index.handleModify(file);
     } catch (error) {
       this.onProgress?.(null);
-      new Notice(`Goko: could not create the note (${String(error)})`);
+      new Notice(`Library: could not create the note (${String(error)})`);
       return;
     }
 
@@ -386,9 +382,9 @@ export class CaptureService {
     let file: TFile;
     try {
       file = await this.app.vault.create(path, withCreated(withGridKey(body, target), created));
-      await this.applyAutoReferenceIfNeeded(file, target);
+      await this.applyCategoryDefaultsIfNeeded(file, target);
     } catch (error) {
-      if (!options.quiet) new Notice(`Goko: could not add the note (${String(error)})`);
+      if (!options.quiet) new Notice(`Library: could not add the note (${String(error)})`);
       return;
     }
 
@@ -428,7 +424,7 @@ export class CaptureService {
       // Said plainly, because the common way here is a file copied in Finder:
       // that puts a path on the clipboard, not the picture, and "not a link"
       // sent people looking for a URL they never meant to paste.
-      new Notice("Goko: nothing to clip. Copy a link or an image (not a file), or drop the file onto the wall.");
+      new Notice("Library: nothing to clip. Copy a link or an image (not a file), or drop the file onto the wall.");
       return;
     }
 
@@ -996,26 +992,43 @@ export class CaptureService {
         path,
         content ? content(grid) : buildNote(link, created, grid)
       );
-      await this.applyAutoReferenceIfNeeded(file, grid);
+      await this.applyCategoryDefaultsIfNeeded(file, grid);
       return file;
     } catch (error) {
-      new Notice(`Goko: could not create the note (${String(error)})`);
+      new Notice(`Library: could not create the note (${String(error)})`);
       return null;
     }
   }
 
-  private isAutoReferenceGrid(grid: string): boolean {
-    if (!grid) return false;
+  private async applyCategoryDefaultsIfNeeded(file: TFile, grid: string): Promise<void> {
+    if (!grid) return;
     const s = this.settings();
-    return isAutoReferenceDestination(grid, "", s.grids, s.folders, s.homeGridName);
-  }
-
-  private async applyAutoReferenceIfNeeded(file: TFile, grid: string): Promise<void> {
-    if (!this.isAutoReferenceGrid(grid)) return;
+    const autoRef = isAutoReferenceDestination(grid, "", s.grids, s.folders, s.homeGridName);
+    const defaultTags = defaultTagsForDestination(grid, "", s.grids, s.folders, s.homeGridName);
+    if (!autoRef && defaultTags.length === 0) return;
     await this.app.fileManager
       .processFrontMatter(file, (fm: Record<string, unknown>) => {
-        fm.status = "reference";
-        fm.progress = 0;
+        if (autoRef) {
+          fm.status = "reference";
+          fm.progress = 0;
+        }
+        if (defaultTags.length > 0) {
+          const existing: string[] = Array.isArray(fm.tags)
+            ? fm.tags.map((t) => String(t).trim()).filter(Boolean)
+            : typeof fm.tags === "string" && fm.tags.trim()
+              ? [fm.tags.trim()]
+              : [];
+          const seen = new Set(existing.map((t) => t.replace(/^#+/, "").toLowerCase()));
+          const next = [...existing];
+          for (const t of defaultTags) {
+            const key = t.replace(/^#+/, "").toLowerCase();
+            if (!seen.has(key)) {
+              seen.add(key);
+              next.push(t);
+            }
+          }
+          fm.tags = next;
+        }
       })
       .catch(() => {});
   }

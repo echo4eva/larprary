@@ -33,6 +33,10 @@ export interface FolderSpace {
   width: FolderWidth;
   /** When true, items added or moved into this nested category default to Reference. */
   autoReference?: boolean;
+  /** Optional preferred layout ("table" or "wall") when switching to this nested category. */
+  defaultViewMode?: "table" | "wall";
+  /** Optional tags automatically added to items clipped or moved into this nested category. */
+  defaultTags?: string[];
 }
 
 /** Leaf display name of a possibly nested folder path ("Papers/AI" -> "AI"). */

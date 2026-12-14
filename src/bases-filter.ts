@@ -36,6 +36,8 @@ export interface BasesFilterPopoverOptions {
   getSuggestions: (field: BasesField) => string[];
   getMatchCount: (group: BasesFilterGroup) => number;
   onChange: (next: BasesFilterGroup) => void;
+  onSaveView?: (name: string, group: BasesFilterGroup) => void;
+  onManageTags?: () => void;
   onClose?: () => void;
 }
 
@@ -76,12 +78,16 @@ export class BasesFilterPopover {
   private readonly getSuggestions: (field: BasesField) => string[];
   private readonly getMatchCount: (group: BasesFilterGroup) => number;
   private readonly onChange: (next: BasesFilterGroup) => void;
+  private readonly onSaveView?: (name: string, group: BasesFilterGroup) => void;
+  private readonly onManageTags?: () => void;
   private readonly onCloseCb?: () => void;
 
   private group: BasesFilterGroup;
   private rootEl: HTMLDivElement | null = null;
   private groupEl: HTMLDivElement | null = null;
   private clearBtn: HTMLButtonElement | null = null;
+  private saveViewBtn: HTMLButtonElement | null = null;
+  private saveFormEl: HTMLDivElement | null = null;
   private countEl: HTMLSpanElement | null = null;
   private activeSuggestClose: (() => void) | null = null;
   private cleanupListeners: (() => void) | null = null;
@@ -93,6 +99,8 @@ export class BasesFilterPopover {
     this.getSuggestions = opts.getSuggestions;
     this.getMatchCount = opts.getMatchCount;
     this.onChange = opts.onChange;
+    this.onSaveView = opts.onSaveView;
+    this.onManageTags = opts.onManageTags;
     this.onCloseCb = opts.onClose;
 
     const cloned = cloneGroup(opts.initial);
@@ -147,9 +155,10 @@ export class BasesFilterPopover {
     // Rule group card
     this.groupEl = pop.createDiv({ cls: "hub-bf-group" });
 
-    // Footer: + Add filter + live match counter
+    // Footer: + Add filter + Save view + Manage tags + live match counter
     const foot = pop.createDiv({ cls: "hub-bf-foot" });
-    const addBtn = foot.createEl("button", {
+    const footLeft = foot.createDiv({ cls: "hub-bf-foot-left" });
+    const addBtn = footLeft.createEl("button", {
       cls: "hub-bf-add",
       attr: { type: "button" },
     });
@@ -163,7 +172,38 @@ export class BasesFilterPopover {
       this.reposition();
     };
 
+    if (this.onSaveView) {
+      const saveBtn = footLeft.createEl("button", {
+        cls: "hub-bf-add hub-bf-save-view",
+        attr: { type: "button", title: "Pin this filter as a view in the sidebar" },
+      });
+      setIcon(saveBtn.createSpan({ cls: "hub-bf-add-icon" }), "bookmark-plus");
+      saveBtn.createSpan({ text: "Save view" });
+      this.saveViewBtn = saveBtn;
+      saveBtn.onclick = (e) => {
+        e.stopPropagation();
+        this.openSaveViewForm();
+      };
+    }
+
+    if (this.onManageTags) {
+      const tagsBtn = footLeft.createEl("button", {
+        cls: "hub-bf-add",
+        attr: { type: "button", title: "Browse, rename, or merge tags across your Library" },
+      });
+      setIcon(tagsBtn.createSpan({ cls: "hub-bf-add-icon" }), "tags");
+      tagsBtn.createSpan({ text: "Tags" });
+      tagsBtn.onclick = (e) => {
+        e.stopPropagation();
+        const openTags = this.onManageTags;
+        this.close();
+        openTags?.();
+      };
+    }
+
     this.countEl = foot.createSpan({ cls: "hub-bf-count" });
+
+    this.saveFormEl = pop.createDiv({ cls: "hub-bf-save-form" });
 
     this.renderRows(false);
     this.syncMeta();
@@ -245,6 +285,13 @@ export class BasesFilterPopover {
     if (this.clearBtn) {
       this.clearBtn.toggleClass("is-visible", activeCount > 0 || this.group.rules.length > 1);
     }
+    if (this.saveViewBtn) {
+      this.saveViewBtn.toggleClass("is-visible", activeCount > 0);
+    }
+    if (activeCount === 0 && this.saveFormEl) {
+      this.saveFormEl.empty();
+      this.saveFormEl.removeClass("is-open");
+    }
     if (this.countEl) {
       if (activeCount > 0) {
         const matches = this.getMatchCount(this.group);
@@ -255,6 +302,56 @@ export class BasesFilterPopover {
         this.countEl.removeClass("is-visible");
       }
     }
+  }
+
+  private openSaveViewForm(): void {
+    const form = this.saveFormEl;
+    if (!form || !this.onSaveView) return;
+    if (form.hasClass("is-open")) {
+      form.empty();
+      form.removeClass("is-open");
+      return;
+    }
+    form.empty();
+    form.addClass("is-open");
+    const input = form.createEl("input", {
+      type: "text",
+      cls: "hub-bf-val-input hub-bf-save-input",
+      placeholder: "Saved view name…",
+    });
+    const commit = (): void => {
+      const name = input.value.trim();
+      if (!name) {
+        input.focus();
+        return;
+      }
+      const snapshot = cloneGroup(this.group);
+      form.empty();
+      form.removeClass("is-open");
+      this.onSaveView?.(name, snapshot);
+    };
+    const save = form.createEl("button", {
+      cls: "mod-cta hub-bf-save-commit",
+      text: "Save",
+      attr: { type: "button" },
+    });
+    save.onclick = (e) => {
+      e.stopPropagation();
+      commit();
+    };
+    input.onkeydown = (e: KeyboardEvent) => {
+      e.stopPropagation();
+      if (e.key === "Enter") {
+        e.preventDefault();
+        commit();
+      } else if (e.key === "Escape") {
+        e.preventDefault();
+        form.empty();
+        form.removeClass("is-open");
+      }
+    };
+    this.reposition();
+    input.focus();
   }
 
   private emitChange(): void {

@@ -390,6 +390,18 @@ export class GokoSettingTab extends PluginSettingTab {
             control: { type: "toggle", key: "showDetailedProgress" },
           },
           {
+            name: "Quote export format",
+            desc: "Markdown syntax used when copying or exporting quotes and notes.",
+            control: {
+              type: "dropdown",
+              key: "annotationExportStyle",
+              options: {
+                blockquote: "Blockquotes (> )",
+                callout: "Obsidian callouts (> [!quote])",
+              },
+            },
+          },
+          {
             name: "Wall: show title on hover",
             desc: "Display the item's title bar when hovering over a card in Wall view.",
             control: { type: "toggle", key: "wallShowTitle" },

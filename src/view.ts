@@ -113,8 +113,14 @@ import {
   isRuleActive,
   matchesBasesFilter,
   type BasesFilterGroup,
+  type SavedBasesView,
 } from "./core/bases-filter";
 import { BasesFilterPopover } from "./bases-filter";
+import { BulkTagModal } from "./bulk-tag-modal";
+import { formatItemAnnotationsMarkdown } from "./core/export-annotations";
+import { canonicalLinkKey } from "./core/note-links";
+import { BulkExportModal, BulkImportModal } from "./import-export-modal";
+import { TagManagerModal } from "./tag-manager-modal";
 import { PENDING_RETRY_MS, PendingSources } from "./core/pending";
 import { SpaceBar } from "./space-bar";
 import { Sidebar } from "./sidebar";
@@ -122,7 +128,14 @@ import { moveBeside, sidebarModel } from "./core/sidebar";
 import type { RailDrop } from "./core/sidebar";
 import { demotedFolder, demotionRefusal, insertBeside, promotedGrid, promotionRefusal } from "./core/regrid";
 import type { NarrowTarget } from "./core/palette-query";
-import { GRID_COLORS, MAX_GRID_DESCRIPTION, gridColorVar, gridTint, validateGridName } from "./core/spaces";
+import {
+  GRID_COLORS,
+  MAX_GRID_DESCRIPTION,
+  defaultViewModeForDestination,
+  gridColorVar,
+  gridTint,
+  validateGridName,
+} from "./core/spaces";
 import { STAGES, expandStage, shrinkStage, stageLabel } from "./core/density";
 import type { DensityStage } from "./core/density";
 import { describeFiles } from "./core/media-refs";
@@ -334,6 +347,7 @@ export class GokoView extends ItemView {
   private filter: FilterState = emptyFilter();
   private basesFilter: BasesFilterGroup = emptyBasesFilter();
   private basesFilterPopover: BasesFilterPopover | null = null;
+  private activeSavedViewId: string | null = null;
   /**
    * The folder open on the wall, or null for the grid whole. Session state
    * beside the filter: never saved, dropped on a grid switch.
@@ -701,6 +715,21 @@ export class GokoView extends ItemView {
       {
         onPick: (grid, folder) => {
           this.showingFromNotes = false;
+          if (this.activeSavedViewId) {
+            this.activeSavedViewId = null;
+            this.basesFilter = emptyBasesFilter();
+          }
+          const preferredMode = defaultViewModeForDestination(
+            grid,
+            folder ?? "",
+            this.plugin.settings.grids,
+            this.plugin.settings.folders,
+            this.plugin.settings.homeGridName
+          );
+          if (preferredMode && this.plugin.settings.viewMode !== preferredMode) {
+            this.plugin.settings.viewMode = preferredMode;
+            void this.plugin.saveSettings();
+          }
           // Picking the grid you are already on, from inside one of its
           // folders, means "show me the grid whole" — activate() returns
           // early when the name has not changed, so the folder has to be
@@ -717,6 +746,8 @@ export class GokoView extends ItemView {
         },
         onPickAll: () => this.showLibrary(),
         onPickFromNotes: () => this.showFromNotes(),
+        onPickSavedView: (id) => this.activateSavedView(id),
+        onSavedViewMenu: (id, x, y) => this.openSavedViewMenu(id, x, y),
         onGridMenu: (grid, x, y) => this.openRailGridMenu(grid, x, y),
         onFolderMenu: (grid, folder, x, y) => this.openRailFolderMenu(grid, folder, x, y),
         onCreateGrid: (name) => this.createGridNamed(name),
@@ -910,11 +941,17 @@ export class GokoView extends ItemView {
         this.refresh();
       },
       onOpenFilterMenu: (x, y, anchor) => this.openFilter(x, y, anchor),
+      onClearAllFilters: () => {
+        this.activeSavedViewId = null;
+        this.setFilter(emptyFilter());
+      },
+      onOpenFromNotes: () => this.showFromNotes(),
       onOpenWallSettings: (x, y) => this.openSettings(x, y),
       getActiveFilterCount: () =>
         activeCount(this.activeFilter()) + activeBasesRuleCount(this.basesFilter),
       onReadingFilterChanged: () => this.applyFilter({ silent: true }),
       onBulkMove: (ids, x, y) => this.showNativeMenu(this.gridMoveRows(ids), x, y),
+      onBulkTag: (ids) => this.openBulkTagModal(ids),
       onBulkStatus: (ids, x, y) => {
         const statuses: Array<{ id: ReadingStatus; label: string; icon: string }> = [
           { id: "unread", label: "Unread", icon: "circle" },
@@ -1113,6 +1150,81 @@ export class GokoView extends ItemView {
           event.stopPropagation();
           this.confirmDelete([...this.tableSelectedIds]);
           return;
+        }
+      }
+
+      // Single-key power triage shortcuts across both Table and Wall views
+      if (
+        quiet &&
+        !typing &&
+        !this.showingFromNotes &&
+        !event.metaKey &&
+        !event.ctrlKey &&
+        !event.altKey &&
+        !event.isComposing
+      ) {
+        const lower = event.key.toLowerCase();
+        const ids = this.activeSelectedIds();
+
+        if (lower === "f") {
+          event.preventDefault();
+          event.stopPropagation();
+          this.openBasesFilter();
+          return;
+        }
+        if (lower === "v") {
+          event.preventDefault();
+          event.stopPropagation();
+          this.toggleViewMode();
+          return;
+        }
+        if (ids.length > 0) {
+          const statusMap: Record<string, ReadingStatus> = {
+            "1": "unread",
+            "2": "reading",
+            "3": "seen",
+            "4": "done",
+            "5": "reference",
+            "0": "none",
+          };
+          if (statusMap[lower]) {
+            event.preventDefault();
+            event.stopPropagation();
+            const targetStatus = statusMap[lower];
+            void this.setReadingStateBatch(ids, targetStatus, targetStatus === "none" ? 0 : undefined);
+            return;
+          }
+          if (lower === "t") {
+            event.preventDefault();
+            event.stopPropagation();
+            this.openBulkTagModal(ids);
+            return;
+          }
+          if (lower === "m") {
+            event.preventDefault();
+            event.stopPropagation();
+            const rect = this.contentEl.getBoundingClientRect();
+            this.showNativeMenu(
+              this.gridMoveRows(ids),
+              Math.round(rect.left + rect.width / 2),
+              Math.round(rect.top + 80)
+            );
+            return;
+          }
+          if (lower === "o") {
+            event.preventDefault();
+            event.stopPropagation();
+            const model = this.findModel(ids[0]);
+            if (model) {
+              void openHubItem(this.app, model, this.plugin.archiver.cache, {
+                preferWebViewer: false,
+                externalBrowser: true,
+                readerModeDomains: this.plugin.settings.readerModeDomains ?? [],
+                openLightbox: (tid) => this.openLightbox(tid),
+              });
+            }
+            return;
+          }
         }
       }
 
@@ -1613,7 +1725,7 @@ export class GokoView extends ItemView {
    */
   private offerToDescribe(landed: number): void {
     if (landed === 0 || !this.plugin.settings.aiAutoDescribe || !this.plugin.vision.ready) return;
-    const notice = new Notice(`Goko: ${landed} imported. Describe them with AI?`, 12000);
+    const notice = new Notice(`Library: ${landed} imported. Describe them with AI?`, 12000);
     const button = notice.messageEl.createEl("button", {
       cls: "goko-notice-action",
       text: "Describe",
@@ -1684,11 +1796,11 @@ export class GokoView extends ItemView {
 
     // Each way this can do nothing says so.
     if (this.detail?.isOpen) {
-      new Notice("Goko: close the open clipping first");
+      new Notice("Library: close the open clipping first");
       return;
     }
     if (!this.palette) {
-      new Notice("Goko: the wall did not finish loading — close this tab and open the wall again", 8000);
+      new Notice("Library: the wall did not finish loading — close this tab and open the wall again", 8000);
       return;
     }
     try {
@@ -1698,7 +1810,7 @@ export class GokoView extends ItemView {
       // screen would say so. Reported as text: "⌘K does nothing" is not a
       // report anyone can act on, the exception is.
       console.error("Goko: palette failed", error);
-      new Notice(`Goko: the palette failed to open (${String(error)})`, 8000);
+      new Notice(`Library: the palette failed to open (${String(error)})`, 8000);
     }
   }
 
@@ -2013,8 +2125,8 @@ export class GokoView extends ItemView {
       for (const id of ids) void this.setProperty(id, REMIND_KEY, [until]);
       new Notice(
         ids.length === 1
-          ? `Goko: back on ${until}`
-          : `Goko: ${ids.length} clippings back on ${until}`
+          ? `Library: back on ${until}`
+          : `Library: ${ids.length} clippings back on ${until}`
       );
     };
 
@@ -2200,7 +2312,7 @@ export class GokoView extends ItemView {
       paths.push(full ?? record.path);
     }
     if (paths.length === 0) {
-      new Notice("Goko: nothing to copy");
+      new Notice("Library: nothing to copy");
       return;
     }
 
@@ -2209,12 +2321,12 @@ export class GokoView extends ItemView {
     } catch {
       // A clipboard write can be refused outright on a window without focus,
       // and a silent failure here looks exactly like a successful copy.
-      new Notice("Goko: could not write to the clipboard");
+      new Notice("Library: could not write to the clipboard");
       return;
     }
 
     const what = paths.length === 1 ? "path" : `${paths.length} paths`;
-    new Notice(absolute ? `Goko: copied the ${what}` : `Goko: copied the vault ${what}`);
+    new Notice(absolute ? `Library: copied the ${what}` : `Library: copied the vault ${what}`);
   }
 
   /** Whether a copy of a clipping's files can leave Obsidian here at all. */
@@ -2233,18 +2345,18 @@ export class GokoView extends ItemView {
   private revealFirstFile(id: string): void {
     const file = this.filesFor(id)[0];
     if (!file) {
-      new Notice("Goko: nothing archived for this clipping yet");
+      new Notice("Library: nothing archived for this clipping yet");
       return;
     }
     if (!systemAvailable()) {
       const found = this.app.vault.getAbstractFileByPath(normalizePath(file));
       if (found instanceof TFile) void this.app.workspace.getLeaf(false).openFile(found);
-      else new Notice("Goko: that file is no longer in the vault");
+      else new Notice("Library: that file is no longer in the vault");
       return;
     }
     const absolute = absolutePath(this.app.vault, normalizePath(file));
     if (!absolute || !revealInFinder(absolute)) {
-      new Notice("Goko: could not reveal the file");
+      new Notice("Library: could not reveal the file");
     }
   }
 
@@ -2269,8 +2381,8 @@ export class GokoView extends ItemView {
     }
     new Notice(
       copied === 0
-        ? "Goko: nothing archived to export yet"
-        : `Goko: exported ${copied} file${copied === 1 ? "" : "s"} to Downloads`
+        ? "Library: nothing archived to export yet"
+        : `Library: exported ${copied} file${copied === 1 ? "" : "s"} to Downloads`
     );
   }
 
@@ -2354,7 +2466,7 @@ export class GokoView extends ItemView {
         await this.app.fileManager.trashFile(file);
         removed++;
       } catch (error) {
-        new Notice(`Goko: could not delete ${file.basename} (${String(error)})`);
+        new Notice(`Library: could not delete ${file.basename} (${String(error)})`);
       }
     }
 
@@ -2368,8 +2480,8 @@ export class GokoView extends ItemView {
     const notes = removed === 1 ? "1 note" : `${removed} notes`;
     new Notice(
       swept > 0
-        ? `Goko: ${notes} and ${swept} media file${swept === 1 ? "" : "s"} moved to trash`
-        : `Goko: ${notes} moved to trash`
+        ? `Library: ${notes} and ${swept} media file${swept === 1 ? "" : "s"} moved to trash`
+        : `Library: ${notes} moved to trash`
     );
   }
 
@@ -2622,7 +2734,7 @@ export class GokoView extends ItemView {
     // admit it cannot be judged. Where it went still can, and is the half of
     // the message that matters.
     if (!tile) {
-      new Notice(`Goko: saved to ${home}`);
+      new Notice(`Library: saved to ${home}`);
       return;
     }
 
@@ -2651,7 +2763,7 @@ export class GokoView extends ItemView {
       const record = this.search && !pending.told ? this.plugin.index.get(pending.path) : undefined;
       if (record && this.search && !matchesSearch(record, this.search.terms)) {
         pending.told = true;
-        new Notice("Goko: clipped, and hidden by the search");
+        new Notice("Library: clipped, and hidden by the search");
       }
       return;
     }
@@ -2755,11 +2867,16 @@ export class GokoView extends ItemView {
     this.tableModels = combined;
     this.syncViewMode();
 
-    const heading = this.showAll
-      ? "Library"
-      : this.openFolder
-        ? `${this.activeGrid().name} / ${this.openFolder}`
-        : this.activeGrid().name;
+    const activeSaved = this.activeSavedViewId
+      ? (this.plugin.settings.savedFilters ?? []).find((v) => v.id === this.activeSavedViewId)
+      : undefined;
+    const heading = activeSaved
+      ? activeSaved.name
+      : this.showAll
+        ? "Library"
+        : this.openFolder
+          ? `${this.activeGrid().name} / ${this.openFolder}`
+          : this.activeGrid().name;
     if (this.showingFromNotes) {
       this.tableView?.showNoteLinks(this.plugin.noteLinks.list());
       this.inspector?.show([]);
@@ -2951,6 +3068,10 @@ export class GokoView extends ItemView {
           this.tableView?.refreshStatusBar();
         }
       },
+      onSaveView: (name, group) => {
+        void this.saveBasesFilterView(name, group);
+      },
+      onManageTags: () => this.openTagManager(),
       onClose: () => {
         this.basesFilter = {
           match: this.basesFilter.match,
@@ -3098,12 +3219,12 @@ export class GokoView extends ItemView {
     if (!isFilterEmpty(this.activeFilter())) {
       this.setFilter(emptyFilter());
       if (this.grid?.reveal(path)) {
-        new Notice("Goko: filter cleared to show that clipping");
+        new Notice("Library: filter cleared to show that clipping");
         return;
       }
     }
 
-    new Notice("Goko: nothing to show on the wall, opening the note");
+    new Notice("Library: nothing to show on the wall, opening the note");
     this.openNote(path);
   }
 
@@ -3528,7 +3649,7 @@ export class GokoView extends ItemView {
         fm.updated = todayISO();
       });
     } catch (error) {
-      new Notice(`Goko: could not set the cover (${String(error)})`);
+      new Notice(`Library: could not set the cover (${String(error)})`);
       return false;
     }
 
@@ -3583,7 +3704,7 @@ export class GokoView extends ItemView {
    */
   private async setCoverFrom(path: string, blob: Blob): Promise<void> {
     if (!kindForMime(blob.type)) {
-      new Notice("Goko: that is not a picture or a video");
+      new Notice("Library: that is not a picture or a video");
       return;
     }
     const attachment = await this.plugin.capture.saveAttachment(blob);
@@ -3592,7 +3713,7 @@ export class GokoView extends ItemView {
     if (!(await this.setCover(path, attachment))) return;
     const unshown = previewNotice(attachment, outcome);
     if (unshown) new Notice(unshown, 8000);
-    else new Notice("Goko: cover set");
+    else new Notice("Library: cover set");
   }
 
   /**
@@ -3628,7 +3749,7 @@ export class GokoView extends ItemView {
 
   private async setProperty(path: string, key: string, values: string[]): Promise<void> {
     if (!isEditable(key, this.editPolicy())) {
-      new Notice(`Goko: ${key} belongs to the clipper and is not editable`);
+      new Notice(`Library: ${key} belongs to the clipper and is not editable`);
       return;
     }
 
@@ -3652,7 +3773,7 @@ export class GokoView extends ItemView {
       await this.plugin.index.handleModify(file);
       this.refresh({ immediate: true });
     } catch (error) {
-      new Notice(`Goko: could not update ${key} (${String(error)})`);
+      new Notice(`Library: could not update ${key} (${String(error)})`);
       // The menu is showing a value the note does not have. Drop it so the
       // next rebuild tells the truth.
       this.edited.delete(this.editKey(path, key));
@@ -3901,6 +4022,16 @@ export class GokoView extends ItemView {
         ),
       }
     );
+    const savedDefs = this.plugin.settings.savedFilters ?? [];
+    const homeName = this.plugin.settings.homeGridName;
+    this.sidebar.setSavedViews(
+      savedDefs.map((sv) => ({
+        id: sv.id,
+        name: sv.name,
+        count: tiles.filter((t) => matchesBasesFilter(t, sv.filter, homeName)).length,
+      })),
+      this.activeSavedViewId
+    );
   }
 
   /**
@@ -3986,8 +4117,11 @@ export class GokoView extends ItemView {
    */
   private showLibrary(): void {
     const wasFromNotes = this.showingFromNotes;
+    const wasSaved = Boolean(this.activeSavedViewId);
     this.showingFromNotes = false;
-    if (this.showAll && !wasFromNotes) return;
+    this.activeSavedViewId = null;
+    if (wasSaved) this.basesFilter = emptyBasesFilter();
+    if (this.showAll && !wasFromNotes && !wasSaved) return;
     this.noteMoved();
     this.showAll = true;
     this.grid?.clearSelection();
@@ -4001,6 +4135,7 @@ export class GokoView extends ItemView {
   /** Switches to the virtual "From Notes" feed of external links pasted in daily notes. */
   showFromNotes(): void {
     this.showingFromNotes = true;
+    this.activeSavedViewId = null;
     this.tableSelectedIds = [];
     this.inspector?.show([]);
     this.syncViewMode();
@@ -4008,6 +4143,424 @@ export class GokoView extends ItemView {
     this.paintSidebar(this.paintedTiles);
     void this.plugin.noteLinks.ensureScanned().then((entries) => {
       if (this.showingFromNotes) this.tableView?.showNoteLinks(entries);
+    });
+  }
+
+  /** Returns the currently selected clipping IDs in whichever view (Table or Wall) is active. */
+  private activeSelectedIds(): string[] {
+    if (this.showingFromNotes) return [];
+    if (this.plugin.settings.viewMode === "table") return [...this.tableSelectedIds];
+    return this.grid?.selectionKind() === "clippings" ? (this.grid?.selectedIds() ?? []) : [];
+  }
+
+  /** Opens the Bases Filter popover anchored to the toolbar Filter button. */
+  openBasesFilter(): void {
+    if (this.showingFromNotes) this.showLibrary();
+    const btn = this.contentEl.querySelector<HTMLElement>(".hub-filter-btn");
+    if (btn) {
+      const r = btn.getBoundingClientRect();
+      this.openFilter(r.left, r.bottom + 4, btn);
+    } else {
+      const r = this.contentEl.getBoundingClientRect();
+      this.openFilter(Math.round(r.right - 560), Math.round(r.top + 88));
+    }
+  }
+
+  /** Saves the active Bases filter group as a pinned sidebar view. */
+  private async saveBasesFilterView(name: string, group: BasesFilterGroup): Promise<void> {
+    const clean = name.trim();
+    if (!clean) return;
+    const saved: SavedBasesView = {
+      id: `sv-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
+      name: clean,
+      filter: {
+        match: group.match,
+        rules: group.rules.filter(isRuleActive).map((r) => ({ ...r })),
+      },
+    };
+    this.plugin.settings.savedFilters = [...(this.plugin.settings.savedFilters ?? []), saved];
+    await this.plugin.saveSettings();
+    this.activeSavedViewId = saved.id;
+    this.paintSidebar(this.paintedTiles);
+    this.applyFilter({ silent: true });
+    new Notice(`Library: saved view "${clean}"`);
+  }
+
+  /** Activates a saved Bases filter view across the whole Library. */
+  private activateSavedView(id: string): void {
+    const found = (this.plugin.settings.savedFilters ?? []).find((v) => v.id === id);
+    if (!found) return;
+    this.showingFromNotes = false;
+    this.activeSavedViewId = found.id;
+    this.showAll = true;
+    this.openFolder = null;
+    this.spaceBar?.setFolder(null);
+    this.filter = emptyFilter();
+    this.basesFilter = {
+      match: found.filter.match,
+      rules: found.filter.rules.map((r) => ({ ...r })),
+    };
+    this.refresh({ replace: true });
+    this.grid?.resetView(false);
+  }
+
+  /** Native context menu for a saved Bases filter view in the left rail. */
+  private openSavedViewMenu(id: string, x: number, y: number): void {
+    const found = (this.plugin.settings.savedFilters ?? []).find((v) => v.id === id);
+    if (!found) return;
+    const menu = new Menu();
+    menu.addItem((item) =>
+      item
+        .setTitle("Edit filter")
+        .setIcon("funnel")
+        .onClick(() => {
+          this.activateSavedView(id);
+          window.requestAnimationFrame(() => this.openBasesFilter());
+        })
+    );
+    menu.addItem((item) =>
+      item
+        .setTitle("Delete view")
+        .setIcon("trash-2")
+        .onClick(async () => {
+          this.plugin.settings.savedFilters = (this.plugin.settings.savedFilters ?? []).filter(
+            (v) => v.id !== id
+          );
+          if (this.activeSavedViewId === id) {
+            this.activeSavedViewId = null;
+            this.basesFilter = emptyBasesFilter();
+          }
+          await this.plugin.saveSettings();
+          this.refresh({ replace: true });
+          new Notice(`Library: deleted view "${found.name}"`);
+        })
+    );
+    menu.showAtPosition({ x, y });
+  }
+
+  /** Opens the batch Tag modal for one or more clippings. */
+  openBulkTagModal(ids: string[]): void {
+    if (ids.length === 0) return;
+    const heldCounts = new Map<string, { tag: string; count: number }>();
+    for (const id of ids) {
+      const rec = this.plugin.index.get(id);
+      if (!rec) continue;
+      const seenItem = new Set<string>();
+      for (const raw of [...(rec.properties.tags ?? []), ...rec.categories]) {
+        const clean = raw.trim().replace(/^#+/, "");
+        if (!clean) continue;
+        const lower = clean.toLowerCase();
+        if (seenItem.has(lower)) continue;
+        seenItem.add(lower);
+        const prev = heldCounts.get(lower);
+        if (prev) prev.count++;
+        else heldCounts.set(lower, { tag: clean, count: 1 });
+      }
+    }
+    const allTags = this.collectAllLibraryTags().map((t) => t.tag);
+    new BulkTagModal(this.app, {
+      itemCount: ids.length,
+      heldTags: [...heldCounts.values()].sort((a, b) => b.count - a.count),
+      allTags,
+      onSubmit: (res) => void this.applyBulkTags(ids, res.add, res.remove),
+    }).open();
+  }
+
+  private async applyBulkTags(
+    ids: string[],
+    toAdd: string[],
+    toRemove: string[]
+  ): Promise<void> {
+    if (toAdd.length === 0 && toRemove.length === 0) return;
+    const removeSet = new Set(toRemove.map((t) => t.trim().replace(/^#+/, "").toLowerCase()));
+    let updated = 0;
+    for (const id of ids) {
+      const file = this.app.vault.getAbstractFileByPath(id);
+      if (!(file instanceof TFile)) continue;
+      try {
+        await this.app.fileManager.processFrontMatter(file, (fm: Record<string, unknown>) => {
+          const cur: string[] = Array.isArray(fm.tags)
+            ? fm.tags.map((v) => String(v).trim()).filter(Boolean)
+            : typeof fm.tags === "string" && fm.tags.trim()
+              ? [fm.tags.trim()]
+              : [];
+          const next = cur.filter(
+            (t) => !removeSet.has(t.replace(/^#+/, "").toLowerCase())
+          );
+          const seen = new Set(next.map((t) => t.replace(/^#+/, "").toLowerCase()));
+          for (const add of toAdd) {
+            const clean = add.trim().replace(/^#+/, "");
+            if (!clean || seen.has(clean.toLowerCase())) continue;
+            seen.add(clean.toLowerCase());
+            next.push(clean);
+          }
+          if (next.length > 0) fm.tags = next;
+          else delete fm.tags;
+        });
+        updated++;
+      } catch {
+        // Ignore individual note write errors
+      }
+    }
+    if (updated > 0) {
+      new Notice(
+        updated === 1
+          ? "Library: updated tags on 1 item"
+          : `Library: updated tags on ${updated} items`
+      );
+    }
+  }
+
+  private collectAllLibraryTags(): Array<{ tag: string; count: number }> {
+    const counts = new Map<string, { tag: string; count: number }>();
+    for (const rec of this.plugin.index.records()) {
+      const seenItem = new Set<string>();
+      for (const raw of [...(rec.properties.tags ?? []), ...rec.categories]) {
+        const clean = raw.trim().replace(/^#+/, "");
+        if (!clean) continue;
+        const lower = clean.toLowerCase();
+        if (seenItem.has(lower)) continue;
+        seenItem.add(lower);
+        const cur = counts.get(lower);
+        if (cur) cur.count++;
+        else counts.set(lower, { tag: clean, count: 1 });
+      }
+    }
+    return [...counts.values()].sort(
+      (a, b) => b.count - a.count || a.tag.localeCompare(b.tag, undefined, { sensitivity: "base" })
+    );
+  }
+
+  /** Opens the Tag Browser / Rename / Merge modal. */
+  openTagManager(): void {
+    new TagManagerModal(this.app, {
+      getTags: () => this.collectAllLibraryTags(),
+      onFilterByTag: (tag) => {
+        this.showingFromNotes = false;
+        this.activeSavedViewId = null;
+        this.showAll = true;
+        this.openFolder = null;
+        this.basesFilter = {
+          match: "all",
+          rules: [{ id: `bf-tag-${Date.now()}`, field: "tags", op: "contains", value: tag }],
+        };
+        this.refresh({ replace: true });
+        this.grid?.resetView(false);
+      },
+      onRenameTag: (fromTag, toTag) => this.renameOrDeleteTagAcrossLibrary(fromTag, toTag),
+      onDeleteTag: (tag) => this.renameOrDeleteTagAcrossLibrary(tag, null),
+    }).open();
+  }
+
+  private async renameOrDeleteTagAcrossLibrary(
+    fromTag: string,
+    toTag: string | null
+  ): Promise<number> {
+    const fromLower = fromTag.trim().replace(/^#+/, "").toLowerCase();
+    const toClean = toTag ? toTag.trim().replace(/^#+/, "") : null;
+    const toLower = toClean ? toClean.toLowerCase() : null;
+    let changed = 0;
+
+    for (const rec of this.plugin.index.records()) {
+      const allTags = [...(rec.properties.tags ?? []), ...rec.categories];
+      const hasMatch = allTags.some(
+        (t) => t.trim().replace(/^#+/, "").toLowerCase() === fromLower
+      );
+      if (!hasMatch) continue;
+      const file = this.app.vault.getAbstractFileByPath(rec.path);
+      if (!(file instanceof TFile)) continue;
+      try {
+        await this.app.fileManager.processFrontMatter(file, (fm: Record<string, unknown>) => {
+          const rewriteKey = (key: string): void => {
+            const raw = fm[key];
+            if (!raw) return;
+            const list: string[] = Array.isArray(raw)
+              ? raw.map((v) => String(v).trim()).filter(Boolean)
+              : typeof raw === "string"
+                ? [raw.trim()].filter(Boolean)
+                : [];
+            const next: string[] = [];
+            const seen = new Set<string>();
+            for (const entry of list) {
+              const clean = entry.replace(/^#+/, "");
+              const lower = clean.toLowerCase();
+              const replacement = lower === fromLower ? toClean : clean;
+              if (!replacement) continue;
+              const repLower = replacement.toLowerCase();
+              if (seen.has(repLower)) continue;
+              seen.add(repLower);
+              next.push(replacement);
+            }
+            if (next.length > 0) fm[key] = next;
+            else delete fm[key];
+          };
+          rewriteKey("tags");
+          if (fm.categories) rewriteKey("categories");
+          if (toLower && fm.tags === undefined && fm.categories === undefined) {
+            // No tags left
+          }
+        });
+        changed++;
+      } catch {
+        // Ignore individual note write errors
+      }
+    }
+    return changed;
+  }
+
+  /** Opens the Bulk Import modal (URL lists, Bookmarks HTML, Pocket/Raindrop/Readwise CSV). */
+  openBulkImport(): void {
+    const home = this.plugin.settings.homeGridName;
+    const destinations: Array<{ label: string; grid: string; folder: string }> = [
+      { label: home, grid: home, folder: "" },
+    ];
+    for (const g of this.plugin.settings.grids) {
+      if (g.rules) continue;
+      destinations.push({ label: g.name, grid: g.name, folder: "" });
+      const children = orderFoldersTree(
+        this.plugin.settings.folders
+          .filter((f) => f.grid === g.name)
+          .map((folder) => ({ folder }))
+      );
+      for (const { folder } of children) {
+        destinations.push({
+          label: `${g.name} / ${folder.name}`,
+          grid: g.name,
+          folder: folder.name,
+        });
+      }
+    }
+    const existingKeys = new Set<string>();
+    for (const rec of this.plugin.index.records()) {
+      if (rec.source) existingKeys.add(canonicalLinkKey(rec.source));
+    }
+    new BulkImportModal(this.app, {
+      destinations,
+      existingUrlKeys: existingKeys,
+      onImport: async ({ urls, grid, folder, tags, status }) => {
+        new Notice(`Library: importing ${urls.length} ${urls.length === 1 ? "link" : "links"} in the background…`);
+        let done = 0;
+        for (const url of urls) {
+          const ok = await this.plugin.assignUrlToCategory(url, grid, folder, true);
+          if (ok) {
+            done++;
+            if (tags.length > 0 || status !== "none") {
+              const key = canonicalLinkKey(url);
+              const rec =
+                this.plugin.index.bySource(url) ??
+                this.plugin.index.records().find((r) => r.source && canonicalLinkKey(r.source) === key);
+              const file = rec ? this.app.vault.getAbstractFileByPath(rec.path) : null;
+              if (file instanceof TFile) {
+                await this.app.fileManager
+                  .processFrontMatter(file, (fm: Record<string, unknown>) => {
+                    if (status !== "none") {
+                      fm.status = status;
+                      fm.progress = status === "done" ? 100 : 0;
+                    }
+                    if (tags.length > 0) {
+                      const existing: string[] = Array.isArray(fm.tags)
+                        ? fm.tags.map((t) => String(t).trim()).filter(Boolean)
+                        : [];
+                      const seen = new Set(existing.map((t) => t.replace(/^#+/, "").toLowerCase()));
+                      for (const t of tags) {
+                        if (!seen.has(t.toLowerCase())) {
+                          seen.add(t.toLowerCase());
+                          existing.push(t);
+                        }
+                      }
+                      fm.tags = existing;
+                    }
+                  })
+                  .catch(() => {});
+              }
+            }
+          }
+        }
+        new Notice(`Library: imported ${done} of ${urls.length} links`);
+      },
+    }).open();
+  }
+
+  /** Opens the Bulk Export modal (Markdown, CSV, BibTeX, CSL JSON). */
+  openBulkExport(): void {
+    const selectedIds = new Set(this.activeSelectedIds());
+    const allRecords = this.plugin.index.records();
+    const viewRecords = this.tableModels.map((t) => t.record);
+    const selectedRecords =
+      selectedIds.size > 0
+        ? allRecords.filter((r) => selectedIds.has(r.path))
+        : [];
+    const activeSaved = this.activeSavedViewId
+      ? (this.plugin.settings.savedFilters ?? []).find((v) => v.id === this.activeSavedViewId)
+      : undefined;
+    const viewLabel = activeSaved
+      ? activeSaved.name
+      : this.showAll
+        ? "Library"
+        : this.openFolder
+          ? `${this.activeGrid().name} / ${this.openFolder}`
+          : this.activeGrid().name;
+
+    new BulkExportModal(this.app, {
+      selectedRecords,
+      viewRecords,
+      allRecords,
+      viewLabel,
+      homeGridName: this.plugin.settings.homeGridName,
+      annotationStyle: this.plugin.settings.annotationExportStyle ?? "blockquote",
+      onSaveToVault: async (filename, content) => {
+        let target = filename;
+        let n = 2;
+        const dot = filename.lastIndexOf(".");
+        const stem = dot > 0 ? filename.slice(0, dot) : filename;
+        const ext = dot > 0 ? filename.slice(dot) : "";
+        while (this.app.vault.getAbstractFileByPath(target)) {
+          target = `${stem} ${n++}${ext}`;
+        }
+        const created = await this.app.vault.create(target, content);
+        await this.app.workspace.getLeaf("tab").openFile(created);
+        new Notice(`Library: exported to ${target}`);
+      },
+    }).open();
+  }
+
+  /** Copies all quotes & notes from the currently selected Library item as Markdown. */
+  async copySelectedAnnotations(): Promise<void> {
+    const ids = this.activeSelectedIds();
+    if (ids.length === 0) {
+      new Notice("Library: select an item first");
+      return;
+    }
+    const rec = this.plugin.index.get(ids[0]);
+    if (!rec) return;
+    const quotes = rec.quoteEntries ?? (rec.quotes ?? []).map((text) => ({ text }));
+    const notes = rec.itemNoteEntries ?? (rec.itemNotes ?? []).map((text) => ({ text }));
+    if (quotes.length === 0 && notes.length === 0) {
+      new Notice("Library: this item has no quotes or notes yet");
+      return;
+    }
+    const md = formatItemAnnotationsMarkdown({
+      title: rec.title || "Untitled",
+      source: rec.source,
+      quotes,
+      notes,
+      style: this.plugin.settings.annotationExportStyle ?? "blockquote",
+    });
+    await navigator.clipboard.writeText(md);
+    new Notice("Library: copied quotes & notes as Markdown");
+  }
+
+  /** Opens any clipping record directly (used by Quick-open command). */
+  openRecordDirectly(record: ClippingRecord, external: boolean): void {
+    const model =
+      this.findModel(record.path) ??
+      tilesForRecord(record, this.plugin.archiver.cache)[0];
+    if (!model) return;
+    void openHubItem(this.app, model, this.plugin.archiver.cache, {
+      preferWebViewer: !external && this.plugin.settings.openWebInViewer,
+      externalBrowser: external,
+      readerModeDomains: this.plugin.settings.readerModeDomains ?? [],
+      openLightbox: (tid) => this.openLightbox(tid),
     });
   }
 
@@ -5045,9 +5598,9 @@ export class GokoView extends ItemView {
           new ClipboardItem({ "image/png": new Blob([still.data], { type: "image/png" }) }),
         ]);
       }
-      new Notice("Goko: image copied");
+      new Notice("Library: image copied");
     } catch (error) {
-      new Notice(`Goko: could not copy the image (${error instanceof Error ? error.message : String(error)})`);
+      new Notice(`Library: could not copy the image (${error instanceof Error ? error.message : String(error)})`);
     }
   }
 
@@ -5421,6 +5974,8 @@ export class GokoView extends ItemView {
           icon: existing.icon || "folder",
           color: existing.color,
           autoReference: existing.autoReference,
+          defaultViewMode: existing.defaultViewMode,
+          defaultTags: existing.defaultTags,
         }
       : undefined;
 
@@ -5448,6 +6003,10 @@ export class GokoView extends ItemView {
           else delete next.color;
           if (saved.autoReference) next.autoReference = true;
           else delete next.autoReference;
+          if (saved.defaultViewMode) next.defaultViewMode = saved.defaultViewMode;
+          else delete next.defaultViewMode;
+          if (saved.defaultTags && saved.defaultTags.length > 0) next.defaultTags = saved.defaultTags;
+          else delete next.defaultTags;
           await this.renameFolderDef(existing.name, next);
         } else {
           const created: FolderSpace = {
@@ -5458,6 +6017,8 @@ export class GokoView extends ItemView {
           };
           if (saved.color) created.color = saved.color;
           if (saved.autoReference) created.autoReference = true;
+          if (saved.defaultViewMode) created.defaultViewMode = saved.defaultViewMode;
+          if (saved.defaultTags && saved.defaultTags.length > 0) created.defaultTags = saved.defaultTags;
           await this.createFolderDef(created);
           this.sidebar?.expand(this.gridNameFor(gridKey));
         }
@@ -5652,7 +6213,7 @@ export class GokoView extends ItemView {
       validateGridName(next, others, isHome ? "" : settings.homeGridName, grid.name) ??
       (this.byFolders && !isSmartGrid(grid) && !isHome ? validatePathName(next, [], "category name") : null);
     if (reason) {
-      new Notice(`Goko: ${reason}`);
+      new Notice(`Library: ${reason}`);
       return false;
     }
     await this.renameGridDef(grid.name, { ...grid, name: next.trim() });
@@ -5689,7 +6250,7 @@ export class GokoView extends ItemView {
       validateGridName(name, settings.grids.map((g) => g.name), settings.homeGridName) ??
       (this.byFolders ? validatePathName(name, [], "category name") : null);
     if (reason) {
-      new Notice(`Goko: ${reason}`);
+      new Notice(`Library: ${reason}`);
       return false;
     }
     await this.createGridDef({ name: name.trim(), icon: GRID_ICONS[0] });
@@ -6624,7 +7185,7 @@ export class GokoView extends ItemView {
     ].filter((group) => group.paths.length > 0);
     const moved = await this.fileMany(groups, `File to ${key}`);
     this.folded.delete(key);
-    new Notice(moved === 1 ? `Goko: 1 clipping filed to ${key}` : `Goko: ${moved} clippings filed to ${key}`);
+    new Notice(moved === 1 ? `Library: 1 clipping filed to ${key}` : `Library: ${moved} clippings filed to ${key}`);
     // A card you dragged into this island before accepting it was a
     // correction, and now it has been carried out: the moment to ask.
     for (const group of groups) {
@@ -6733,7 +7294,7 @@ export class GokoView extends ItemView {
     }
     if (groups.size === 0) return;
     const moved = await this.fileMany([...groups.values()], "File as suggested");
-    new Notice(moved === 1 ? "Goko: 1 clipping filed as suggested" : `Goko: ${moved} clippings filed as suggested`);
+    new Notice(moved === 1 ? "Library: 1 clipping filed as suggested" : `Library: ${moved} clippings filed as suggested`);
     for (const group of groups.values()) {
       this.offerRule(group.paths, group.grid, group.folder);
       for (const path of group.paths) {
@@ -6777,7 +7338,7 @@ export class GokoView extends ItemView {
       [{ paths: [...idea.paths], grid: idea.name, folder: "" }],
       `File to ${idea.name}`
     );
-    new Notice(`Goko: ${idea.name} made, ${moved} clipping${moved === 1 ? "" : "s"} filed on it`);
+    new Notice(`Library: ${idea.name} made, ${moved} clipping${moved === 1 ? "" : "s"} filed on it`);
   }
 
   /**
@@ -6816,7 +7377,7 @@ export class GokoView extends ItemView {
             rule.line
           );
           void this.plugin.saveSettings();
-          new Notice(`Goko: ${rule.host} will file in ${where} from now on`);
+          new Notice(`Library: ${rule.host} will file in ${where} from now on`);
         },
         onNo: () => undefined,
       });
@@ -6932,8 +7493,8 @@ export class GokoView extends ItemView {
     this.grid?.clearSelection();
     new Notice(
       moved === 1
-        ? `Goko: 1 clipping moved to ${name}`
-        : `Goko: ${moved} clippings moved to ${name}`
+        ? `Library: 1 clipping moved to ${name}`
+        : `Library: ${moved} clippings moved to ${name}`
     );
     if (paths.length === 0) return;
     this.history.push({
@@ -7017,8 +7578,8 @@ export class GokoView extends ItemView {
     if (blocked.length > 0) {
       new Notice(
         blocked.length === 1
-          ? `Goko: ${target} already has a folder called ${blocked[0]}`
-          : `Goko: ${target} already has folders called ${blocked.join(", ")}`
+          ? `Library: ${target} already has a folder called ${blocked[0]}`
+          : `Library: ${target} already has folders called ${blocked.join(", ")}`
       );
     }
     if (moved.length === 0) return;
@@ -7071,8 +7632,8 @@ export class GokoView extends ItemView {
     this.grid?.clearSelection();
     new Notice(
       moved.length === 1
-        ? `Goko: ${moved[0].name} moved to ${target}`
-        : `Goko: ${moved.length} folders moved to ${target}`
+        ? `Library: ${moved[0].name} moved to ${target}`
+        : `Library: ${moved.length} folders moved to ${target}`
     );
 
     this.history.push({
@@ -7276,18 +7837,18 @@ export class GokoView extends ItemView {
   private async undo(): Promise<void> {
     try {
       const label = await this.history.undo();
-      if (label) new Notice(`Goko: undid ${label}`);
+      if (label) new Notice(`Library: undid ${label}`);
     } catch (error) {
-      new Notice(`Goko: could not undo (${String(error)})`);
+      new Notice(`Library: could not undo (${String(error)})`);
     }
   }
 
   private async redo(): Promise<void> {
     try {
       const label = await this.history.redo();
-      if (label) new Notice(`Goko: redid ${label}`);
+      if (label) new Notice(`Library: redid ${label}`);
     } catch (error) {
-      new Notice(`Goko: could not redo (${String(error)})`);
+      new Notice(`Library: could not redo (${String(error)})`);
     }
   }
 
@@ -7695,7 +8256,7 @@ export class GokoView extends ItemView {
       promotionRefusal(folder, settings.grids, settings.homeGridName) ??
       ((await this.plugin.placement.isFree(name)) ? null : `there is already a folder called ${name} beside the categories`);
     if (refusal) {
-      new Notice(`Goko: ${refusal}`);
+      new Notice(`Library: ${refusal}`);
       return;
     }
 
@@ -7775,7 +8336,7 @@ export class GokoView extends ItemView {
       demotionRefusal(grid, target, settings.folders) ??
       ((await this.plugin.placement.isFree(into, name)) ? null : `${into} already has a folder called ${name}`);
     if (refusal) {
-      new Notice(`Goko: ${refusal}`);
+      new Notice(`Library: ${refusal}`);
       return;
     }
 
@@ -7822,7 +8383,7 @@ export class GokoView extends ItemView {
       this.enterFolder(name);
     }
     this.refresh();
-    new Notice(`Goko: ${name} is a folder on ${into} now`);
+    new Notice(`Library: ${name} is a folder on ${into} now`);
     if (!record) return;
     this.history.push({
       label: `Make ${name} a folder`,

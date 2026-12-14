@@ -9550,3 +9550,379 @@ input.hub-bf-val-input:focus {
     text-align: left;
   }
 }
+
+
+/* ── Empty state action buttons & Inspector quote header actions ── */
+
+.hub-empty-actions {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 12px;
+  flex-wrap: wrap;
+}
+
+.hub-quotes-head-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+/* ── Bases Filter footer actions & inline Save view form ── */
+
+.hub-bf-foot-left {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+
+.hub-bf-save-view {
+  display: none;
+}
+
+.hub-bf-save-view.is-visible {
+  display: inline-flex;
+}
+
+.hub-bf-save-form {
+  display: none;
+  align-items: center;
+  gap: 6px;
+  padding-top: 2px;
+}
+
+.hub-bf-save-form.is-open {
+  display: flex;
+}
+
+.hub-bf-save-input {
+  flex: 1;
+}
+
+.hub-bf-save-commit {
+  height: 28px;
+  padding: 0 12px;
+  font-size: 12.5px;
+  flex-shrink: 0;
+}
+
+/* ── Bulk Tag Modal ── */
+
+.hub-bulk-tag-modal .modal-content {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.hub-bt-input-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.hub-bt-input {
+  flex: 1;
+  min-width: 0;
+}
+
+.hub-bt-add-btn {
+  flex-shrink: 0;
+}
+
+.hub-bt-chips,
+.hub-bt-suggest {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.hub-bt-chips:empty,
+.hub-bt-suggest:empty {
+  display: none;
+}
+
+.hub-bt-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 24px;
+  padding: 0 6px 0 9px;
+  border-radius: 12px;
+  border: 1px solid var(--background-modifier-border);
+  background: var(--background-secondary);
+  font-size: 12px;
+  color: var(--text-normal);
+}
+
+.hub-bt-chip.is-added {
+  border-color: var(--interactive-accent);
+  background: color-mix(in srgb, var(--interactive-accent) 14%, var(--background-primary));
+}
+
+.hub-bt-chip.is-removed {
+  opacity: 0.5;
+  text-decoration: line-through;
+}
+
+.hub-bt-chip-count {
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+.hub-bt-chip-x {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+  box-shadow: none;
+}
+
+.hub-bt-chip-x:hover {
+  background: var(--background-modifier-hover);
+  color: var(--text-normal);
+}
+
+.hub-bt-chip-x svg {
+  width: 11px;
+  height: 11px;
+}
+
+.hub-bt-suggest-pill {
+  height: 24px;
+  padding: 0 9px;
+  border-radius: 12px;
+  border: 1px solid var(--background-modifier-border);
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 12px;
+  cursor: pointer;
+  box-shadow: none;
+}
+
+.hub-bt-suggest-pill:hover {
+  background: var(--background-modifier-hover);
+  color: var(--text-normal);
+}
+
+.hub-bt-foot {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+/* ── Tag Manager Modal ── */
+
+.hub-tag-mgr-modal .modal-content {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.hub-tm-top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.hub-tm-search {
+  flex: 1;
+  min-width: 0;
+}
+
+.hub-tm-sort-btn {
+  flex-shrink: 0;
+  font-size: 12px;
+}
+
+.hub-tm-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-height: 360px;
+  overflow-y: auto;
+}
+
+.hub-tm-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  padding: 2px 4px;
+  border-radius: var(--radius-s);
+}
+
+.hub-tm-row:hover {
+  background: var(--background-modifier-hover);
+}
+
+.hub-tm-pick {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  height: 28px;
+  padding: 0 6px;
+  border: 0;
+  background: transparent;
+  color: var(--text-normal);
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+  box-shadow: none;
+}
+
+.hub-tm-hash {
+  color: var(--text-faint);
+}
+
+.hub-tm-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.hub-tm-count {
+  font-size: 12px;
+  color: var(--text-muted);
+  margin-left: 6px;
+}
+
+.hub-tm-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  opacity: 0;
+  transition: opacity 100ms ease;
+}
+
+.hub-tm-row:hover .hub-tm-actions,
+.hub-tm-row:focus-within .hub-tm-actions {
+  opacity: 1;
+}
+
+.hub-tm-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-s);
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+  box-shadow: none;
+}
+
+.hub-tm-icon-btn:hover {
+  background: var(--background-primary);
+  color: var(--text-normal);
+}
+
+.hub-tm-icon-btn.is-danger:hover {
+  color: var(--text-error);
+}
+
+.hub-tm-icon-btn svg {
+  width: 14px;
+  height: 14px;
+}
+
+.hub-tm-rename-input {
+  flex: 1;
+  min-width: 0;
+  height: 28px;
+}
+
+.hub-tm-inline-btn {
+  height: 28px;
+  font-size: 12px;
+  flex-shrink: 0;
+}
+
+.hub-tm-empty {
+  padding: 18px 8px;
+  text-align: center;
+  font-size: 13px;
+  color: var(--text-muted);
+}
+
+/* ── Bulk Import / Export Modals ── */
+
+.hub-io-modal .modal-content {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.hub-io-file-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.hub-io-file-hidden {
+  display: none;
+}
+
+.hub-io-summary {
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.hub-io-textarea {
+  width: 100%;
+  min-height: 120px;
+  padding: 8px 10px;
+  border-radius: var(--radius-s);
+  border: 1px solid var(--background-modifier-border);
+  background: var(--background-secondary);
+  color: var(--text-normal);
+  font-family: var(--font-monospace);
+  font-size: 12px;
+  line-height: 1.45;
+  resize: vertical;
+}
+
+.hub-io-textarea:focus {
+  border-color: var(--interactive-accent);
+  background: var(--background-primary);
+}
+
+/* ── Quick-open Fuzzy Modal rows ── */
+
+.hub-qo-row {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.hub-qo-title {
+  font-size: 13.5px;
+  color: var(--text-normal);
+}
+
+.hub-qo-sub {
+  font-size: 11.5px;
+  color: var(--text-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

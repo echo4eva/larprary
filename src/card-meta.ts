@@ -1,5 +1,6 @@
-import { Menu, setIcon } from "obsidian";
+import { Menu, Notice, setIcon } from "obsidian";
 import { formatAnnotationTime } from "./core/annotations";
+import { formatItemAnnotationsMarkdown } from "./core/export-annotations";
 import { facetLabel } from "./core/filter";
 import type { NoteEntry } from "./core/notes";
 import { QUOTE_COLORS, quoteColorCssVar, quoteColorLabel } from "./core/quotes";
@@ -536,8 +537,28 @@ function quotesField(host: HTMLElement, model: TileModel, writes: MetaWrites): v
   const head = block.createDiv({ cls: "hub-quotes-head" });
   head.createDiv({ cls: "goko-detail-label", text: `Quotes (${entries.length})` });
 
+  const headActions = head.createDiv({ cls: "hub-quotes-head-actions" });
+  const copyAllBtn = headActions.createEl("button", {
+    cls: "hub-quotes-add-btn",
+    text: "Copy all",
+    attr: { type: "button", title: "Copy all quotes & notes as Markdown" },
+  });
+  copyAllBtn.onclick = () => {
+    const notes: NoteEntry[] =
+      model.record.itemNoteEntries ?? (model.record.itemNotes ?? []).map((text) => ({ text }));
+    const md = formatItemAnnotationsMarkdown({
+      title: model.record.title || "Untitled",
+      source: model.record.source,
+      quotes: entries,
+      notes,
+    });
+    void navigator.clipboard.writeText(md).then(() => {
+      new Notice("Library: copied quotes & notes as Markdown");
+    });
+  };
+
   if (writes.onAddQuote) {
-    const addBtn = head.createEl("button", {
+    const addBtn = headActions.createEl("button", {
       cls: "hub-quotes-add-btn",
       text: "+ Add",
       attr: { type: "button" },

@@ -1,4 +1,4 @@
-import { Menu, Platform, setIcon } from "obsidian";
+import { Menu, Notice, Platform, TFile, setIcon } from "obsidian";
 import type { App, View, WorkspaceLeaf } from "obsidian";
 import { CategoryModal } from "./category-modal";
 import {
@@ -8,6 +8,7 @@ import {
   formatAnnotationTime,
 } from "./core/annotations";
 import type { AnnotationFilter, AnnotationOrder } from "./core/annotations";
+import { formatItemAnnotationsMarkdown } from "./core/export-annotations";
 import { canonicalLinkKey } from "./core/note-links";
 import type { NoteEntry } from "./core/notes";
 import { validatePathName } from "./core/placement";
@@ -172,8 +173,7 @@ export class WebViewerCategoryBar {
     const quoteBtn = doc.createElement("button");
     quoteBtn.type = "button";
     quoteBtn.className = "hub-wv-action-btn hub-wv-quote-btn is-hidden";
-    quoteBtn.setAttribute("aria-label", "Save selected text as quote, or toggle Quotes sidebar");
-    quoteBtn.setAttribute("title", "Save selected text as quote, or toggle Quotes sidebar");
+    quoteBtn.setAttribute("title", "Save selected text as quote, or toggle Notes sidebar");
     const quoteIconEl = quoteBtn.createSpan({ cls: "hub-wv-quote-icon" });
     setIcon(quoteIconEl, "quote");
     const quoteCountEl = quoteBtn.createSpan({ cls: "hub-wv-quote-count" });
@@ -182,7 +182,6 @@ export class WebViewerCategoryBar {
     const doneBtn = doc.createElement("button");
     doneBtn.type = "button";
     doneBtn.className = "hub-wv-action-btn is-hidden";
-    doneBtn.setAttribute("aria-label", "Mark as done");
     doneBtn.setAttribute("title", "Mark as done");
     setIcon(doneBtn, "check");
     bar.appendChild(doneBtn);
@@ -514,7 +513,6 @@ export class WebViewerCategoryBar {
     tab.button.disabled = tab.busy;
     tab.button.toggleClass("is-saved", view.saved);
     tab.button.toggleClass("is-busy", tab.busy);
-    tab.button.setAttribute("aria-label", view.tooltip);
     tab.button.setAttribute("title", view.tooltip);
 
     tab.iconEl.empty();
@@ -531,13 +529,11 @@ export class WebViewerCategoryBar {
       totalCount > 0
         ? `${entries.length} ${entries.length === 1 ? "quote" : "quotes"}, ${noteEntries.length} ${noteEntries.length === 1 ? "note" : "notes"} · Click to ${tab.sidebarOpen ? "close" : "open"} sidebar`
         : "Highlight text on the page, or click to open Notes sidebar";
-    tab.quoteBtn.setAttribute("aria-label", quoteTip);
     tab.quoteBtn.setAttribute("title", quoteTip);
 
     tab.doneBtn.toggleClass("is-hidden", !showActions || !this.handlers.onToggleDoneForUrl);
     tab.doneBtn.toggleClass("is-done", isDone);
     const doneLabel = isDone ? "Completed · click to mark reading" : "Mark as done";
-    tab.doneBtn.setAttribute("aria-label", doneLabel);
     tab.doneBtn.setAttribute("title", doneLabel);
 
     if (showActions && tab.sidebarOpen) {
@@ -815,7 +811,42 @@ export class WebViewerCategoryBar {
 
     const headRight = head.createDiv({ cls: "hub-wv-head-actions" });
 
+    const record = this.findRecordForUrl(url);
+    if (record) {
+      const openNoteBtn = headRight.createEl("button", {
+        cls: "hub-wv-quotes-close",
+        attr: { type: "button", title: "Open clipping note in Obsidian" },
+      });
+      setIcon(openNoteBtn, "file-text");
+      openNoteBtn.onclick = (e) => {
+        e.stopPropagation();
+        const file = this.app.vault.getAbstractFileByPath(record.path);
+        if (file instanceof TFile) {
+          void this.app.workspace.getLeaf("tab").openFile(file);
+        }
+      };
+    }
+
     if (total > 0) {
+      const copyAllBtn = headRight.createEl("button", {
+        cls: "hub-wv-quotes-close",
+        attr: { type: "button", title: "Copy all quotes & notes as Markdown" },
+      });
+      setIcon(copyAllBtn, "clipboard-copy");
+      copyAllBtn.onclick = (e) => {
+        e.stopPropagation();
+        const md = formatItemAnnotationsMarkdown({
+          title: record?.title || url,
+          source: record?.source || url,
+          quotes: entries,
+          notes: noteEntries,
+          style: this.handlers.getSettings().annotationExportStyle ?? "blockquote",
+        });
+        void navigator.clipboard.writeText(md).then(() => {
+          new Notice("Library: copied quotes & notes as Markdown");
+        });
+      };
+
       const searchBtn = headRight.createEl("button", {
         cls: `hub-wv-quotes-close${tab.searchOpen || tab.quoteQuery ? " is-active" : ""}`,
         attr: {
@@ -1539,5 +1570,84 @@ export class WebViewerCategoryBar {
       tab.busy = false;
       if (this.tabs.has(tab.view)) this.paintButton(tab);
     }
+  }
+
+  private getActiveTab(): AttachedTab | null {
+    const active = this.app.workspace.getMostRecentLeaf()?.view;
+    if (active && this.tabs.has(active)) return this.tabs.get(active) ?? null;
+    for (const tab of this.tabs.values()) {
+      if (tab.view.containerEl.isShown()) return tab;
+    }
+    return null;
+  }
+
+  /** True when an Obsidian Web Viewer tab is currently active and attachable. */
+  hasActiveWebViewer(): boolean {
+    return this.getActiveTab() !== null;
+  }
+
+  /** Clips (or opens category picker for) the currently active Web Viewer page. */
+  async clipActivePage(): Promise<boolean> {
+    const tab = this.getActiveTab();
+    if (!tab) return false;
+    const url = this.currentUrl(tab) || tab.lastUrl;
+    if (!url || !isCategorizableUrl(url)) {
+      new Notice("Library: this page cannot be clipped");
+      return false;
+    }
+    const settings = this.handlers.getSettings();
+    await this.assign(tab, url, settings.homeGridName, "");
+    return true;
+  }
+
+  /** Saves the current text selection in the active Web Viewer as a highlight. */
+  async highlightActiveSelection(): Promise<boolean> {
+    const tab = this.getActiveTab();
+    if (!tab) return false;
+    await this.handleSaveSelectionOnly(tab);
+    return true;
+  }
+
+  /** Toggles the Notes & Quotes sidebar in the active Web Viewer tab. */
+  toggleActiveSidebar(): boolean {
+    const tab = this.getActiveTab();
+    if (!tab) return false;
+    const url = this.currentUrl(tab) || tab.lastUrl;
+    if (!url || !this.findRecordForUrl(url)) {
+      new Notice("Library: clip this page first to open its Notes sidebar");
+      return false;
+    }
+    tab.sidebarOpen = !tab.sidebarOpen;
+    tab.lastPaintKey = "";
+    this.paintButton(tab);
+    return true;
+  }
+
+  /** Copies all quotes and notes from the active Web Viewer page as Markdown. */
+  async copyActiveAnnotations(): Promise<boolean> {
+    const tab = this.getActiveTab();
+    if (!tab) return false;
+    const url = this.currentUrl(tab) || tab.lastUrl;
+    const record = url ? this.findRecordForUrl(url) : null;
+    if (!record) {
+      new Notice("Library: this page is not in your Library yet");
+      return false;
+    }
+    const quotes = record.quoteEntries ?? (record.quotes ?? []).map((text) => ({ text }));
+    const notes = record.itemNoteEntries ?? (record.itemNotes ?? []).map((text) => ({ text }));
+    if (quotes.length === 0 && notes.length === 0) {
+      new Notice("Library: no quotes or notes saved on this page yet");
+      return false;
+    }
+    const md = formatItemAnnotationsMarkdown({
+      title: record.title || url,
+      source: record.source || url,
+      quotes,
+      notes,
+      style: this.handlers.getSettings().annotationExportStyle ?? "blockquote",
+    });
+    await navigator.clipboard.writeText(md);
+    new Notice("Library: copied quotes & notes as Markdown");
+    return true;
   }
 }

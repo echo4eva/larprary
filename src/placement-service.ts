@@ -10,7 +10,7 @@ import {
 } from "./core/placement";
 import type { FolderTree } from "./core/placement";
 import type { GokoSettings } from "./core/settings";
-import { isAutoReferenceDestination } from "./core/spaces";
+import { defaultTagsForDestination, isAutoReferenceDestination } from "./core/spaces";
 
 /**
  * The one door through which a clipping changes where it is filed.
@@ -85,15 +85,42 @@ export class PlacementService {
       s.folders,
       s.homeGridName
     );
-    if (this.byFolders) return this.moveFiles(paths, placement, autoRef);
-    return { moved: await this.writeKeys(paths, placement, autoRef), paths: [...paths] };
+    const defaultTags = defaultTagsForDestination(
+      grid,
+      folder,
+      s.grids,
+      s.folders,
+      s.homeGridName
+    );
+    if (this.byFolders) return this.moveFiles(paths, placement, autoRef, defaultTags);
+    return { moved: await this.writeKeys(paths, placement, autoRef, defaultTags), paths: [...paths] };
+  }
+
+  private mergeDefaultTags(fm: Record<string, unknown>, tags: readonly string[]): void {
+    if (tags.length === 0) return;
+    const existing: string[] = Array.isArray(fm.tags)
+      ? fm.tags.map((t) => String(t).trim()).filter(Boolean)
+      : typeof fm.tags === "string" && fm.tags.trim()
+        ? [fm.tags.trim()]
+        : [];
+    const seen = new Set(existing.map((t) => t.replace(/^#+/, "").toLowerCase()));
+    const next = [...existing];
+    for (const t of tags) {
+      const key = t.replace(/^#+/, "").toLowerCase();
+      if (!seen.has(key)) {
+        seen.add(key);
+        next.push(t);
+      }
+    }
+    fm.tags = next;
   }
 
   /** Folder mode: the note travels. Obsidian rewrites the links into it. */
   private async moveFiles(
     paths: readonly string[],
     placement: Placement,
-    autoRef: boolean
+    autoRef: boolean,
+    defaultTags: readonly string[]
   ): Promise<MoveResult> {
     const root = this.root();
     await this.ensureFolder(folderForPlacement(root, placement));
@@ -111,17 +138,20 @@ export class PlacementService {
       try {
         await this.app.fileManager.renameFile(file, free);
         now[now.length - 1] = free;
-        if (autoRef) {
+        if (autoRef || defaultTags.length > 0) {
           await this.app.fileManager
             .processFrontMatter(file, (fm: Record<string, unknown>) => {
-              fm.status = "reference";
-              fm.progress = 0;
+              if (autoRef) {
+                fm.status = "reference";
+                fm.progress = 0;
+              }
+              this.mergeDefaultTags(fm, defaultTags);
             })
             .catch(() => {});
         }
         moved++;
       } catch (error) {
-        new Notice(`Goko: could not move ${file.name} (${String(error)})`);
+        new Notice(`Library: could not move ${file.name} (${String(error)})`);
       }
     }
     return { moved, paths: now };
@@ -140,7 +170,8 @@ export class PlacementService {
   private async writeKeys(
     paths: readonly string[],
     placement: Placement,
-    autoRef: boolean
+    autoRef: boolean,
+    defaultTags: readonly string[]
   ): Promise<number> {
     let written = 0;
     for (const path of paths) {
@@ -159,10 +190,11 @@ export class PlacementService {
             fm.status = "reference";
             fm.progress = 0;
           }
+          this.mergeDefaultTags(fm, defaultTags);
         });
         written++;
       } catch (error) {
-        new Notice(`Goko: could not move ${path} (${String(error)})`);
+        new Notice(`Library: could not move ${path} (${String(error)})`);
       }
     }
     return written;

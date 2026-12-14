@@ -1,3 +1,5 @@
+import type { SavedBasesView } from "./bases-filter";
+import type { AnnotationExportStyle } from "./export-annotations";
 import type { DensityStage } from "./density";
 import type { GridLook, LookScope } from "./look";
 import type { FolderSpace } from "./folders";
@@ -276,6 +278,10 @@ export interface GokoSettings {
   archivedNoteLinks: string[];
   /** Persisted EPUB reader font size in pixels. */
   epubFontSize: number;
+  /** Saved Bases-style filter views pinned in the left rail (hidden when empty). */
+  savedFilters: SavedBasesView[];
+  /** Preferred Markdown formatting when copying or exporting quotes ("blockquote" or "callout"). */
+  annotationExportStyle: AnnotationExportStyle;
 }
 
 export const DEFAULT_SETTINGS: GokoSettings = {
@@ -338,6 +344,8 @@ export const DEFAULT_SETTINGS: GokoSettings = {
   wallShowCategory: false,
   archivedNoteLinks: [],
   epubFontSize: 17,
+  savedFilters: [],
+  annotationExportStyle: "blockquote",
 };
 
 /**

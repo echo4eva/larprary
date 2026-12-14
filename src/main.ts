@@ -44,6 +44,9 @@ import { VisionService } from "./vision-service";
 import { ArrivalCheck } from "./arrival-check";
 import { NotificationCenter } from "./notifications";
 import { ClippingIndex } from "./index-store";
+import { QuickOpenClippingModal } from "./quick-open-modal";
+import { openHubItem } from "./reader-router";
+import { tilesForRecord } from "./core/tile";
 import { GokoSettings, DEFAULT_SETTINGS, LEGACY_KEY_SECRET } from "./core/settings";
 import { GUIDE_PATH, guideMarkdown, guideOwed, guideStep } from "./core/guide";
 import { isStage } from "./core/density";
@@ -181,7 +184,7 @@ export default class GokoPlugin extends Plugin {
    * opened, so running it again costs a read of each note and nothing more.
    */
   async readEveryPdf(): Promise<void> {
-    new Notice("Goko: reading PDFs\u2026");
+    new Notice("Library: reading PDFs\u2026");
     new Notice(pdfReadReport(await this.capture.readEveryPdf()));
   }
 
@@ -379,8 +382,8 @@ export default class GokoPlugin extends Plugin {
         // empty means nothing arrived, %3A soup means over-encoding.
         new Notice(
           raw
-            ? `Goko: no link in the shared text (got "${raw.slice(0, 80)}")`
-            : "Goko: the share arrived empty"
+            ? `Library: no link in the shared text (got "${raw.slice(0, 80)}")`
+            : "Library: the share arrived empty"
         );
         return;
       }
@@ -435,11 +438,119 @@ export default class GokoPlugin extends Plugin {
     // everything else.
     this.addCommand({
       id: "open-search",
-      name: "Search this grid",
+      name: "Search Library",
       checkCallback: (checking: boolean) => {
         const view = this.app.workspace.getActiveViewOfType(GokoView);
         if (!view) return false;
         if (!checking) view.togglePalette();
+        return true;
+      },
+    });
+
+    this.addCommand({
+      id: "quick-open",
+      name: "Quick-open Library item",
+      callback: () => {
+        const records = this.index.records();
+        if (records.length === 0) {
+          new Notice("Library: no items saved yet");
+          return;
+        }
+        new QuickOpenClippingModal(this.app, records, (rec, external) => {
+          const leaf = this.app.workspace.getLeavesOfType(VIEW_TYPE_GRID)[0];
+          const view = leaf?.view instanceof GokoView ? leaf.view : null;
+          if (view) {
+            view.openRecordDirectly(rec, external);
+          } else {
+            const model = tilesForRecord(rec, this.archiver.cache)[0];
+            if (model) {
+              void openHubItem(this.app, model, this.archiver.cache, {
+                preferWebViewer: !external && this.settings.openWebInViewer,
+                externalBrowser: external,
+                readerModeDomains: this.settings.readerModeDomains ?? [],
+              });
+            }
+          }
+        }).open();
+      },
+    });
+
+    this.addCommand({
+      id: "open-filter",
+      name: "Open Library filter",
+      checkCallback: (checking: boolean) => {
+        const view = this.app.workspace.getActiveViewOfType(GokoView);
+        if (!view) return false;
+        if (!checking) view.openBasesFilter();
+        return true;
+      },
+    });
+
+    this.addCommand({
+      id: "manage-tags",
+      name: "Manage Library tags",
+      callback: () => {
+        void this.activateView().then((view) => view?.openTagManager());
+      },
+    });
+
+    this.addCommand({
+      id: "bulk-import",
+      name: "Import URLs or bookmarks",
+      callback: () => {
+        void this.activateView().then((view) => view?.openBulkImport());
+      },
+    });
+
+    this.addCommand({
+      id: "bulk-export",
+      name: "Export Library",
+      callback: () => {
+        void this.activateView().then((view) => view?.openBulkExport());
+      },
+    });
+
+    this.addCommand({
+      id: "webviewer-clip-page",
+      name: "Clip current Web Viewer page",
+      checkCallback: (checking: boolean) => {
+        if (!this.webViewerCategoryBar?.hasActiveWebViewer()) return false;
+        if (!checking) void this.webViewerCategoryBar.clipActivePage();
+        return true;
+      },
+    });
+
+    this.addCommand({
+      id: "webviewer-highlight-selection",
+      name: "Highlight selection in Web Viewer",
+      checkCallback: (checking: boolean) => {
+        if (!this.webViewerCategoryBar?.hasActiveWebViewer()) return false;
+        if (!checking) void this.webViewerCategoryBar.highlightActiveSelection();
+        return true;
+      },
+    });
+
+    this.addCommand({
+      id: "webviewer-toggle-sidebar",
+      name: "Toggle Web Viewer notes sidebar",
+      checkCallback: (checking: boolean) => {
+        if (!this.webViewerCategoryBar?.hasActiveWebViewer()) return false;
+        if (!checking) this.webViewerCategoryBar.toggleActiveSidebar();
+        return true;
+      },
+    });
+
+    this.addCommand({
+      id: "copy-annotations",
+      name: "Copy quotes & notes as Markdown",
+      checkCallback: (checking: boolean) => {
+        const view = this.app.workspace.getActiveViewOfType(GokoView);
+        const hasWv = this.webViewerCategoryBar?.hasActiveWebViewer() ?? false;
+        if (!view && !hasWv) return false;
+        if (!checking) {
+          if (view) void view.copySelectedAnnotations();
+          else void this.webViewerCategoryBar.copyActiveAnnotations();
+        }
         return true;
       },
     });
@@ -506,7 +617,7 @@ export default class GokoPlugin extends Plugin {
       name: "Rescan clippings folder",
       callback: () => {
         void this.index.rebuild().then(() => {
-          new Notice("Goko: clippings rescanned");
+          new Notice("Library: clippings rescanned");
         });
       },
     });
@@ -539,7 +650,7 @@ export default class GokoPlugin extends Plugin {
           filtered: state?.filtered ?? false,
         });
         await navigator.clipboard.writeText(report);
-        new Notice("Goko: diagnostics copied to the clipboard");
+        new Notice("Library: diagnostics copied to the clipboard");
       },
     });
 
@@ -708,7 +819,7 @@ export default class GokoPlugin extends Plugin {
         await this.app.fileManager.trashFile(still);
       } catch (error) {
         if (this.app.vault.getFileByPath(still.path)) {
-          new Notice(`Goko: could not remove ${still.name} (${String(error)})`);
+          new Notice(`Library: could not remove ${still.name} (${String(error)})`);
         }
       }
     }
@@ -744,7 +855,7 @@ export default class GokoPlugin extends Plugin {
         for (const key of stale) this.archiver.cache.delete(key);
         void this.archiver.saveCache();
       }
-      new Notice("Goko: no orphaned media to remove");
+      new Notice("Library: no orphaned media to remove");
       return;
     }
 
@@ -778,7 +889,7 @@ export default class GokoPlugin extends Plugin {
   async migratePlacement(): Promise<void> {
     const pending = this.placement.pendingMigration(this.index.records());
     if (pending.length === 0) {
-      new Notice("Goko: every clipping is already in its grid's folder");
+      new Notice("Library: every clipping is already in its grid's folder");
       return;
     }
 
@@ -794,7 +905,7 @@ export default class GokoPlugin extends Plugin {
     await this.syncRegistry();
     await this.index.rebuild();
     const notes = moved === 1 ? "1 clipping" : `${moved} clippings`;
-    new Notice(`Goko: moved ${notes} into their grid folders`);
+    new Notice(`Library: moved ${notes} into their grid folders`);
   }
 
   /**
@@ -817,7 +928,7 @@ export default class GokoPlugin extends Plugin {
 
   /** Lifted out of its command so the grid's palette can call it too. */
   archiveAllMedia(): void {
-    new Notice("Goko: downloading media…");
+    new Notice("Library: downloading media…");
     void this.archiver.archiveEverything().then((r) => this.archiver.notifyResult(r));
   }
 
@@ -893,7 +1004,7 @@ export default class GokoPlugin extends Plugin {
     if (!path) return false;
     const mime = mimeForPath(path);
     if (!mime) {
-      new Notice(`Goko: ${titleFromPath(path)} is not a picture or a video`);
+      new Notice(`Library: ${titleFromPath(path)} is not a picture or a video`);
       return true;
     }
 
@@ -902,7 +1013,7 @@ export default class GokoPlugin extends Plugin {
       const bytes = new Uint8Array(data.buffer, data.byteOffset, data.byteLength);
       await this.capture.captureMedia(new Blob([bytes], { type: mime }), titleFromPath(path));
     } catch (error) {
-      new Notice(`Goko: could not read ${titleFromPath(path)} (${String(error)})`);
+      new Notice(`Library: could not read ${titleFromPath(path)} (${String(error)})`);
     }
     return true;
   }
@@ -936,7 +1047,7 @@ export default class GokoPlugin extends Plugin {
       try {
         file = await this.app.vault.create(path, guideMarkdown(this.settings));
       } catch (error) {
-        new Notice(`Goko: could not write the guide (${String(error)})`);
+        new Notice(`Library: could not write the guide (${String(error)})`);
         return;
       }
     }
@@ -1537,7 +1648,7 @@ export default class GokoPlugin extends Plugin {
       }
       // Unreadable, or half-written by a sync still in flight. What this
       // device already has beats nothing, and the next save republishes it.
-      new Notice("Goko: could not read the shared grid configuration.");
+      new Notice("Library: could not read the shared grid configuration.");
       return;
     }
 

@@ -190,6 +190,14 @@ function readGrid(grid: GridSpace): GridSpace {
   if (typeof out.description !== "string" || !out.description.trim()) delete out.description;
   else out.description = out.description.trim().slice(0, MAX_GRID_DESCRIPTION);
   if (out.autoReference !== true) delete out.autoReference;
+  if (out.defaultViewMode !== "table" && out.defaultViewMode !== "wall") delete out.defaultViewMode;
+  if (Array.isArray(out.defaultTags)) {
+    const clean = out.defaultTags.filter((t): t is string => typeof t === "string" && t.trim().length > 0);
+    if (clean.length > 0) out.defaultTags = clean;
+    else delete out.defaultTags;
+  } else {
+    delete out.defaultTags;
+  }
   return out;
 }
 
@@ -210,6 +218,13 @@ function readFolder(value: unknown): FolderSpace | null {
   const out: FolderSpace = { name: folder.name, icon: folder.icon, grid: folder.grid, width };
   if (isGridColor(folder.color)) out.color = folder.color;
   if (folder.autoReference === true) out.autoReference = true;
+  if (folder.defaultViewMode === "table" || folder.defaultViewMode === "wall") {
+    out.defaultViewMode = folder.defaultViewMode;
+  }
+  if (Array.isArray(folder.defaultTags)) {
+    const clean = folder.defaultTags.filter((t): t is string => typeof t === "string" && t.trim().length > 0);
+    if (clean.length > 0) out.defaultTags = clean;
+  }
   return out;
 }
 

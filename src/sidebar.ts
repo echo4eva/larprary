@@ -40,6 +40,10 @@ export interface SidebarHandlers {
   onPickAll: () => void;
   /** Show external links scanned from daily and regular notes. */
   onPickFromNotes?: () => void;
+  /** Activate a saved Bases filter view in the left rail. */
+  onPickSavedView?: (id: string) => void;
+  /** Context menu for a saved Bases filter view (rename, edit, delete). */
+  onSavedViewMenu?: (id: string, x: number, y: number) => void;
   /** The grid's own menu, at the pointer: rename, icon, colour, delete. */
   onGridMenu: (grid: string, x: number, y: number) => void;
   /** A folder's own menu, at the pointer. */
@@ -75,6 +79,9 @@ export class Sidebar {
   private showingFromNotes = false;
   /** Count of unsaved external links discovered in daily and regular notes. */
   private fromNotesCount = 0;
+  /** Saved Bases filter views pinned in the sidebar (hidden when empty). */
+  private savedViews: Array<{ id: string; name: string; count: number }> = [];
+  private activeSavedViewId: string | null = null;
   /**
    * Whether a search is narrowing the wall. The counts are then counts of
    * matches, and a row with none is dimmed rather than dropped: it is still
@@ -292,10 +299,41 @@ export class Sidebar {
 
     // Views last: they are rules rather than places, and a rule is a thing
     // you consult rather than a thing you file into.
-    if (model.views.length > 0) {
+    if (model.views.length > 0 || this.savedViews.length > 0) {
       this.caption("Views");
       for (const view of model.views) this.row(view, {});
+      for (const saved of this.savedViews) this.savedViewRow(saved);
     }
+  }
+
+  /** Updates the saved Bases filter views shown in the rail. */
+  setSavedViews(
+    views: Array<{ id: string; name: string; count: number }>,
+    activeId: string | null
+  ): void {
+    this.savedViews = views;
+    this.activeSavedViewId = activeId;
+    if (this.model) this.render();
+  }
+
+  private savedViewRow(entry: { id: string; name: string; count: number }): void {
+    const row = this.list.createEl("button", { cls: "goko-sidebar-row is-saved-view" });
+    if (this.activeSavedViewId === entry.id && !this.showingFromNotes) {
+      row.addClass("is-on");
+    }
+    const glyph = row.createSpan({ cls: "goko-sidebar-glyph" });
+    setIcon(glyph, "funnel");
+    row.createSpan({ cls: "goko-sidebar-name", text: entry.name });
+    row.createSpan({ cls: "goko-sidebar-count", text: entry.count > 0 ? String(entry.count) : "" });
+    row.onclick = (event) => {
+      event.stopPropagation();
+      this.handlers.onPickSavedView?.(entry.id);
+    };
+    row.oncontextmenu = (event: MouseEvent) => {
+      event.preventDefault();
+      event.stopPropagation();
+      this.handlers.onSavedViewMenu?.(entry.id, event.clientX, event.clientY);
+    };
   }
 
   /**
@@ -350,7 +388,7 @@ export class Sidebar {
   /** Every clipping in the vault. Not a grid: nothing is filed into it. */
   private libraryRow(count: number): void {
     const row = this.list.createEl("button", { cls: "goko-sidebar-row is-system" });
-    if (this.showingAll && !this.showingFromNotes) row.addClass("is-on");
+    if (this.showingAll && !this.showingFromNotes && !this.activeSavedViewId) row.addClass("is-on");
     const glyph = row.createSpan({ cls: "goko-sidebar-glyph" });
     setIcon(glyph, "book-open");
     row.createSpan({ cls: "goko-sidebar-name", text: "Library" });
@@ -407,7 +445,14 @@ export class Sidebar {
     const name = entry.grid.name;
     const row = this.list.createEl("button", { cls: "goko-sidebar-row" });
     row.dataset.grid = name;
-    if (name === this.active && !this.activeFolder && !this.showingAll && !this.showingFromNotes) row.addClass("is-on");
+    if (
+      name === this.active &&
+      !this.activeFolder &&
+      !this.showingAll &&
+      !this.showingFromNotes &&
+      !this.activeSavedViewId
+    )
+      row.addClass("is-on");
     if (entry.smart) row.addClass("is-smart");
     if (options.home) row.addClass("is-system");
 

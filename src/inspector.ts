@@ -371,8 +371,7 @@ export class Inspector {
 
     const clear = head.createEl("button", { cls: "goko-inspector-icon" });
     setIcon(clear, "x");
-    attachTip(clear, "Clear selection");
-    clear.setAttribute("aria-label", "Clear selection");
+    clear.setAttribute("title", "Clear selection");
     clear.onclick = () => this.handlers.onClear();
   }
 

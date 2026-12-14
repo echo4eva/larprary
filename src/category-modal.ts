@@ -22,6 +22,8 @@ export class CategoryModal extends Modal {
   private selectedIcon: string;
   private selectedColor: GridColor | undefined;
   private autoReference: boolean;
+  private defaultViewMode: "table" | "wall" | "";
+  private defaultTagsValue: string;
   private iconQuery = "";
 
   constructor(app: App, private opts: CategoryModalOptions) {
@@ -30,6 +32,8 @@ export class CategoryModal extends Modal {
     this.selectedIcon = opts.existing?.icon || GRID_ICONS[0];
     this.selectedColor = opts.existing?.color;
     this.autoReference = Boolean(opts.existing?.autoReference);
+    this.defaultViewMode = opts.existing?.defaultViewMode ?? "";
+    this.defaultTagsValue = (opts.existing?.defaultTags ?? []).join(", ");
   }
 
   onOpen(): void {
@@ -96,7 +100,7 @@ export class CategoryModal extends Modal {
         for (const id of icons) {
           const btn = iconGrid.createEl("button", {
             cls: `hub-cat-icon-btn${id === this.selectedIcon ? " is-selected" : ""}`,
-            attr: { "aria-label": id.replace(/-/g, " "), title: id.replace(/-/g, " "), type: "button" },
+            attr: { title: id.replace(/-/g, " "), type: "button" },
           });
           setIcon(btn, id);
           if (id === this.selectedIcon && cssColor) {
@@ -128,7 +132,7 @@ export class CategoryModal extends Modal {
       // Default (no color) swatch
       const noneBtn = swatches.createEl("button", {
         cls: `hub-cat-color-btn is-none${!this.selectedColor ? " is-selected" : ""}`,
-        attr: { "aria-label": "Default color", title: "Default", type: "button" },
+        attr: { title: "Default", type: "button" },
       });
       setIcon(noneBtn, "ban");
       noneBtn.onclick = () => {
@@ -143,7 +147,7 @@ export class CategoryModal extends Modal {
         const label = color.charAt(0).toUpperCase() + color.slice(1);
         const btn = swatches.createEl("button", {
           cls: `hub-cat-color-btn${this.selectedColor === color ? " is-selected" : ""}`,
-          attr: { "aria-label": label, title: label, type: "button" },
+          attr: { title: label, type: "button" },
         });
         btn.style.backgroundColor = `var(--color-${color})`;
         btn.onclick = () => {
@@ -215,6 +219,14 @@ export class CategoryModal extends Modal {
       else delete base.color;
       if (this.autoReference) base.autoReference = true;
       else delete base.autoReference;
+      if (this.defaultViewMode) base.defaultViewMode = this.defaultViewMode;
+      else delete base.defaultViewMode;
+      const parsedTags = this.defaultTagsValue
+        .split(",")
+        .map((t) => t.trim().replace(/^#+/, ""))
+        .filter(Boolean);
+      if (parsedTags.length > 0) base.defaultTags = [...new Set(parsedTags)];
+      else delete base.defaultTags;
 
       this.close();
       void this.opts.onSubmit(base);
@@ -227,7 +239,7 @@ export class CategoryModal extends Modal {
       }
     };
 
-    // 4. Mark new items as Reference toggle
+    // 4. Category defaults (Reference toggle, default layout, auto-apply tags)
     new Setting(contentEl)
       .setClass("hub-cat-toggle-row")
       .setName("Mark new items as Reference")
@@ -235,6 +247,31 @@ export class CategoryModal extends Modal {
         toggle.setValue(this.autoReference).onChange((value) => {
           this.autoReference = value;
         });
+      });
+
+    new Setting(contentEl)
+      .setClass("hub-cat-toggle-row")
+      .setName("Default layout")
+      .addDropdown((dd) => {
+        dd.addOption("", "Inherit")
+          .addOption("table", "Table")
+          .addOption("wall", "Wall")
+          .setValue(this.defaultViewMode)
+          .onChange((val) => {
+            this.defaultViewMode = val === "table" || val === "wall" ? val : "";
+          });
+      });
+
+    new Setting(contentEl)
+      .setClass("hub-cat-toggle-row")
+      .setName("Auto-apply tags")
+      .addText((text) => {
+        text
+          .setPlaceholder("design, inspo")
+          .setValue(this.defaultTagsValue)
+          .onChange((val) => {
+            this.defaultTagsValue = val;
+          });
       });
 
     // 5. Native Obsidian footer buttons

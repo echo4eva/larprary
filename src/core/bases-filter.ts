@@ -42,6 +42,12 @@ export interface BasesFilterGroup {
   rules: BasesFilterRule[];
 }
 
+export interface SavedBasesView {
+  id: string;
+  name: string;
+  filter: BasesFilterGroup;
+}
+
 export const BASES_FIELD_DEFS: ReadonlyArray<{ id: BasesField; label: string }> = [
   { id: "tags", label: "Tags" },
   { id: "category", label: "Category" },
