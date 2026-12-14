@@ -549,8 +549,8 @@ export class WebViewerCategoryBar {
       const doc = tab.view.containerEl.doc;
       const win = tab.view.containerEl.win;
       const probe = doc.createElement("span");
-      probe.style.position = "absolute";
-      probe.style.visibility = "hidden";
+      probe.setCssProps({ position: "absolute" });
+      probe.setCssProps({ visibility: "hidden" });
       probe.style.color = cssVar;
       doc.body.appendChild(probe);
       const computed = win.getComputedStyle(probe).color;
@@ -692,7 +692,7 @@ export class WebViewerCategoryBar {
     const content = tab.view.containerEl.querySelector<HTMLElement>(".view-content");
     content?.removeClass("hub-wv-sidebar-rel");
     content?.removeClass("hub-wv-has-sidebar");
-    tab.sidebar.style.top = "";
+    tab.sidebar.setCssProps({ top: "" });
     if (tab.sidebar.isConnected) tab.sidebar.remove();
   }
 
@@ -974,7 +974,7 @@ export class WebViewerCategoryBar {
         attr: { rows: "2", placeholder: "Write a note…", "aria-label": "New note" },
       });
       const fitDraft = (): void => {
-        draft.style.height = "auto";
+        draft.setCssProps({ height: "auto" });
         draft.style.height = `${Math.max(48, Math.min(140, draft.scrollHeight))}px`;
       };
       draft.oninput = () => fitDraft();
@@ -1162,7 +1162,7 @@ export class WebViewerCategoryBar {
       let held = entry.note ?? "";
       area.value = held;
       const fit = (): void => {
-        area.style.height = "auto";
+        area.setCssProps({ height: "auto" });
         area.style.height = `${Math.max(22, area.scrollHeight)}px`;
       };
       fit();
@@ -1359,7 +1359,7 @@ export class WebViewerCategoryBar {
     let held = entry.text;
     area.value = held;
     const fit = (): void => {
-      area.style.height = "auto";
+      area.setCssProps({ height: "auto" });
       area.style.height = `${Math.max(22, area.scrollHeight)}px`;
     };
     fit();

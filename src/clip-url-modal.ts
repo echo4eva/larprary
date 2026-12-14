@@ -53,7 +53,7 @@ export class ClipUrlModal extends Modal {
     });
     inputEl.value = this.urlValue;
     inputEl.oninput = () => {
-      this.urlValue = inputEl!.value;
+      this.urlValue = inputEl.value;
     };
     inputEl.onkeydown = (e) => {
       if (e.key === "Enter") {

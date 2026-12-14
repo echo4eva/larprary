@@ -66,7 +66,7 @@ export class ReaderNotesSidebar {
     this.el = doc.createElement("aside");
     this.el.className = "hub-wv-quotes-sidebar hub-reader-notes-sidebar";
     this.el.style.width = `${this.sidebarWidth}px`;
-    this.el.style.display = "none";
+    this.el.setCssProps({ display: "none" });
 
     const resizeHandle = doc.createElement("div");
     resizeHandle.className = "hub-wv-resize-handle";
@@ -449,7 +449,7 @@ export class ReaderNotesSidebar {
       let held = entry.note ?? "";
       area.value = held;
       const fit = (): void => {
-        area.style.height = "auto";
+        area.setCssProps({ height: "auto" });
         area.style.height = `${Math.max(24, area.scrollHeight)}px`;
       };
       fit();
@@ -573,7 +573,7 @@ export class ReaderNotesSidebar {
     let held = entry.text;
     area.value = held;
     const fit = (): void => {
-      area.style.height = "auto";
+      area.setCssProps({ height: "auto" });
       area.style.height = `${Math.max(24, area.scrollHeight)}px`;
     };
     fit();
@@ -753,7 +753,7 @@ export class PdfNotesDock {
       actionsHost.prepend(btn);
 
       if (doc.defaultView?.getComputedStyle(contentHost).position === "static") {
-        contentHost.style.position = "relative";
+        contentHost.setCssProps({ position: "relative" });
       }
 
       const sidebar = new ReaderNotesSidebar({
