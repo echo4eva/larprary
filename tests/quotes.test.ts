@@ -112,7 +112,14 @@ Article body here.
       ring: "rgba(234, 179, 8, 0.82)",
     });
     const script = buildWebviewHighlightsScript([
-      { idx: 0, text: "Hello world", bg: "rgba(236, 72, 153, 0.28)", ring: "rgba(236, 72, 153, 0.82)" },
+      {
+        idx: 0,
+        text: "Hello world",
+        color: "accent",
+        note: "",
+        bg: "rgba(236, 72, 153, 0.28)",
+        ring: "rgba(236, 72, 153, 0.82)",
+      },
     ]);
     expect(script).toContain("mark.hub-hl");
     expect(script).toContain("Hello world");

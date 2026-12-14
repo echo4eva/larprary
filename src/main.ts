@@ -16,6 +16,12 @@ import { readArticle } from "./article";
 import { todayISO } from "./core/dates";
 import { splitFrontmatter } from "./core/scan";
 import {
+  appendNoteToMarkdown,
+  normalizeItemNote,
+  removeNoteFromMarkdown,
+  updateNoteInMarkdown,
+} from "./core/notes";
+import {
   appendQuoteToMarkdown,
   normalizeQuoteText,
   removeQuoteFromMarkdown,
@@ -279,6 +285,15 @@ export default class GokoPlugin extends Plugin {
       },
       onRemoveQuoteForUrl: async (url, index) => {
         await this.removeQuoteForUrl(url, index);
+      },
+      onAddNoteForUrl: async (url, note) => {
+        await this.addNoteForUrl(url, note);
+      },
+      onUpdateNoteForUrl: async (url, index, note) => {
+        await this.updateNoteForUrl(url, index, note);
+      },
+      onRemoveNoteForUrl: async (url, index) => {
+        await this.removeNoteForUrl(url, index);
       },
     });
     this.register(() => this.webViewerCategoryBar.dispose());
@@ -1287,6 +1302,73 @@ export default class GokoPlugin extends Plugin {
     const rec = this.findClippingByUrl(url);
     if (!rec) return false;
     return this.removeQuoteFromItem(rec.path, index);
+  }
+
+  /** Appends a standalone note card under `## Notes` in a clipping note by path. */
+  async addNoteToItem(id: string, rawNote: string): Promise<boolean> {
+    const clean = normalizeItemNote(rawNote);
+    if (!clean) return false;
+    const file = this.app.vault.getAbstractFileByPath(normalizePath(id));
+    if (!(file instanceof TFile)) return false;
+    const existing = await this.app.vault.read(file);
+    const updated = appendNoteToMarkdown(existing, clean);
+    await this.app.vault.modify(file, updated);
+    await this.index.handleModify(file);
+    for (const leaf of this.app.workspace.getLeavesOfType(VIEW_TYPE_GRID)) {
+      if (leaf.view instanceof GokoView) leaf.view.refresh({ immediate: true });
+    }
+    this.webViewerCategoryBar.refreshStates();
+    return true;
+  }
+
+  /** Updates a standalone note card under `## Notes` by index. */
+  async updateNoteOnItem(id: string, index: number, rawNote: string): Promise<boolean> {
+    const file = this.app.vault.getAbstractFileByPath(normalizePath(id));
+    if (!(file instanceof TFile)) return false;
+    const existing = await this.app.vault.read(file);
+    const updated = updateNoteInMarkdown(existing, index, rawNote);
+    if (updated === existing) return false;
+    await this.app.vault.modify(file, updated);
+    await this.index.handleModify(file);
+    for (const leaf of this.app.workspace.getLeavesOfType(VIEW_TYPE_GRID)) {
+      if (leaf.view instanceof GokoView) leaf.view.refresh({ immediate: true });
+    }
+    this.webViewerCategoryBar.refreshStates();
+    return true;
+  }
+
+  /** Removes a standalone note card under `## Notes` by index. */
+  async removeNoteFromItem(id: string, index: number): Promise<boolean> {
+    const file = this.app.vault.getAbstractFileByPath(normalizePath(id));
+    if (!(file instanceof TFile)) return false;
+    const existing = await this.app.vault.read(file);
+    const updated = removeNoteFromMarkdown(existing, index);
+    if (updated === existing) return false;
+    await this.app.vault.modify(file, updated);
+    await this.index.handleModify(file);
+    for (const leaf of this.app.workspace.getLeavesOfType(VIEW_TYPE_GRID)) {
+      if (leaf.view instanceof GokoView) leaf.view.refresh({ immediate: true });
+    }
+    this.webViewerCategoryBar.refreshStates();
+    return true;
+  }
+
+  async addNoteForUrl(url: string, rawNote: string): Promise<boolean> {
+    const rec = this.findClippingByUrl(url);
+    if (!rec) return false;
+    return this.addNoteToItem(rec.path, rawNote);
+  }
+
+  async updateNoteForUrl(url: string, index: number, rawNote: string): Promise<boolean> {
+    const rec = this.findClippingByUrl(url);
+    if (!rec) return false;
+    return this.updateNoteOnItem(rec.path, index, rawNote);
+  }
+
+  async removeNoteForUrl(url: string, index: number): Promise<boolean> {
+    const rec = this.findClippingByUrl(url);
+    if (!rec) return false;
+    return this.removeNoteFromItem(rec.path, index);
   }
 
   /**

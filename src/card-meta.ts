@@ -55,6 +55,12 @@ export interface MetaWrites {
   onUpdateQuote?: (id: string, index: number, patch: { color?: QuoteColor; note?: string }) => void;
   /** Removes a saved quote by index from `## Quotes`. */
   onRemoveQuote?: (id: string, index: number) => void;
+  /** Appends a standalone note card under `## Notes`. */
+  onAddItemNote?: (id: string, note: string) => void;
+  /** Updates a standalone note card under `## Notes` by index. */
+  onUpdateItemNote?: (id: string, index: number, note: string) => void;
+  /** Removes a standalone note card under `## Notes` by index. */
+  onRemoveItemNote?: (id: string, index: number) => void;
 }
 
 export interface MetaSource {
@@ -365,7 +371,144 @@ export function paintCardMeta(
   field(host, "Summary", (model.record.properties[SUMMARY_KEY] ?? []).join(" "));
 
   noteField(host, model, source, writes);
+  itemNotesField(host, model, writes);
   quotesField(host, model, writes);
+}
+
+/**
+ * Standalone multi-note cards stored under `## Notes` (synced with Web Viewer's Notes tab).
+ * Shows when there is 1+ note card, or offers a quiet "+ Add note" button right beside Note.
+ */
+function itemNotesField(host: HTMLElement, model: TileModel, writes: MetaWrites): void {
+  const notes = model.record.itemNotes ?? [];
+  if (notes.length === 0 && !writes.onAddItemNote) return;
+
+  const block = host.createDiv({ cls: "goko-detail-field goko-detail-item-notes" });
+  const head = block.createDiv({ cls: "hub-quotes-head" });
+  head.createDiv({
+    cls: "goko-detail-label",
+    text: notes.length > 0 ? `Notes (${notes.length})` : "Notes",
+  });
+
+  if (writes.onAddItemNote) {
+    const addBtn = head.createEl("button", {
+      cls: "hub-quotes-add-btn",
+      text: "+ Add",
+      attr: { type: "button" },
+    });
+    addBtn.onclick = () => {
+      if (block.querySelector(".hub-note-composer")) return;
+      const composer = block.createDiv({ cls: "hub-note-composer" });
+      const area = composer.createEl("textarea", {
+        cls: "goko-detail-note",
+        attr: { rows: "2", placeholder: "Write a note…" },
+      });
+      const fit = (): void => {
+        area.style.height = "auto";
+        area.style.height = `${Math.max(44, area.scrollHeight)}px`;
+      };
+      fit();
+      area.focus();
+      let settled = false;
+      const finish = (save: boolean): void => {
+        if (settled) return;
+        settled = true;
+        const next = area.value.replace(/\s+/g, " ").trim();
+        composer.remove();
+        if (save && next) writes.onAddItemNote?.(model.id, next);
+      };
+      area.oninput = () => fit();
+      area.onblur = () => finish(true);
+      area.onkeydown = (e: KeyboardEvent) => {
+        e.stopPropagation();
+        if (e.key === "Escape") {
+          e.preventDefault();
+          finish(false);
+        } else if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
+          e.preventDefault();
+          finish(true);
+        }
+      };
+    };
+  }
+
+  if (notes.length === 0) return;
+  const list = block.createDiv({ cls: "hub-item-notes-list" });
+  notes.forEach((text, idx) => {
+    const card = list.createDiv({ cls: "hub-item-note-card" });
+    const area = card.createEl("textarea", {
+      cls: "hub-item-note-input",
+      attr: { rows: "1", "aria-label": `Note ${idx + 1}` },
+    });
+    let held = text;
+    area.value = held;
+    const fit = (): void => {
+      area.style.height = "auto";
+      area.style.height = `${Math.max(22, area.scrollHeight)}px`;
+    };
+    fit();
+    window.requestAnimationFrame(() => {
+      if (area.isConnected) fit();
+    });
+    const commit = (save: boolean): void => {
+      const next = area.value.replace(/\s+/g, " ").trim();
+      if (!save) {
+        area.value = held;
+        fit();
+        return;
+      }
+      if (next === held) {
+        fit();
+        return;
+      }
+      held = next;
+      area.value = next;
+      fit();
+      writes.onUpdateItemNote?.(model.id, idx, next);
+    };
+    area.oninput = () => fit();
+    area.onblur = () => commit(true);
+    area.onkeydown = (e: KeyboardEvent) => {
+      e.stopPropagation();
+      if (e.key === "Escape") {
+        e.preventDefault();
+        commit(false);
+        area.blur();
+      } else if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
+        e.preventDefault();
+        commit(true);
+        area.blur();
+      }
+    };
+
+    const actions = card.createDiv({ cls: "hub-quote-actions" });
+    const copyBtn = actions.createEl("button", {
+      cls: "hub-quote-action-btn",
+      text: "Copy",
+      attr: { type: "button" },
+    });
+    copyBtn.onclick = (e) => {
+      e.stopPropagation();
+      void navigator.clipboard.writeText(held).then(() => {
+        copyBtn.setText("Copied");
+        window.setTimeout(() => {
+          if (copyBtn.isConnected) copyBtn.setText("Copy");
+        }, 1200);
+      });
+    };
+    if (writes.onRemoveItemNote) {
+      actions.createSpan({ cls: "hub-quote-dot", text: "·" });
+      const rmBtn = actions.createEl("button", {
+        cls: "hub-quote-action-btn is-remove",
+        text: "Remove",
+        attr: { type: "button" },
+      });
+      rmBtn.onclick = (e) => {
+        e.stopPropagation();
+        writes.onRemoveItemNote?.(model.id, idx);
+      };
+    }
+  });
 }
 
 /**

@@ -64,6 +64,12 @@ export interface InspectorHandlers {
   onUpdateQuote?: (id: string, index: number, patch: { color?: QuoteColor; note?: string }) => void;
   /** Remove a saved quote by index from `## Quotes`. */
   onRemoveQuote?: (id: string, index: number) => void;
+  /** Append a standalone note card under `## Notes`. */
+  onAddItemNote?: (id: string, note: string) => void;
+  /** Update a standalone note card under `## Notes` by index. */
+  onUpdateItemNote?: (id: string, index: number, note: string) => void;
+  /** Remove a standalone note card under `## Notes` by index. */
+  onRemoveItemNote?: (id: string, index: number) => void;
   /** Check whether a domain is opted into Web Viewer Reader Mode. */
   isReaderModeForDomain?: (domain: string) => boolean;
   /** Toggle Web Viewer Reader Mode opt-in for a domain. */
@@ -132,6 +138,7 @@ export class Inspector {
       once per card it sweeps over. */
   private frame = 0;
   private barObserver: ResizeObserver | null = null;
+  private pillObserver: ResizeObserver | null = null;
   private lastRenderKey = "";
 
   constructor(
@@ -221,6 +228,7 @@ export class Inspector {
       (r.quoteEntries ?? (r.quotes ?? []).map((text): QuoteEntry => ({ text })))
         .map((q) => `${q.text}\u0001${q.color ?? ""}\u0001${q.note ?? ""}`)
         .join("\u001e"),
+      (r.itemNotes ?? []).join("\u001e"),
       this.handlers.showDetailedProgress?.() ? "1" : "0",
     ].join("\u001f");
   }
@@ -310,6 +318,8 @@ export class Inspector {
     if (this.isEditing()) return;
     this.barObserver?.disconnect();
     this.barObserver = null;
+    this.pillObserver?.disconnect();
+    this.pillObserver = null;
     this.body.empty();
     if (this.models.length === 1) this.renderOne(this.models[0]);
   }
@@ -332,6 +342,9 @@ export class Inspector {
         onAddQuote: this.handlers.onAddQuote,
         onUpdateQuote: this.handlers.onUpdateQuote,
         onRemoveQuote: this.handlers.onRemoveQuote,
+        onAddItemNote: this.handlers.onAddItemNote,
+        onUpdateItemNote: this.handlers.onUpdateItemNote,
+        onRemoveItemNote: this.handlers.onRemoveItemNote,
       }
     );
 
@@ -693,20 +706,22 @@ export class Inspector {
     box.createDiv({ cls: "hub-inspector-section-label", text: "Status" });
 
     const pillRow = box.createDiv({ cls: "hub-inspector-pills" });
-    const choices: Array<{ id: ReadingStatus; label: string }> = [
+    const choices: Array<{ id: ReadingStatus; label: string; shortLabel?: string }> = [
       { id: "unread", label: "Unread" },
       { id: "reading", label: "Reading" },
       { id: "seen", label: "Seen" },
       { id: "done", label: "Done" },
-      { id: "reference", label: "Reference" },
+      { id: "reference", label: "Reference", shortLabel: "Ref." },
     ];
+    let refBtn: HTMLButtonElement | null = null;
     for (const c of choices) {
       const active = status === c.id;
       const btn = pillRow.createEl("button", {
         cls: `hub-inspector-pill${active ? " is-active" : ""}`,
         text: c.label,
-        attr: { "aria-pressed": String(active) },
+        attr: { "aria-pressed": String(active), title: c.label },
       });
+      if (c.id === "reference") refBtn = btn;
       btn.onclick = () => {
         // Clicking the active status pill deselects it back to no status.
         if (active) {
@@ -721,6 +736,21 @@ export class Inspector {
               : 0;
         this.handlers.onSetReading?.(model.id, c.id, nextPct);
       };
+    }
+
+    if (refBtn) {
+      const targetRef = refBtn;
+      const syncRefLabel = (): void => {
+        const available = pillRow.clientWidth || Math.max(0, this.width - 48);
+        // Five pills with full "Reference" need ~310px; below that shorten to "Ref." so all 5 stay on one row.
+        targetRef.setText(available < 312 ? "Ref." : "Reference");
+      };
+      syncRefLabel();
+      if (typeof ResizeObserver !== "undefined") {
+        this.pillObserver?.disconnect();
+        this.pillObserver = new ResizeObserver(syncRefLabel);
+        this.pillObserver.observe(pillRow);
+      }
     }
 
     if (hasProgressBar(status)) {
@@ -874,6 +904,8 @@ export class Inspector {
     this.soundOn = false;
     this.barObserver?.disconnect();
     this.barObserver = null;
+    this.pillObserver?.disconnect();
+    this.pillObserver = null;
     if (this.frame) window.cancelAnimationFrame(this.frame);
     this.frame = 0;
     this.root.remove();
