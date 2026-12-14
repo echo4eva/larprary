@@ -138,6 +138,8 @@ export class HubTableView {
   private virtualFrame = 0;
   private lastNoteLinksRef: NoteLinkEntry[] | null = null;
   private lastNoteStateSig = "";
+  private refitTableWidth: (() => void) | null = null;
+  private isDraggingCol = false;
 
   constructor(
     container: HTMLElement,
@@ -215,6 +217,9 @@ export class HubTableView {
       if (h > 0) container.style.setProperty("--hub-nav-h", `${h}px`);
       if (this.virtualState && this.scroller.clientHeight > 0) {
         this.syncVirtualSlice(false);
+      }
+      if (!this.isDraggingCol && this.scroller.clientWidth > 0) {
+        this.refitTableWidth?.();
       }
     };
     if (typeof ResizeObserver !== "undefined") {
@@ -1329,6 +1334,7 @@ export class HubTableView {
   private renderBody(): void {
     const prevScroll = this.scroller.scrollTop;
     this.virtualState = null;
+    this.refitTableWidth = null;
     this.scroller.empty();
     if (this.mode === "notes") {
       this.renderNoteLinksTable(prevScroll);
@@ -1424,20 +1430,87 @@ export class HubTableView {
     const colEls = new Map<TableColumnId, HTMLElement>();
     const thEls = new Map<TableColumnId, HTMLElement>();
     const checkColWidth = showCheckboxes ? 30 : 0;
-    const defaultColPx = (id: TableColumnId): number =>
-      id === "title" ? 360 : id === "note" ? 200 : id === "added" ? 96 : 140;
+    const colWeight = (id: TableColumnId): number =>
+      id === "title"
+        ? 44
+        : id === "note"
+          ? 22
+          : id === "source" || id === "tags"
+            ? 16
+            : id === "progress" || id === "category" || id === "author"
+              ? 14
+              : 10;
+    const colMinPx = (id: TableColumnId): number =>
+      id === "title" ? 160 : id === "note" ? 110 : id === "added" ? 76 : 90;
+    const totalWeight = cols.reduce((acc, c) => acc + colWeight(c.id), 0) || 100;
 
-    const applyTableWidth = (widths: Partial<Record<TableColumnId, number>>): void => {
-      let sum = checkColWidth;
+    const applyAutoWidths = (): void => {
+      table.removeClass("has-custom-widths");
+      table.style.width = "100%";
       for (const c of cols) {
-        const w = widths[c.id] ?? defaultColPx(c.id);
+        const pct = ((colWeight(c.id) / totalWeight) * 100).toFixed(2);
+        const cEl = colEls.get(c.id);
+        const hEl = thEls.get(c.id);
+        if (cEl) cEl.style.width = `${pct}%`;
+        if (hEl) hEl.style.width = `${pct}%`;
+      }
+    };
+
+    const applyTableWidth = (
+      widths: Partial<Record<TableColumnId, number>>,
+      fitToViewport = true,
+      anchorCol?: TableColumnId
+    ): void => {
+      const avail = Math.max(0, (this.scroller.clientWidth || this.root.clientWidth) - checkColWidth);
+      const resolved = new Map<TableColumnId, number>();
+      let sum = 0;
+      for (const c of cols) {
+        const fallback =
+          avail > 0
+            ? Math.max(colMinPx(c.id), Math.round((colWeight(c.id) / totalWeight) * avail))
+            : Math.max(colMinPx(c.id), colWeight(c.id) * 8);
+        const saved = widths[c.id];
+        const w = typeof saved === "number" && saved >= colMinPx(c.id) ? saved : fallback;
+        resolved.set(c.id, w);
         sum += w;
+      }
+
+      // Always fill the full screen cleanly when columns total less than viewport width,
+      // never leaving collapsed columns or empty dead space on the right.
+      if (avail > 0 && sum > 0 && sum < avail) {
+        const extra = avail - sum;
+        if (!fitToViewport && anchorCol && cols.length > 1) {
+          // While dragging narrower, keep the dragged column exact and give freed space to its neighbor.
+          const idx = cols.findIndex((c) => c.id === anchorCol);
+          const neighbor = cols[idx + 1] ?? cols[idx - 1];
+          if (neighbor) {
+            resolved.set(neighbor.id, (resolved.get(neighbor.id) ?? 0) + extra);
+            sum = avail;
+          }
+        } else if (fitToViewport) {
+          const scale = avail / sum;
+          let scaledSum = 0;
+          for (let i = 0; i < cols.length; i++) {
+            const c = cols[i];
+            const w =
+              i === cols.length - 1
+                ? Math.max(colMinPx(c.id), avail - scaledSum)
+                : Math.max(colMinPx(c.id), Math.round((resolved.get(c.id) ?? 0) * scale));
+            resolved.set(c.id, w);
+            scaledSum += w;
+          }
+          sum = scaledSum;
+        }
+      }
+
+      for (const c of cols) {
+        const w = resolved.get(c.id) ?? colMinPx(c.id);
         const cEl = colEls.get(c.id);
         const hEl = thEls.get(c.id);
         if (cEl) cEl.style.width = `${w}px`;
         if (hEl) hEl.style.width = `${w}px`;
       }
-      table.style.width = `${sum}px`;
+      table.style.width = `${checkColWidth + sum}px`;
     };
 
     let suppressSortUntil = 0;
@@ -1465,15 +1538,13 @@ export class HubTableView {
 
       const resizer = th.createSpan({
         cls: "hub-col-resizer",
-        attr: { title: "Drag to resize column (double-click to reset)" },
+        attr: { title: "Drag to resize column (double-click to reset widths)" },
       });
       resizer.onclick = (e) => e.stopPropagation();
       resizer.ondblclick = (e) => {
         e.stopPropagation();
         e.preventDefault();
-        const next = { ...this.handlers.getTableColumnWidths() };
-        delete next[col.id];
-        this.handlers.onSetTableColumnWidths(next);
+        this.handlers.onSetTableColumnWidths({});
         this.renderBody();
       };
       resizer.onpointerdown = (e: PointerEvent) => {
@@ -1482,24 +1553,29 @@ export class HubTableView {
         e.stopPropagation();
         const doc = this.root.doc;
         const startX = e.clientX;
-        const minW = col.id === "title" ? 100 : 64;
+        const minW = colMinPx(col.id);
         const maxW = col.id === "title" ? 1600 : 900;
 
-        // Snapshot every visible column's rendered pixel width so resizing one
-        // column only changes that column (exact Obsidian Bases feel).
+        // Snapshot every visible column's real rendered pixel width so resizing one
+        // column starts seamlessly from its on-screen size.
         const working: Partial<Record<TableColumnId, number>> = {
           ...this.handlers.getTableColumnWidths(),
         };
+        const availNow = Math.max(0, (this.scroller.clientWidth || this.root.clientWidth) - checkColWidth);
         for (const c of cols) {
           const el = thEls.get(c.id);
-          const measured = Math.round(el?.getBoundingClientRect().width ?? defaultColPx(c.id));
-          const cMin = c.id === "title" ? 100 : 64;
-          const w = working[c.id] ?? Math.max(cMin, measured);
+          const measured = Math.round(el?.getBoundingClientRect().width ?? 0);
+          const fallback =
+            availNow > 0
+              ? Math.round((colWeight(c.id) / totalWeight) * availNow)
+              : colMinPx(c.id);
+          const w = Math.max(colMinPx(c.id), measured > 0 ? measured : fallback);
           working[c.id] = w;
         }
         const startW = working[col.id] ?? minW;
+        this.isDraggingCol = true;
         table.addClass("has-custom-widths");
-        applyTableWidth(working);
+        applyTableWidth(working, false, col.id);
         resizer.addClass("is-resizing");
         doc.body.addClass("hub-col-resizing");
 
@@ -1507,7 +1583,7 @@ export class HubTableView {
         const onMove = (ev: PointerEvent): void => {
           latestW = Math.max(minW, Math.min(maxW, Math.round(startW + (ev.clientX - startX))));
           working[col.id] = latestW;
-          applyTableWidth(working);
+          applyTableWidth(working, false, col.id);
         };
         const onUp = (): void => {
           doc.removeEventListener("pointermove", onMove, true);
@@ -1515,9 +1591,17 @@ export class HubTableView {
           doc.removeEventListener("pointercancel", onUp, true);
           resizer.removeClass("is-resizing");
           doc.body.removeClass("hub-col-resizing");
+          this.isDraggingCol = false;
           suppressSortUntil = performance.now() + 200;
           working[col.id] = latestW;
+          // Persist the final screen-filled widths of visible columns
+          for (const c of cols) {
+            const hEl = thEls.get(c.id);
+            const finalW = Math.round(hEl?.getBoundingClientRect().width ?? 0);
+            if (finalW >= colMinPx(c.id)) working[c.id] = finalW;
+          }
           this.handlers.onSetTableColumnWidths(working);
+          this.refitTableWidth = () => applyTableWidth(this.handlers.getTableColumnWidths(), true);
         };
         doc.addEventListener("pointermove", onMove, true);
         doc.addEventListener("pointerup", onUp, true);
@@ -1526,7 +1610,10 @@ export class HubTableView {
     }
 
     if (hasCustomWidths) {
-      applyTableWidth(customWidths);
+      applyTableWidth(customWidths, true);
+      this.refitTableWidth = () => applyTableWidth(this.handlers.getTableColumnWidths(), true);
+    } else {
+      applyAutoWidths();
     }
 
     const tbody = table.createEl("tbody");
@@ -1962,20 +2049,71 @@ export class HubTableView {
     const colEls = new Map<NotesColId, HTMLElement>();
     const thEls = new Map<NotesColId, HTMLElement>();
     const checkColWidth = showCheckboxes ? 30 : 0;
-    const defaultNotesColPx = (id: NotesColId): number =>
-      id === "link" ? 420 : id === "source" ? 160 : 200;
+    const notesWeight = (id: NotesColId): number =>
+      id === "link" ? 56 : id === "source" ? 20 : 24;
+    const notesMinPx = (id: NotesColId): number =>
+      id === "link" ? 180 : 100;
 
-    const applyNotesTableWidth = (): void => {
-      let sum = checkColWidth;
+    const applyNotesAutoWidths = (): void => {
+      table.removeClass("has-custom-widths");
+      table.style.width = "100%";
       for (const c of noteCols) {
-        const w = this.notesColWidths[c.id] ?? defaultNotesColPx(c.id);
+        const pct = `${notesWeight(c.id)}%`;
+        const cEl = colEls.get(c.id);
+        const hEl = thEls.get(c.id);
+        if (cEl) cEl.style.width = pct;
+        if (hEl) hEl.style.width = pct;
+      }
+    };
+
+    const applyNotesTableWidth = (fitToViewport = true, anchorCol?: NotesColId): void => {
+      const avail = Math.max(0, (this.scroller.clientWidth || this.root.clientWidth) - checkColWidth);
+      const resolved = new Map<NotesColId, number>();
+      let sum = 0;
+      for (const c of noteCols) {
+        const fallback =
+          avail > 0
+            ? Math.max(notesMinPx(c.id), Math.round((notesWeight(c.id) / 100) * avail))
+            : Math.max(notesMinPx(c.id), notesWeight(c.id) * 8);
+        const saved = this.notesColWidths[c.id];
+        const w = typeof saved === "number" && saved >= notesMinPx(c.id) ? saved : fallback;
+        resolved.set(c.id, w);
         sum += w;
+      }
+
+      if (avail > 0 && sum > 0 && sum < avail) {
+        const extra = avail - sum;
+        if (!fitToViewport && anchorCol && noteCols.length > 1) {
+          const idx = noteCols.findIndex((c) => c.id === anchorCol);
+          const neighbor = noteCols[idx + 1] ?? noteCols[idx - 1];
+          if (neighbor) {
+            resolved.set(neighbor.id, (resolved.get(neighbor.id) ?? 0) + extra);
+            sum = avail;
+          }
+        } else if (fitToViewport) {
+          const scale = avail / sum;
+          let scaledSum = 0;
+          for (let i = 0; i < noteCols.length; i++) {
+            const c = noteCols[i];
+            const w =
+              i === noteCols.length - 1
+                ? Math.max(notesMinPx(c.id), avail - scaledSum)
+                : Math.max(notesMinPx(c.id), Math.round((resolved.get(c.id) ?? 0) * scale));
+            resolved.set(c.id, w);
+            scaledSum += w;
+          }
+          sum = scaledSum;
+        }
+      }
+
+      for (const c of noteCols) {
+        const w = resolved.get(c.id) ?? notesMinPx(c.id);
         const cEl = colEls.get(c.id);
         const hEl = thEls.get(c.id);
         if (cEl) cEl.style.width = `${w}px`;
         if (hEl) hEl.style.width = `${w}px`;
       }
-      table.style.width = `${sum}px`;
+      table.style.width = `${checkColWidth + sum}px`;
     };
 
     let suppressNotesSortUntil = 0;
@@ -2008,13 +2146,13 @@ export class HubTableView {
 
       const resizer = th.createSpan({
         cls: "hub-col-resizer",
-        attr: { title: "Drag to resize column (double-click to reset)" },
+        attr: { title: "Drag to resize column (double-click to reset widths)" },
       });
       resizer.onclick = (e) => e.stopPropagation();
       resizer.ondblclick = (e) => {
         e.stopPropagation();
         e.preventDefault();
-        delete this.notesColWidths[col.id];
+        this.notesColWidths = {};
         this.renderBody();
       };
       resizer.onpointerdown = (e: PointerEvent) => {
@@ -2023,19 +2161,23 @@ export class HubTableView {
         e.stopPropagation();
         const doc = this.root.doc;
         const startX = e.clientX;
-        const minW = col.id === "link" ? 100 : 64;
+        const minW = notesMinPx(col.id);
         const maxW = col.id === "link" ? 1600 : 900;
 
+        const availNow = Math.max(0, (this.scroller.clientWidth || this.root.clientWidth) - checkColWidth);
         for (const c of noteCols) {
           const el = thEls.get(c.id);
-          const measured = Math.round(el?.getBoundingClientRect().width ?? defaultNotesColPx(c.id));
-          const cMin = c.id === "link" ? 100 : 64;
-          const w = this.notesColWidths[c.id] ?? Math.max(cMin, measured);
-          this.notesColWidths[c.id] = w;
+          const measured = Math.round(el?.getBoundingClientRect().width ?? 0);
+          const fallback =
+            availNow > 0
+              ? Math.round((notesWeight(c.id) / 100) * availNow)
+              : notesMinPx(c.id);
+          this.notesColWidths[c.id] = Math.max(notesMinPx(c.id), measured > 0 ? measured : fallback);
         }
         const startW = this.notesColWidths[col.id] ?? minW;
+        this.isDraggingCol = true;
         table.addClass("has-custom-widths");
-        applyNotesTableWidth();
+        applyNotesTableWidth(false, col.id);
         resizer.addClass("is-resizing");
         doc.body.addClass("hub-col-resizing");
 
@@ -2043,7 +2185,7 @@ export class HubTableView {
         const onMove = (ev: PointerEvent): void => {
           latestW = Math.max(minW, Math.min(maxW, Math.round(startW + (ev.clientX - startX))));
           this.notesColWidths[col.id] = latestW;
-          applyNotesTableWidth();
+          applyNotesTableWidth(false, col.id);
         };
         const onUp = (): void => {
           doc.removeEventListener("pointermove", onMove, true);
@@ -2051,8 +2193,15 @@ export class HubTableView {
           doc.removeEventListener("pointercancel", onUp, true);
           resizer.removeClass("is-resizing");
           doc.body.removeClass("hub-col-resizing");
+          this.isDraggingCol = false;
           suppressNotesSortUntil = performance.now() + 200;
           this.notesColWidths[col.id] = latestW;
+          for (const c of noteCols) {
+            const hEl = thEls.get(c.id);
+            const finalW = Math.round(hEl?.getBoundingClientRect().width ?? 0);
+            if (finalW >= notesMinPx(c.id)) this.notesColWidths[c.id] = finalW;
+          }
+          this.refitTableWidth = () => applyNotesTableWidth(true);
         };
         doc.addEventListener("pointermove", onMove, true);
         doc.addEventListener("pointerup", onUp, true);
@@ -2061,7 +2210,10 @@ export class HubTableView {
     }
 
     if (hasCustomWidths) {
-      applyNotesTableWidth();
+      applyNotesTableWidth(true);
+      this.refitTableWidth = () => applyNotesTableWidth(true);
+    } else {
+      applyNotesAutoWidths();
     }
 
     const tbody = table.createEl("tbody");
