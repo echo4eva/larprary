@@ -57,6 +57,10 @@ export interface InspectorHandlers {
   onSaveOfflineCopy?: (id: string) => void;
   /** Update the clipping's title in frontmatter. */
   onEditTitle?: (id: string, title: string) => void;
+  /** Append a quote under `## Quotes` in the clipping's Markdown note. */
+  onAddQuote?: (id: string, quote: string) => void;
+  /** Remove a saved quote by index from `## Quotes`. */
+  onRemoveQuote?: (id: string, index: number) => void;
   /** Check whether a domain is opted into Web Viewer Reader Mode. */
   isReaderModeForDomain?: (domain: string) => boolean;
   /** Toggle Web Viewer Reader Mode opt-in for a domain. */
@@ -208,6 +212,7 @@ export class Inspector {
       (r.properties.note ?? []).join(","),
       (r.properties.summary ?? []).join(","),
       (r.properties.offline ?? []).join(","),
+      (r.quotes ?? []).join("\u001e"),
       this.handlers.showDetailedProgress?.() ? "1" : "0",
     ].join("\u001f");
   }
@@ -315,11 +320,22 @@ export class Inspector {
         onEditProperty: (id, key, x, y) => this.handlers.onEditProperty([id], key, x, y),
         onEditText: (id, key, value) => this.handlers.onEditText(id, key, value),
         onEditTitle: this.handlers.onEditTitle,
+        onAddQuote: this.handlers.onAddQuote,
+        onRemoveQuote: this.handlers.onRemoveQuote,
       }
     );
 
     this.paintPlace(meta, [model]);
     this.paintFacts(meta, model);
+  }
+
+  /** Smoothly scrolls the Inspector body to the Quotes section once rendered. */
+  scrollToQuotes(): void {
+    const attempt = (): void => {
+      const el = this.body.querySelector<HTMLElement>(".goko-detail-quotes");
+      el?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    };
+    window.requestAnimationFrame(() => window.requestAnimationFrame(attempt));
   }
 
   /** The count, and a way out of the selection. */

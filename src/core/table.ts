@@ -133,6 +133,8 @@ export interface TableRowView {
   status: ReadingStatus;
   progress: number;
   badge: ProgressBadge;
+  quoteCount: number;
+  firstQuote: string;
   addedLabel: string;
   createdRaw: string;
 }
@@ -168,6 +170,7 @@ export function toTableRow(model: TileModel, nowYear?: number): TableRowView {
       : model.record.grid
     : model.record.folder || "";
   const author = (model.record.properties.author ?? []).join(", ").trim();
+  const quotes = model.record.quotes ?? [];
 
   return {
     id: model.id,
@@ -182,6 +185,8 @@ export function toTableRow(model: TileModel, nowYear?: number): TableRowView {
     status,
     progress,
     badge,
+    quoteCount: quotes.length,
+    firstQuote: quotes[0] ?? "",
     addedLabel: formatShortDate(model.record.created, nowYear),
     createdRaw: model.record.created,
   };

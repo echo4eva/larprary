@@ -14,7 +14,12 @@ import {
 } from "obsidian";
 import { readArticle } from "./article";
 import { todayISO } from "./core/dates";
-import { NOTE_KEY, splitFrontmatter } from "./core/scan";
+import { splitFrontmatter } from "./core/scan";
+import {
+  appendQuoteToMarkdown,
+  normalizeQuoteText,
+  removeQuoteFromMarkdown,
+} from "./core/quotes";
 import { buildDiagnostics } from "./core/diagnose";
 import { setToolOverrides } from "./convert";
 import { ArchiveService } from "./archive-service";
@@ -266,6 +271,9 @@ export default class GokoPlugin extends Plugin {
       },
       onSaveQuoteForUrl: async (url, quote) => {
         await this.saveQuoteForUrl(url, quote);
+      },
+      onRemoveQuoteForUrl: async (url, index) => {
+        await this.removeQuoteForUrl(url, index);
       },
     });
     this.register(() => this.webViewerCategoryBar.dispose());
@@ -1183,37 +1191,61 @@ export default class GokoPlugin extends Plugin {
     return true;
   }
 
-  /** Appends selected text from Web Viewer as a blockquote in the item's note (and summary Note if blank). */
-  async saveQuoteForUrl(url: string, rawQuote: string): Promise<boolean> {
-    const quote = rawQuote.replace(/\s+/g, " ").trim();
+  /** Appends a quote into a clipping note by path (used by Inspector & Web Viewer). */
+  async addQuoteToItem(id: string, rawQuote: string, silent = false): Promise<boolean> {
+    const quote = normalizeQuoteText(rawQuote);
     if (!quote) {
-      new Notice("Library: select text on the page first");
+      if (!silent) new Notice("Library: select text on the page first");
       return false;
     }
-    const rec = this.findClippingByUrl(url);
-    if (!rec) return false;
-    const file = this.app.vault.getAbstractFileByPath(normalizePath(rec.path));
+    const file = this.app.vault.getAbstractFileByPath(normalizePath(id));
     if (!(file instanceof TFile)) return false;
     const existing = await this.app.vault.read(file);
-    const quoteLine = `> ${quote}`;
-    const hasQuotesHeading = /^## Quotes\s*$/m.test(existing);
-    const updated = hasQuotesHeading
-      ? `${existing.trimEnd()}\n\n${quoteLine}\n`
-      : `${existing.trimEnd()}\n\n## Quotes\n\n${quoteLine}\n`;
+    const updated = appendQuoteToMarkdown(existing, quote);
     await this.app.vault.modify(file, updated);
     await this.app.fileManager.processFrontMatter(file, (fm: Record<string, unknown>) => {
-      const currentNote = typeof fm[NOTE_KEY] === "string" ? fm[NOTE_KEY].trim() : "";
-      if (!currentNote) {
-        fm[NOTE_KEY] = quote.length > 240 ? `${quote.slice(0, 237)}…` : quote;
-      }
       fm.updated = todayISO();
     });
     await this.index.handleModify(file);
     for (const leaf of this.app.workspace.getLeavesOfType(VIEW_TYPE_GRID)) {
       if (leaf.view instanceof GokoView) leaf.view.refresh();
     }
-    new Notice("Library: saved quote to note");
+    this.webViewerCategoryBar.refreshStates();
+    if (!silent) new Notice("Library: saved quote");
     return true;
+  }
+
+  /** Removes a saved quote by index from a clipping note. */
+  async removeQuoteFromItem(id: string, index: number): Promise<boolean> {
+    const file = this.app.vault.getAbstractFileByPath(normalizePath(id));
+    if (!(file instanceof TFile)) return false;
+    const existing = await this.app.vault.read(file);
+    const updated = removeQuoteFromMarkdown(existing, index);
+    if (updated === existing) return false;
+    await this.app.vault.modify(file, updated);
+    await this.app.fileManager.processFrontMatter(file, (fm: Record<string, unknown>) => {
+      fm.updated = todayISO();
+    });
+    await this.index.handleModify(file);
+    for (const leaf of this.app.workspace.getLeavesOfType(VIEW_TYPE_GRID)) {
+      if (leaf.view instanceof GokoView) leaf.view.refresh();
+    }
+    this.webViewerCategoryBar.refreshStates();
+    return true;
+  }
+
+  /** Appends selected text from Web Viewer as a blockquote under `## Quotes`. */
+  async saveQuoteForUrl(url: string, rawQuote: string): Promise<boolean> {
+    const rec = this.findClippingByUrl(url);
+    if (!rec) return false;
+    return this.addQuoteToItem(rec.path, rawQuote);
+  }
+
+  /** Removes a saved quote by index for the clipping matching a Web Viewer URL. */
+  async removeQuoteForUrl(url: string, index: number): Promise<boolean> {
+    const rec = this.findClippingByUrl(url);
+    if (!rec) return false;
+    return this.removeQuoteFromItem(rec.path, index);
   }
 
   /**

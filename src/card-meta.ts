@@ -47,6 +47,10 @@ export interface MetaWrites {
   onEditText: (id: string, key: string, value: string) => void;
   /** Writes the clipping's title in frontmatter. */
   onEditTitle?: (id: string, title: string) => void;
+  /** Appends a quote under `## Quotes` in the clipping note. */
+  onAddQuote?: (id: string, quote: string) => void;
+  /** Removes a saved quote by index from `## Quotes`. */
+  onRemoveQuote?: (id: string, index: number) => void;
 }
 
 export interface MetaSource {
@@ -352,4 +356,95 @@ export function paintCardMeta(
   field(host, "Summary", (model.record.properties[SUMMARY_KEY] ?? []).join(" "));
 
   noteField(host, model, source, writes);
+  quotesField(host, model, writes);
+}
+
+/**
+ * Saved quotes section right below Note in the Inspector (Decision 9, Option A).
+ * Only renders when the item has 1+ saved quotes so untouched items stay clean.
+ */
+function quotesField(host: HTMLElement, model: TileModel, writes: MetaWrites): void {
+  const quotes = model.record.quotes ?? [];
+  if (quotes.length === 0) return;
+
+  const block = host.createDiv({ cls: "goko-detail-field goko-detail-quotes" });
+  const head = block.createDiv({ cls: "hub-quotes-head" });
+  head.createDiv({ cls: "goko-detail-label", text: `Quotes (${quotes.length})` });
+
+  if (writes.onAddQuote) {
+    const addBtn = head.createEl("button", {
+      cls: "hub-quotes-add-btn",
+      text: "+ Add",
+      attr: { type: "button" },
+    });
+    addBtn.onclick = () => {
+      if (block.querySelector(".hub-quote-composer")) return;
+      const composer = block.createDiv({ cls: "hub-quote-composer" });
+      const area = composer.createEl("textarea", {
+        cls: "goko-detail-note",
+        attr: { rows: "2", placeholder: "Paste or write a quote…" },
+      });
+      const fit = (): void => {
+        area.style.height = "auto";
+        area.style.height = `${Math.max(44, area.scrollHeight)}px`;
+      };
+      fit();
+      area.focus();
+      let settled = false;
+      const finish = (save: boolean): void => {
+        if (settled) return;
+        settled = true;
+        const next = area.value.replace(/\s+/g, " ").trim();
+        composer.remove();
+        if (save && next) writes.onAddQuote?.(model.id, next);
+      };
+      area.oninput = () => fit();
+      area.onblur = () => finish(true);
+      area.onkeydown = (e: KeyboardEvent) => {
+        e.stopPropagation();
+        if (e.key === "Escape") {
+          e.preventDefault();
+          finish(false);
+        } else if (e.key === "Enter" && (e.metaKey || e.ctrlKey || !e.shiftKey)) {
+          e.preventDefault();
+          finish(true);
+        }
+      };
+    };
+  }
+
+  const list = block.createDiv({ cls: "hub-quotes-list" });
+  quotes.forEach((quote, idx) => {
+    const card = list.createDiv({ cls: "hub-quote-card" });
+    card.createDiv({ cls: "hub-quote-text", text: quote });
+    const actions = card.createDiv({ cls: "hub-quote-actions" });
+
+    const copyBtn = actions.createEl("button", {
+      cls: "hub-quote-action-btn",
+      text: "Copy",
+      attr: { type: "button" },
+    });
+    copyBtn.onclick = (e) => {
+      e.stopPropagation();
+      void navigator.clipboard.writeText(quote).then(() => {
+        copyBtn.setText("Copied");
+        window.setTimeout(() => {
+          if (copyBtn.isConnected) copyBtn.setText("Copy");
+        }, 1200);
+      });
+    };
+
+    if (writes.onRemoveQuote) {
+      actions.createSpan({ cls: "hub-quote-dot", text: "·" });
+      const rmBtn = actions.createEl("button", {
+        cls: "hub-quote-action-btn is-remove",
+        text: "Remove",
+        attr: { type: "button" },
+      });
+      rmBtn.onclick = (e) => {
+        e.stopPropagation();
+        writes.onRemoveQuote?.(model.id, idx);
+      };
+    }
+  });
 }

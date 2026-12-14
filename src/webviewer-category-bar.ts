@@ -25,6 +25,7 @@ export interface WebViewerCategoryHandlers {
   onAssignUrlToCategory: (url: string, gridName: string, folderName: string) => Promise<void>;
   onToggleDoneForUrl?: (url: string) => Promise<void>;
   onSaveQuoteForUrl?: (url: string, quote: string) => Promise<void>;
+  onRemoveQuoteForUrl?: (url: string, index: number) => Promise<void>;
 }
 
 interface AttachedTab {
@@ -34,7 +35,12 @@ interface AttachedTab {
   iconEl: HTMLElement;
   labelEl: HTMLElement;
   quoteBtn: HTMLButtonElement;
+  quoteIconEl: HTMLElement;
+  quoteCountEl: HTMLElement;
   doneBtn: HTMLButtonElement;
+  sidebar: HTMLElement;
+  sidebarOpen: boolean;
+  activeQuoteIndex: number;
   observer: MutationObserver | null;
   webview: ElectronWebviewEl | null;
   onWebviewEvent: (() => void) | null;
@@ -106,9 +112,9 @@ export class WebViewerCategoryBar {
       return;
     }
 
-    // Remove any orphaned bar from a prior reload on the same DOM container.
+    // Remove any orphaned bar/sidebar from a prior reload on the same DOM container.
     view.containerEl
-      .querySelectorAll<HTMLElement>("[data-hub-wv-cat-btn]")
+      .querySelectorAll<HTMLElement>("[data-hub-wv-cat-btn], [data-hub-wv-quotes-sidebar]")
       .forEach((el) => el.remove());
 
     const doc = view.containerEl.doc;
@@ -125,10 +131,12 @@ export class WebViewerCategoryBar {
 
     const quoteBtn = doc.createElement("button");
     quoteBtn.type = "button";
-    quoteBtn.className = "hub-wv-action-btn is-hidden";
-    quoteBtn.setAttribute("aria-label", "Save selected text as quote");
-    quoteBtn.setAttribute("title", "Save selected text as quote");
-    setIcon(quoteBtn, "quote");
+    quoteBtn.className = "hub-wv-action-btn hub-wv-quote-btn is-hidden";
+    quoteBtn.setAttribute("aria-label", "Save selected text as quote, or toggle Quotes sidebar");
+    quoteBtn.setAttribute("title", "Save selected text as quote, or toggle Quotes sidebar");
+    const quoteIconEl = quoteBtn.createSpan({ cls: "hub-wv-quote-icon" });
+    setIcon(quoteIconEl, "quote");
+    const quoteCountEl = quoteBtn.createSpan({ cls: "hub-wv-quote-count" });
     bar.appendChild(quoteBtn);
 
     const doneBtn = doc.createElement("button");
@@ -139,6 +147,10 @@ export class WebViewerCategoryBar {
     setIcon(doneBtn, "check");
     bar.appendChild(doneBtn);
 
+    const sidebar = doc.createElement("aside");
+    sidebar.className = "hub-wv-quotes-sidebar";
+    sidebar.setAttribute("data-hub-wv-quotes-sidebar", "true");
+
     const tab: AttachedTab = {
       view,
       bar,
@@ -146,7 +158,12 @@ export class WebViewerCategoryBar {
       iconEl,
       labelEl,
       quoteBtn,
+      quoteIconEl,
+      quoteCountEl,
       doneBtn,
+      sidebar,
+      sidebarOpen: false,
+      activeQuoteIndex: -1,
       observer: null,
       webview: null,
       onWebviewEvent: null,
@@ -163,7 +180,7 @@ export class WebViewerCategoryBar {
     quoteBtn.onclick = (e: MouseEvent) => {
       e.preventDefault();
       e.stopPropagation();
-      void this.handleSaveQuote(tab);
+      void this.handleQuoteButtonClick(tab);
     };
     doneBtn.onclick = (e: MouseEvent) => {
       e.preventDefault();
@@ -181,7 +198,9 @@ export class WebViewerCategoryBar {
       let scheduled = false;
       const obs = new MutationObserver((records) => {
         if (scheduled || !view.containerEl.isConnected) return;
-        const onlySelf = records.every((r) => tab.bar.contains(r.target));
+        const onlySelf = records.every(
+          (r) => tab.bar.contains(r.target) || tab.sidebar.contains(r.target)
+        );
         if (onlySelf) return;
         scheduled = true;
         window.requestAnimationFrame(() => {
@@ -203,6 +222,7 @@ export class WebViewerCategoryBar {
     tab.observer?.disconnect();
     tab.observer = null;
     this.unbindWebview(tab);
+    this.unmountSidebar(tab);
     tab.bar.remove();
     this.tabs.delete(view);
   }
@@ -310,10 +330,15 @@ export class WebViewerCategoryBar {
 
   private paintButton(tab: AttachedTab): void {
     const url = this.currentUrl(tab);
+    const urlChanged = url !== tab.lastUrl;
     tab.lastUrl = url;
+    if (urlChanged) tab.activeQuoteIndex = -1;
     const visible = isCategorizableUrl(url);
     tab.bar.toggleClass("is-hidden", !visible);
-    if (!visible) return;
+    if (!visible) {
+      this.unmountSidebar(tab);
+      return;
+    }
 
     const settings = this.handlers.getSettings();
     const record = this.findRecordForUrl(url);
@@ -322,9 +347,13 @@ export class WebViewerCategoryBar {
       record &&
         (record.properties.status ?? []).some((s) => s.trim().toLowerCase() === "done")
     );
+    const quotes = record?.quotes ?? [];
+    if (!view.saved && tab.sidebarOpen) {
+      tab.sidebarOpen = false;
+    }
 
     const tint = view.saved ? gridColorVar(view.color) : "";
-    const paintKey = `${view.icon}|${view.label}|${tint}|${view.saved}|${isDone}|${tab.busy}|${view.tooltip}`;
+    const paintKey = `${view.icon}|${view.label}|${tint}|${view.saved}|${isDone}|${quotes.length}|${quotes.join("\u001e")}|${tab.sidebarOpen}|${tab.activeQuoteIndex}|${tab.busy}|${view.tooltip}`;
     if (paintKey === tab.lastPaintKey) return;
     tab.lastPaintKey = paintKey;
 
@@ -341,11 +370,198 @@ export class WebViewerCategoryBar {
 
     const showActions = view.saved && !tab.busy;
     tab.quoteBtn.toggleClass("is-hidden", !showActions || !this.handlers.onSaveQuoteForUrl);
+    tab.quoteBtn.toggleClass("has-count", quotes.length > 0);
+    tab.quoteBtn.toggleClass("is-active", tab.sidebarOpen);
+    tab.quoteCountEl.setText(quotes.length > 0 ? String(quotes.length) : "");
+    const quoteTip =
+      quotes.length > 0
+        ? `${quotes.length} saved ${quotes.length === 1 ? "quote" : "quotes"} · Select text to save, or click to ${tab.sidebarOpen ? "close" : "open"} Quotes sidebar`
+        : "Select text to save quote, or click to open Quotes sidebar";
+    tab.quoteBtn.setAttribute("aria-label", quoteTip);
+    tab.quoteBtn.setAttribute("title", quoteTip);
+
     tab.doneBtn.toggleClass("is-hidden", !showActions || !this.handlers.onToggleDoneForUrl);
     tab.doneBtn.toggleClass("is-done", isDone);
     const doneLabel = isDone ? "Completed · click to mark reading" : "Mark as done";
     tab.doneBtn.setAttribute("aria-label", doneLabel);
     tab.doneBtn.setAttribute("title", doneLabel);
+
+    if (showActions && tab.sidebarOpen) {
+      this.mountAndPaintSidebar(tab, url, quotes);
+    } else {
+      this.unmountSidebar(tab);
+    }
+  }
+
+  private async readPageSelection(tab: AttachedTab): Promise<string> {
+    try {
+      const domSel = tab.view.containerEl.doc.getSelection()?.toString()?.trim() ?? "";
+      if (domSel) return domSel;
+    } catch {
+      // ignore
+    }
+    if (tab.webview?.executeJavaScript) {
+      try {
+        const res = await tab.webview.executeJavaScript(
+          "(window.getSelection && window.getSelection().toString()) || ''"
+        );
+        if (typeof res === "string") return res.trim();
+      } catch {
+        // ignore cross-origin or unready webview
+      }
+    }
+    return "";
+  }
+
+  private async jumpToQuoteOnPage(tab: AttachedTab, quote: string): Promise<void> {
+    const snippet = quote.slice(0, 96).trim();
+    if (!snippet) return;
+    if (tab.webview?.executeJavaScript) {
+      try {
+        const script = `(() => {
+          const needle = ${JSON.stringify(snippet)};
+          if (typeof window.find !== "function") return false;
+          window.getSelection()?.removeAllRanges();
+          let found = window.find(needle, false, false, true, false, false, false);
+          if (!found && needle.length > 36) {
+            found = window.find(needle.slice(0, 36), false, false, true, false, false, false);
+          }
+          if (!found) return false;
+          const sel = window.getSelection();
+          if (sel && sel.rangeCount > 0) {
+            const el = sel.getRangeAt(0).startContainer.parentElement;
+            el?.scrollIntoView({ behavior: "smooth", block: "center" });
+          }
+          return true;
+        })()`;
+        await tab.webview.executeJavaScript(script);
+        return;
+      } catch {
+        // fall through to Reader Mode DOM search
+      }
+    }
+    try {
+      const win = tab.view.containerEl.win as Window & { find?: (...args: unknown[]) => boolean };
+      win.find?.(snippet, false, false, true);
+    } catch {
+      // ignore
+    }
+  }
+
+  private unmountSidebar(tab: AttachedTab): void {
+    const content = tab.view.containerEl.querySelector<HTMLElement>(".view-content");
+    content?.removeClass("hub-wv-has-sidebar");
+    if (tab.sidebar.isConnected) tab.sidebar.remove();
+  }
+
+  private mountAndPaintSidebar(tab: AttachedTab, url: string, quotes: string[]): void {
+    const content = tab.view.containerEl.querySelector<HTMLElement>(".view-content");
+    if (!content) return;
+    content.addClass("hub-wv-has-sidebar");
+    if (tab.sidebar.parentElement !== content) {
+      content.appendChild(tab.sidebar);
+    }
+
+    tab.sidebar.empty();
+    const head = tab.sidebar.createDiv({ cls: "hub-wv-quotes-head" });
+    head.createDiv({
+      cls: "hub-wv-quotes-title",
+      text: quotes.length > 0 ? `Quotes (${quotes.length})` : "Quotes",
+    });
+    const closeBtn = head.createEl("button", {
+      cls: "hub-wv-quotes-close",
+      attr: { type: "button", "aria-label": "Close Quotes sidebar" },
+    });
+    setIcon(closeBtn, "x");
+    closeBtn.onclick = (e) => {
+      e.stopPropagation();
+      tab.sidebarOpen = false;
+      tab.lastPaintKey = "";
+      this.paintButton(tab);
+    };
+
+    const saveBtn = tab.sidebar.createEl("button", {
+      cls: "hub-wv-quotes-save",
+      attr: { type: "button" },
+    });
+    setIcon(saveBtn.createSpan({ cls: "hub-wv-quotes-save-icon" }), "plus");
+    saveBtn.createSpan({ text: "Save selection" });
+    saveBtn.onclick = (e) => {
+      e.stopPropagation();
+      void this.handleSaveSelectionOnly(tab);
+    };
+
+    const list = tab.sidebar.createDiv({ cls: "hub-wv-quotes-list" });
+    if (quotes.length === 0) {
+      list.createDiv({
+        cls: "hub-wv-quotes-empty",
+        text: "Highlight any passage on this page and click Save selection.",
+      });
+      return;
+    }
+
+    quotes.forEach((quote, idx) => {
+      const card = list.createDiv({
+        cls: `hub-wv-quote-card${tab.activeQuoteIndex === idx ? " is-active" : ""}`,
+      });
+      card.onclick = () => {
+        tab.activeQuoteIndex = idx;
+        tab.lastPaintKey = "";
+        this.paintButton(tab);
+        void this.jumpToQuoteOnPage(tab, quote);
+      };
+      card.createDiv({ cls: "hub-wv-quote-card-text", text: quote });
+      const actions = card.createDiv({ cls: "hub-wv-quote-card-actions" });
+
+      const jumpBtn = actions.createEl("button", {
+        cls: "hub-quote-action-btn",
+        text: "Jump",
+        attr: { type: "button" },
+      });
+      jumpBtn.onclick = (e) => {
+        e.stopPropagation();
+        tab.activeQuoteIndex = idx;
+        tab.lastPaintKey = "";
+        this.paintButton(tab);
+        void this.jumpToQuoteOnPage(tab, quote);
+      };
+
+      actions.createSpan({ cls: "hub-quote-dot", text: "·" });
+
+      const copyBtn = actions.createEl("button", {
+        cls: "hub-quote-action-btn",
+        text: "Copy",
+        attr: { type: "button" },
+      });
+      copyBtn.onclick = (e) => {
+        e.stopPropagation();
+        void navigator.clipboard.writeText(quote).then(() => {
+          copyBtn.setText("Copied");
+          window.setTimeout(() => {
+            if (copyBtn.isConnected) copyBtn.setText("Copy");
+          }, 1200);
+        });
+      };
+
+      if (this.handlers.onRemoveQuoteForUrl) {
+        actions.createSpan({ cls: "hub-quote-dot", text: "·" });
+        const rmBtn = actions.createEl("button", {
+          cls: "hub-quote-action-btn is-remove",
+          text: "Remove",
+          attr: { type: "button" },
+        });
+        rmBtn.onclick = (e) => {
+          e.stopPropagation();
+          void this.handlers.onRemoveQuoteForUrl?.(url, idx).then(() => {
+            if (this.tabs.has(tab.view)) {
+              tab.activeQuoteIndex = -1;
+              tab.lastPaintKey = "";
+              this.paintButton(tab);
+            }
+          });
+        };
+      }
+    });
   }
 
   private async handleToggleDone(tab: AttachedTab): Promise<void> {
@@ -356,28 +572,39 @@ export class WebViewerCategoryBar {
     if (this.tabs.has(tab.view)) this.paintButton(tab);
   }
 
-  private async handleSaveQuote(tab: AttachedTab): Promise<void> {
+  private async handleSaveSelectionOnly(tab: AttachedTab): Promise<void> {
     if (tab.busy || !this.handlers.onSaveQuoteForUrl) return;
     const url = this.currentUrl(tab) || tab.lastUrl;
     if (!isCategorizableUrl(url)) return;
-    let quote = "";
-    try {
-      const domSel = tab.view.containerEl.doc.getSelection()?.toString()?.trim() ?? "";
-      if (domSel) quote = domSel;
-    } catch {
-      // ignore
-    }
-    if (!quote && tab.webview?.executeJavaScript) {
-      try {
-        const res = await tab.webview.executeJavaScript(
-          "(window.getSelection && window.getSelection().toString()) || ''"
-        );
-        if (typeof res === "string") quote = res.trim();
-      } catch {
-        // ignore cross-origin or unready webview
-      }
-    }
+    const quote = await this.readPageSelection(tab);
     await this.handlers.onSaveQuoteForUrl(url, quote);
+    if (this.tabs.has(tab.view)) {
+      tab.lastPaintKey = "";
+      this.paintButton(tab);
+    }
+  }
+
+  /**
+   * Clicking the toolbar Quote button:
+   * - If text is selected on the page -> saves the quote right away.
+   * - If nothing is selected -> toggles the docked right Quotes sidebar.
+   */
+  private async handleQuoteButtonClick(tab: AttachedTab): Promise<void> {
+    if (tab.busy || !this.handlers.onSaveQuoteForUrl) return;
+    const url = this.currentUrl(tab) || tab.lastUrl;
+    if (!isCategorizableUrl(url)) return;
+    const quote = await this.readPageSelection(tab);
+    if (quote) {
+      await this.handlers.onSaveQuoteForUrl(url, quote);
+      if (this.tabs.has(tab.view)) {
+        tab.lastPaintKey = "";
+        this.paintButton(tab);
+      }
+      return;
+    }
+    tab.sidebarOpen = !tab.sidebarOpen;
+    tab.lastPaintKey = "";
+    this.paintButton(tab);
   }
 
   private handleClick(tab: AttachedTab): void {

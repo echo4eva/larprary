@@ -733,7 +733,21 @@ export class GridRenderer {
       for (const value of shown) pills.createSpan({ cls: "goko-badge", text: value });
       if (more > 0) pills.createSpan({ cls: "goko-badge is-more", text: `+${more}` });
     }
-    if (titled) block.createDiv({ cls: "goko-title", text: model.record.title });
+    const quoteCount = model.record.quotes?.length ?? 0;
+    if (titled) {
+      if (quoteCount > 0) {
+        const row = block.createDiv({ cls: "goko-title-row" });
+        row.createDiv({ cls: "goko-title", text: model.record.title });
+        const badge = row.createSpan({
+          cls: "hub-wall-quote-badge",
+          attr: { title: `${quoteCount} saved ${quoteCount === 1 ? "quote" : "quotes"}` },
+        });
+        setIcon(badge.createSpan({ cls: "hub-quote-badge-icon" }), "quote");
+        badge.createSpan({ text: String(quoteCount) });
+      } else {
+        block.createDiv({ cls: "goko-title", text: model.record.title });
+      }
+    }
   }
 
   /**

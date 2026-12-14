@@ -40,6 +40,7 @@ interface VirtualTableState {
 
 export interface TableViewHandlers {
   onSelect: (ids: string[]) => void;
+  onOpenQuotes?: (id: string) => void;
   onOpen: (model: TileModel, opts?: { preferMarkdown?: boolean; externalBrowser?: boolean }) => void;
   onCycleStatus: (id: string, next: ReadingStatus) => void;
   onContextMenu: (ids: string[], x: number, y: number) => void;
@@ -1764,6 +1765,32 @@ export class HubTableView {
             cls: `hub-mobile-status is-${row.badge.tone}`,
             text: row.badge.label,
           });
+
+          if (row.quoteCount > 0) {
+            const preview =
+              row.firstQuote.length > 100
+                ? `${row.firstQuote.slice(0, 99)}…`
+                : row.firstQuote;
+            const quoteBadge = titleWrap.createEl("button", {
+              cls: "hub-quote-badge",
+              attr: {
+                type: "button",
+                title: `${row.quoteCount} saved ${row.quoteCount === 1 ? "quote" : "quotes"}${preview ? `\n“${preview}”` : ""}`,
+                "aria-label": `${row.quoteCount} saved ${row.quoteCount === 1 ? "quote" : "quotes"}`,
+              },
+            });
+            setIcon(quoteBadge.createSpan({ cls: "hub-quote-badge-icon" }), "quote");
+            quoteBadge.createSpan({ text: String(row.quoteCount) });
+            quoteBadge.onclick = (e) => {
+              e.stopPropagation();
+              this.selectedIds = new Set([row.id]);
+              this.lastAnchorId = row.id;
+              this.handlers.onSelect([row.id]);
+              this.handlers.onOpenQuotes?.(row.id);
+              this.renderStatusBar();
+              this.renderBody();
+            };
+          }
 
           const openBtn = titleWrap.createEl("button", {
             cls: "hub-open-btn",

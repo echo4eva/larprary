@@ -754,6 +754,8 @@ export class GokoView extends ItemView {
         },
         onSaveOfflineCopy: (id) => void this.plugin.saveOfflineCopy(id),
         onEditTitle: (id, title) => void this.setTitle(id, title),
+        onAddQuote: (id, quote) => void this.plugin.addQuoteToItem(id, quote),
+        onRemoveQuote: (id, index) => void this.plugin.removeQuoteFromItem(id, index),
         isReaderModeForDomain: (host) =>
           (this.plugin.settings.readerModeDomains ?? []).includes(host),
         onToggleReaderMode: (host) => this.toggleReaderModeDomain(host),
@@ -795,6 +797,15 @@ export class GokoView extends ItemView {
         const selecting = this.tableView?.isSelecting ?? false;
         const single = !selecting && ids.length === 1 ? this.findModel(ids[0]) : null;
         this.inspector?.show(single ? [single] : []);
+      },
+      onOpenQuotes: (id) => {
+        this.tableSelectedIds = [id];
+        const found = this.findModel(id);
+        if (found) {
+          this.inspector?.setHidden(false);
+          this.inspector?.show([found]);
+          this.inspector?.scrollToQuotes();
+        }
       },
       onOpen: (model, opts) => {
         void openHubItem(this.app, model, this.plugin.archiver.cache, {
