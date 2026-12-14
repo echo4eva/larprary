@@ -346,13 +346,14 @@ export function buildWebviewHighlightsScript(
           st.textContent =
             "*{box-sizing:border-box;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Inter,sans-serif;}" +
             ".pop{position:fixed;pointer-events:auto;background:" + t.bg + ";color:" + t.text + ";" +
+            "--pop-accent:" + t.accent + ";--pop-on-accent:" + t.onAccent + ";" +
             "border:1px solid " + t.border + ";border-radius:8px;box-shadow:0 8px 24px rgba(0,0,0,0.28);" +
             "padding:8px;display:flex;flex-direction:column;align-items:stretch;gap:8px;max-width:min(390px,calc(100vw - 16px));}" +
             ".row{display:flex;align-items:center;gap:4px;flex-wrap:nowrap;width:100%;}" +
             ".btn{appearance:none;border:none;background:transparent;color:" + t.text + ";font-size:12px;font-weight:500;" +
             "height:26px;padding:0 8px;border-radius:5px;cursor:pointer;display:inline-flex;align-items:center;gap:5px;white-space:nowrap;flex-shrink:0;}" +
             ".btn:hover{background:" + t.surface + ";}" +
-            ".btn.primary{background:" + t.accent + ";color:" + t.onAccent + ";}" +
+            ".btn.primary{background:var(--pop-accent);color:var(--pop-on-accent);transition:background-color 110ms ease,color 110ms ease;}" +
             ".btn.primary:hover{filter:brightness(1.06);}" +
             ".btn.danger{color:" + t.muted + ";}" +
             ".btn.danger:hover{background:" + t.surface + ";color:" + t.danger + ";}" +
@@ -365,14 +366,48 @@ export function buildWebviewHighlightsScript(
             ".note-box{display:flex;flex-direction:column;align-items:stretch;gap:7px;width:100%;margin:0;padding:0;}" +
             ".ta{display:block;width:100%;min-width:100%;max-width:100%;margin:0;min-height:60px;max-height:160px;padding:7px 9px;border-radius:6px;" +
             "border:1px solid " + t.border + ";background:" + t.surface + ";color:" + t.text + ";" +
-            "font-size:12.5px;line-height:1.45;resize:none;outline:none;}" +
-            ".ta:focus{border-color:" + t.accent + ";}" +
+            "font-size:12.5px;line-height:1.45;resize:none;outline:none;transition:border-color 110ms ease;}" +
+            ".ta:focus{border-color:var(--pop-accent);}" +
             ".ta::placeholder{color:" + t.muted + ";}" +
             ".foot{display:flex;align-items:center;justify-content:flex-end;gap:6px;width:100%;margin:0;padding:0;}";
         }
 
-        if (window.__HUB_HL_BOUND__) return;
+        const HANDLER_VER = 2;
+        if (window.__HUB_HL_VER__ === HANDLER_VER) return;
+        if (typeof window.__HUB_HL_CLEANUP__ === "function") {
+          try { window.__HUB_HL_CLEANUP__(); } catch {}
+        }
+        window.__HUB_HL_VER__ = HANDLER_VER;
         window.__HUB_HL_BOUND__ = true;
+
+        const contrastText = (colorStr, fallback) => {
+          if (!colorStr) return fallback;
+          let r, g, b;
+          const hex = colorStr.trim().match(/^#([0-9a-f]{6})$/i);
+          if (hex) {
+            const n = parseInt(hex[1], 16);
+            r = (n >> 16) & 255; g = (n >> 8) & 255; b = n & 255;
+          } else {
+            const rgb = colorStr.match(/rgba?\\(\\s*(\\d+)[,\\s]+(\\d+)[,\\s]+(\\d+)/i);
+            if (rgb) { r = Number(rgb[1]); g = Number(rgb[2]); b = Number(rgb[3]); }
+          }
+          if (r === undefined) return fallback;
+          const lum = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+          return lum > 0.62 ? "#111111" : "#ffffff";
+        };
+
+        const applyPopAccent = (pop, colorId) => {
+          const stObj = window.__HUB_HL_STATE__;
+          if (!stObj) return;
+          const choice = stObj.colors.find((c) => c.id === colorId);
+          const accent = colorId === "accent" || !choice ? stObj.theme.accent : choice.swatch;
+          const onAccent =
+            colorId === "accent" || !choice
+              ? stObj.theme.onAccent
+              : contrastText(accent, stObj.theme.onAccent);
+          pop.style.setProperty("--pop-accent", accent);
+          pop.style.setProperty("--pop-on-accent", onAccent);
+        };
 
         const send = (payload) => {
           console.debug(PREFIX + JSON.stringify(payload));
@@ -414,6 +449,7 @@ export function buildWebviewHighlightsScript(
 
           const pop = document.createElement("div");
           pop.className = "pop";
+          applyPopAccent(pop, chosenColor);
           pop.onmousedown = (ev) => {
             if (ev.target && ev.target.tagName !== "TEXTAREA") ev.preventDefault();
           };
@@ -454,6 +490,7 @@ export function buildWebviewHighlightsScript(
               chosenColor = c.id;
               state.defaultColor = c.id;
               for (const el of dotEls) el.classList.toggle("on", el === d);
+              applyPopAccent(pop, c.id);
               // When the note composer is open, switch color in place without discarding the draft.
               if (pop.querySelector(".note-box")) return;
               send({ type: "highlight", text: selText, color: c.id });
@@ -538,24 +575,39 @@ export function buildWebviewHighlightsScript(
           const entry = state.items.find((x) => x.idx === idx);
           if (!entry) return;
 
+          let chosenColor = entry.color || "accent";
+          const initialNote = entry.note || "";
           const pop = document.createElement("div");
           pop.className = "pop";
+          applyPopAccent(pop, chosenColor);
+          pop.onmousedown = (ev) => {
+            if (ev.target && ev.target.tagName !== "TEXTAREA") ev.preventDefault();
+          };
 
           const row = document.createElement("div");
           row.className = "row";
 
+          let ta = null;
           const dots = document.createElement("div");
           dots.className = "dots";
+          const dotEls = [];
           for (const c of state.colors) {
             const d = document.createElement("button");
-            d.className = "dot" + (c.id === entry.color ? " on" : "");
+            d.className = "dot" + (c.id === chosenColor ? " on" : "");
             d.style.backgroundColor = c.swatch;
             d.title = c.label;
             d.onclick = (ev) => {
               ev.stopPropagation();
+              chosenColor = c.id;
+              for (const el of dotEls) el.classList.toggle("on", el === d);
+              applyPopAccent(pop, c.id);
+              const sh = document.getElementById(UI_HOST_ID)?.shadowRoot;
+              const editing = ta && ((sh && sh.activeElement === ta) || ta.value !== initialNote);
+              if (editing) return;
               send({ type: "update", idx, color: c.id });
               hide();
             };
+            dotEls.push(d);
             dots.appendChild(d);
           }
           row.appendChild(dots);
@@ -587,10 +639,10 @@ export function buildWebviewHighlightsScript(
 
           const box = document.createElement("div");
           box.className = "note-box";
-          const ta = document.createElement("textarea");
+          ta = document.createElement("textarea");
           ta.className = "ta";
           ta.placeholder = "Add a note for this highlight…";
-          ta.value = entry.note || "";
+          ta.value = initialNote;
           box.appendChild(ta);
 
           const foot = document.createElement("div");
@@ -599,7 +651,7 @@ export function buildWebviewHighlightsScript(
           saveBtn.className = "btn primary";
           saveBtn.textContent = "Save note";
           const commitNote = () => {
-            send({ type: "update", idx, note: ta.value.trim() });
+            send({ type: "update", idx, color: chosenColor, note: ta.value.trim() });
             hide();
           };
           saveBtn.onclick = (ev) => {
@@ -638,19 +690,16 @@ export function buildWebviewHighlightsScript(
           }, 45);
         };
 
-        document.addEventListener("mouseup", inspectSelection, true);
-        document.addEventListener("keyup", (ev) => {
+        const onKeyUp = (ev) => {
           if (ev.key === "Escape") { hide(); return; }
           if (ev.shiftKey) inspectSelection(ev);
-        }, true);
-
-        document.addEventListener("mousedown", (ev) => {
+        };
+        const onMouseDown = (ev) => {
           const hostEl = document.getElementById(UI_HOST_ID);
           if (hostEl && (ev.target === hostEl || (ev.composedPath && ev.composedPath().includes(hostEl)))) return;
           hide();
-        }, true);
-
-        document.addEventListener("click", (ev) => {
+        };
+        const onClick = (ev) => {
           const hostEl = document.getElementById(UI_HOST_ID);
           if (hostEl && (ev.target === hostEl || (ev.composedPath && ev.composedPath().includes(hostEl)))) return;
           const sel = window.getSelection();
@@ -663,16 +712,29 @@ export function buildWebviewHighlightsScript(
           ev.preventDefault();
           ev.stopPropagation();
           showExistingHighlightPopover(idx, mark.getBoundingClientRect());
-        }, true);
-
-        window.addEventListener("scroll", () => {
+        };
+        const onScroll = () => {
           const w = getWrap();
           if (!w || !w.firstChild) return;
           // Keep open if the user is actively typing inside a note textarea.
           const sh = document.getElementById(UI_HOST_ID)?.shadowRoot;
           if (sh && sh.activeElement && sh.activeElement.tagName === "TEXTAREA") return;
           hide();
-        }, true);
+        };
+
+        document.addEventListener("mouseup", inspectSelection, true);
+        document.addEventListener("keyup", onKeyUp, true);
+        document.addEventListener("mousedown", onMouseDown, true);
+        document.addEventListener("click", onClick, true);
+        window.addEventListener("scroll", onScroll, true);
+
+        window.__HUB_HL_CLEANUP__ = () => {
+          document.removeEventListener("mouseup", inspectSelection, true);
+          document.removeEventListener("keyup", onKeyUp, true);
+          document.removeEventListener("mousedown", onMouseDown, true);
+          document.removeEventListener("click", onClick, true);
+          window.removeEventListener("scroll", onScroll, true);
+        };
       };
 
       ensureUI();
