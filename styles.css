@@ -6342,8 +6342,7 @@ body.is-mobile .goko-actionbar button.goko-bar-button {
 }
 
 .hub-table.has-custom-widths {
-  width: max-content;
-  min-width: 100%;
+  min-width: 0;
 }
 
 .hub-th {
@@ -6413,15 +6412,15 @@ body.hub-col-resizing * {
   color: var(--text-normal);
 }
 
-.hub-col-title { width: 44%; }
-.hub-col-source { width: 16%; }
-.hub-col-tags { width: 15%; }
-.hub-col-progress { width: 15%; }
-.hub-col-added { width: 10%; }
-.hub-col-note { width: 22%; }
-.hub-notes-table .hub-col-title { width: 56%; }
-.hub-notes-table .hub-col-source { width: 20%; }
-.hub-notes-table .hub-col-note { width: 24%; }
+.hub-table:not(.has-custom-widths) .hub-col-title { width: 44%; }
+.hub-table:not(.has-custom-widths) .hub-col-source { width: 16%; }
+.hub-table:not(.has-custom-widths) .hub-col-tags { width: 15%; }
+.hub-table:not(.has-custom-widths) .hub-col-progress { width: 15%; }
+.hub-table:not(.has-custom-widths) .hub-col-added { width: 10%; }
+.hub-table:not(.has-custom-widths) .hub-col-note { width: 22%; }
+.hub-notes-table:not(.has-custom-widths) .hub-col-title { width: 56%; }
+.hub-notes-table:not(.has-custom-widths) .hub-col-source { width: 20%; }
+.hub-notes-table:not(.has-custom-widths) .hub-col-note { width: 24%; }
 
 .hub-row {
   height: 34px;
