@@ -1009,14 +1009,14 @@ export class WebViewerCategoryBar {
       };
     }
 
-    // 3. Filter pills (All | Quotes | Notes | With notes + color dots)
+    // 3. Filter pills (All | Quotes | With notes | Notes + centered color dots on Quotes views)
     if (total > 0) {
       const filterRow = body.createDiv({ cls: "hub-wv-quotes-filters" });
       const filters: Array<{ id: AnnotationFilter; label: string }> = [
         { id: "all", label: "All" },
         { id: "quotes", label: "Quotes" },
-        { id: "notes", label: "Notes" },
         { id: "with-notes", label: "With notes" },
+        { id: "notes", label: "Notes" },
       ];
       for (const f of filters) {
         const active =
@@ -1035,7 +1035,9 @@ export class WebViewerCategoryBar {
             tab.quoteColorFilter = "all";
           } else {
             tab.streamFilter = tab.streamFilter === f.id ? "all" : f.id;
-            if (tab.streamFilter === "notes") tab.quoteColorFilter = "all";
+            if (tab.streamFilter === "all" || tab.streamFilter === "notes") {
+              tab.quoteColorFilter = "all";
+            }
           }
           tab.lastPaintKey = "";
           this.paintButton(tab);
@@ -1043,7 +1045,10 @@ export class WebViewerCategoryBar {
       }
 
       const usedColors = [...new Set(entries.map((e) => e.color ?? "accent"))];
-      if (usedColors.length > 1 && tab.streamFilter !== "notes") {
+      if (
+        usedColors.length > 1 &&
+        (tab.streamFilter === "quotes" || tab.streamFilter === "with-notes")
+      ) {
         const colorFilters = filterRow.createDiv({ cls: "hub-wv-filter-colors" });
         for (const color of usedColors) {
           const btn = colorFilters.createEl("button", {

@@ -9091,10 +9091,12 @@ button.hub-wv-filter-pill.is-active {
 }
 
 .hub-wv-filter-colors {
-  display: inline-flex;
+  display: flex;
   align-items: center;
-  gap: 4px;
-  margin-left: auto;
+  justify-content: center;
+  gap: 7px;
+  width: 100%;
+  padding: 5px 0 2px;
 }
 
 button.hub-wv-filter-dot {
