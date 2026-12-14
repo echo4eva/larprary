@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { byUpdated } from "../src/core/order";
+import { byTitle, byUpdated } from "../src/core/order";
 import type { ClippingRecord } from "../src/core/scan";
 
 function record(title: string, updated: string, created = ""): ClippingRecord {
@@ -73,5 +73,22 @@ describe("byUpdated, among cards touched the same day", () => {
       record("evening", "2026-10-12", "2026-10-12T20:00:00"),
     ]);
     expect(out.map((r) => r.title)).toEqual(["evening", "morning", "bare"]);
+  });
+});
+
+describe("byTitle", () => {
+  it("sorts titles A–Z case-insensitively with natural numeric order", () => {
+    const out = byTitle([
+      record("Chapter 10", ""),
+      record("beta", ""),
+      record("Alpha", ""),
+      record("Chapter 2", ""),
+    ]);
+    expect(out.map((r) => r.title)).toEqual(["Alpha", "beta", "Chapter 2", "Chapter 10"]);
+  });
+
+  it("does not mutate the input array", () => {
+    const records = [record("b", ""), record("a", "")];
+    expect(byTitle(records)).not.toBe(records);
   });
 });

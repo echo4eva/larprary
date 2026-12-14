@@ -19,7 +19,7 @@ import { createdKey } from "./dates";
 import type { ClippingRecord } from "./scan";
 
 /** How the wall is sorted. Not persisted: see the note on `view.order`. */
-export type WallOrder = "newest" | "updated" | "shuffled";
+export type WallOrder = "newest" | "updated" | "title" | "shuffled";
 
 /** The property every write stamps, and what this order reads. */
 const UPDATED_KEY = "updated";
@@ -71,4 +71,13 @@ export function byUpdated(records: readonly ClippingRecord[]): ClippingRecord[] 
     }
     return newestFirst(a, b);
   });
+}
+
+/** Alphabetical by title (case-insensitive, natural numeric order), falling back to newest first on ties. */
+export function byTitle(records: readonly ClippingRecord[]): ClippingRecord[] {
+  return [...records].sort(
+    (a, b) =>
+      a.title.localeCompare(b.title, undefined, { sensitivity: "base", numeric: true }) ||
+      newestFirst(a, b)
+  );
 }

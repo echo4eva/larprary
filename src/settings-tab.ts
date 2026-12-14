@@ -132,21 +132,7 @@ export class GokoSettingTab extends PluginSettingTab {
     super(app, plugin);
   }
 
-  /**
-   * Saves, repaints any open wall so a new facet appears without a reload,
-   * and redraws this tab so a property moves between the enabled list and the
-   * one below it.
-   */
-  private async commitFilterProperties(properties: string[]): Promise<void> {
-    this.plugin.settings.filterProperties = properties;
-    await this.plugin.saveSettings();
-    for (const leaf of this.app.workspace.getLeavesOfType(VIEW_TYPE_GRID)) {
-      if (leaf.view instanceof GokoView) leaf.view.refreshFacets();
-    }
-    this.update();
-  }
-
-  /** Same shape as above: an open card repaints its panel on the wall's next refresh. */
+  /** Saves, repaints any open wall so card properties update without a reload. */
   private async commitCardProperties(properties: string[]): Promise<void> {
     this.plugin.settings.cardProperties = properties;
     await this.plugin.saveSettings();
@@ -674,7 +660,7 @@ export class GokoSettingTab extends PluginSettingTab {
           },
           {
             name: "Wall: show tags on hover",
-            desc: "Display category-tinted tag pills above the title when hovering over a card in Wall view.",
+            desc: "Display tag pills above the title when hovering over a card in Wall view.",
             control: { type: "toggle", key: "wallShowTags" },
           },
           {
@@ -849,17 +835,6 @@ export class GokoSettingTab extends PluginSettingTab {
           {
             ...words(COPY.allowEditingTags),
             control: { type: "toggle", key: "allowEditingTags" },
-          },
-          {
-            ...words(COPY.filterProperties),
-            render: (setting) => {
-              setting.settingEl.addClass("goko-props-setting");
-              return this.paintPropertyList(setting.settingEl, {
-                enabled: settings.filterProperties,
-                empty: PROPERTY_LIST_EMPTY.filter,
-                commit: (keys) => this.commitFilterProperties(keys),
-              });
-            },
           },
           {
             ...words(COPY.cardProperties),

@@ -492,7 +492,7 @@ export class Inspector {
         0.92
       );
     } catch {
-      new Notice("Goko: this video will not give up a frame");
+      new Notice("Library: this video will not give up a frame");
     }
   }
 

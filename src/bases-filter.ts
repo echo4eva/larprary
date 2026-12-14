@@ -36,6 +36,8 @@ export interface BasesFilterPopoverOptions {
   getSuggestions: (field: BasesField) => string[];
   getMatchCount: (group: BasesFilterGroup) => number;
   onChange: (next: BasesFilterGroup) => void;
+  activeSavedViewName?: string;
+  onUpdateView?: (group: BasesFilterGroup) => void;
   onSaveView?: (name: string, group: BasesFilterGroup) => void;
   onManageTags?: () => void;
   onClose?: () => void;
@@ -78,6 +80,8 @@ export class BasesFilterPopover {
   private readonly getSuggestions: (field: BasesField) => string[];
   private readonly getMatchCount: (group: BasesFilterGroup) => number;
   private readonly onChange: (next: BasesFilterGroup) => void;
+  private readonly activeSavedViewName?: string;
+  private readonly onUpdateView?: (group: BasesFilterGroup) => void;
   private readonly onSaveView?: (name: string, group: BasesFilterGroup) => void;
   private readonly onManageTags?: () => void;
   private readonly onCloseCb?: () => void;
@@ -86,6 +90,7 @@ export class BasesFilterPopover {
   private rootEl: HTMLDivElement | null = null;
   private groupEl: HTMLDivElement | null = null;
   private clearBtn: HTMLButtonElement | null = null;
+  private updateViewBtn: HTMLButtonElement | null = null;
   private saveViewBtn: HTMLButtonElement | null = null;
   private saveFormEl: HTMLDivElement | null = null;
   private countEl: HTMLSpanElement | null = null;
@@ -99,6 +104,8 @@ export class BasesFilterPopover {
     this.getSuggestions = opts.getSuggestions;
     this.getMatchCount = opts.getMatchCount;
     this.onChange = opts.onChange;
+    this.activeSavedViewName = opts.activeSavedViewName;
+    this.onUpdateView = opts.onUpdateView;
     this.onSaveView = opts.onSaveView;
     this.onManageTags = opts.onManageTags;
     this.onCloseCb = opts.onClose;
@@ -172,13 +179,27 @@ export class BasesFilterPopover {
       this.reposition();
     };
 
+    if (this.activeSavedViewName && this.onUpdateView) {
+      const updBtn = footLeft.createEl("button", {
+        cls: "hub-bf-add hub-bf-save-view",
+        attr: { type: "button", title: `Save changes back to "${this.activeSavedViewName}"` },
+      });
+      setIcon(updBtn.createSpan({ cls: "hub-bf-add-icon" }), "save");
+      updBtn.createSpan({ text: `Update "${this.activeSavedViewName}"` });
+      this.updateViewBtn = updBtn;
+      updBtn.onclick = (e) => {
+        e.stopPropagation();
+        this.onUpdateView?.(cloneGroup(this.group));
+      };
+    }
+
     if (this.onSaveView) {
       const saveBtn = footLeft.createEl("button", {
         cls: "hub-bf-add hub-bf-save-view",
         attr: { type: "button", title: "Pin this filter as a view in the sidebar" },
       });
       setIcon(saveBtn.createSpan({ cls: "hub-bf-add-icon" }), "bookmark-plus");
-      saveBtn.createSpan({ text: "Save view" });
+      saveBtn.createSpan({ text: this.activeSavedViewName ? "Save as new" : "Save view" });
       this.saveViewBtn = saveBtn;
       saveBtn.onclick = (e) => {
         e.stopPropagation();
@@ -284,6 +305,9 @@ export class BasesFilterPopover {
     const activeCount = activeBasesRuleCount(this.group);
     if (this.clearBtn) {
       this.clearBtn.toggleClass("is-visible", activeCount > 0 || this.group.rules.length > 1);
+    }
+    if (this.updateViewBtn) {
+      this.updateViewBtn.toggleClass("is-visible", activeCount > 0);
     }
     if (this.saveViewBtn) {
       this.saveViewBtn.toggleClass("is-visible", activeCount > 0);

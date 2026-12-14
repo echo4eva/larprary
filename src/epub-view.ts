@@ -4,6 +4,8 @@ import { readEpubCfi } from "./core/reading";
 import type { GokoSettings } from "./core/settings";
 import type { ClippingIndex } from "./index-store";
 import type { ProgressTracker } from "./progress-tracker";
+import { ReaderNotesSidebar } from "./reader-notes-dock";
+import type { ReaderAnnotationActions } from "./reader-notes-dock";
 
 export const VIEW_TYPE_EPUB = "content-hub-epub";
 
@@ -49,6 +51,11 @@ export class EpubReaderView extends FileView {
   private tocDrawer: HTMLElement | null = null;
   private tocList: HTMLElement | null = null;
   private stageEl: HTMLElement | null = null;
+  private notesBtn: HTMLButtonElement | null = null;
+  private notesCountEl: HTMLSpanElement | null = null;
+  private notesSidebar: ReaderNotesSidebar | null = null;
+  private chapterDoc: Document | null = null;
+  private unsubIndex: (() => void) | null = null;
   private fontSizePx = 17;
   private clippingPath: string | null = null;
   private tocOpen = false;
@@ -58,7 +65,8 @@ export class EpubReaderView extends FileView {
     private index: ClippingIndex,
     private progressTracker: ProgressTracker,
     private getSettings?: () => GokoSettings,
-    private onSaveSettings?: () => Promise<void>
+    private onSaveSettings?: () => Promise<void>,
+    private annotationActions?: ReaderAnnotationActions
   ) {
     super(leaf);
     const savedSize = this.getSettings?.().epubFontSize;
@@ -90,7 +98,7 @@ export class EpubReaderView extends FileView {
     // Top reader bar
     const header = this.contentEl.createDiv({ cls: "hub-epub-bar" });
     const left = header.createDiv({ cls: "hub-epub-bar-group" });
-    const tocBtn = left.createEl("button", { cls: "hub-epub-btn", attr: { "aria-label": "Table of contents" } });
+    const tocBtn = left.createEl("button", { cls: "hub-epub-btn", attr: { title: "Table of contents" } });
     setIcon(tocBtn, "list");
     tocBtn.onclick = () => this.toggleToc();
 
@@ -99,18 +107,41 @@ export class EpubReaderView extends FileView {
     this.chapterEl = meta.createDiv({ cls: "hub-epub-chapter", text: "" });
 
     const right = header.createDiv({ cls: "hub-epub-bar-group" });
-    const smaller = right.createEl("button", { cls: "hub-epub-btn", text: "A-" });
+    const smaller = right.createEl("button", { cls: "hub-epub-btn", text: "A-", attr: { title: "Smaller text" } });
     smaller.onclick = () => this.adjustFont(-2);
-    const larger = right.createEl("button", { cls: "hub-epub-btn", text: "A+" });
+    const larger = right.createEl("button", { cls: "hub-epub-btn", text: "A+", attr: { title: "Larger text" } });
     larger.onclick = () => this.adjustFont(2);
 
-    const prevBtn = right.createEl("button", { cls: "hub-epub-btn", attr: { "aria-label": "Previous page" } });
+    const prevBtn = right.createEl("button", { cls: "hub-epub-btn", attr: { title: "Previous page" } });
     setIcon(prevBtn, "chevron-left");
     prevBtn.onclick = () => void this.foliate?.prev();
 
-    const nextBtn = right.createEl("button", { cls: "hub-epub-btn", attr: { "aria-label": "Next page" } });
+    const nextBtn = right.createEl("button", { cls: "hub-epub-btn", attr: { title: "Next page" } });
     setIcon(nextBtn, "chevron-right");
     nextBtn.onclick = () => void this.foliate?.next();
+
+    if (this.annotationActions) {
+      const qBtn = right.createEl("button", {
+        cls: "hub-epub-btn hub-epub-notes-btn",
+        attr: { type: "button", title: "Save selected text as quote, or toggle Notes sidebar" },
+      });
+      setIcon(qBtn.createSpan({ cls: "hub-epub-notes-icon" }), "quote");
+      this.notesCountEl = qBtn.createSpan({ cls: "hub-epub-notes-count" });
+      this.notesBtn = qBtn;
+      qBtn.onclick = () => {
+        const sel = this.readSelectionText();
+        if (sel && this.notesSidebar) {
+          void this.notesSidebar.saveSelectionAsQuote().then(() => {
+            this.syncNotesHeader();
+          });
+          return;
+        }
+        if (this.notesSidebar) {
+          const open = this.notesSidebar.toggle();
+          qBtn.toggleClass("is-active", open);
+        }
+      };
+    }
 
     this.pctEl = right.createSpan({ cls: "hub-epub-pct", text: "0%" });
     if (!this.getSettings?.().showDetailedProgress) {
@@ -128,6 +159,24 @@ export class EpubReaderView extends FileView {
     this.tocList = this.tocDrawer.createDiv({ cls: "hub-epub-toc-list" });
     this.stageEl = body.createDiv({ cls: "hub-epub-stage" });
 
+    if (this.annotationActions) {
+      this.notesSidebar = new ReaderNotesSidebar({
+        app: this.app,
+        host: body,
+        index: this.index,
+        actions: this.annotationActions,
+        getClippingPath: () => this.clippingPath,
+        getSelectionText: () => this.readSelectionText(),
+        onClose: () => {
+          this.notesBtn?.removeClass("is-active");
+        },
+      });
+      this.unsubIndex = this.index.onChange(() => {
+        this.syncNotesHeader();
+        if (this.notesSidebar?.isOpen) this.notesSidebar.paint();
+      });
+    }
+
     this.registerDomEvent(this.contentEl.doc, "keydown", (event: KeyboardEvent) => {
       if (this.app.workspace.activeLeaf !== this.leaf) return;
       this.handleReaderKey(event);
@@ -140,6 +189,8 @@ export class EpubReaderView extends FileView {
     if (!this.stageEl) return;
 
     this.clippingPath = this.progressTracker.findClippingForAttachment(file.path);
+    this.syncNotesHeader();
+    if (this.notesSidebar?.isOpen) this.notesSidebar.paint();
     const linkedRecord = this.clippingPath ? this.index.get(this.clippingPath) : null;
     const savedCfi = linkedRecord ? readEpubCfi(linkedRecord) : this.readFallbackCfi(file.path);
 
@@ -164,6 +215,7 @@ export class EpubReaderView extends FileView {
       el.addEventListener("load", (event: Event) => {
         this.applyReaderStyles();
         const doc = (event as CustomEvent<{ doc?: Document }>).detail?.doc;
+        this.chapterDoc = doc ?? null;
         doc?.addEventListener("keydown", (ke: KeyboardEvent) => this.handleReaderKey(ke));
       });
 
@@ -194,10 +246,36 @@ export class EpubReaderView extends FileView {
   }
 
   async onClose(): Promise<void> {
+    this.unsubIndex?.();
+    this.unsubIndex = null;
+    this.notesSidebar?.destroy();
+    this.notesSidebar = null;
     this.closeBook();
   }
 
+  private readSelectionText(): string {
+    const fromChapter = this.chapterDoc?.getSelection()?.toString()?.trim();
+    if (fromChapter) return fromChapter;
+    return this.contentEl.win.getSelection()?.toString()?.trim() ?? "";
+  }
+
+  private syncNotesHeader(): void {
+    const btn = this.notesBtn;
+    const countEl = this.notesCountEl;
+    if (!btn || !countEl) return;
+    btn.toggleClass("is-hidden", !this.clippingPath);
+    if (!this.clippingPath) return;
+    const rec = this.index.get(this.clippingPath);
+    const total =
+      (rec?.quoteEntries?.length ?? rec?.quotes?.length ?? 0) +
+      (rec?.itemNoteEntries?.length ?? rec?.itemNotes?.length ?? 0);
+    countEl.setText(total > 0 ? String(total) : "");
+    btn.toggleClass("has-count", total > 0);
+    btn.toggleClass("is-active", Boolean(this.notesSidebar?.isOpen));
+  }
+
   private closeBook(): void {
+    this.chapterDoc = null;
     try {
       this.foliate?.close();
     } catch {

@@ -4799,11 +4799,9 @@ textarea.goko-detail-note.is-inline:focus {
 }
 
 .goko-inspector-count {
-  color: var(--text-faint);
-  font-size: var(--font-smallest);
-  font-weight: 600;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
+  color: var(--text-muted);
+  font-size: 12px;
+  font-weight: 500;
 }
 
 .goko-view button.goko-inspector-icon {
@@ -4985,12 +4983,10 @@ textarea.goko-detail-note.is-inline:focus {
 }
 
 .goko-inspector-summary {
-  color: var(--text-faint);
-  font-family: var(--font-monospace);
-  font-size: 10px;
-  font-weight: 700;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
+  color: var(--text-muted);
+  font-family: var(--font-interface);
+  font-size: 12px;
+  font-weight: 500;
   cursor: pointer;
   list-style: none;
 }
@@ -8101,9 +8097,8 @@ button.hub-note-filter-btn svg {
 }
 
 .hub-epub-toc-head {
-  font-size: 11px;
-  font-weight: 700;
-  text-transform: uppercase;
+  font-size: 12px;
+  font-weight: 600;
   color: var(--text-muted);
   padding: 4px 10px 8px;
 }
@@ -10296,4 +10291,171 @@ button.hub-display-seg-btn.is-active {
 .hub-sc-reset:hover {
   color: var(--text-normal);
   background: var(--background-modifier-hover) !important;
+}
+
+/* ── Audit #2: Quiet More menu button, Shortcuts & Rename modals, EPUB/PDF Notes dock ── */
+
+.hub-more-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  padding: 0 !important;
+  border: 0 !important;
+  border-radius: 6px;
+  background: transparent !important;
+  box-shadow: none !important;
+  color: var(--text-muted);
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background 100ms ease, color 100ms ease;
+}
+
+.hub-more-btn:hover {
+  background: var(--background-modifier-hover) !important;
+  color: var(--text-normal);
+}
+
+.hub-more-btn svg {
+  width: 15px;
+  height: 15px;
+}
+
+.hub-shortcuts-modal {
+  width: min(480px, 92vw);
+}
+
+.hub-sc-group {
+  margin-bottom: 14px;
+}
+
+.hub-sc-group:last-child {
+  margin-bottom: 0;
+}
+
+.hub-sc-group-title {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-muted);
+  margin-bottom: 6px;
+}
+
+.hub-sc-key-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 4px 0;
+}
+
+.hub-sc-key-label {
+  font-size: 13px;
+  color: var(--text-normal);
+}
+
+.hub-sc-keys {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+kbd.hub-kbd {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 22px;
+  height: 21px;
+  padding: 0 6px;
+  font-family: var(--font-monospace);
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--text-normal);
+  background: var(--background-secondary);
+  border: 1px solid var(--background-modifier-border);
+  border-radius: 5px;
+  line-height: 1;
+}
+
+.hub-rename-modal {
+  width: min(380px, 90vw);
+}
+
+.hub-rename-input {
+  width: 100%;
+  margin: 4px 0 12px;
+  box-sizing: border-box;
+}
+
+.hub-epub-notes-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 8px;
+}
+
+.hub-epub-notes-btn.is-hidden {
+  display: none;
+}
+
+.hub-epub-notes-btn.is-active {
+  color: var(--interactive-accent);
+  background: var(--background-modifier-hover);
+}
+
+.hub-epub-notes-icon {
+  display: inline-flex;
+  align-items: center;
+}
+
+.hub-epub-notes-icon svg {
+  width: 14px;
+  height: 14px;
+}
+
+.hub-epub-notes-count:empty {
+  display: none;
+}
+
+.hub-epub-notes-count {
+  font-size: 11.5px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+.hub-pdf-notes-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 6px;
+}
+
+.hub-pdf-notes-btn.is-active {
+  color: var(--interactive-accent);
+  background: var(--background-modifier-hover);
+}
+
+.hub-pdf-notes-icon {
+  display: inline-flex;
+  align-items: center;
+}
+
+.hub-pdf-notes-icon svg {
+  width: 15px;
+  height: 15px;
+}
+
+.hub-pdf-notes-count:empty {
+  display: none;
+}
+
+.hub-pdf-notes-count {
+  font-size: 11.5px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+.hub-reader-notes-sidebar {
+  z-index: 35;
 }

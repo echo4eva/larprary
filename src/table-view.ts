@@ -94,6 +94,7 @@ export interface TableViewHandlers {
   onOpenFromNotes?: () => void;
   getSidebarMode?: () => SidebarMode;
   onCycleSidebar?: () => void;
+  onOpenMoreMenu?: (x: number, y: number) => void;
   getActiveFilterCount?: () => number;
   onReadingFilterChanged?: (filter: ReadingFilter) => void;
   onBulkMove?: (ids: string[], x: number, y: number) => void;
@@ -227,6 +228,19 @@ export class HubTableView {
     this.wallSegBtn = seg.createEl("button", { cls: "hub-seg-btn", text: "Wall" });
     this.tableSegBtn.onclick = () => this.handlers.onSwitchMode("table");
     this.wallSegBtn.onclick = () => this.handlers.onSwitchMode("wall");
+
+    if (this.handlers.onOpenMoreMenu) {
+      const moreBtn = right.createEl("button", {
+        cls: "hub-more-btn",
+        attr: { type: "button", title: "More actions (Import, Export, Tags, Shortcuts)" },
+      });
+      setIcon(moreBtn, "more-horizontal");
+      moreBtn.onclick = (e) => {
+        e.stopPropagation();
+        const rect = moreBtn.getBoundingClientRect();
+        this.handlers.onOpenMoreMenu?.(rect.right, rect.bottom + 4);
+      };
+    }
 
     // Secondary slim status filter bar
     this.statusBar = this.root.createDiv({ cls: "hub-status-bar" });
@@ -1124,6 +1138,7 @@ export class HubTableView {
     const orders: Array<{ id: WallOrder; label: string }> = [
       { id: "newest", label: "Newest first" },
       { id: "updated", label: "Recently updated" },
+      { id: "title", label: "Title (A–Z)" },
       { id: "shuffled", label: "Shuffled" },
     ];
     for (const o of orders) {

@@ -87,6 +87,8 @@ import { WebViewerCategoryBar } from "./webviewer-category-bar";
 import { canonicalLinkKey } from "./core/note-links";
 import type { ProgressState } from "./core/progress";
 import { EpubReaderView, VIEW_TYPE_EPUB } from "./epub-view";
+import { PdfNotesDock } from "./reader-notes-dock";
+import type { ReaderAnnotationActions } from "./reader-notes-dock";
 
 interface FilingJob {
   url: string;
@@ -108,6 +110,7 @@ export default class GokoPlugin extends Plugin {
   noteLinks!: NoteLinksService;
   progressTracker!: ProgressTracker;
   webViewerCategoryBar!: WebViewerCategoryBar;
+  pdfNotesDock!: PdfNotesDock;
   /** What the bell on every open wall shows. The session's, never saved. */
   notifications = new NotificationCenter();
   private arrivals!: ArrivalCheck;
@@ -304,7 +307,31 @@ export default class GokoPlugin extends Plugin {
       },
     });
     this.register(() => this.webViewerCategoryBar.dispose());
-    this.index.onChange(() => this.webViewerCategoryBar.refreshStates());
+
+    const readerAnnotationActions: ReaderAnnotationActions = {
+      getSettings: () => this.settings,
+      onAddQuote: (path, quote, color, note) => this.addQuoteToItem(path, quote, false, color, note),
+      onUpdateQuote: (path, idx, patch) => this.updateQuoteOnItem(path, idx, patch),
+      onRemoveQuote: (path, idx) => this.removeQuoteFromItem(path, idx),
+      onAddNote: (path, note) => this.addNoteToItem(path, note),
+      onUpdateNote: (path, idx, note) => this.updateNoteOnItem(path, idx, note),
+      onRemoveNote: (path, idx) => this.removeNoteFromItem(path, idx),
+      onResizeSidebar: (width) => {
+        this.settings.webViewerSidebarWidth = width;
+        void this.saveSettings();
+      },
+    };
+    this.pdfNotesDock = new PdfNotesDock(
+      this.app,
+      this.index,
+      this.progressTracker,
+      readerAnnotationActions
+    );
+    this.register(() => this.pdfNotesDock.destroy());
+    this.index.onChange(() => {
+      this.webViewerCategoryBar.refreshStates();
+      this.pdfNotesDock.refreshAll();
+    });
     // A re-clip of something already saved: the rules may have changed since
     // it was first kept, and either way the encounter is stamped so the
     // recently-updated order can carry it to the top.
@@ -349,7 +376,8 @@ export default class GokoPlugin extends Plugin {
           this.index,
           this.progressTracker,
           () => this.settings,
-          () => this.saveSettings()
+          () => this.saveSettings(),
+          readerAnnotationActions
         )
     );
     this.registerExtensions(["epub"], VIEW_TYPE_EPUB);
@@ -357,6 +385,7 @@ export default class GokoPlugin extends Plugin {
       this.app.workspace.on("active-leaf-change", (leaf) => {
         this.progressTracker.attachToLeaf(leaf);
         this.webViewerCategoryBar.attachToLeaf(leaf);
+        this.pdfNotesDock.syncWorkspace();
       })
     );
     // Freshly opened tabs fire active-leaf-change while still "empty", before
@@ -365,10 +394,12 @@ export default class GokoPlugin extends Plugin {
       this.app.workspace.on("layout-change", () => {
         this.progressTracker.attachToLeaf(this.app.workspace.activeLeaf);
         this.webViewerCategoryBar.syncAll();
+        this.pdfNotesDock.syncWorkspace();
       })
     );
     this.app.workspace.onLayoutReady(() => {
       this.webViewerCategoryBar.syncAll();
+      this.pdfNotesDock.syncWorkspace();
     });
     // obsidian://goko?url=… — the share-sheet route in. An iOS Shortcut
     // hands the shared link straight here, so clipping from another app

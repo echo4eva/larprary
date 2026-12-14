@@ -120,6 +120,7 @@ import { BulkTagModal } from "./bulk-tag-modal";
 import { formatItemAnnotationsMarkdown } from "./core/export-annotations";
 import { canonicalLinkKey } from "./core/note-links";
 import { BulkExportModal, BulkImportModal } from "./import-export-modal";
+import { RenameTextModal, ShortcutsModal } from "./shortcuts-modal";
 import { buildItemIconColorCssVars, buildStatusColorCssVars } from "./core/status-colors";
 import { TagManagerModal } from "./tag-manager-modal";
 import { PENDING_RETRY_MS, PendingSources } from "./core/pending";
@@ -158,7 +159,7 @@ import {
 import type { GridSpace } from "./core/spaces";
 import { buildTiles, previewOf, tilesForRecord } from "./core/tile";
 import { shuffleRecords } from "./index-store";
-import { byUpdated } from "./core/order";
+import { byTitle, byUpdated } from "./core/order";
 import type { WallOrder } from "./core/order";
 import { NOTE_KEY, domainOf } from "./core/scan";
 import type { ClippingRecord } from "./core/scan";
@@ -982,6 +983,7 @@ export class GokoView extends ItemView {
         this.sidebar?.currentMode ??
         resolveSidebarMode(this.plugin.settings.sidebarMode, this.plugin.settings.sidebarHidden),
       onCycleSidebar: () => this.cycleSidebarMode(),
+      onOpenMoreMenu: (x, y) => this.openMoreMenu(x, y),
       getActiveFilterCount: () =>
         activeCount(this.activeFilter()) + activeBasesRuleCount(this.basesFilter),
       onReadingFilterChanged: () => this.applyFilter({ silent: true }),
@@ -1217,6 +1219,12 @@ export class GokoView extends ItemView {
           event.preventDefault();
           event.stopPropagation();
           this.cycleSidebarMode();
+          return;
+        }
+        if (event.key === "?") {
+          event.preventDefault();
+          event.stopPropagation();
+          this.openShortcutsModal();
           return;
         }
         if (ids.length > 0) {
@@ -3069,12 +3077,19 @@ export class GokoView extends ItemView {
       } as DOMRect);
 
     const homeGridName = this.plugin.settings.homeGridName;
+    const activeSaved = this.activeSavedViewId
+      ? (this.plugin.settings.savedFilters ?? []).find((v) => v.id === this.activeSavedViewId)
+      : undefined;
 
     this.basesFilterPopover = new BasesFilterPopover({
       doc: this.contentEl.doc,
       anchorRect,
       anchorEl: anchor,
       initial: this.basesFilter,
+      activeSavedViewName: activeSaved?.name,
+      onUpdateView: activeSaved
+        ? (group) => void this.updateSavedFilterView(activeSaved.id, group)
+        : undefined,
       getSuggestions: (field) =>
         collectBasesFieldValues(
           this.allScopeTiles(),
@@ -3216,6 +3231,7 @@ export class GokoView extends ItemView {
   private ordered(records: ClippingRecord[]): ClippingRecord[] {
     if (this.order === "shuffled") return shuffleRecords(records, this.shuffleSeed);
     if (this.order === "updated") return byUpdated(records);
+    if (this.order === "title") return byTitle(records);
     return records;
   }
 
@@ -4228,6 +4244,20 @@ export class GokoView extends ItemView {
     new Notice(`Library: saved view "${clean}"`);
   }
 
+  /** Updates an existing saved Bases filter view in place. */
+  private async updateSavedFilterView(id: string, group: BasesFilterGroup): Promise<void> {
+    const list = this.plugin.settings.savedFilters ?? [];
+    const target = list.find((v) => v.id === id);
+    if (!target) return;
+    target.filter = {
+      match: group.match,
+      rules: group.rules.filter(isRuleActive).map((r) => ({ ...r })),
+    };
+    await this.plugin.saveSettings();
+    this.paintSidebar(this.paintedTiles);
+    new Notice(`Library: updated view "${target.name}"`);
+  }
+
   /** Activates a saved Bases filter view across the whole Library. */
   private activateSavedView(id: string): void {
     const found = (this.plugin.settings.savedFilters ?? []).find((v) => v.id === id);
@@ -4262,6 +4292,25 @@ export class GokoView extends ItemView {
     );
     menu.addItem((item) =>
       item
+        .setTitle("Rename view")
+        .setIcon("pencil")
+        .onClick(() => {
+          new RenameTextModal(this.app, {
+            title: "Rename saved view",
+            initial: found.name,
+            placeholder: "View name…",
+            onSubmit: async (nextName) => {
+              found.name = nextName;
+              await this.plugin.saveSettings();
+              this.paintSidebar(this.paintedTiles);
+              this.applyFilter({ silent: true });
+              new Notice(`Library: renamed view to "${nextName}"`);
+            },
+          }).open();
+        })
+    );
+    menu.addItem((item) =>
+      item
         .setTitle("Delete view")
         .setIcon("trash-2")
         .onClick(async () => {
@@ -4278,6 +4327,42 @@ export class GokoView extends ItemView {
         })
     );
     menu.showAtPosition({ x, y });
+  }
+
+  /** Quiet toolbar overflow menu surfacing Import, Export, Tag Manager, and Keyboard Shortcuts. */
+  private openMoreMenu(x: number, y: number): void {
+    const menu = new Menu();
+    menu.addItem((item) =>
+      item
+        .setTitle("Import URLs or bookmarks…")
+        .setIcon("download")
+        .onClick(() => this.openBulkImport())
+    );
+    menu.addItem((item) =>
+      item
+        .setTitle("Export Library…")
+        .setIcon("upload")
+        .onClick(() => this.openBulkExport())
+    );
+    menu.addItem((item) =>
+      item
+        .setTitle("Manage tags…")
+        .setIcon("tags")
+        .onClick(() => this.openTagManager())
+    );
+    menu.addSeparator();
+    menu.addItem((item) =>
+      item
+        .setTitle("Keyboard shortcuts")
+        .setIcon("keyboard")
+        .onClick(() => this.openShortcutsModal())
+    );
+    menu.showAtPosition({ x, y });
+  }
+
+  /** Opens the Library keyboard shortcuts cheat sheet modal. */
+  openShortcutsModal(): void {
+    new ShortcutsModal(this.app).open();
   }
 
   /** Opens the batch Tag modal for one or more clippings. */

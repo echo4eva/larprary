@@ -94,12 +94,16 @@ export class ClippingIndex {
     return path ? this.byPath.get(path) : undefined;
   }
 
-  onChange(cb: () => void): void {
+  onChange(cb: () => void): () => void {
     this.listeners.push(cb);
+    return () => {
+      const idx = this.listeners.indexOf(cb);
+      if (idx >= 0) this.listeners.splice(idx, 1);
+    };
   }
 
   private emit(): void {
-    for (const cb of this.listeners) cb();
+    for (const cb of [...this.listeners]) cb();
   }
 
   async rebuild(): Promise<void> {
