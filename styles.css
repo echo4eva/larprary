@@ -179,6 +179,10 @@
   overflow-x: clip !important;
   overflow-y: clip !important;
   padding: 0 !important;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
 }
 
 /* Obsidian carries the theme on the body, so the panels follow it with no
