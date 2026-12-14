@@ -127,6 +127,7 @@ export class HubTableView {
   private navObserver: ResizeObserver | null = null;
   private layoutMode: "table" | "wall" = "table";
   private layoutInitialized = false;
+  private bodyDirty = true;
 
   private models: TileModel[] = [];
   private noteLinks: NoteLinkEntry[] = [];
@@ -299,9 +300,10 @@ export class HubTableView {
     this.root.toggleClass("is-wall-mode", isWall);
     this.tableSegBtn.toggleClass("is-active", !isWall);
     this.wallSegBtn.toggleClass("is-active", isWall);
-    if (isWall) {
-      this.closeFilterPopover();
-      this.closeColumnsPopover();
+    this.closeFilterPopover();
+    this.closeColumnsPopover();
+    if (!isWall) {
+      this.bodyDirty = true;
     }
     this.renderStatusBar();
     const h = isWall ? this.root.offsetHeight || this.toolbar.offsetHeight : this.toolbar.offsetHeight;
@@ -314,6 +316,7 @@ export class HubTableView {
 
   showWallHeader(heading: string, models: TileModel[]): void {
     this.models = models;
+    this.bodyDirty = true;
     this.wallTotalCount = models.length;
     this.headingEl.setText(heading);
     const projected = models.map((m) => toTableRow(m));
@@ -526,7 +529,7 @@ export class HubTableView {
     if (!sameHeading) this.headingEl.setText(heading);
     if (modeChanged) this.scroller.scrollTop = 0;
     this.renderStatusBar();
-    if (!sameModels || !sameSel) {
+    if (this.bodyDirty || !sameModels || !sameSel || this.scroller.childElementCount === 0) {
       this.renderBody();
     }
   }
@@ -1535,6 +1538,7 @@ export class HubTableView {
   }
 
   private renderBody(): void {
+    this.bodyDirty = false;
     const prevScroll = this.scroller.scrollTop;
     this.virtualState = null;
     this.refitTableWidth = null;
