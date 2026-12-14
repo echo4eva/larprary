@@ -1,5 +1,6 @@
 import { extensionOf, kindForExtension } from "./formats";
-import { extractNotesFromMarkdown } from "./notes";
+import { extractNoteEntriesFromMarkdown } from "./notes";
+import type { NoteEntry } from "./notes";
 import { extractQuoteEntriesFromMarkdown } from "./quotes";
 import type { QuoteEntry } from "./quotes";
 
@@ -53,6 +54,8 @@ export interface ClippingRecord {
   quoteEntries?: QuoteEntry[];
   /** Standalone note cards parsed from `## Notes` in the clipping's Markdown body. */
   itemNotes?: string[];
+  /** Full standalone note entries (text + optional createdAt timestamp). */
+  itemNoteEntries?: NoteEntry[];
   /**
    * Every frontmatter value, normalized to strings, so any key can back a
    * filter facet. Kept whole rather than curated: the settings list has to be
@@ -430,7 +433,8 @@ export function scanClipping(
   const quoteEntries = extractQuoteEntriesFromMarkdown(body);
   const quotes = quoteEntries.map((q) => q.text);
   const quoteNotes = quoteEntries.map((q) => q.note || "").filter(Boolean);
-  const itemNotes = extractNotesFromMarkdown(body);
+  const itemNoteEntries = extractNoteEntriesFromMarkdown(body);
+  const itemNotes = itemNoteEntries.map((n) => n.text);
   const haystack = [
     title,
     description,
@@ -474,6 +478,7 @@ export function scanClipping(
     quotes,
     quoteEntries,
     itemNotes,
+    itemNoteEntries,
     properties,
   };
 }

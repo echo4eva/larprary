@@ -1227,7 +1227,7 @@ export default class GokoPlugin extends Plugin {
     const file = this.app.vault.getAbstractFileByPath(normalizePath(id));
     if (!(file instanceof TFile)) return false;
     const existing = await this.app.vault.read(file);
-    const updated = appendQuoteToMarkdown(existing, quote, color, note);
+    const updated = appendQuoteToMarkdown(existing, quote, color, note, Date.now());
     await this.app.vault.modify(file, updated);
     await this.index.handleModify(file);
     for (const leaf of this.app.workspace.getLeavesOfType(VIEW_TYPE_GRID)) {
@@ -1311,7 +1311,7 @@ export default class GokoPlugin extends Plugin {
     const file = this.app.vault.getAbstractFileByPath(normalizePath(id));
     if (!(file instanceof TFile)) return false;
     const existing = await this.app.vault.read(file);
-    const updated = appendNoteToMarkdown(existing, clean);
+    const updated = appendNoteToMarkdown(existing, clean, Date.now());
     await this.app.vault.modify(file, updated);
     await this.index.handleModify(file);
     for (const leaf of this.app.workspace.getLeavesOfType(VIEW_TYPE_GRID)) {

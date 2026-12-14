@@ -3,10 +3,8 @@
  * `## Quotes` inside a Library clipping note.
  *
  * Each quote is stored as a standard Markdown blockquote (`> ...`) with an
- * optional invisible color tag (`<!-- hl:yellow -->`) when not using the
- * default Obsidian accent color, and an optional personal note on the line
- * directly underneath it. Blocks are separated by a blank line so everything
- * stays clean, readable Markdown that syncs seamlessly via Obsidian Sync.
+ * optional invisible metadata comment (`<!-- hl:yellow ts:1734158000000 -->`)
+ * and an optional personal note on the line directly underneath it.
  */
 
 export const QUOTE_COLORS = [
@@ -26,10 +24,11 @@ export interface QuoteEntry {
   text: string;
   color?: QuoteColor;
   note?: string;
+  createdAt?: number;
 }
 
 const VALID_QUOTE_COLORS = new Set<string>(QUOTE_COLORS);
-const HL_COMMENT_RE = /\s*<!--\s*hl:([a-z]+)\s*-->\s*$/i;
+const META_COMMENT_RE = /\s*<!--\s*((?:(?:hl:[a-z]+|ts:\d+)\s*)+)-->\s*$/i;
 const QUOTES_HEADING_RE = /^##\s+Quotes\s*$/im;
 const NEXT_SECTION_RE = /^(?:##\s+|<!--\s*library-offline-copy-start\s*-->)/i;
 const OFFLINE_MARKER = "<!-- library-offline-copy-start -->";
@@ -81,19 +80,23 @@ export function normalizeQuoteNote(raw: string): string {
 
 function formatQuoteBlock(entry: QuoteEntry): string[] {
   const text = normalizeQuoteText(entry.text);
-  const colorTag =
-    entry.color && entry.color !== "accent" && isQuoteColor(entry.color)
-      ? ` <!-- hl:${entry.color} -->`
-      : "";
-  const lines = [`> ${text}${colorTag}`];
+  const metaParts: string[] = [];
+  if (entry.color && entry.color !== "accent" && isQuoteColor(entry.color)) {
+    metaParts.push(`hl:${entry.color}`);
+  }
+  if (typeof entry.createdAt === "number" && Number.isFinite(entry.createdAt) && entry.createdAt > 0) {
+    metaParts.push(`ts:${Math.round(entry.createdAt)}`);
+  }
+  const metaTag = metaParts.length > 0 ? ` <!-- ${metaParts.join(" ")} -->` : "";
+  const lines = [`> ${text}${metaTag}`];
   const note = entry.note ? normalizeQuoteNote(entry.note) : "";
   if (note) lines.push(note);
   return lines;
 }
 
 /**
- * Extracts all saved quote entries (text, optional color, optional note) from
- * the `## Quotes` section of a Markdown note.
+ * Extracts all saved quote entries (text, optional color, optional note,
+ * optional createdAt) from the `## Quotes` section of a Markdown note.
  */
 export function extractQuoteEntriesFromMarkdown(markdown: string): QuoteEntry[] {
   if (!markdown) return [];
@@ -114,11 +117,20 @@ export function extractQuoteEntriesFromMarkdown(markdown: string): QuoteEntry[] 
     }
     let joined = quoteLines.join(" ").replace(/\s+/g, " ").trim();
     let color: QuoteColor | undefined;
-    const match = HL_COMMENT_RE.exec(joined);
+    let createdAt: number | undefined;
+    const match = META_COMMENT_RE.exec(joined);
     if (match) {
-      const candidate = match[1].toLowerCase();
-      if (isQuoteColor(candidate) && candidate !== "accent") {
-        color = candidate;
+      const tokens = match[1].trim().split(/\s+/);
+      for (const tok of tokens) {
+        if (tok.toLowerCase().startsWith("hl:")) {
+          const candidate = tok.slice(3).toLowerCase();
+          if (isQuoteColor(candidate) && candidate !== "accent") {
+            color = candidate;
+          }
+        } else if (tok.toLowerCase().startsWith("ts:")) {
+          const num = Number(tok.slice(3));
+          if (Number.isFinite(num) && num > 0) createdAt = Math.round(num);
+        }
       }
       joined = joined.slice(0, match.index).trim();
     }
@@ -127,6 +139,7 @@ export function extractQuoteEntriesFromMarkdown(markdown: string): QuoteEntry[] 
       const entry: QuoteEntry = { text: joined };
       if (color) entry.color = color;
       if (note) entry.note = note;
+      if (createdAt !== undefined) entry.createdAt = createdAt;
       entries.push(entry);
     }
     quoteLines = [];
@@ -202,14 +215,15 @@ function writeQuotesSection(markdown: string, entries: QuoteEntry[]): string {
 }
 
 /**
- * Appends a quote (with optional highlight color and note) cleanly under
- * `## Quotes`, creating the section if absent.
+ * Appends a quote (with optional highlight color, note, and timestamp) cleanly
+ * under `## Quotes`, creating the section if absent.
  */
 export function appendQuoteToMarkdown(
   markdown: string,
   rawQuote: string,
   color?: QuoteColor,
-  rawNote?: string
+  rawNote?: string,
+  createdAt?: number
 ): string {
   const text = normalizeQuoteText(rawQuote);
   if (!text) return markdown;
@@ -218,6 +232,9 @@ export function appendQuoteToMarkdown(
   if (color && color !== "accent" && isQuoteColor(color)) next.color = color;
   const note = rawNote ? normalizeQuoteNote(rawNote) : "";
   if (note) next.note = note;
+  if (typeof createdAt === "number" && Number.isFinite(createdAt) && createdAt > 0) {
+    next.createdAt = Math.round(createdAt);
+  }
   entries.push(next);
   return writeQuotesSection(markdown, entries);
 }

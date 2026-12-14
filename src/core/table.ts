@@ -163,7 +163,9 @@ export function toTableRow(model: TileModel, nowYear?: number): TableRowView {
   const tags = [
     ...new Set([...(model.record.properties.tags ?? []), ...model.record.categories]),
   ];
-  const note = (model.record.properties[NOTE_KEY] ?? []).join(" ").trim();
+  const itemNotes = model.record.itemNotes ?? [];
+  const legacyNote = (model.record.properties[NOTE_KEY] ?? []).join(" ").trim();
+  const note = itemNotes[itemNotes.length - 1] || legacyNote;
   const category = model.record.grid
     ? model.record.folder
       ? `${model.record.grid} / ${model.record.folder}`

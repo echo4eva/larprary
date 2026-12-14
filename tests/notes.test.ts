@@ -1,10 +1,13 @@
 import { describe, expect, it } from "vitest";
+import { buildAnnotationStream } from "../src/core/annotations";
 import {
   appendNoteToMarkdown,
+  extractNoteEntriesFromMarkdown,
   extractNotesFromMarkdown,
   removeNoteFromMarkdown,
   updateNoteInMarkdown,
 } from "../src/core/notes";
+import { appendQuoteToMarkdown, extractQuoteEntriesFromMarkdown } from "../src/core/quotes";
 import {
   WEB_HIGHLIGHT_MSG_PREFIX,
   parseWebHighlightMessage,
@@ -83,5 +86,68 @@ describe("web highlight guest-to-host message parsing", () => {
         `${WEB_HIGHLIGHT_MSG_PREFIX}${JSON.stringify({ type: "remove", idx: 1 })}`
       )
     ).toEqual({ type: "remove", idx: 1 });
+  });
+});
+
+describe("unified chronological annotation stack", () => {
+  it("interleaves quotes and notes by recency and flips cleanly between newest-first and oldest-first", () => {
+    let md = "---\ntitle: Stack\n---\n";
+    md = appendQuoteToMarkdown(md, "First highlight", "yellow", "Quote note", 1000);
+    md = appendNoteToMarkdown(md, "Middle reflection", 2000);
+    md = appendQuoteToMarkdown(md, "Latest highlight", "green", "", 3000);
+
+    const quotes = extractQuoteEntriesFromMarkdown(md);
+    const notes = extractNoteEntriesFromMarkdown(md);
+
+    const newest = buildAnnotationStream(quotes, notes, {
+      order: "newest",
+      filter: "all",
+      colorFilter: "all",
+      query: "",
+    });
+    expect(newest.map((x) => x.entry.text)).toEqual([
+      "Latest highlight",
+      "Middle reflection",
+      "First highlight",
+    ]);
+
+    const oldest = buildAnnotationStream(quotes, notes, {
+      order: "oldest",
+      filter: "all",
+      colorFilter: "all",
+      query: "",
+    });
+    expect(oldest.map((x) => x.entry.text)).toEqual([
+      "First highlight",
+      "Middle reflection",
+      "Latest highlight",
+    ]);
+
+    expect(
+      buildAnnotationStream(quotes, notes, {
+        order: "newest",
+        filter: "quotes",
+        colorFilter: "all",
+        query: "",
+      }).map((x) => x.entry.text)
+    ).toEqual(["Latest highlight", "First highlight"]);
+
+    expect(
+      buildAnnotationStream(quotes, notes, {
+        order: "newest",
+        filter: "notes",
+        colorFilter: "all",
+        query: "",
+      }).map((x) => x.entry.text)
+    ).toEqual(["Middle reflection"]);
+
+    expect(
+      buildAnnotationStream(quotes, notes, {
+        order: "newest",
+        filter: "with-notes",
+        colorFilter: "all",
+        query: "",
+      }).map((x) => x.entry.text)
+    ).toEqual(["First highlight"]);
   });
 });

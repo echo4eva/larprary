@@ -8792,41 +8792,86 @@ button.hub-wv-hl-dot.is-selected {
   box-shadow: 0 0 0 2px var(--background-primary), 0 0 0 3.5px var(--text-normal) !important;
 }
 
-/* Tabbed Web Viewer sidebar header (Quotes | Notes) */
-.hub-wv-tabs {
+/* Header actions + compact icon+text Highlight & Note row in Web Viewer sidebar */
+.hub-wv-head-actions {
   display: inline-flex;
   align-items: center;
   gap: 2px;
-  padding: 2px;
-  border-radius: var(--radius-s);
-  background: var(--background-secondary);
-  border: 1px solid var(--background-modifier-border);
 }
 
-button.hub-wv-tab {
-  height: 22px !important;
-  min-height: 22px !important;
-  padding: 0 8px !important;
-  border: none !important;
-  border-radius: 4px !important;
-  background: transparent !important;
+.hub-wv-quick-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+button.hub-wv-quick-btn {
+  display: inline-flex !important;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 28px !important;
+  min-height: 28px !important;
+  padding: 0 10px !important;
+  border-radius: var(--radius-s) !important;
+  border: 1px solid var(--background-modifier-border) !important;
+  background: var(--background-secondary) !important;
   box-shadow: none !important;
-  color: var(--text-muted) !important;
+  color: var(--text-normal) !important;
   font-family: var(--font-interface) !important;
   font-size: 12px !important;
   font-weight: 500 !important;
   cursor: pointer;
+  transition: background-color 110ms ease, border-color 110ms ease, color 110ms ease;
 }
 
-button.hub-wv-tab:hover {
-  color: var(--text-normal) !important;
+button.hub-wv-quick-btn:hover {
+  background: var(--background-modifier-hover) !important;
 }
 
-button.hub-wv-tab.is-active {
-  background: var(--background-primary) !important;
-  color: var(--text-normal) !important;
-  font-weight: 600 !important;
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.12) !important;
+button.hub-wv-quick-btn.is-active {
+  background: color-mix(in srgb, var(--interactive-accent) 12%, var(--background-primary)) !important;
+  border-color: var(--interactive-accent) !important;
+  color: var(--interactive-accent) !important;
+}
+
+.hub-wv-quick-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.hub-wv-quick-icon svg {
+  width: 13px;
+  height: 13px;
+}
+
+.hub-wv-composer-foot {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+button.hub-wv-composer-save {
+  height: 24px !important;
+  min-height: 24px !important;
+  padding: 0 10px !important;
+  border: none !important;
+  border-radius: var(--radius-s) !important;
+  background: var(--interactive-accent) !important;
+  box-shadow: none !important;
+  color: var(--text-on-accent) !important;
+  font-family: var(--font-interface) !important;
+  font-size: 11.5px !important;
+  font-weight: 500 !important;
+  cursor: pointer;
+}
+
+button.hub-wv-composer-save:hover {
+  filter: brightness(1.06);
 }
 
 /* Search + filter controls inside Web Viewer Quotes tab */

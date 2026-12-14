@@ -370,7 +370,6 @@ export function paintCardMeta(
   // hand-edited summary would be overwritten by the next run anyway.
   field(host, "Summary", (model.record.properties[SUMMARY_KEY] ?? []).join(" "));
 
-  noteField(host, model, source, writes);
   itemNotesField(host, model, writes);
   quotesField(host, model, writes);
 }

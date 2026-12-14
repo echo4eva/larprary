@@ -2,11 +2,17 @@
  * Pure Markdown parser and writer for multiple standalone notes stored under
  * `## Notes` inside a Library clipping note.
  *
- * Each note is stored as a Markdown bullet item (`- ...`) separated by a blank
- * line so notes stay clean, human-readable Markdown and sync seamlessly via
- * Obsidian Sync without colliding with frontmatter `note:` or `## Quotes`.
+ * Each note is stored as a Markdown bullet item (`- ...`) with an optional
+ * invisible timestamp comment (`<!-- ts:1734158000000 -->`) so standalone
+ * notes and highlights interleave accurately in recency order.
  */
 
+export interface NoteEntry {
+  text: string;
+  createdAt?: number;
+}
+
+const TS_COMMENT_RE = /\s*<!--\s*ts:(\d+)\s*-->\s*$/i;
 const NOTES_HEADING_RE = /^##\s+Notes\s*$/im;
 const NEXT_SECTION_RE = /^(?:##\s+|<!--\s*library-offline-copy-start\s*-->)/i;
 const OFFLINE_MARKER = "<!-- library-offline-copy-start -->";
@@ -35,19 +41,39 @@ export function normalizeItemNote(raw: string): string {
   return raw.replace(/\s+/g, " ").trim();
 }
 
-/** Extracts all standalone notes from the `## Notes` section of a Markdown note. */
-export function extractNotesFromMarkdown(markdown: string): string[] {
+function formatNoteLine(entry: NoteEntry): string {
+  const clean = normalizeItemNote(entry.text);
+  const tsTag =
+    typeof entry.createdAt === "number" && Number.isFinite(entry.createdAt) && entry.createdAt > 0
+      ? ` <!-- ts:${Math.round(entry.createdAt)} -->`
+      : "";
+  return `- ${clean}${tsTag}`;
+}
+
+/** Extracts all standalone note entries (text + optional createdAt) from `## Notes`. */
+export function extractNoteEntriesFromMarkdown(markdown: string): NoteEntry[] {
   if (!markdown) return [];
   const lines = markdown.replace(/\r\n/g, "\n").split("\n");
   const range = findNotesRange(lines);
   if (!range) return [];
 
-  const notes: string[] = [];
+  const notes: NoteEntry[] = [];
   let current: string[] = [];
   const flush = (): void => {
     if (current.length === 0) return;
-    const text = current.join(" ").replace(/\s+/g, " ").trim();
-    if (text) notes.push(text);
+    let joined = current.join(" ").replace(/\s+/g, " ").trim();
+    let createdAt: number | undefined;
+    const match = TS_COMMENT_RE.exec(joined);
+    if (match) {
+      const num = Number(match[1]);
+      if (Number.isFinite(num) && num > 0) createdAt = Math.round(num);
+      joined = joined.slice(0, match.index).trim();
+    }
+    if (joined) {
+      const entry: NoteEntry = { text: joined };
+      if (createdAt !== undefined) entry.createdAt = createdAt;
+      notes.push(entry);
+    }
     current = [];
   };
 
@@ -67,12 +93,17 @@ export function extractNotesFromMarkdown(markdown: string): string[] {
   return notes;
 }
 
-function writeNotesSection(markdown: string, notes: string[]): string {
+/** Extracts plain standalone note texts from the `## Notes` section of a Markdown note. */
+export function extractNotesFromMarkdown(markdown: string): string[] {
+  return extractNoteEntriesFromMarkdown(markdown).map((entry) => entry.text);
+}
+
+function writeNotesSection(markdown: string, entries: NoteEntry[]): string {
   const normalized = markdown.replace(/\r\n/g, "\n");
   const lines = normalized.split("\n");
   const range = findNotesRange(lines);
 
-  if (notes.length === 0) {
+  if (entries.length === 0) {
     if (!range) return markdown;
     const beforeHeading = lines.slice(0, range.headingLine);
     const afterSection = lines.slice(range.endLine);
@@ -87,9 +118,9 @@ function writeNotesSection(markdown: string, notes: string[]): string {
   }
 
   const rebuiltSection: string[] = ["## Notes", ""];
-  for (let i = 0; i < notes.length; i++) {
-    rebuiltSection.push(`- ${normalizeItemNote(notes[i])}`);
-    if (i < notes.length - 1) rebuiltSection.push("");
+  for (let i = 0; i < entries.length; i++) {
+    rebuiltSection.push(formatNoteLine(entries[i]));
+    if (i < entries.length - 1) rebuiltSection.push("");
   }
 
   if (range) {
@@ -113,37 +144,41 @@ function writeNotesSection(markdown: string, notes: string[]): string {
 }
 
 /** Appends a standalone note under `## Notes`, creating the section if absent. */
-export function appendNoteToMarkdown(markdown: string, rawNote: string): string {
+export function appendNoteToMarkdown(markdown: string, rawNote: string, createdAt?: number): string {
   const clean = normalizeItemNote(rawNote);
   if (!clean) return markdown;
-  const notes = extractNotesFromMarkdown(markdown);
-  notes.push(clean);
-  return writeNotesSection(markdown, notes);
+  const entries = extractNoteEntriesFromMarkdown(markdown);
+  const next: NoteEntry = { text: clean };
+  if (typeof createdAt === "number" && Number.isFinite(createdAt) && createdAt > 0) {
+    next.createdAt = Math.round(createdAt);
+  }
+  entries.push(next);
+  return writeNotesSection(markdown, entries);
 }
 
-/** Updates the standalone note at `index` (0-based). Empty text removes it. */
+/** Updates the standalone note at `index` (0-based), preserving its timestamp. Empty text removes it. */
 export function updateNoteInMarkdown(markdown: string, index: number, rawNote: string): string {
   if (index < 0) return markdown;
-  const notes = extractNotesFromMarkdown(markdown);
-  if (index >= notes.length) return markdown;
+  const entries = extractNoteEntriesFromMarkdown(markdown);
+  if (index >= entries.length) return markdown;
   const clean = normalizeItemNote(rawNote);
   if (!clean) {
     return writeNotesSection(
       markdown,
-      notes.filter((_, idx) => idx !== index)
+      entries.filter((_, idx) => idx !== index)
     );
   }
-  notes[index] = clean;
-  return writeNotesSection(markdown, notes);
+  entries[index] = { ...entries[index], text: clean };
+  return writeNotesSection(markdown, entries);
 }
 
 /** Removes the standalone note at `index` (0-based) and cleans up empty `## Notes`. */
 export function removeNoteFromMarkdown(markdown: string, index: number): string {
   if (index < 0) return markdown;
-  const notes = extractNotesFromMarkdown(markdown);
-  if (index >= notes.length) return markdown;
+  const entries = extractNoteEntriesFromMarkdown(markdown);
+  if (index >= entries.length) return markdown;
   return writeNotesSection(
     markdown,
-    notes.filter((_, idx) => idx !== index)
+    entries.filter((_, idx) => idx !== index)
   );
 }
