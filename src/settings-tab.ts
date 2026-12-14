@@ -725,6 +725,19 @@ export class GokoSettingTab extends PluginSettingTab {
             ...words(COPY.watchClippings),
             control: { type: "toggle", key: "watchClippings" },
           },
+          this.buttonRow(
+            {
+              name: "Obsidian Web Clipper template",
+              desc: `Point Obsidian Web Clipper's Note location to "${settings.clippingsFolder}" to send clips straight to ${settings.homeGridName}. Export the ${settings.homeGridName} template here, or right-click any category in the sidebar for a category-specific template.`,
+              button: `Export ${settings.homeGridName} template`,
+              aliases: ["web clipper", "browser extension", "template", "clipper"],
+            },
+            "scissors",
+            "web-clipper",
+            async () => {
+              this.plugin.exportWebClipperTemplate();
+            }
+          ),
           this.buttonRow(COPY.rescan, "refresh-cw", "rescan", async () => {
             await this.plugin.index.rebuild();
             new Notice("Library: rescanned");

@@ -47,7 +47,7 @@ export class AnnotateService {
         if (outcome.changed) fm.updated = todayISO();
       });
     } catch (error) {
-      new Notice(`Goko: could not update ${file.basename} (${String(error)})`);
+      new Notice(`Library: could not update ${file.basename} (${String(error)})`);
       return null;
     }
     return outcome;
@@ -70,7 +70,7 @@ export class AnnotateService {
         fm.updated = todayISO();
       });
     } catch (error) {
-      new Notice(`Goko: could not update ${file.basename} (${String(error)})`);
+      new Notice(`Library: could not update ${file.basename} (${String(error)})`);
       return false;
     }
     return true;

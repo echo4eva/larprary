@@ -80,6 +80,8 @@ import { GOKO_ICON_ID, GOKO_ICON_SVG } from "./core/icon";
 import { ConfirmSweepModal } from "./confirm";
 import { findOrphans, removeMedia, staleKeys } from "./sweep";
 import { GokoSettingTab } from "./settings-tab";
+import type { ClippingRecord } from "./core/scan";
+import { buildWebClipperTemplate, webClipperFilename } from "./core/web-clipper";
 import { GokoView, VIEW_TYPE_GRID } from "./view";
 import { NoteLinksService } from "./note-links-service";
 import { ProgressTracker } from "./progress-tracker";
@@ -216,6 +218,7 @@ export default class GokoPlugin extends Plugin {
       if (this.handledByCapture.delete(path)) continue;
       const record = this.index.get(path);
       if (!record) continue;
+      await this.applyCategoryDefaultsOnArrival(record);
       const outcome = await this.annotator.applyRulesTo(record);
       if (outcome?.written.length) await this.revealProperties(outcome.written);
       if (describesOnLanding(arrivedWhileOpen, this.settings.aiAutoDescribe) && this.vision.ready) {
@@ -911,6 +914,115 @@ export default class GokoPlugin extends Plugin {
         );
       })();
     }).open();
+  }
+
+  /**
+   * Applies category/subcategory defaults (`autoReference`, `defaultTags`) when a note
+   * lands from Obsidian Web Clipper already carrying a `grid` / `folder`.
+   */
+  private async applyCategoryDefaultsOnArrival(record: ClippingRecord): Promise<void> {
+    const gridName = record.grid.trim();
+    const folderName = record.folder.trim();
+    if (!gridName && !folderName) return;
+
+    const gridDef = gridName
+      ? this.settings.grids.find((g) => g.name.toLowerCase() === gridName.toLowerCase())
+      : undefined;
+    const gridKey = gridDef ? gridDef.name : gridName === this.settings.homeGridName ? "" : gridName;
+    const folderDef = folderName
+      ? this.settings.folders.find(
+          (f) => f.grid === gridKey && f.name.toLowerCase() === folderName.toLowerCase()
+        )
+      : undefined;
+
+    const autoRef = Boolean(folderDef?.autoReference || gridDef?.autoReference);
+    const wantedTags = Array.from(
+      new Set([
+        ...(gridDef?.defaultTags ?? []),
+        ...(folderDef?.defaultTags ?? []),
+      ].map((t) => t.trim().replace(/^#+/, "")).filter(Boolean))
+    );
+    const hasStatus = (record.properties.status?.[0] ?? "").trim().length > 0;
+    const needsRef = autoRef && !hasStatus;
+    if (!needsRef && wantedTags.length === 0) return;
+
+    const file = this.app.vault.getAbstractFileByPath(normalizePath(record.path));
+    if (!(file instanceof TFile)) return;
+    try {
+      await this.app.fileManager.processFrontMatter(file, (fm: Record<string, unknown>) => {
+        if (needsRef && !fm.status) fm.status = "reference";
+        if (wantedTags.length > 0 && this.settings.allowEditingTags) {
+          const existing = Array.isArray(fm.tags)
+            ? fm.tags.map((v) => String(v).trim().replace(/^#+/, "")).filter(Boolean)
+            : typeof fm.tags === "string"
+              ? fm.tags.split(",").map((v) => v.trim().replace(/^#+/, "")).filter(Boolean)
+              : [];
+          const merged = [...existing];
+          for (const tag of wantedTags) {
+            if (!merged.some((e) => e.toLowerCase() === tag.toLowerCase())) {
+              merged.push(tag);
+            }
+          }
+          if (merged.length !== existing.length) fm.tags = merged;
+        }
+      });
+      await this.index.handleModify(file);
+    } catch {
+      // Safe to skip if file is mid-sync.
+    }
+  }
+
+  /**
+   * Exports a ready-to-import Obsidian Web Clipper `.json` template for Inbox
+   * (when `target` is omitted) or for a specific category / subcategory.
+   */
+  exportWebClipperTemplate(target?: { grid?: string; folder?: string }): void {
+    const s = this.settings;
+    const gridName = target?.grid?.trim() || "";
+    const folderName = target?.folder?.trim() || "";
+    const gridDef = gridName ? s.grids.find((g) => g.name === gridName) : undefined;
+    const gridKey = gridName ? gridName : "";
+    const folderDef = folderName
+      ? s.folders.find((f) => f.grid === gridKey && f.name === folderName)
+      : undefined;
+
+    const tpl = buildWebClipperTemplate({
+      clippingsFolder: s.clippingsFolder,
+      homeName: s.homeGridName,
+      grid: gridName || undefined,
+      folder: folderName || undefined,
+      gridsFollowFolders: s.gridsFollowFolders,
+      autoReference: Boolean(folderDef?.autoReference || gridDef?.autoReference),
+      defaultTags: [...(gridDef?.defaultTags ?? []), ...(folderDef?.defaultTags ?? [])],
+    });
+
+    const json = JSON.stringify(tpl, null, 2);
+    const filename = webClipperFilename(tpl.name);
+    const label = gridName ? (folderName ? `${gridName} / ${folderName}` : gridName) : s.homeGridName;
+
+    if (typeof navigator !== "undefined" && navigator.clipboard?.writeText) {
+      void navigator.clipboard.writeText(json).catch(() => {});
+    }
+
+    if (!Platform.isMobile) {
+      try {
+        const blob = new Blob([json], { type: "application/json" });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = filename;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+        new Notice(`Library: exported Web Clipper template for "${label}" (.json downloaded & copied)`);
+        return;
+      } catch {
+        // Fall through to clipboard-only notice.
+      }
+    }
+
+    new Notice(`Library: copied Web Clipper template for "${label}" to clipboard`);
   }
 
   /** Lifted out of its command so the grid's palette can call it too. */

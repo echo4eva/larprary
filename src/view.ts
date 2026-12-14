@@ -5906,6 +5906,14 @@ export class GokoView extends ItemView {
     items.push(
       ...this.gridEditItems(name).map((item, i) => (i === 0 ? { ...item, divider: true } : item))
     );
+    if (!smart) {
+      items.push({
+        icon: "scissors",
+        label: "Export Web Clipper template",
+        divider: true,
+        onSelect: () => this.plugin.exportWebClipperTemplate(home ? undefined : { grid: name }),
+      });
+    }
     if (!home) {
       items.push({
         icon: "trash-2",
@@ -6113,6 +6121,16 @@ export class GokoView extends ItemView {
         icon: "palette",
         label: "Colour",
         submenu: colours,
+      },
+      {
+        icon: "scissors",
+        label: "Export Web Clipper template",
+        divider: true,
+        onSelect: () =>
+          this.plugin.exportWebClipperTemplate({
+            grid: gridKey || undefined,
+            folder: entry.name,
+          }),
       },
       {
         icon: "trash-2",
