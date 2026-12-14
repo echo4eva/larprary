@@ -4,6 +4,9 @@ import {
   SIDEBAR_MAX,
   SIDEBAR_MIN,
   clampSidebarWidth,
+  nextSidebarMode,
+  resolveSidebarMode,
+  sidebarModeVisible,
   sidebarModel,
   sidebarVisible,
 } from "../src/core/sidebar";
@@ -176,5 +179,26 @@ describe("sidebarVisible", () => {
     expect(sidebarVisible(1200, false)).toBe(true);
     expect(sidebarVisible(1200, true)).toBe(false);
     expect(sidebarVisible(500, false)).toBe(false);
+  });
+});
+
+describe("3-state sidebar mode", () => {
+  it("cycles expanded -> icons -> collapsed -> expanded", () => {
+    expect(nextSidebarMode("expanded")).toBe("icons");
+    expect(nextSidebarMode("icons")).toBe("collapsed");
+    expect(nextSidebarMode("collapsed")).toBe("expanded");
+  });
+
+  it("falls back to legacy sidebarHidden when sidebarMode is absent", () => {
+    expect(resolveSidebarMode(undefined, false)).toBe("expanded");
+    expect(resolveSidebarMode(undefined, true)).toBe("collapsed");
+    expect(resolveSidebarMode("icons", false)).toBe("icons");
+  });
+
+  it("keeps the narrow icons-only rail visible on medium panes where full text stands aside", () => {
+    expect(sidebarModeVisible(560, "expanded")).toBe(false);
+    expect(sidebarModeVisible(560, "icons")).toBe(true);
+    expect(sidebarModeVisible(560, "collapsed")).toBe(false);
+    expect(sidebarModeVisible(320, "icons")).toBe(false);
   });
 });

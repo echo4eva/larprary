@@ -8,6 +8,7 @@ import { INSPECTOR_DEFAULT } from "./inspector";
 import { DEFAULT_COLUMN_ORDER, DEFAULT_TABLE_COLUMNS } from "./table";
 import type { TableColumnId, TableOptionalColumn } from "./table";
 import { SIDEBAR_DEFAULT } from "./sidebar";
+import type { SidebarMode } from "./sidebar";
 import type { Effort, VisionProvider } from "./vision";
 import { DEFAULT_CONCURRENCY, DEFAULT_EFFORT } from "./vision";
 import type { ArrivalMode } from "./arrivals";
@@ -199,6 +200,8 @@ export interface GokoSettings {
    */
   sidebarWidth: number;
   sidebarHidden: boolean;
+  /** Three-state left sidebar display mode: full text, icons-only rail, or fully collapsed. */
+  sidebarMode?: SidebarMode;
   /**
    * The panel down the right of the wall: how wide, and whether it is
    * showing at all. A device's own, for the reason the rail's are.
@@ -321,6 +324,7 @@ export const DEFAULT_SETTINGS: GokoSettings = {
   groupedTileSize: "xs",
   sidebarWidth: SIDEBAR_DEFAULT,
   sidebarHidden: false,
+  sidebarMode: "expanded",
   inspectorWidth: INSPECTOR_DEFAULT,
   inspectorHidden: false,
   webViewerSidebarWidth: 284,

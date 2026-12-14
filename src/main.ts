@@ -423,6 +423,17 @@ export default class GokoPlugin extends Plugin {
     });
 
     this.addCommand({
+      id: "cycle-sidebar",
+      name: "Cycle left sidebar (Expanded / Icons only / Collapsed)",
+      checkCallback: (checking: boolean) => {
+        const view = this.app.workspace.getActiveViewOfType(GokoView);
+        if (!view) return false;
+        if (!checking) view.cycleSidebarMode();
+        return true;
+      },
+    });
+
+    this.addCommand({
       id: "show-from-notes",
       name: "Show links from vault",
       callback: () => {

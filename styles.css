@@ -265,10 +265,8 @@
 .goko-sidebar-caption {
   margin: 14px var(--goko-rail-pad) 4px;
   color: var(--text-faint);
-  font-size: var(--font-smallest);
-  font-weight: 600;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
+  font-size: 11.5px;
+  font-weight: 500;
 }
 
 /* Selector carries the rail as well as the class, as the space bar's do: a
@@ -9925,4 +9923,79 @@ input.hub-bf-val-input:focus {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+
+/* ── 3-state left sidebar: Icons-only compact rail & toolbar toggle ── */
+
+.hub-sidebar-toggle-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  padding: 0 !important;
+  margin-right: 2px;
+  border: 0 !important;
+  border-radius: var(--radius-s);
+  background: transparent !important;
+  color: var(--text-muted);
+  cursor: pointer;
+  flex-shrink: 0;
+  box-shadow: none !important;
+}
+
+.hub-sidebar-toggle-btn:hover {
+  background: var(--background-modifier-hover) !important;
+  color: var(--text-normal);
+}
+
+.hub-sidebar-toggle-btn svg {
+  width: 15px;
+  height: 15px;
+}
+
+.goko-sidebar.is-compact .goko-sidebar-list {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 10px 4px 16px;
+}
+
+.goko-sidebar.is-compact .goko-sidebar-caption,
+.goko-sidebar.is-compact .goko-sidebar-name,
+.goko-sidebar.is-compact .goko-sidebar-count,
+.goko-sidebar.is-compact .goko-sidebar-twist,
+.goko-sidebar.is-compact .goko-sidebar-elbow {
+  display: none !important;
+}
+
+.goko-sidebar.is-compact .goko-sidebar-rule {
+  width: 20px;
+  margin: 6px auto;
+}
+
+.goko-sidebar.is-compact button.goko-sidebar-row,
+.goko-sidebar.is-compact button.goko-sidebar-add,
+.goko-sidebar.is-compact button.goko-sidebar-row.is-folder,
+.goko-sidebar.is-compact button.goko-sidebar-row.is-nested-deep {
+  width: 34px;
+  height: 32px;
+  padding: 0 !important;
+  justify-content: center;
+  gap: 0;
+  border-radius: 6px;
+}
+
+.goko-sidebar.is-compact button.goko-sidebar-row.is-folder .goko-sidebar-glyph svg {
+  width: 14px;
+  height: 14px;
+  opacity: 0.9;
+}
+
+.goko-sidebar.is-compact .goko-sidebar-row.is-on::before {
+  left: -4px;
+  top: 7px;
+  bottom: 7px;
 }

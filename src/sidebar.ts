@@ -1,19 +1,18 @@
 import { Platform, setIcon, setTooltip } from "obsidian";
 import { DRAG_TYPE, NOTE_LINK_DRAG_TYPE } from "./core/drag";
-import type { RailDrop, RailItem, SidebarGrid, SidebarModel } from "./core/sidebar";
+import type { RailDrop, RailItem, SidebarGrid, SidebarMode, SidebarModel } from "./core/sidebar";
 import {
   RAIL_TYPE,
-  SIDEBAR_MAX,
-  SIDEBAR_MIN,
+  SIDEBAR_ICONS_WIDTH,
+  SIDEBAR_SNAP_ICONS,
   clampSidebarWidth,
   dropZone,
   offersInto,
   railDrop,
-  sidebarVisible,
+  sidebarModeVisible,
 } from "./core/sidebar";
 import { HOME_TINT, gridColorVar, gridTint } from "./core/spaces";
 import { folderDepth, folderLeafName, orderFoldersTree } from "./core/folders";
-import { attachTip } from "./core/tip";
 
 /**
  * The rail down the left of the wall: Inbox, the grids with their folders,
@@ -54,6 +53,8 @@ export interface SidebarHandlers {
    * field to be fixed rather than vanishing.
    */
   onCreateGrid: (name: string) => Promise<boolean>;
+  /** Optional modal trigger for creating a new category when in icons-only mode. */
+  onOpenCreateGridModal?: () => void;
   /** Clippings dropped onto a row. */
   onDrop: (ids: string[], grid: string, folder?: string) => void;
   /** External URLs dragged from From Notes straight onto a category, nested category, or Library/Inbox. */
@@ -62,6 +63,8 @@ export interface SidebarHandlers {
   onRailDrop: (drop: RailDrop) => void;
   /** A width the person dragged, to be remembered for this device. */
   onResize: (width: number) => void;
+  /** Sidebar mode changed via drag-snap or double-click on the resize edge. */
+  onModeChange?: (mode: SidebarMode) => void;
   /** The rail appearing or going, so the wall can be laid out again. */
   onLayout: () => void;
 }
@@ -90,7 +93,7 @@ export class Sidebar {
    */
   private searching = false;
   private width = 0;
-  private hidden = false;
+  private mode: SidebarMode = "expanded";
   private shown = false;
   /** Folders collapsed by grid name. Session state: a fold is not a setting. */
   private folded = new Set<string>();
@@ -127,15 +130,28 @@ export class Sidebar {
     this.apply();
   }
 
-  /** Hidden by the setting, whatever the pane is doing. */
-  setHidden(hidden: boolean): void {
-    if (this.hidden === hidden) return;
-    this.hidden = hidden;
+  /** Sets one of the three sidebar display states: expanded, icons-only, or collapsed. */
+  setMode(mode: SidebarMode): void {
+    if (this.mode === mode) return;
+    this.mode = mode;
+    if (mode !== "expanded") {
+      this.creating = null;
+      this.renaming = null;
+    }
     this.apply();
   }
 
+  get currentMode(): SidebarMode {
+    return this.mode;
+  }
+
+  /** Hidden by the setting, whatever the pane is doing. */
+  setHidden(hidden: boolean): void {
+    this.setMode(hidden ? "collapsed" : "expanded");
+  }
+
   get isHidden(): boolean {
-    return this.hidden;
+    return this.mode === "collapsed";
   }
 
   /** Whether the rail is on screen right now, pane width included. */
@@ -176,7 +192,7 @@ export class Sidebar {
     const paneWidth = knownWidth ?? this.container.getBoundingClientRect().width;
     // Background tab (display:none) measures 0px: keep current DOM intact so switching back is instant.
     if (paneWidth === 0) return;
-    const nextShown = !Platform.isMobile && sidebarVisible(paneWidth, this.hidden) && !!this.model;
+    const nextShown = !Platform.isMobile && sidebarModeVisible(paneWidth, this.mode) && !!this.model;
     if (nextShown !== this.shown) this.apply(paneWidth);
   }
 
@@ -258,15 +274,22 @@ export class Sidebar {
       return;
     }
     // A phone has no room and no pointer for this; the grid menu does the work.
-    const shown = !Platform.isMobile && sidebarVisible(paneWidth, this.hidden) && !!this.model;
-    const changed = shown !== this.shown;
+    const shown = !Platform.isMobile && sidebarModeVisible(paneWidth, this.mode) && !!this.model;
+    const compact = this.mode === "icons";
+    const effectiveWidth = !shown ? 0 : compact ? SIDEBAR_ICONS_WIDTH : this.width;
+    const prevWidth = this.root.style.width;
+    const changed =
+      shown !== this.shown ||
+      this.root.hasClass("is-compact") !== compact ||
+      prevWidth !== `${effectiveWidth}px`;
     this.shown = shown;
 
     this.root.toggleClass("is-showing", shown);
-    this.root.style.width = `${this.width}px`;
+    this.root.toggleClass("is-compact", compact);
+    this.root.style.width = `${effectiveWidth}px`;
     // What the wall is inset by. Zero when the rail is away, so the wall keeps
     // the whole pane rather than a gap where a rail used to be.
-    this.container.style.setProperty("--goko-sidebar-w", shown ? `${this.width}px` : "0px");
+    this.container.style.setProperty("--goko-sidebar-w", `${effectiveWidth}px`);
     if (shown) this.render();
     else this.list.empty();
     if (changed) this.handlers.onLayout();
@@ -321,6 +344,9 @@ export class Sidebar {
     if (this.activeSavedViewId === entry.id && !this.showingFromNotes) {
       row.addClass("is-on");
     }
+    if (this.mode === "icons") {
+      row.setAttribute("title", entry.count > 0 ? `${entry.name} (${entry.count})` : entry.name);
+    }
     const glyph = row.createSpan({ cls: "goko-sidebar-glyph" });
     setIcon(glyph, "funnel");
     row.createSpan({ cls: "goko-sidebar-name", text: entry.name });
@@ -344,12 +370,23 @@ export class Sidebar {
    */
   private addRow(): void {
     const add = this.list.createEl("button", { cls: "goko-sidebar-add" });
+    if (this.mode === "icons") {
+      add.setAttribute("title", "New category");
+    }
     const glyph = add.createSpan({ cls: "goko-sidebar-glyph" });
     setIcon(glyph, "plus");
-    if (!this.creating) {
+    if (!this.creating || this.mode === "icons") {
       add.createSpan({ cls: "goko-sidebar-name", text: "New category" });
       add.onclick = (event) => {
         event.stopPropagation();
+        if (this.mode === "icons" && this.handlers.onOpenCreateGridModal) {
+          this.handlers.onOpenCreateGridModal();
+          return;
+        }
+        if (this.mode === "icons") {
+          this.setMode("expanded");
+          this.handlers.onModeChange?.("expanded");
+        }
         this.creating = { value: "" };
         this.render();
       };
@@ -389,6 +426,9 @@ export class Sidebar {
   private libraryRow(count: number): void {
     const row = this.list.createEl("button", { cls: "goko-sidebar-row is-system" });
     if (this.showingAll && !this.showingFromNotes && !this.activeSavedViewId) row.addClass("is-on");
+    if (this.mode === "icons") {
+      row.setAttribute("title", count > 0 ? `Library (${count})` : "Library");
+    }
     const glyph = row.createSpan({ cls: "goko-sidebar-glyph" });
     setIcon(glyph, "book-open");
     row.createSpan({ cls: "goko-sidebar-name", text: "Library" });
@@ -427,6 +467,9 @@ export class Sidebar {
   private fromNotesRow(count: number): void {
     const row = this.list.createEl("button", { cls: "goko-sidebar-row is-system" });
     if (this.showingFromNotes) row.addClass("is-on");
+    if (this.mode === "icons") {
+      row.setAttribute("title", count > 0 ? `From vault (${count} unsaved)` : "From vault");
+    }
     const glyph = row.createSpan({ cls: "goko-sidebar-glyph" });
     setIcon(glyph, "link");
     row.createSpan({ cls: "goko-sidebar-name", text: "From vault" });
@@ -472,7 +515,12 @@ export class Sidebar {
     // What the grid is for, under the pointer: the one place it is shown
     // outside the grid's own sheet, now that the wall carries no band for it.
     const about = entry.grid.description?.trim();
-    if (about) setTooltip(row, about, { placement: "right" });
+    if (this.mode === "icons") {
+      const tip = entry.count > 0 ? `${name} (${entry.count})` : name;
+      row.setAttribute("title", about ? `${tip} — ${about}` : tip);
+    } else if (about) {
+      setTooltip(row, about, { placement: "right" });
+    }
 
     // The fold arrow shares the right edge with the count rather than taking
     // a gutter on the left: a gutter is paid for by every row in the list,
@@ -542,6 +590,10 @@ export class Sidebar {
         cls: "goko-sidebar-count",
         text: held.count > 0 ? String(held.count) : "",
       });
+      if (this.mode === "icons") {
+        const subTip = `${name} / ${held.folder.name}`;
+        sub.setAttribute("title", held.count > 0 ? `${subTip} (${held.count})` : subTip);
+      }
       if (this.searching && held.count === 0) sub.addClass("is-none");
       sub.onclick = (event) => {
         event.stopPropagation();
@@ -692,44 +744,66 @@ export class Sidebar {
     this.root.toggleClass("is-dropping", lifted);
   }
 
-  /** The right edge, dragged to set the width. */
+  /** The right edge, dragged to set the width or snap into/out of icons-only mode. */
   private installResize(): void {
     let from = 0;
     let start = 0;
+    let startMode: SidebarMode = this.mode;
 
     const move = (event: PointerEvent): void => {
-      const next = clampSidebarWidth(start + (event.clientX - from));
+      const raw = start + (event.clientX - from);
+      if (raw < SIDEBAR_SNAP_ICONS) {
+        if (this.mode !== "icons") {
+          this.mode = "icons";
+          this.root.addClass("is-compact");
+          this.root.style.width = `${SIDEBAR_ICONS_WIDTH}px`;
+          this.container.style.setProperty("--goko-sidebar-w", `${SIDEBAR_ICONS_WIDTH}px`);
+          this.render();
+          this.handlers.onLayout();
+        }
+        return;
+      }
+      const next = clampSidebarWidth(raw);
+      const switchedBack = this.mode !== "expanded";
+      this.mode = "expanded";
       this.width = next;
+      this.root.removeClass("is-compact");
       this.root.style.width = `${next}px`;
       this.container.style.setProperty("--goko-sidebar-w", `${next}px`);
+      if (switchedBack) this.render();
       this.handlers.onLayout();
     };
     const up = (): void => {
       window.removeEventListener("pointermove", move);
       window.removeEventListener("pointerup", up);
       this.container.doc.body.removeClass("goko-resizing");
-      this.handlers.onResize(this.width);
+      if (this.mode !== startMode) {
+        this.handlers.onModeChange?.(this.mode);
+      }
+      if (this.mode === "expanded") {
+        this.handlers.onResize(this.width);
+      }
     };
 
     this.handle.addEventListener("pointerdown", (event: PointerEvent) => {
       event.preventDefault();
       event.stopPropagation();
       from = event.clientX;
-      start = this.width;
+      startMode = this.mode;
+      start = this.mode === "icons" ? SIDEBAR_ICONS_WIDTH : this.width;
       this.container.doc.body.addClass("goko-resizing");
       window.addEventListener("pointermove", move);
       window.addEventListener("pointerup", up);
     });
 
-    // Double-click resets, which is the only way back from a width dragged to
-    // an extreme without dragging it back by hand.
+    // Double-click toggles between icons-only rail and expanded sidebar.
     this.handle.addEventListener("dblclick", (event) => {
       event.stopPropagation();
-      this.setWidth((SIDEBAR_MIN + SIDEBAR_MAX) / 2);
-      this.handlers.onResize(this.width);
-      this.handlers.onLayout();
+      const next: SidebarMode = this.mode === "icons" ? "expanded" : "icons";
+      this.setMode(next);
+      this.handlers.onModeChange?.(next);
     });
 
-    attachTip(this.handle, "Drag to resize");
+    this.handle.setAttribute("title", "Drag to resize · double-click for icons only");
   }
 }

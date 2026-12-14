@@ -124,8 +124,8 @@ import { TagManagerModal } from "./tag-manager-modal";
 import { PENDING_RETRY_MS, PendingSources } from "./core/pending";
 import { SpaceBar } from "./space-bar";
 import { Sidebar } from "./sidebar";
-import { moveBeside, sidebarModel } from "./core/sidebar";
-import type { RailDrop } from "./core/sidebar";
+import { moveBeside, nextSidebarMode, resolveSidebarMode, sidebarModel } from "./core/sidebar";
+import type { RailDrop, SidebarMode } from "./core/sidebar";
 import { demotedFolder, demotionRefusal, insertBeside, promotedGrid, promotionRefusal } from "./core/regrid";
 import type { NarrowTarget } from "./core/palette-query";
 import {
@@ -751,6 +751,7 @@ export class GokoView extends ItemView {
         onGridMenu: (grid, x, y) => this.openRailGridMenu(grid, x, y),
         onFolderMenu: (grid, folder, x, y) => this.openRailFolderMenu(grid, folder, x, y),
         onCreateGrid: (name) => this.createGridNamed(name),
+        onOpenCreateGridModal: () => this.promptNewGrid(),
         onDrop: (ids, grid, folder) => void this.moveTo(ids, grid, folder),
         onDropNoteLinks: (urls, grid, folder) =>
           void this.fileNoteLinksToCategory(urls, grid, folder ?? ""),
@@ -759,13 +760,16 @@ export class GokoView extends ItemView {
           this.plugin.settings.sidebarWidth = width;
           void this.plugin.saveSettings();
         },
+        onModeChange: (mode) => this.persistSidebarMode(mode),
         // The wall is inset by the rail, so its columns are recomputed from
         // the width that is left rather than from the whole pane.
         onLayout: () => this.grid?.relayout(),
       },
       this.plugin.settings.sidebarWidth
     );
-    this.sidebar.setHidden(this.plugin.settings.sidebarHidden);
+    this.sidebar.setMode(
+      resolveSidebarMode(this.plugin.settings.sidebarMode, this.plugin.settings.sidebarHidden)
+    );
 
     this.inspector = new Inspector(
       this.contentEl,
@@ -946,6 +950,10 @@ export class GokoView extends ItemView {
         this.setFilter(emptyFilter());
       },
       onOpenFromNotes: () => this.showFromNotes(),
+      getSidebarMode: () =>
+        this.sidebar?.currentMode ??
+        resolveSidebarMode(this.plugin.settings.sidebarMode, this.plugin.settings.sidebarHidden),
+      onCycleSidebar: () => this.cycleSidebarMode(),
       onOpenWallSettings: (x, y) => this.openSettings(x, y),
       getActiveFilterCount: () =>
         activeCount(this.activeFilter()) + activeBasesRuleCount(this.basesFilter),
@@ -1176,6 +1184,12 @@ export class GokoView extends ItemView {
           event.preventDefault();
           event.stopPropagation();
           this.toggleViewMode();
+          return;
+        }
+        if (event.key === "[") {
+          event.preventDefault();
+          event.stopPropagation();
+          this.cycleSidebarMode();
           return;
         }
         if (ids.length > 0) {
@@ -5482,12 +5496,23 @@ export class GokoView extends ItemView {
     }
   }
 
-  private toggleSidebar(): void {
-    if (!this.sidebar) return;
-    const hidden = !this.sidebar.isHidden;
-    this.sidebar.setHidden(hidden);
-    this.plugin.settings.sidebarHidden = hidden;
+  private persistSidebarMode(mode: SidebarMode): void {
+    this.plugin.settings.sidebarMode = mode;
+    this.plugin.settings.sidebarHidden = mode === "collapsed";
+    this.tableView?.setSidebarMode(mode);
     void this.plugin.saveSettings();
+  }
+
+  /** Cycles the left sidebar through Expanded → Icons only → Collapsed → Expanded. */
+  cycleSidebarMode(): void {
+    if (!this.sidebar) return;
+    const next = nextSidebarMode(this.sidebar.currentMode);
+    this.sidebar.setMode(next);
+    this.persistSidebarMode(next);
+  }
+
+  private toggleSidebar(): void {
+    this.cycleSidebarMode();
   }
 
   /**

@@ -112,10 +112,17 @@ export function sidebarModel(world: SidebarWorld): SidebarModel {
   };
 }
 
+/** The three display states for the left Library sidebar. */
+export type SidebarMode = "expanded" | "icons" | "collapsed";
+
 /** The rail's width, kept between these so it cannot be dragged to nothing. */
 export const SIDEBAR_MIN = 180;
 export const SIDEBAR_MAX = 360;
 export const SIDEBAR_DEFAULT = 232;
+/** Narrow icon-only rail width (icons + tooltips + drag targets, no text). */
+export const SIDEBAR_ICONS_WIDTH = 46;
+/** Dragging the resize handle narrower than this snaps cleanly into icons-only mode. */
+export const SIDEBAR_SNAP_ICONS = 120;
 
 /** A dragged width, clamped. A stored width from a hand-edited file too. */
 export function clampSidebarWidth(width: number): number {
@@ -131,10 +138,35 @@ export function clampSidebarWidth(width: number): number {
  * phone check: a narrow pane on a desktop has the same problem.
  */
 export const SIDEBAR_MIN_PANE = 720;
+/** Compact icons-only rail needs much less horizontal room than the full rail. */
+export const SIDEBAR_ICONS_MIN_PANE = 420;
 
 /** Whether the rail should be showing at all, given the pane and the setting. */
 export function sidebarVisible(paneWidth: number, hidden: boolean): boolean {
   return !hidden && paneWidth >= SIDEBAR_MIN_PANE;
+}
+
+/** Cycles Expanded → Icons only → Collapsed → Expanded. */
+export function nextSidebarMode(mode: SidebarMode): SidebarMode {
+  if (mode === "expanded") return "icons";
+  if (mode === "icons") return "collapsed";
+  return "expanded";
+}
+
+/** Resolves stored mode with backwards-compatible fallback to legacy sidebarHidden. */
+export function resolveSidebarMode(
+  saved: SidebarMode | undefined,
+  legacyHidden: boolean
+): SidebarMode {
+  if (saved === "expanded" || saved === "icons" || saved === "collapsed") return saved;
+  return legacyHidden ? "collapsed" : "expanded";
+}
+
+/** Whether the sidebar is visible in the given pane width and 3-state mode. */
+export function sidebarModeVisible(paneWidth: number, mode: SidebarMode): boolean {
+  if (mode === "collapsed") return false;
+  if (mode === "icons") return paneWidth >= SIDEBAR_ICONS_MIN_PANE;
+  return paneWidth >= SIDEBAR_MIN_PANE;
 }
 
 /**

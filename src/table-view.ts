@@ -1,5 +1,6 @@
 import { setIcon } from "obsidian";
 import { DRAG_TYPE, NOTE_LINK_DRAG_TYPE } from "./core/drag";
+import type { SidebarMode } from "./core/sidebar";
 import { matchesScanFolders } from "./core/note-links";
 import type { NoteLinkEntry } from "./core/note-links";
 import { nextStatus } from "./core/reading";
@@ -73,6 +74,8 @@ export interface TableViewHandlers {
   onOpenFilterMenu?: (x: number, y: number, anchor?: HTMLElement) => void;
   onClearAllFilters?: () => void;
   onOpenFromNotes?: () => void;
+  getSidebarMode?: () => SidebarMode;
+  onCycleSidebar?: () => void;
   onOpenWallSettings?: (x: number, y: number) => void;
   getActiveFilterCount?: () => number;
   onReadingFilterChanged?: (filter: ReadingFilter) => void;
@@ -96,6 +99,7 @@ export interface TableViewHandlers {
 export class HubTableView {
   readonly root: HTMLElement;
   private toolbar: HTMLElement;
+  private sidebarToggleBtn: HTMLButtonElement | null = null;
   private headingEl: HTMLElement;
   private countEl: HTMLElement;
   private statusBar: HTMLElement;
@@ -155,6 +159,18 @@ export class HubTableView {
     // Top compact toolbar
     this.toolbar = this.root.createDiv({ cls: "hub-toolbar" });
     const left = this.toolbar.createDiv({ cls: "hub-toolbar-left" });
+    if (this.handlers.onCycleSidebar) {
+      const toggleBtn = left.createEl("button", {
+        cls: "hub-sidebar-toggle-btn",
+        attr: { type: "button" },
+      });
+      this.sidebarToggleBtn = toggleBtn;
+      toggleBtn.onclick = (e) => {
+        e.stopPropagation();
+        this.handlers.onCycleSidebar?.();
+      };
+      this.setSidebarMode(this.handlers.getSidebarMode?.() ?? "expanded");
+    }
     this.headingEl = left.createSpan({ cls: "hub-toolbar-heading", text: "Library" });
     this.countEl = left.createSpan({ cls: "hub-toolbar-count", text: "" });
 
@@ -968,6 +984,29 @@ export class HubTableView {
 
   refreshStatusBar(): void {
     this.renderStatusBar();
+  }
+
+  /** Syncs the top-left sidebar toggle button's icon and tooltip with the 3-state sidebar mode. */
+  setSidebarMode(mode: SidebarMode): void {
+    const btn = this.sidebarToggleBtn;
+    if (!btn) return;
+    btn.empty();
+    const icon =
+      mode === "expanded"
+        ? "panel-left-close"
+        : mode === "icons"
+          ? "panel-left-dashed"
+          : "panel-left-open";
+    setIcon(btn, icon);
+    const tip =
+      mode === "expanded"
+        ? "Sidebar: Expanded · click for icons only ([)"
+        : mode === "icons"
+          ? "Sidebar: Icons only · click to collapse ([)"
+          : "Sidebar: Collapsed · click to expand ([)";
+    btn.setAttribute("title", tip);
+    btn.toggleClass("is-compact", mode === "icons");
+    btn.toggleClass("is-collapsed", mode === "collapsed");
   }
 
   private appendBulkClippingButtons(ids: string[]): void {
