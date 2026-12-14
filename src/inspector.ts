@@ -19,6 +19,7 @@ import type { TileModel } from "./core/tile";
 import { attachTip } from "./core/tip";
 import { watchedOnYoutube } from "./core/youtube";
 import { hasProgressBar, readProgress, readStatus } from "./core/reading";
+import type { QuoteColor, QuoteEntry } from "./core/quotes";
 import type { ReadingStatus } from "./core/reading";
 
 /**
@@ -58,7 +59,9 @@ export interface InspectorHandlers {
   /** Update the clipping's title in frontmatter. */
   onEditTitle?: (id: string, title: string) => void;
   /** Append a quote under `## Quotes` in the clipping's Markdown note. */
-  onAddQuote?: (id: string, quote: string) => void;
+  onAddQuote?: (id: string, quote: string, color?: QuoteColor, note?: string) => void;
+  /** Update a saved quote's highlight color and/or note by index. */
+  onUpdateQuote?: (id: string, index: number, patch: { color?: QuoteColor; note?: string }) => void;
   /** Remove a saved quote by index from `## Quotes`. */
   onRemoveQuote?: (id: string, index: number) => void;
   /** Check whether a domain is opted into Web Viewer Reader Mode. */
@@ -215,7 +218,9 @@ export class Inspector {
       (r.properties.note ?? []).join(","),
       (r.properties.summary ?? []).join(","),
       (r.properties.offline ?? []).join(","),
-      (r.quotes ?? []).join("\u001e"),
+      (r.quoteEntries ?? (r.quotes ?? []).map((text): QuoteEntry => ({ text })))
+        .map((q) => `${q.text}\u0001${q.color ?? ""}\u0001${q.note ?? ""}`)
+        .join("\u001e"),
       this.handlers.showDetailedProgress?.() ? "1" : "0",
     ].join("\u001f");
   }
@@ -325,6 +330,7 @@ export class Inspector {
         onEditText: (id, key, value) => this.handlers.onEditText(id, key, value),
         onEditTitle: this.handlers.onEditTitle,
         onAddQuote: this.handlers.onAddQuote,
+        onUpdateQuote: this.handlers.onUpdateQuote,
         onRemoveQuote: this.handlers.onRemoveQuote,
       }
     );

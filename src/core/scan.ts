@@ -1,5 +1,6 @@
 import { extensionOf, kindForExtension } from "./formats";
-import { extractQuotesFromMarkdown } from "./quotes";
+import { extractQuoteEntriesFromMarkdown } from "./quotes";
+import type { QuoteEntry } from "./quotes";
 
 export interface MediaRef {
   url: string;
@@ -45,8 +46,10 @@ export interface ClippingRecord {
    */
   excerpt: string;
   haystack: string;
-  /** Saved quotes parsed from `## Quotes` in the clipping's Markdown body. */
+  /** Saved quote texts parsed from `## Quotes` in the clipping's Markdown body. */
   quotes?: string[];
+  /** Full saved quote entries (text, optional highlight color, optional note). */
+  quoteEntries?: QuoteEntry[];
   /**
    * Every frontmatter value, normalized to strings, so any key can back a
    * filter facet. Kept whole rather than curated: the settings list has to be
@@ -421,8 +424,20 @@ export function scanClipping(
   const flattened = plainProse(splitFrontmatter(body).rest);
   const tags = asStringArray(frontmatter.tags);
   const authors = asStringArray(frontmatter.author);
-  const quotes = extractQuotesFromMarkdown(body);
-  const haystack = [title, description, domainOf(source), ...categories, ...tags, ...authors, ...quotes, ...prose]
+  const quoteEntries = extractQuoteEntriesFromMarkdown(body);
+  const quotes = quoteEntries.map((q) => q.text);
+  const quoteNotes = quoteEntries.map((q) => q.note || "").filter(Boolean);
+  const haystack = [
+    title,
+    description,
+    domainOf(source),
+    ...categories,
+    ...tags,
+    ...authors,
+    ...quotes,
+    ...quoteNotes,
+    ...prose,
+  ]
     .join(" ")
     .toLowerCase()
     .concat(" ", flattened.slice(0, BODY_BUDGET).toLowerCase());
@@ -452,6 +467,7 @@ export function scanClipping(
     excerpt,
     haystack,
     quotes,
+    quoteEntries,
     properties,
   };
 }

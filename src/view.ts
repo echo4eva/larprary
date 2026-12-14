@@ -754,7 +754,8 @@ export class GokoView extends ItemView {
         },
         onSaveOfflineCopy: (id) => void this.plugin.saveOfflineCopy(id),
         onEditTitle: (id, title) => void this.setTitle(id, title),
-        onAddQuote: (id, quote) => void this.plugin.addQuoteToItem(id, quote),
+        onAddQuote: (id, quote, color, note) => void this.plugin.addQuoteToItem(id, quote, false, color, note),
+        onUpdateQuote: (id, index, patch) => void this.plugin.updateQuoteOnItem(id, index, patch),
         onRemoveQuote: (id, index) => void this.plugin.removeQuoteFromItem(id, index),
         isReaderModeForDomain: (host) =>
           (this.plugin.settings.readerModeDomains ?? []).includes(host),

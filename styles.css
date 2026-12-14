@@ -8435,9 +8435,63 @@ button.hub-quotes-add-btn:hover {
   font-size: 26px;
   font-weight: 700;
   line-height: 1;
-  color: var(--interactive-accent);
+  color: var(--hub-q-color, var(--interactive-accent));
   pointer-events: none;
   user-select: none;
+}
+
+.hub-quote-note-host:not(:empty) {
+  margin-top: 6px;
+}
+
+textarea.hub-quote-note-input {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 22px !important;
+  margin: 0;
+  padding: 3px 6px !important;
+  border: 1px solid transparent !important;
+  border-radius: var(--radius-s);
+  background: transparent !important;
+  box-shadow: none !important;
+  color: var(--text-muted);
+  font-family: var(--font-interface) !important;
+  font-size: 12px !important;
+  line-height: 1.4 !important;
+  resize: none;
+  overflow: hidden;
+  outline: none;
+}
+
+textarea.hub-quote-note-input::placeholder {
+  color: var(--text-faint);
+  font-style: italic;
+}
+
+textarea.hub-quote-note-input:hover {
+  background: var(--background-modifier-hover) !important;
+  color: var(--text-normal);
+}
+
+textarea.hub-quote-note-input:focus {
+  background: var(--background-primary) !important;
+  border-color: var(--interactive-accent) !important;
+  color: var(--text-normal);
+}
+
+.hub-quote-color-btn {
+  display: inline-flex !important;
+  align-items: center;
+  gap: 4px;
+}
+
+.hub-quote-color-dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex-shrink: 0;
 }
 
 .hub-quote-text {
@@ -8656,9 +8710,38 @@ button.hub-wv-quotes-save:hover {
   font-size: 26px;
   font-weight: 700;
   line-height: 1;
-  color: var(--interactive-accent);
+  color: var(--hub-q-color, var(--interactive-accent));
   pointer-events: none;
   user-select: none;
+}
+
+.hub-wv-hl-colors {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  padding: 2px 2px 0;
+  flex-shrink: 0;
+}
+
+button.hub-wv-hl-dot {
+  width: 18px !important;
+  height: 18px !important;
+  min-height: 18px !important;
+  padding: 0 !important;
+  border: 2px solid transparent !important;
+  border-radius: 50% !important;
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.14) !important;
+  cursor: pointer;
+  transition: transform 100ms ease, box-shadow 120ms ease;
+}
+
+button.hub-wv-hl-dot:hover {
+  transform: scale(1.12);
+}
+
+button.hub-wv-hl-dot.is-selected {
+  box-shadow: 0 0 0 2px var(--background-primary), 0 0 0 3.5px var(--text-normal) !important;
 }
 
 .hub-wv-quote-card:hover {

@@ -1,5 +1,7 @@
-import { setIcon } from "obsidian";
+import { Menu, setIcon } from "obsidian";
 import { facetLabel } from "./core/filter";
+import { QUOTE_COLORS, quoteColorCssVar, quoteColorLabel } from "./core/quotes";
+import type { QuoteColor, QuoteEntry } from "./core/quotes";
 import { isHttpUrl } from "./core/resolve";
 import { NOTE_KEY, SUMMARY_KEY } from "./core/scan";
 import { attachTip } from "./core/tip";
@@ -48,7 +50,9 @@ export interface MetaWrites {
   /** Writes the clipping's title in frontmatter. */
   onEditTitle?: (id: string, title: string) => void;
   /** Appends a quote under `## Quotes` in the clipping note. */
-  onAddQuote?: (id: string, quote: string) => void;
+  onAddQuote?: (id: string, quote: string, color?: QuoteColor, note?: string) => void;
+  /** Updates a saved quote's highlight color and/or note by index. */
+  onUpdateQuote?: (id: string, index: number, patch: { color?: QuoteColor; note?: string }) => void;
   /** Removes a saved quote by index from `## Quotes`. */
   onRemoveQuote?: (id: string, index: number) => void;
 }
@@ -369,12 +373,13 @@ export function paintCardMeta(
  * Only renders when the item has 1+ saved quotes so untouched items stay clean.
  */
 function quotesField(host: HTMLElement, model: TileModel, writes: MetaWrites): void {
-  const quotes = model.record.quotes ?? [];
-  if (quotes.length === 0) return;
+  const entries: QuoteEntry[] =
+    model.record.quoteEntries ?? (model.record.quotes ?? []).map((text) => ({ text }));
+  if (entries.length === 0) return;
 
   const block = host.createDiv({ cls: "goko-detail-field goko-detail-quotes" });
   const head = block.createDiv({ cls: "hub-quotes-head" });
-  head.createDiv({ cls: "goko-detail-label", text: `Quotes (${quotes.length})` });
+  head.createDiv({ cls: "goko-detail-label", text: `Quotes (${entries.length})` });
 
   if (writes.onAddQuote) {
     const addBtn = head.createEl("button", {
@@ -419,10 +424,112 @@ function quotesField(host: HTMLElement, model: TileModel, writes: MetaWrites): v
   }
 
   const list = block.createDiv({ cls: "hub-quotes-list" });
-  quotes.forEach((quote, idx) => {
+  entries.forEach((entry, idx) => {
     const card = list.createDiv({ cls: "hub-quote-card" });
-    card.createDiv({ cls: "hub-quote-text", text: quote });
+    card.style.setProperty("--hub-q-color", quoteColorCssVar(entry.color));
+    card.createDiv({ cls: "hub-quote-text", text: entry.text });
+
+    const noteHost = card.createDiv({ cls: "hub-quote-note-host" });
+    const mountInlineNote = (autoFocus: boolean): void => {
+      noteHost.empty();
+      const area = noteHost.createEl("textarea", {
+        cls: "hub-quote-note-input",
+        attr: { rows: "1", placeholder: "Add a note…", "aria-label": "Quote note" },
+      });
+      let held = entry.note ?? "";
+      area.value = held;
+      const fit = (): void => {
+        area.style.height = "auto";
+        area.style.height = `${Math.max(22, area.scrollHeight)}px`;
+      };
+      fit();
+      window.requestAnimationFrame(() => {
+        if (area.isConnected) fit();
+      });
+      const commit = (save: boolean): void => {
+        const next = area.value.replace(/\s+/g, " ").trim();
+        if (!save) {
+          area.value = held;
+          if (!held) noteHost.empty();
+          else fit();
+          return;
+        }
+        if (next === held) {
+          if (!held) noteHost.empty();
+          else fit();
+          return;
+        }
+        held = next;
+        area.value = next;
+        if (!next) noteHost.empty();
+        else fit();
+        writes.onUpdateQuote?.(model.id, idx, { note: next });
+      };
+      area.onclick = (e) => e.stopPropagation();
+      area.oninput = () => fit();
+      area.onblur = () => commit(true);
+      area.onkeydown = (e: KeyboardEvent) => {
+        e.stopPropagation();
+        if (e.key === "Escape") {
+          e.preventDefault();
+          commit(false);
+          area.blur();
+        } else if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
+          e.preventDefault();
+          commit(true);
+          area.blur();
+        }
+      };
+      if (autoFocus) area.focus();
+    };
+
+    if (entry.note) mountInlineNote(false);
+
     const actions = card.createDiv({ cls: "hub-quote-actions" });
+
+    if (writes.onUpdateQuote) {
+      const noteBtn = actions.createEl("button", {
+        cls: "hub-quote-action-btn",
+        text: entry.note ? "Edit note" : "Note",
+        attr: { type: "button" },
+      });
+      noteBtn.onclick = (e) => {
+        e.stopPropagation();
+        const existing = noteHost.querySelector<HTMLTextAreaElement>("textarea");
+        if (existing) existing.focus();
+        else mountInlineNote(true);
+      };
+
+      actions.createSpan({ cls: "hub-quote-dot", text: "·" });
+
+      const colorBtn = actions.createEl("button", {
+        cls: "hub-quote-action-btn hub-quote-color-btn",
+        attr: { type: "button", title: `Highlight color: ${quoteColorLabel(entry.color)}` },
+      });
+      const swatch = colorBtn.createSpan({ cls: "hub-quote-color-dot" });
+      swatch.style.backgroundColor = quoteColorCssVar(entry.color);
+      colorBtn.createSpan({ text: "Color" });
+      colorBtn.onclick = (e) => {
+        e.stopPropagation();
+        const menu = new Menu();
+        const current = entry.color ?? "accent";
+        for (const color of QUOTE_COLORS) {
+          menu.addItem((item) => {
+            item
+              .setTitle(quoteColorLabel(color))
+              .setIcon("circle")
+              .setChecked(current === color)
+              .onClick(() => writes.onUpdateQuote?.(model.id, idx, { color }));
+            const iconEl = (item as unknown as { iconEl?: HTMLElement }).iconEl;
+            if (iconEl) iconEl.style.color = quoteColorCssVar(color);
+          });
+        }
+        const rect = colorBtn.getBoundingClientRect();
+        menu.showAtPosition({ x: Math.round(rect.left), y: Math.round(rect.bottom + 4) });
+      };
+
+      actions.createSpan({ cls: "hub-quote-dot", text: "·" });
+    }
 
     const copyBtn = actions.createEl("button", {
       cls: "hub-quote-action-btn",
@@ -431,7 +538,7 @@ function quotesField(host: HTMLElement, model: TileModel, writes: MetaWrites): v
     });
     copyBtn.onclick = (e) => {
       e.stopPropagation();
-      void navigator.clipboard.writeText(quote).then(() => {
+      void navigator.clipboard.writeText(entry.text).then(() => {
         copyBtn.setText("Copied");
         window.setTimeout(() => {
           if (copyBtn.isConnected) copyBtn.setText("Copy");

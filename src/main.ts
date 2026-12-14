@@ -19,7 +19,9 @@ import {
   appendQuoteToMarkdown,
   normalizeQuoteText,
   removeQuoteFromMarkdown,
+  updateQuoteInMarkdown,
 } from "./core/quotes";
+import type { QuoteColor } from "./core/quotes";
 import { buildDiagnostics } from "./core/diagnose";
 import { setToolOverrides } from "./convert";
 import { ArchiveService } from "./archive-service";
@@ -269,8 +271,11 @@ export default class GokoPlugin extends Plugin {
       onToggleDoneForUrl: async (url) => {
         await this.toggleDoneForUrl(url);
       },
-      onSaveQuoteForUrl: async (url, quote) => {
-        await this.saveQuoteForUrl(url, quote);
+      onSaveQuoteForUrl: async (url, quote, color, note) => {
+        await this.saveQuoteForUrl(url, quote, color, note);
+      },
+      onUpdateQuoteForUrl: async (url, index, patch) => {
+        await this.updateQuoteForUrl(url, index, patch);
       },
       onRemoveQuoteForUrl: async (url, index) => {
         await this.removeQuoteForUrl(url, index);
@@ -1191,8 +1196,14 @@ export default class GokoPlugin extends Plugin {
     return true;
   }
 
-  /** Appends a quote into a clipping note by path (used by Inspector & Web Viewer). */
-  async addQuoteToItem(id: string, rawQuote: string, silent = false): Promise<boolean> {
+  /** Appends a quote (with optional highlight color and note) into a clipping note by path. */
+  async addQuoteToItem(
+    id: string,
+    rawQuote: string,
+    silent = false,
+    color?: QuoteColor,
+    note?: string
+  ): Promise<boolean> {
     const quote = normalizeQuoteText(rawQuote);
     if (!quote) {
       if (!silent) new Notice("Library: select text on the page first");
@@ -1201,14 +1212,34 @@ export default class GokoPlugin extends Plugin {
     const file = this.app.vault.getAbstractFileByPath(normalizePath(id));
     if (!(file instanceof TFile)) return false;
     const existing = await this.app.vault.read(file);
-    const updated = appendQuoteToMarkdown(existing, quote);
+    const updated = appendQuoteToMarkdown(existing, quote, color, note);
     await this.app.vault.modify(file, updated);
     await this.index.handleModify(file);
     for (const leaf of this.app.workspace.getLeavesOfType(VIEW_TYPE_GRID)) {
       if (leaf.view instanceof GokoView) leaf.view.refresh({ immediate: true });
     }
     this.webViewerCategoryBar.refreshStates();
-    if (!silent) new Notice("Library: saved quote");
+    if (!silent) new Notice("Library: saved highlight");
+    return true;
+  }
+
+  /** Updates the highlight color and/or personal note of a saved quote by index. */
+  async updateQuoteOnItem(
+    id: string,
+    index: number,
+    patch: { color?: QuoteColor; note?: string }
+  ): Promise<boolean> {
+    const file = this.app.vault.getAbstractFileByPath(normalizePath(id));
+    if (!(file instanceof TFile)) return false;
+    const existing = await this.app.vault.read(file);
+    const updated = updateQuoteInMarkdown(existing, index, patch);
+    if (updated === existing) return false;
+    await this.app.vault.modify(file, updated);
+    await this.index.handleModify(file);
+    for (const leaf of this.app.workspace.getLeavesOfType(VIEW_TYPE_GRID)) {
+      if (leaf.view instanceof GokoView) leaf.view.refresh({ immediate: true });
+    }
+    this.webViewerCategoryBar.refreshStates();
     return true;
   }
 
@@ -1228,11 +1259,27 @@ export default class GokoPlugin extends Plugin {
     return true;
   }
 
-  /** Appends selected text from Web Viewer as a blockquote under `## Quotes`. */
-  async saveQuoteForUrl(url: string, rawQuote: string): Promise<boolean> {
+  /** Appends selected text from Web Viewer as a highlighted quote under `## Quotes`. */
+  async saveQuoteForUrl(
+    url: string,
+    rawQuote: string,
+    color?: QuoteColor,
+    note?: string
+  ): Promise<boolean> {
     const rec = this.findClippingByUrl(url);
     if (!rec) return false;
-    return this.addQuoteToItem(rec.path, rawQuote);
+    return this.addQuoteToItem(rec.path, rawQuote, false, color, note);
+  }
+
+  /** Updates highlight color or note for a saved quote matching a Web Viewer URL. */
+  async updateQuoteForUrl(
+    url: string,
+    index: number,
+    patch: { color?: QuoteColor; note?: string }
+  ): Promise<boolean> {
+    const rec = this.findClippingByUrl(url);
+    if (!rec) return false;
+    return this.updateQuoteOnItem(rec.path, index, patch);
   }
 
   /** Removes a saved quote by index for the clipping matching a Web Viewer URL. */
