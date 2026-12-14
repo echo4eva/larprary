@@ -687,7 +687,7 @@ export class Inspector {
       { id: "unread", label: "Unread" },
       { id: "reading", label: "Reading" },
       { id: "done", label: "Done" },
-      { id: "reference", label: "Ref" },
+      { id: "reference", label: "Reference" },
     ];
     for (const c of choices) {
       const btn = pillRow.createEl("button", {

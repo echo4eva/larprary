@@ -117,7 +117,7 @@ export function formatProgressBadge(status: ReadingStatus, progress: number): Pr
         pct: clamped,
       };
     case "reference":
-      return { status, label: "Ref", tone: "ref", pct: null };
+      return { status, label: "Reference", tone: "ref", pct: null };
     case "unread":
     default:
       return { status: "unread", label: "Unread", tone: "muted", pct: 0 };
