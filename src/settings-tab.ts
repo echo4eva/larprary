@@ -417,6 +417,11 @@ export class GokoSettingTab extends PluginSettingTab {
             control: { type: "toggle", key: "wallShowCategory" },
           },
           {
+            name: "Wall: group subfolders",
+            desc: "Encapsulate subfolder items inside folder collage cards on the Wall. Turn off to disperse subfolder items directly onto the parent category wall.",
+            control: { type: "toggle", key: "wallGroupSubfolders" },
+          },
+          {
             name: "Websites with Reader Mode (opt-in)",
             desc: "Off by default. Add one domain per line (or right-click any link -> Always use Reader Mode) to auto-enable Reader Mode only on sites you trust.",
             control: {
@@ -867,7 +872,8 @@ export class GokoSettingTab extends PluginSettingTab {
       case "showDetailedProgress":
       case "wallShowTitle":
       case "wallShowTags":
-      case "wallShowCategory": {
+      case "wallShowCategory":
+      case "wallGroupSubfolders": {
         settings[key] = value === true;
         return this.plugin.saveSettings().then(() => {
           for (const leaf of this.app.workspace.getLeavesOfType(VIEW_TYPE_GRID)) {

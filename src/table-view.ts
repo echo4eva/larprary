@@ -69,8 +69,18 @@ export interface TableViewHandlers {
   onSetTableColumnWidths: (widths: Partial<Record<TableColumnId, number>>) => void;
   getShowDetailedProgress?: () => boolean;
   onSetShowDetailedProgress?: (show: boolean) => void;
-  getWallDisplay?: () => { title: boolean; tags: boolean; category: boolean };
-  onSetWallDisplay?: (next: { title: boolean; tags: boolean; category: boolean }) => void;
+  getWallDisplay?: () => {
+    title: boolean;
+    tags: boolean;
+    category: boolean;
+    groupSubfolders: boolean;
+  };
+  onSetWallDisplay?: (next: {
+    title: boolean;
+    tags: boolean;
+    category: boolean;
+    groupSubfolders: boolean;
+  }) => void;
   onOpenFilterMenu?: (x: number, y: number, anchor?: HTMLElement) => void;
   onClearAllFilters?: () => void;
   onOpenFromNotes?: () => void;
@@ -1087,10 +1097,15 @@ export class HubTableView {
     head.createSpan({ cls: "hub-display-title", text: "Card display" });
 
     const listEl = pop.createDiv({ cls: "hub-cols-list" });
-    const rows: Array<{ key: "title" | "tags" | "category"; label: string; icon: string }> = [
+    const rows: Array<{
+      key: "title" | "tags" | "category" | "groupSubfolders";
+      label: string;
+      icon: string;
+    }> = [
       { key: "title", label: "Title on hover", icon: "type" },
       { key: "tags", label: "Tags on hover", icon: "tag" },
       { key: "category", label: "Category badge", icon: "folder" },
+      { key: "groupSubfolders", label: "Group subfolders", icon: "folders" },
     ];
 
     const state = { ...getDisplay() };

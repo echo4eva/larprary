@@ -535,6 +535,13 @@ export class GokoView extends ItemView {
         (filed ? gridTint(gridDef ?? { name: gridName }) : null)
       );
     };
+    this.grid.folderColorOf = (folder) => {
+      const explicit = gridColorVar(folder.color);
+      if (explicit) return explicit;
+      if (!folder.grid) return null;
+      const parent = this.plugin.settings.grids.find((g) => g.name === folder.grid);
+      return gridColorVar(parent?.color) || gridTint(parent ?? { name: folder.grid });
+    };
     this.playback = new PlaybackController(this.grid.viewportEl, this.look().autoplayVideo);
 
     // Out of the pointer's way but for its buttons, so a drop, a pan or a
@@ -935,14 +942,16 @@ export class GokoView extends ItemView {
         title: this.plugin.settings.wallShowTitle !== false,
         tags: Boolean(this.plugin.settings.wallShowTags),
         category: Boolean(this.plugin.settings.wallShowCategory),
+        groupSubfolders: this.plugin.settings.wallGroupSubfolders !== false,
       }),
       onSetWallDisplay: (next) => {
         this.plugin.settings.wallShowTitle = next.title;
         this.plugin.settings.wallShowTags = next.tags;
         this.plugin.settings.wallShowCategory = next.category;
+        this.plugin.settings.wallGroupSubfolders = next.groupSubfolders;
         void this.plugin.saveSettings();
         this.refreshTileProperties();
-        this.refresh();
+        this.refresh({ replace: true });
       },
       onOpenFilterMenu: (x, y, anchor) => this.openFilter(x, y, anchor),
       onClearAllFilters: () => {
@@ -2689,10 +2698,11 @@ export class GokoView extends ItemView {
     if (smart) {
       this.searchBase = space.rules ? smartMembers(tiles, space.rules, this.allDefs(tiles)) : tiles;
       this.folderTiles = [];
-    } else if (this.search && !this.openFolder) {
-      // A search looks inside the folders too, and every match is a card of
-      // its own: a folder standing in for three matches is three matches you
-      // cannot see, and cannot step through from the one you opened.
+    } else if (
+      !this.openFolder &&
+      (this.search || this.plugin.settings.wallGroupSubfolders === false)
+    ) {
+      // Searching or dispersing subfolders flattens every item onto the parent wall as its own card.
       this.searchBase = tiles;
       this.folderTiles = [];
     } else {

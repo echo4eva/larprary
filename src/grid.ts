@@ -369,8 +369,10 @@ export class GridRenderer {
   onOpenNoteRequested: (id: string) => void = () => {};
   /** Called on Cmd/Ctrl/Alt+click on a card outside selection mode to open its website/reader directly. */
   onQuickOpen: ((model: TileModel) => void) | null = null;
-  /** Resolves the CSS color of a clipping's category icon for tinting hover tag pills. */
+  /** Resolves the CSS color of a clipping's category icon. */
   categoryColorOf: (record: TileModel["record"]) => string | null = () => null;
+  /** Resolves the CSS color of a folder collage tile's bottom-left icon and label. */
+  folderColorOf: (folder: FolderTileModel["folder"]) => string | null = () => null;
   /**
    * A picture was dropped onto one card's cover band: it becomes that card's
    * cover. Answers whether the drop was taken, so a transfer nothing here
@@ -3281,6 +3283,8 @@ export class GridRenderer {
     // The same pills a tile shows on hover, kept on: the name is the point.
     const head = createDiv({ cls: "goko-folder-head" });
     const name = head.createDiv({ cls: "goko-folder-name" });
+    const folderColor = this.folderColorOf(model.folder);
+    if (folderColor) name.style.color = folderColor;
     setIcon(name.createDiv({ cls: "goko-folder-icon" }), model.folder.icon);
     name.createSpan({ text: model.folder.name });
     head.createDiv({ cls: "goko-folder-count", text: String(model.members.length) });

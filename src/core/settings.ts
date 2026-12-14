@@ -277,6 +277,8 @@ export interface GokoSettings {
   wallShowTags: boolean;
   /** Show category badge overlaid on Wall cards (off by default). */
   wallShowCategory: boolean;
+  /** Encapsulate subfolder items inside folder collage tiles on the Wall (off = disperse all items flat). */
+  wallGroupSubfolders: boolean;
   /** Canonical URL keys archived/hidden from the From Notes feed (original notes are untouched). */
   archivedNoteLinks: string[];
   /** Persisted EPUB reader font size in pixels. */
@@ -346,6 +348,7 @@ export const DEFAULT_SETTINGS: GokoSettings = {
   wallShowTitle: true,
   wallShowTags: false,
   wallShowCategory: false,
+  wallGroupSubfolders: true,
   archivedNoteLinks: [],
   epubFontSize: 17,
   savedFilters: [],
