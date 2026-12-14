@@ -8419,10 +8419,25 @@ button.hub-quotes-add-btn:hover {
 }
 
 .hub-quote-card {
-  padding: 7px 9px 6px 10px;
-  border-radius: 5px;
-  border-left: 3px solid var(--interactive-accent);
+  position: relative;
+  padding: 8px 10px 7px 26px;
+  border-radius: 6px;
+  border: 1px solid var(--background-modifier-border);
   background: var(--background-secondary);
+}
+
+.hub-quote-card::before {
+  content: "\201C";
+  position: absolute;
+  top: 4px;
+  left: 8px;
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: 26px;
+  font-weight: 700;
+  line-height: 1;
+  color: var(--interactive-accent);
+  pointer-events: none;
+  user-select: none;
 }
 
 .hub-quote-text {
@@ -8623,13 +8638,27 @@ button.hub-wv-quotes-save:hover {
 }
 
 .hub-wv-quote-card {
-  padding: 8px 10px;
+  position: relative;
+  padding: 8px 10px 7px 26px;
   border-radius: 6px;
-  border: 1px solid transparent;
-  border-left: 3px solid var(--interactive-accent);
+  border: 1px solid var(--background-modifier-border);
   background: var(--background-secondary);
   cursor: pointer;
   transition: background-color 120ms ease, border-color 120ms ease;
+}
+
+.hub-wv-quote-card::before {
+  content: "\201C";
+  position: absolute;
+  top: 4px;
+  left: 8px;
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: 26px;
+  font-weight: 700;
+  line-height: 1;
+  color: var(--interactive-accent);
+  pointer-events: none;
+  user-select: none;
 }
 
 .hub-wv-quote-card:hover {
@@ -8637,9 +8666,8 @@ button.hub-wv-quotes-save:hover {
 }
 
 .hub-wv-quote-card.is-active {
-  background: color-mix(in srgb, var(--interactive-accent) 11%, var(--background-primary));
-  border-color: color-mix(in srgb, var(--interactive-accent) 36%, var(--background-modifier-border));
-  border-left-color: var(--interactive-accent);
+  background: color-mix(in srgb, var(--interactive-accent) 10%, var(--background-primary));
+  border-color: var(--interactive-accent);
 }
 
 .hub-wv-quote-card-text {
