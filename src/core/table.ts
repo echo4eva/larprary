@@ -135,6 +135,8 @@ export interface TableRowView {
   badge: ProgressBadge;
   quoteCount: number;
   firstQuote: string;
+  noteCount: number;
+  firstNote: string;
   addedLabel: string;
   createdRaw: string;
 }
@@ -166,6 +168,8 @@ export function toTableRow(model: TileModel, nowYear?: number): TableRowView {
   const itemNotes = model.record.itemNotes ?? [];
   const legacyNote = (model.record.properties[NOTE_KEY] ?? []).join(" ").trim();
   const note = itemNotes[itemNotes.length - 1] || legacyNote;
+  const noteCount = itemNotes.length > 0 ? itemNotes.length : legacyNote ? 1 : 0;
+  const firstNote = note;
   const category = model.record.grid
     ? model.record.folder
       ? `${model.record.grid} / ${model.record.folder}`
@@ -189,6 +193,8 @@ export function toTableRow(model: TileModel, nowYear?: number): TableRowView {
     badge,
     quoteCount: quotes.length,
     firstQuote: quotes[0] ?? "",
+    noteCount,
+    firstNote,
     addedLabel: formatShortDate(model.record.created, nowYear),
     createdRaw: model.record.created,
   };

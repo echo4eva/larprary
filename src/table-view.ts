@@ -1783,12 +1783,36 @@ export class HubTableView {
               attr: {
                 type: "button",
                 title: `${row.quoteCount} saved ${row.quoteCount === 1 ? "quote" : "quotes"}${preview ? `\n“${preview}”` : ""}`,
-                "aria-label": `${row.quoteCount} saved ${row.quoteCount === 1 ? "quote" : "quotes"}`,
               },
             });
             setIcon(quoteBadge.createSpan({ cls: "hub-quote-badge-icon" }), "quote");
             quoteBadge.createSpan({ text: String(row.quoteCount) });
             quoteBadge.onclick = (e) => {
+              e.stopPropagation();
+              this.selectedIds = new Set([row.id]);
+              this.lastAnchorId = row.id;
+              this.handlers.onSelect([row.id]);
+              this.handlers.onOpenQuotes?.(row.id);
+              this.renderStatusBar();
+              this.renderBody();
+            };
+          }
+
+          if (row.noteCount > 0) {
+            const preview =
+              row.firstNote.length > 100
+                ? `${row.firstNote.slice(0, 99)}…`
+                : row.firstNote;
+            const noteBadge = titleWrap.createEl("button", {
+              cls: "hub-quote-badge hub-note-badge",
+              attr: {
+                type: "button",
+                title: `${row.noteCount} ${row.noteCount === 1 ? "note" : "notes"}${preview ? `\n${preview}` : ""}`,
+              },
+            });
+            setIcon(noteBadge.createSpan({ cls: "hub-quote-badge-icon" }), "sticky-note");
+            noteBadge.createSpan({ text: String(row.noteCount) });
+            noteBadge.onclick = (e) => {
               e.stopPropagation();
               this.selectedIds = new Set([row.id]);
               this.lastAnchorId = row.id;

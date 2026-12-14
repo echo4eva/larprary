@@ -8340,6 +8340,17 @@ button.hub-wv-cat-btn.is-busy .hub-wv-cat-icon .svg-icon {
   color: var(--text-on-accent) !important;
 }
 
+.hub-table-root button.hub-note-badge {
+  border-color: var(--background-modifier-border) !important;
+  color: var(--text-muted) !important;
+}
+
+.hub-table-root button.hub-note-badge:hover {
+  background: var(--interactive-accent) !important;
+  border-color: var(--interactive-accent) !important;
+  color: var(--text-on-accent) !important;
+}
+
 .hub-quote-badge-icon {
   display: inline-flex;
   align-items: center;
@@ -8364,6 +8375,13 @@ button.hub-wv-cat-btn.is-busy .hub-wv-cat-icon .svg-icon {
   min-width: 0;
 }
 
+.hub-wall-counts {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
 .hub-wall-quote-badge {
   display: inline-flex;
   align-items: center;
@@ -8378,6 +8396,11 @@ button.hub-wv-cat-btn.is-busy .hub-wv-cat-icon .svg-icon {
   font-weight: 600;
   font-variant-numeric: tabular-nums;
   flex-shrink: 0;
+}
+
+.hub-wall-note-badge {
+  border-color: var(--background-modifier-border);
+  color: var(--text-muted);
 }
 
 /* Inspector Quotes (N) section */

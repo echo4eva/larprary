@@ -734,16 +734,28 @@ export class GridRenderer {
       if (more > 0) pills.createSpan({ cls: "goko-badge is-more", text: `+${more}` });
     }
     const quoteCount = model.record.quotes?.length ?? 0;
+    const noteCount = model.record.itemNotes?.length ?? 0;
     if (titled) {
-      if (quoteCount > 0) {
+      if (quoteCount > 0 || noteCount > 0) {
         const row = block.createDiv({ cls: "goko-title-row" });
         row.createDiv({ cls: "goko-title", text: model.record.title });
-        const badge = row.createSpan({
-          cls: "hub-wall-quote-badge",
-          attr: { title: `${quoteCount} saved ${quoteCount === 1 ? "quote" : "quotes"}` },
-        });
-        setIcon(badge.createSpan({ cls: "hub-quote-badge-icon" }), "quote");
-        badge.createSpan({ text: String(quoteCount) });
+        const counters = row.createDiv({ cls: "hub-wall-counts" });
+        if (quoteCount > 0) {
+          const badge = counters.createSpan({
+            cls: "hub-wall-quote-badge",
+            attr: { title: `${quoteCount} saved ${quoteCount === 1 ? "quote" : "quotes"}` },
+          });
+          setIcon(badge.createSpan({ cls: "hub-quote-badge-icon" }), "quote");
+          badge.createSpan({ text: String(quoteCount) });
+        }
+        if (noteCount > 0) {
+          const nBadge = counters.createSpan({
+            cls: "hub-wall-quote-badge hub-wall-note-badge",
+            attr: { title: `${noteCount} ${noteCount === 1 ? "note" : "notes"}` },
+          });
+          setIcon(nBadge.createSpan({ cls: "hub-quote-badge-icon" }), "sticky-note");
+          nBadge.createSpan({ text: String(noteCount) });
+        }
       } else {
         block.createDiv({ cls: "goko-title", text: model.record.title });
       }
