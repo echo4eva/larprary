@@ -1004,7 +1004,7 @@ export default class GokoPlugin extends Plugin {
 
     const json = JSON.stringify(tpl, null, 2);
     const filename = webClipperFilename(tpl.name);
-    const label = gridName ? (folderName ? `${gridName} / ${folderName}` : gridName) : s.homeGridName;
+    const label = [gridName || s.homeGridName, folderName].filter(Boolean).join(" / ");
 
     if (typeof navigator !== "undefined" && navigator.clipboard?.writeText) {
       void navigator.clipboard.writeText(json).catch(() => {});
@@ -1014,10 +1014,10 @@ export default class GokoPlugin extends Plugin {
       try {
         const blob = new Blob([json], { type: "application/json" });
         const url = URL.createObjectURL(blob);
-        const a = document.createElement("a");
+        const a = activeDocument.createElement("a");
         a.href = url;
         a.download = filename;
-        document.body.appendChild(a);
+        activeDocument.body.appendChild(a);
         a.click();
         a.remove();
         window.setTimeout(() => URL.revokeObjectURL(url), 1000);

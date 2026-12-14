@@ -35,12 +35,7 @@ import {
   resolveItemIconColor,
   resolveStatusStyle,
 } from "./core/status-colors";
-import type {
-  ColoredStatus,
-  ItemIconColorMode,
-  StatusColorChoice,
-  StatusColorMode,
-} from "./core/status-colors";
+import type { ColoredStatus, StatusColorChoice } from "./core/status-colors";
 import type { ItemKindCode } from "./core/reading";
 
 /** How the effort levels read in the pane. Keys are what `claude --effort` takes. */
@@ -1128,7 +1123,7 @@ export class GokoSettingTab extends PluginSettingTab {
       }
       case "statusColorMode": {
         settings.statusColorMode =
-          value === "accent" || value === "gray" ? (value as StatusColorMode) : "custom";
+          value === "accent" || value === "gray" ? value : "custom";
         return this.plugin.saveSettings().then(() => {
           this.applyStatusColorsToOpenViews();
           this.update();
@@ -1136,7 +1131,7 @@ export class GokoSettingTab extends PluginSettingTab {
       }
       case "itemIconColorMode": {
         settings.itemIconColorMode =
-          value === "accent" || value === "custom" ? (value as ItemIconColorMode) : "gray";
+          value === "accent" || value === "custom" ? value : "gray";
         return this.plugin.saveSettings().then(() => {
           this.applyStatusColorsToOpenViews();
           this.update();

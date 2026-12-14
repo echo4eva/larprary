@@ -61,7 +61,7 @@ export function parseWebHighlightMessage(raw: string): WebHighlightMessage | nul
       return {
         type: "highlight",
         text: parsed.text,
-        color: parsed.color as QuoteColor,
+        color: parsed.color,
         note: typeof parsed.note === "string" ? parsed.note : undefined,
       };
     }
@@ -69,7 +69,7 @@ export function parseWebHighlightMessage(raw: string): WebHighlightMessage | nul
       return {
         type: "update",
         idx: parsed.idx,
-        color: typeof parsed.color === "string" ? (parsed.color as QuoteColor) : undefined,
+        color: typeof parsed.color === "string" ? parsed.color : undefined,
         note: typeof parsed.note === "string" ? parsed.note : undefined,
       };
     }

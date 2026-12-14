@@ -226,7 +226,7 @@ export function noteField(
   area.value = held;
 
   const fitHeight = (): void => {
-    area.style.height = "auto";
+    area.setCssProps({ height: "auto" });
     const focused = area.ownerDocument.activeElement === area;
     const minH = focused ? 44 : 24;
     area.style.height = `${Math.max(minH, area.scrollHeight)}px`;
@@ -308,7 +308,7 @@ function titleField(host: HTMLElement, model: TileModel, writes: MetaWrites): vo
     show.hide();
 
     const fitHeight = (): void => {
-      input.style.height = "auto";
+      input.setCssProps({ height: "auto" });
       input.style.height = `${input.scrollHeight}px`;
     };
     fitHeight();
@@ -407,7 +407,7 @@ function itemNotesField(host: HTMLElement, model: TileModel, writes: MetaWrites)
         attr: { rows: "2", placeholder: "Write a note…" },
       });
       const fit = (): void => {
-        area.style.height = "auto";
+        area.setCssProps({ height: "auto" });
         area.style.height = `${Math.max(44, area.scrollHeight)}px`;
       };
       fit();
@@ -448,7 +448,7 @@ function itemNotesField(host: HTMLElement, model: TileModel, writes: MetaWrites)
     let held = entry.text;
     area.value = held;
     const fit = (): void => {
-      area.style.height = "auto";
+      area.setCssProps({ height: "auto" });
       area.style.height = `${Math.max(22, area.scrollHeight)}px`;
     };
     fit();
@@ -571,7 +571,7 @@ function quotesField(host: HTMLElement, model: TileModel, writes: MetaWrites): v
         attr: { rows: "2", placeholder: "Paste or write a quote…" },
       });
       const fit = (): void => {
-        area.style.height = "auto";
+        area.setCssProps({ height: "auto" });
         area.style.height = `${Math.max(44, area.scrollHeight)}px`;
       };
       fit();
@@ -615,7 +615,7 @@ function quotesField(host: HTMLElement, model: TileModel, writes: MetaWrites): v
       let held = entry.note ?? "";
       area.value = held;
       const fit = (): void => {
-        area.style.height = "auto";
+        area.setCssProps({ height: "auto" });
         area.style.height = `${Math.max(22, area.scrollHeight)}px`;
       };
       fit();

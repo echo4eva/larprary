@@ -59,6 +59,8 @@ function normalizeTag(tag: string): string {
  *   no `grid` key, so Library files it into Inbox and archives media).
  * - With `grid` (and optional `folder`): targets that exact category/subcategory
  *   using either frontmatter keys or subfolders to match `gridsFollowFolders`.
+ * - With `folder` alone: targets a subcategory of Inbox, which is the home
+ *   grid and so has no `grid` key of its own; the folder alone names it.
  */
 export function buildWebClipperTemplate(opts: WebClipperTemplateOptions): WebClipperTemplate {
   const root = cleanVaultPath(opts.clippingsFolder) || "Clippings";
@@ -66,18 +68,13 @@ export function buildWebClipperTemplate(opts: WebClipperTemplateOptions): WebCli
   const folder = cleanVaultPath(opts.folder ?? "");
   const homeLabel = (opts.homeName ?? "").trim() || "Inbox";
 
-  const label = grid
-    ? folder
-      ? `Larprary: ${grid} / ${folder}`
-      : `Larprary: ${grid}`
-    : `Larprary: ${homeLabel}`;
+  // Home is the clippings folder itself, so a folder without a grid is a
+  // subcategory of Inbox: one level down, with the grid segment simply absent.
+  const base = grid || homeLabel;
+  const label = folder ? `Larprary: ${base} / ${folder}` : `Larprary: ${base}`;
 
-  const path =
-    opts.gridsFollowFolders && grid
-      ? folder
-        ? `${root}/${grid}/${folder}`
-        : `${root}/${grid}`
-      : root;
+  const placed = [grid, folder].filter(Boolean).join("/");
+  const path = opts.gridsFollowFolders && placed ? `${root}/${placed}` : root;
 
   const tags: string[] = [];
   for (const raw of opts.defaultTags ?? []) {
@@ -97,8 +94,8 @@ export function buildWebClipperTemplate(opts: WebClipperTemplateOptions): WebCli
     { name: "tags", value: tags.join(", "), type: "multitext" },
   ];
 
-  if (grid && !opts.gridsFollowFolders) {
-    properties.push({ name: "grid", value: grid, type: "text" });
+  if (!opts.gridsFollowFolders) {
+    if (grid) properties.push({ name: "grid", value: grid, type: "text" });
     if (folder) {
       properties.push({ name: "folder", value: folder, type: "text" });
     }

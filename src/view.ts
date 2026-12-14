@@ -3081,7 +3081,7 @@ export class GokoView extends ItemView {
         x,
         y: y - 4,
         toJSON: () => ({}),
-      } as DOMRect);
+      });
 
     const homeGridName = this.plugin.settings.homeGridName;
     const activeSaved = this.activeSavedViewId
@@ -5859,7 +5859,7 @@ export class GokoView extends ItemView {
           } else if (entry.onSelect) {
             item.onClick(() => {
               picked = true;
-              entry.onSelect?.("");
+              void entry.onSelect?.("");
             });
           }
         });

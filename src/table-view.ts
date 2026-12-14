@@ -1716,7 +1716,7 @@ export class HubTableView {
 
     const applyAutoWidths = (): void => {
       table.removeClass("has-custom-widths");
-      table.style.width = "100%";
+      table.setCssProps({ width: "100%" });
       for (const c of cols) {
         const pct = ((colWeight(c.id) / totalWeight) * 100).toFixed(2);
         const cEl = colEls.get(c.id);
@@ -1734,13 +1734,13 @@ export class HubTableView {
       const avail = Math.max(0, (this.root.clientWidth || this.scroller.clientWidth) - checkColWidth);
       // On narrow mobile screens, let responsive CSS size the visible columns to 100% with zero horizontal scroll.
       if (Platform.isMobile || (avail > 0 && avail < 640)) {
-        table.style.width = "100%";
+        table.setCssProps({ width: "100%" });
         if (this.scroller.scrollLeft !== 0) this.scroller.scrollLeft = 0;
         for (const c of cols) {
           const cEl = colEls.get(c.id);
           const hEl = thEls.get(c.id);
-          if (cEl) cEl.style.width = "";
-          if (hEl) hEl.style.width = "";
+          if (cEl) cEl.setCssProps({ width: "" });
+          if (hEl) hEl.setCssProps({ width: "" });
         }
         return;
       }
@@ -1762,7 +1762,7 @@ export class HubTableView {
       // or ResizeObserver oscillation.
       if (fitToViewport && (avail === 0 || sum <= avail)) {
         const denom = sum || 1;
-        table.style.width = "100%";
+        table.setCssProps({ width: "100%" });
         if (this.scroller.scrollLeft !== 0) this.scroller.scrollLeft = 0;
         for (const c of cols) {
           const w = resolved.get(c.id) ?? colMinPx(c.id);
@@ -2413,7 +2413,7 @@ export class HubTableView {
 
     const applyNotesAutoWidths = (): void => {
       table.removeClass("has-custom-widths");
-      table.style.width = "100%";
+      table.setCssProps({ width: "100%" });
       for (const c of noteCols) {
         const pct = `${notesWeight(c.id)}%`;
         const cEl = colEls.get(c.id);
@@ -2426,13 +2426,13 @@ export class HubTableView {
     const applyNotesTableWidth = (fitToViewport = true, anchorCol?: NotesColId): void => {
       const avail = Math.max(0, (this.root.clientWidth || this.scroller.clientWidth) - checkColWidth);
       if (Platform.isMobile || (avail > 0 && avail < 640)) {
-        table.style.width = "100%";
+        table.setCssProps({ width: "100%" });
         if (this.scroller.scrollLeft !== 0) this.scroller.scrollLeft = 0;
         for (const c of noteCols) {
           const cEl = colEls.get(c.id);
           const hEl = thEls.get(c.id);
-          if (cEl) cEl.style.width = "";
-          if (hEl) hEl.style.width = "";
+          if (cEl) cEl.setCssProps({ width: "" });
+          if (hEl) hEl.setCssProps({ width: "" });
         }
         return;
       }
@@ -2451,7 +2451,7 @@ export class HubTableView {
 
       if (fitToViewport && (avail === 0 || sum <= avail)) {
         const denom = sum || 1;
-        table.style.width = "100%";
+        table.setCssProps({ width: "100%" });
         if (this.scroller.scrollLeft !== 0) this.scroller.scrollLeft = 0;
         for (const c of noteCols) {
           const w = resolved.get(c.id) ?? notesMinPx(c.id);

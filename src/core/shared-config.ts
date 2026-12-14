@@ -527,7 +527,7 @@ export function parseShared(raw: unknown, fallback: SharedConfig): SharedConfig 
     out.statusColorMode = from.statusColorMode;
   }
   if (from.statusColors && typeof from.statusColors === "object" && !Array.isArray(from.statusColors)) {
-    const norm = normalizeStatusColors(from.statusColors as Partial<Record<keyof StatusColorMap, string>>);
+    const norm = normalizeStatusColors(from.statusColors);
     if (JSON.stringify(norm) !== JSON.stringify(DEFAULT_STATUS_COLORS)) {
       out.statusColors = norm;
     }
@@ -536,7 +536,7 @@ export function parseShared(raw: unknown, fallback: SharedConfig): SharedConfig 
     out.itemIconColorMode = from.itemIconColorMode;
   }
   if (from.itemIconColors && typeof from.itemIconColors === "object" && !Array.isArray(from.itemIconColors)) {
-    const norm = normalizeItemIconColors(from.itemIconColors as Partial<Record<keyof ItemIconColorMap, string>>);
+    const norm = normalizeItemIconColors(from.itemIconColors);
     if (JSON.stringify(norm) !== JSON.stringify(DEFAULT_ITEM_ICON_COLORS)) {
       out.itemIconColors = norm;
     }
