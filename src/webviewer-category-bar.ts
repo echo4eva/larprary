@@ -39,6 +39,7 @@ interface AttachedTab {
   quoteCountEl: HTMLElement;
   doneBtn: HTMLButtonElement;
   sidebar: HTMLElement;
+  sidebarHost: HTMLElement | null;
   sidebarOpen: boolean;
   activeQuoteIndex: number;
   observer: MutationObserver | null;
@@ -162,6 +163,7 @@ export class WebViewerCategoryBar {
       quoteCountEl,
       doneBtn,
       sidebar,
+      sidebarHost: null,
       sidebarOpen: false,
       activeQuoteIndex: -1,
       observer: null,
@@ -449,17 +451,63 @@ export class WebViewerCategoryBar {
   }
 
   private unmountSidebar(tab: AttachedTab): void {
+    tab.sidebarHost?.removeClass("hub-wv-sidebar-rel");
+    tab.sidebarHost?.removeClass("hub-wv-has-sidebar");
+    tab.sidebarHost = null;
     const content = tab.view.containerEl.querySelector<HTMLElement>(".view-content");
+    content?.removeClass("hub-wv-sidebar-rel");
     content?.removeClass("hub-wv-has-sidebar");
+    tab.sidebar.style.top = "";
     if (tab.sidebar.isConnected) tab.sidebar.remove();
   }
 
-  private mountAndPaintSidebar(tab: AttachedTab, url: string, quotes: string[]): void {
+  private resolveSidebarHost(tab: AttachedTab): { host: HTMLElement; topPx: number } | null {
     const content = tab.view.containerEl.querySelector<HTMLElement>(".view-content");
-    if (!content) return;
-    content.addClass("hub-wv-has-sidebar");
-    if (tab.sidebar.parentElement !== content) {
-      content.appendChild(tab.sidebar);
+    if (!content) return null;
+
+    // Prefer the webview's own wrapper below the URL bar when present so the
+    // overlay drawer never covers Web Viewer controls and never resizes the page.
+    const webview = content.querySelector<HTMLElement>("webview");
+    if (
+      webview?.parentElement &&
+      content.contains(webview.parentElement) &&
+      webview.parentElement !== content &&
+      !webview.parentElement.contains(tab.bar)
+    ) {
+      return { host: webview.parentElement, topPx: 0 };
+    }
+
+    let topPx = 0;
+    if (content.contains(tab.bar)) {
+      let toolbarChild: HTMLElement | null = tab.bar;
+      while (toolbarChild && toolbarChild.parentElement !== content) {
+        toolbarChild = toolbarChild.parentElement;
+      }
+      const hostRect = content.getBoundingClientRect();
+      const barRect = (toolbarChild ?? tab.bar).getBoundingClientRect();
+      if (barRect.height > 0 && barRect.bottom > hostRect.top) {
+        topPx = Math.max(0, Math.round(barRect.bottom - hostRect.top));
+      }
+    }
+    return { host: content, topPx };
+  }
+
+  private mountAndPaintSidebar(tab: AttachedTab, url: string, quotes: string[]): void {
+    const target = this.resolveSidebarHost(tab);
+    if (!target) return;
+    const { host, topPx } = target;
+    if (tab.sidebarHost && tab.sidebarHost !== host) {
+      tab.sidebarHost.removeClass("hub-wv-sidebar-rel");
+      tab.sidebarHost.removeClass("hub-wv-has-sidebar");
+    }
+    tab.sidebarHost = host;
+    const pos = tab.view.containerEl.win.getComputedStyle(host).position;
+    if (pos === "static" || !pos) {
+      host.addClass("hub-wv-sidebar-rel");
+    }
+    tab.sidebar.style.top = topPx > 0 ? `${topPx}px` : "";
+    if (tab.sidebar.parentElement !== host) {
+      host.appendChild(tab.sidebar);
     }
 
     tab.sidebar.empty();

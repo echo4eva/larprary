@@ -8467,28 +8467,25 @@ button.hub-wv-quote-btn.is-active {
   color: var(--text-on-accent) !important;
 }
 
-/* D10: Docked right Quotes sidebar inside Obsidian Web Viewer */
-.view-content.hub-wv-has-sidebar {
-  display: flex !important;
-  flex-direction: row !important;
-  align-items: stretch !important;
-  min-height: 0 !important;
-  overflow: hidden !important;
-}
-
-.view-content.hub-wv-has-sidebar > :not(.hub-wv-quotes-sidebar) {
-  flex: 1 1 0 !important;
-  min-width: 0 !important;
+/* D10: Docked right Quotes sidebar inside Obsidian Web Viewer (overlay drawer so the webview never resizes or reflows) */
+.hub-wv-sidebar-rel {
+  position: relative !important;
 }
 
 .hub-wv-quotes-sidebar {
-  flex: 0 0 268px;
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 30;
   width: 268px;
+  max-width: min(268px, 80vw);
   display: flex;
   flex-direction: column;
   min-height: 0;
   border-left: 1px solid var(--background-modifier-border);
   background: var(--background-primary);
+  box-shadow: -10px 0 28px rgba(0, 0, 0, 0.18);
   color: var(--text-normal);
   font-family: var(--font-interface);
   padding: 10px;
