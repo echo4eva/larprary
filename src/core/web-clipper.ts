@@ -68,9 +68,9 @@ export function buildWebClipperTemplate(opts: WebClipperTemplateOptions): WebCli
 
   const label = grid
     ? folder
-      ? `Library — ${grid} / ${folder}`
-      : `Library — ${grid}`
-    : `Library — ${homeLabel}`;
+      ? `Larprary: ${grid} / ${folder}`
+      : `Larprary: ${grid}`
+    : `Larprary: ${homeLabel}`;
 
   const path =
     opts.gridsFollowFolders && grid
@@ -79,7 +79,7 @@ export function buildWebClipperTemplate(opts: WebClipperTemplateOptions): WebCli
         : `${root}/${grid}`
       : root;
 
-  const tags: string[] = ["clippings"];
+  const tags: string[] = [];
   for (const raw of opts.defaultTags ?? []) {
     const t = normalizeTag(raw);
     if (t && !tags.some((existing) => existing.toLowerCase() === t.toLowerCase())) {
@@ -126,5 +126,5 @@ export function webClipperFilename(templateName: string): string {
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-+|-+$/g, "");
-  return `${slug || "library-web-clipper"}-template.json`;
+  return `${slug || "larprary-web-clipper"}-template.json`;
 }

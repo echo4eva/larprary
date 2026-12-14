@@ -9,11 +9,11 @@ describe("buildWebClipperTemplate", () => {
     });
 
     expect(tpl.schemaVersion).toBe("0.1.0");
-    expect(tpl.name).toBe("Library — Inbox");
+    expect(tpl.name).toBe("Larprary: Inbox");
     expect(tpl.path).toBe("Clippings");
     expect(tpl.behavior).toBe("create");
     expect(tpl.properties.find((p) => p.name === "grid")).toBeUndefined();
-    expect(tpl.properties.find((p) => p.name === "tags")?.value).toBe("clippings");
+    expect(tpl.properties.find((p) => p.name === "tags")?.value).toBe("");
   });
 
   it("wires frontmatter grid, folder, status, and default tags for a category", () => {
@@ -22,15 +22,15 @@ describe("buildWebClipperTemplate", () => {
       grid: "interesting",
       folder: "short form",
       autoReference: true,
-      defaultTags: ["#video", "Clippings", "inspo"],
+      defaultTags: ["#video", "Video", "inspo"],
     });
 
-    expect(tpl.name).toBe("Library — interesting / short form");
+    expect(tpl.name).toBe("Larprary: interesting / short form");
     expect(tpl.path).toBe("Clippings");
     expect(tpl.properties.find((p) => p.name === "grid")?.value).toBe("interesting");
     expect(tpl.properties.find((p) => p.name === "folder")?.value).toBe("short form");
     expect(tpl.properties.find((p) => p.name === "status")?.value).toBe("reference");
-    expect(tpl.properties.find((p) => p.name === "tags")?.value).toBe("clippings, video, inspo");
+    expect(tpl.properties.find((p) => p.name === "tags")?.value).toBe("video, inspo");
   });
 
   it("uses nested folder paths instead of grid/folder frontmatter when gridsFollowFolders is enabled", () => {
@@ -47,8 +47,8 @@ describe("buildWebClipperTemplate", () => {
   });
 
   it("produces clean kebab-case download filenames", () => {
-    expect(webClipperFilename("Library — interesting / short form")).toBe(
-      "library-interesting-short-form-template.json"
+    expect(webClipperFilename("Larprary: interesting / short form")).toBe(
+      "larprary-interesting-short-form-template.json"
     );
   });
 });
