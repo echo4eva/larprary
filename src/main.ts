@@ -69,7 +69,17 @@ import { NoteLinksService } from "./note-links-service";
 import { ProgressTracker } from "./progress-tracker";
 import { WebViewerCategoryBar } from "./webviewer-category-bar";
 import { canonicalLinkKey } from "./core/note-links";
+import type { ProgressState } from "./core/progress";
 import { EpubReaderView, VIEW_TYPE_EPUB } from "./epub-view";
+
+interface FilingJob {
+  url: string;
+  key: string;
+  gridName: string;
+  folderName: string;
+}
+
+const MAX_FILING_CONCURRENCY = 2;
 
 export default class GokoPlugin extends Plugin {
   settings: GokoSettings = DEFAULT_SETTINGS;
@@ -123,6 +133,13 @@ export default class GokoPlugin extends Plugin {
   private savedFollowFolders = DEFAULT_SETTINGS.gridsFollowFolders;
   /** Paths capture has already run the rules and the model over, so the pass skips them. */
   private handledByCapture = new Set<string>();
+  private filingQueue: FilingJob[] = [];
+  private filingPendingKeys = new Set<string>();
+  private filingActive = 0;
+  private filingDone = 0;
+  private filingTotal = 0;
+  private filingFailed = 0;
+  onFilingProgress: ((state: ProgressState | null, finishedLabel?: string) => void) | null = null;
   /**
    * Whether this launch owes the vault the start-here note. Decided from
    * data.json as it was read, since by the time the layout is ready the
@@ -926,6 +943,148 @@ export default class GokoPlugin extends Plugin {
       if (leaf.view instanceof GokoView) leaf.view.refresh();
     }
     this.webViewerCategoryBar.refreshStates();
+  }
+
+  /** Canonical keys of From Notes links currently queued or saving in the background. */
+  get pendingNoteLinks(): ReadonlySet<string> {
+    return this.filingPendingKeys;
+  }
+
+  /** Whether one or more From Notes links are being converted/saved in the background. */
+  get isFilingInBackground(): boolean {
+    return this.filingActive > 0 || this.filingQueue.length > 0;
+  }
+
+  /**
+   * Queues one or more From Notes links to be clipped and filed into a category
+   * in the background. Marks their canonical keys as pending immediately so the
+   * UI can remove them from From Notes with zero wait.
+   */
+  enqueueNoteLinksToCategory(
+    urls: string[],
+    gridName: string,
+    folderName = ""
+  ): number {
+    const wasIdle = !this.isFilingInBackground;
+    let added = 0;
+    for (const url of urls) {
+      if (!url) continue;
+      const key = canonicalLinkKey(url);
+      if (!key || this.filingPendingKeys.has(key)) continue;
+      this.filingPendingKeys.add(key);
+      this.filingQueue.push({ url, key, gridName, folderName });
+      added++;
+    }
+    if (added === 0) return 0;
+
+    if (wasIdle) {
+      this.filingDone = 0;
+      this.filingTotal = 0;
+      this.filingFailed = 0;
+    }
+    this.filingTotal += added;
+    this.emitFilingProgress();
+    this.pumpFilingQueue();
+    return added;
+  }
+
+  /** Cancels any not-yet-started background filing jobs and returns them to From Notes. */
+  stopFilingQueue(): void {
+    if (this.filingQueue.length === 0) return;
+    const dropped = this.filingQueue.splice(0, this.filingQueue.length);
+    for (const job of dropped) {
+      this.filingPendingKeys.delete(job.key);
+    }
+    this.filingTotal = Math.max(this.filingDone + this.filingActive, this.filingDone);
+    for (const leaf of this.app.workspace.getLeavesOfType(VIEW_TYPE_GRID)) {
+      if (leaf.view instanceof GokoView) leaf.view.refreshFromNotesState();
+    }
+    if (this.filingActive === 0) {
+      this.onFilingProgress?.(null);
+    } else {
+      this.emitFilingProgress();
+    }
+  }
+
+  /** Returns the current background filing ProgressState (so newly opened views can attach). */
+  currentFilingProgress(): ProgressState | null {
+    if (!this.isFilingInBackground) return null;
+    const remaining = this.filingQueue.length + this.filingActive;
+    const label =
+      this.filingTotal > 1
+        ? `Saving ${remaining} ${remaining === 1 ? "item" : "items"}…`
+        : "Saving item…";
+    return {
+      fraction: this.filingTotal > 0 ? this.filingDone / this.filingTotal : null,
+      label,
+      done: this.filingDone,
+      total: this.filingTotal,
+      onStop: this.filingQueue.length > 0 ? () => this.stopFilingQueue() : undefined,
+    };
+  }
+
+  private emitFilingProgress(): void {
+    this.onFilingProgress?.(this.currentFilingProgress());
+  }
+
+  private pumpFilingQueue(): void {
+    while (this.filingActive < MAX_FILING_CONCURRENCY && this.filingQueue.length > 0) {
+      const job = this.filingQueue.shift()!;
+      this.filingActive++;
+      this.emitFilingProgress();
+      void this.runFilingJob(job);
+    }
+  }
+
+  private async runFilingJob(job: FilingJob): Promise<void> {
+    let ok = false;
+    try {
+      ok = await this.assignUrlToCategory(job.url, job.gridName, job.folderName, true);
+    } catch {
+      ok = false;
+    } finally {
+      this.filingPendingKeys.delete(job.key);
+      this.filingDone++;
+      if (!ok) this.filingFailed++;
+      this.filingActive--;
+
+      if (!ok) {
+        for (const leaf of this.app.workspace.getLeavesOfType(VIEW_TYPE_GRID)) {
+          if (leaf.view instanceof GokoView) leaf.view.refreshFromNotesState();
+        }
+      }
+
+      if (this.filingQueue.length > 0) {
+        this.emitFilingProgress();
+        this.pumpFilingQueue();
+      } else if (this.filingActive > 0) {
+        this.emitFilingProgress();
+      } else {
+        const saved = this.filingDone - this.filingFailed;
+        const failed = this.filingFailed;
+        this.filingDone = 0;
+        this.filingTotal = 0;
+        this.filingFailed = 0;
+        for (const leaf of this.app.workspace.getLeavesOfType(VIEW_TYPE_GRID)) {
+          if (leaf.view instanceof GokoView) leaf.view.refreshFromNotesState();
+        }
+        if (saved > 0) {
+          this.onFilingProgress?.(
+            null,
+            saved === 1 ? "Saved 1 item" : `Saved ${saved} items`
+          );
+        } else {
+          this.onFilingProgress?.(null);
+        }
+        if (failed > 0) {
+          new Notice(
+            failed === 1
+              ? "Library: 1 link could not be saved and returned to From Notes"
+              : `Library: ${failed} links could not be saved and returned to From Notes`
+          );
+        }
+      }
+    }
   }
 
   /**

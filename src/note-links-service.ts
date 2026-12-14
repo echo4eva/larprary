@@ -22,7 +22,8 @@ export class NoteLinksService {
   private cache = new Map<string, CachedNote>();
   private entries: NoteLinkEntry[] = [];
   private listeners = new Set<() => void>();
-  private scanning = false;
+  private scanPromise: Promise<void> | null = null;
+  private pendingRescan = false;
   private dirty = true;
   private lastSavedSignature = "";
 
@@ -55,13 +56,24 @@ export class NoteLinksService {
     );
   }
 
-  /** Count of unsaved, non-archived links matching the active folder filter. */
-  unsavedCount(folders?: string[], archivedKeys?: readonly string[]): number {
+  /** Count of unsaved, non-archived, non-pending links matching the active folder filter. */
+  unsavedCount(
+    folders?: string[],
+    archivedKeys?: readonly string[],
+    pendingKeys?: ReadonlySet<string>
+  ): number {
     const rows = this.list(folders);
     const archived = archivedKeys && archivedKeys.length > 0 ? new Set(archivedKeys) : null;
+    const hasPending = Boolean(pendingKeys && pendingKeys.size > 0);
     let n = 0;
     for (const e of rows) {
-      if (!e.savedPath && !(archived && archived.has(e.normalizedUrl))) n++;
+      if (
+        !e.savedPath &&
+        !(archived && archived.has(e.normalizedUrl)) &&
+        !(hasPending && pendingKeys!.has(e.normalizedUrl))
+      ) {
+        n++;
+      }
     }
     return n;
   }
@@ -71,44 +83,58 @@ export class NoteLinksService {
   }
 
   async ensureScanned(): Promise<NoteLinkEntry[]> {
+    if (this.scanPromise) {
+      await this.scanPromise;
+      return this.entries;
+    }
     if (!this.dirty && this.entries.length > 0) return this.entries;
     await this.scanAll();
     return this.entries;
   }
 
   async scanAll(): Promise<void> {
-    if (this.scanning) return;
-    this.scanning = true;
-    try {
-      const files = this.app.vault.getMarkdownFiles();
-      const seen = new Set<string>();
+    if (this.scanPromise) {
+      this.pendingRescan = true;
+      return this.scanPromise;
+    }
+    const run = (async () => {
+      try {
+        const files = this.app.vault.getMarkdownFiles();
+        const seen = new Set<string>();
 
-      for (const file of files) {
-        if (this.isExcluded(file.path)) continue;
-        seen.add(file.path);
-        const prev = this.cache.get(file.path);
-        if (prev && prev.mtime === file.stat.mtime) continue;
-        try {
-          const content = await this.app.vault.cachedRead(file);
-          this.cache.set(file.path, {
-            mtime: file.stat.mtime,
-            hits: extractLinksFromMarkdown(content, file.path, file.stat.mtime),
-          });
-        } catch {
-          // Skip unreadable files without breaking the rest of the scan.
+        for (const file of files) {
+          if (this.isExcluded(file.path)) continue;
+          seen.add(file.path);
+          const prev = this.cache.get(file.path);
+          if (prev && prev.mtime === file.stat.mtime) continue;
+          try {
+            const content = await this.app.vault.cachedRead(file);
+            this.cache.set(file.path, {
+              mtime: file.stat.mtime,
+              hits: extractLinksFromMarkdown(content, file.path, file.stat.mtime),
+            });
+          } catch {
+            // Skip unreadable files without breaking the rest of the scan.
+          }
+        }
+
+        for (const path of [...this.cache.keys()]) {
+          if (!seen.has(path)) this.cache.delete(path);
+        }
+
+        this.rebuild();
+        this.dirty = false;
+        this.emit();
+      } finally {
+        this.scanPromise = null;
+        if (this.pendingRescan) {
+          this.pendingRescan = false;
+          void this.scanAll();
         }
       }
-
-      for (const path of [...this.cache.keys()]) {
-        if (!seen.has(path)) this.cache.delete(path);
-      }
-
-      this.rebuild();
-      this.dirty = false;
-      this.emit();
-    } finally {
-      this.scanning = false;
-    }
+    })();
+    this.scanPromise = run;
+    return run;
   }
 
   async onFileChanged(file: TFile): Promise<void> {

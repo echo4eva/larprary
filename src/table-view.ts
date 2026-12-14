@@ -51,6 +51,7 @@ export interface TableViewHandlers {
   onSaveNoteLink: (url: string) => void;
   onNoteLinksContextMenu?: (entries: NoteLinkEntry[], x: number, y: number) => void;
   getArchivedNoteLinks?: () => string[];
+  getPendingNoteLinks?: () => ReadonlySet<string>;
   onArchiveNoteLinks?: (urls: string[]) => void;
   onUnarchiveNoteLinks?: (urls: string[]) => void;
   onSelectSavedClipping: (clippingPath: string) => void;
@@ -136,6 +137,7 @@ export class HubTableView {
   private virtualState: VirtualTableState | null = null;
   private virtualFrame = 0;
   private lastNoteLinksRef: NoteLinkEntry[] | null = null;
+  private lastNoteStateSig = "";
 
   constructor(
     container: HTMLElement,
@@ -439,12 +441,12 @@ export class HubTableView {
     this.renderBody();
   }
 
-  clearNoteLinkSelection(): void {
+  clearNoteLinkSelection(silent = false): void {
     if (!this.notesSelectionMode && this.selectedNoteUrls.size === 0) return;
     this.notesSelectionMode = false;
     this.selectedNoteUrls.clear();
     this.lastNoteAnchorUrl = null;
-    if (this.mode === "notes") {
+    if (!silent && this.mode === "notes") {
       this.renderStatusBar();
       this.renderBody();
     }
@@ -472,11 +474,20 @@ export class HubTableView {
 
   showNoteLinks(entries: NoteLinkEntry[]): void {
     const modeChanged = this.mode !== "notes";
-    if (!modeChanged && entries === this.lastNoteLinksRef && this.virtualState) {
+    const archivedLen = this.handlers.getArchivedNoteLinks?.().length ?? 0;
+    const pendingSize = this.handlers.getPendingNoteLinks?.().size ?? 0;
+    const stateSig = `${entries.length}:${archivedLen}:${pendingSize}`;
+    if (
+      !modeChanged &&
+      entries === this.lastNoteLinksRef &&
+      stateSig === this.lastNoteStateSig &&
+      this.virtualState
+    ) {
       return;
     }
     this.mode = "notes";
     this.lastNoteLinksRef = entries;
+    this.lastNoteStateSig = stateSig;
     this.selectionMode = false;
     this.selectedIds.clear();
     this.noteLinks = entries;
@@ -622,8 +633,13 @@ export class HubTableView {
       const scanFolders = this.handlers.getScanFolders();
       const folderFiltered = this.applyFolderFilter(this.noteLinks, scanFolders);
       const archivedSet = new Set(this.handlers.getArchivedNoteLinks?.() ?? []);
-      const activeLinks = folderFiltered.filter((e) => !archivedSet.has(e.normalizedUrl));
-      const archivedCount = folderFiltered.length - activeLinks.length;
+      const pendingSet = this.handlers.getPendingNoteLinks?.();
+      const activeLinks = folderFiltered.filter(
+        (e) =>
+          !archivedSet.has(e.normalizedUrl) &&
+          !(pendingSet && pendingSet.has(e.normalizedUrl))
+      );
+      const archivedCount = folderFiltered.filter((e) => archivedSet.has(e.normalizedUrl)).length;
       const unsaved = activeLinks.filter((e) => !e.savedPath).length;
       const pills: Array<{ id: "unsaved" | "all"; label: string }> = [
         { id: "unsaved", label: `Unsaved (${unsaved})` },
@@ -1241,8 +1257,43 @@ export class HubTableView {
     const maxScroll = Math.max(0, total * rowHeight - (this.scroller.clientHeight || 0));
     const targetScroll = Math.min(Math.max(0, preserveScrollTop), maxScroll);
     this.syncVirtualSlice(true, targetScroll);
-    if (targetScroll > 0) {
-      this.scroller.scrollTop = targetScroll;
+    this.scroller.scrollTop = targetScroll;
+    // After layout settles (e.g. following a large batch delete/archive), re-check the
+    // real clamped scrollTop and measured row height so rows are never stranded off-screen.
+    window.requestAnimationFrame(() => {
+      const state = this.virtualState;
+      if (!state || !state.tbody.isConnected) return;
+      const firstRow = state.tbody.querySelector<HTMLElement>("tr.hub-row");
+      if (firstRow) {
+        const measured = Math.round(firstRow.getBoundingClientRect().height);
+        if (measured >= 24 && measured <= 96 && Math.abs(measured - state.rowHeight) >= 2) {
+          state.rowHeight = measured;
+          this.syncVirtualSlice(true);
+          return;
+        }
+      }
+      this.syncVirtualSlice(false);
+    });
+  }
+
+  /**
+   * Appends chunked virtual spacer rows backed by real block `<div>` elements
+   * (max 12,000px per row) so Blink/TableNG never collapses an empty `<td>` or
+   * clamps a single huge `<tr>` on lists of thousands of links.
+   */
+  private appendSpacerRows(tbody: HTMLElement, totalHeight: number, colSpan: number): void {
+    const MAX_CHUNK = 12000;
+    let remaining = Math.max(0, Math.round(totalHeight));
+    while (remaining > 0) {
+      const chunk = Math.min(MAX_CHUNK, remaining);
+      remaining -= chunk;
+      const row = tbody.createEl("tr", {
+        cls: "hub-vspacer",
+        attr: { "aria-hidden": "true" },
+      });
+      const td = row.createEl("td", { attr: { colspan: String(colSpan) } });
+      const fill = td.createDiv({ cls: "hub-vspacer-fill" });
+      fill.style.height = `${chunk}px`;
     }
   }
 
@@ -1252,7 +1303,7 @@ export class HubTableView {
 
     const scrollTop = scrollTopOverride ?? this.scroller.scrollTop;
     const viewportH = this.scroller.clientHeight || this.root.clientHeight || 640;
-    const win = computeVirtualWindow(state.total, scrollTop, viewportH, state.rowHeight, 10);
+    const win = computeVirtualWindow(state.total, scrollTop, viewportH, state.rowHeight, 12);
 
     if (!force && win.start === state.start && win.end === state.end) return;
     state.start = win.start;
@@ -1260,12 +1311,7 @@ export class HubTableView {
 
     const nextBody = this.root.doc.createElement("tbody");
     if (win.topPad > 0) {
-      const topRow = nextBody.createEl("tr", {
-        cls: "hub-vspacer",
-        attr: { "aria-hidden": "true" },
-      });
-      const td = topRow.createEl("td", { attr: { colspan: String(state.colSpan) } });
-      td.style.height = `${win.topPad}px`;
+      this.appendSpacerRows(nextBody, win.topPad, state.colSpan);
     }
 
     for (let i = win.start; i < win.end; i++) {
@@ -1273,12 +1319,7 @@ export class HubTableView {
     }
 
     if (win.bottomPad > 0) {
-      const botRow = nextBody.createEl("tr", {
-        cls: "hub-vspacer",
-        attr: { "aria-hidden": "true" },
-      });
-      const td = botRow.createEl("td", { attr: { colspan: String(state.colSpan) } });
-      td.style.height = `${win.bottomPad}px`;
+      this.appendSpacerRows(nextBody, win.bottomPad, state.colSpan);
     }
 
     state.tbody.replaceWith(nextBody);
@@ -1776,7 +1817,9 @@ export class HubTableView {
     const q = this.searchQuery.trim().toLowerCase();
     const folderFiltered = this.applyFolderFilter(this.noteLinks, this.handlers.getScanFolders());
     const archivedSet = new Set(this.handlers.getArchivedNoteLinks?.() ?? []);
+    const pendingSet = this.handlers.getPendingNoteLinks?.();
     const filtered = folderFiltered.filter((entry) => {
+      if (pendingSet && pendingSet.has(entry.normalizedUrl)) return false;
       const isArchived = archivedSet.has(entry.normalizedUrl);
       if (this.notesFilter === "archived") {
         if (!isArchived) return false;
@@ -2274,8 +2317,13 @@ export class HubTableView {
     if (this.mode !== "notes") return;
     const folderFiltered = this.applyFolderFilter(this.noteLinks, this.handlers.getScanFolders());
     const archivedSet = new Set(this.handlers.getArchivedNoteLinks?.() ?? []);
-    const activeLinks = folderFiltered.filter((e) => !archivedSet.has(e.normalizedUrl));
-    const archivedCount = folderFiltered.length - activeLinks.length;
+    const pendingSet = this.handlers.getPendingNoteLinks?.();
+    const activeLinks = folderFiltered.filter(
+      (e) =>
+        !archivedSet.has(e.normalizedUrl) &&
+        !(pendingSet && pendingSet.has(e.normalizedUrl))
+    );
+    const archivedCount = folderFiltered.filter((e) => archivedSet.has(e.normalizedUrl)).length;
     const unsaved = activeLinks.filter((e) => !e.savedPath).length;
     this.notesUnsavedPillEl?.setText(`Unsaved (${unsaved})`);
     this.notesAllPillEl?.setText(`All links (${activeLinks.length})`);

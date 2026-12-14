@@ -1842,66 +1842,72 @@ body.goko-resizing {
   -webkit-user-drag: none;
 }
 
+/* Quiet bottom-right background work pill (modeled after Obsidian Sync) */
 .goko-progress {
   position: absolute;
-  inset: 0 var(--goko-inspector-w, 0px) auto var(--goko-sidebar-w, 0px);
-  z-index: 20;
-  height: 2px;
-  background: var(--goko-rule);
+  right: calc(var(--goko-inspector-w, 0px) + 14px);
+  bottom: 14px;
+  z-index: 30;
+  max-width: min(320px, calc(100% - var(--goko-sidebar-w, 0px) - var(--goko-inspector-w, 0px) - 28px));
+  border: 1px solid var(--background-modifier-border);
+  border-radius: var(--radius-m);
+  background: var(--background-primary);
+  box-shadow: var(--shadow-s);
+  overflow: hidden;
   opacity: 0;
-  transition: opacity 180ms ease;
   pointer-events: none;
+  transition: opacity 160ms ease, right 220ms ease;
+  font-family: var(--font-interface);
 }
 
 .goko-progress.is-visible {
   opacity: 1;
+  pointer-events: auto;
 }
 
-.goko-progress-fill {
-  height: 100%;
-  width: 0;
-  background: var(--goko-accent);
-  transition: width 220ms ease;
+.goko-progress-row {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 10px;
+  min-height: 28px;
 }
 
-/* Work of unknown length: a travelling sliver rather than a fake percentage. */
-.goko-progress.is-indeterminate .goko-progress-fill {
-  width: 30%;
-  transition: none;
-  animation: goko-progress-slide 1.1s ease-in-out infinite;
+.goko-progress-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  color: var(--text-muted);
 }
 
-@keyframes goko-progress-slide {
-  0% { transform: translateX(-100%); }
-  100% { transform: translateX(400%); }
+.goko-progress-icon svg {
+  width: 13px;
+  height: 13px;
+}
+
+.goko-progress.is-visible:not(.is-done) .goko-progress-icon svg {
+  animation: hub-wv-spin 900ms linear infinite;
+}
+
+.goko-progress.is-done .goko-progress-icon {
+  color: var(--color-green);
 }
 
 .goko-progress-label {
-  position: absolute;
-  top: 8px;
-  left: 16px;
-  font-size: 11px;
-  color: var(--text-muted);
-  background: var(--background-primary);
-  padding: 2px 8px;
-  border-radius: 999px;
+  font-size: 12px;
+  color: var(--text-normal);
   white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
-/* A job of many things says how many, and offers a way out.
-   The bar itself takes no clicks, so the button turns them back on for
-   itself alone — it is the one part of this that is a control. */
 .goko-progress-count {
-  position: absolute;
-  top: 8px;
-  right: 16px;
   font-size: 11px;
   font-variant-numeric: tabular-nums;
   color: var(--text-muted);
-  background: var(--background-primary);
-  padding: 2px 8px;
-  border-radius: 999px;
   white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .goko-progress:not(.is-counted) .goko-progress-count {
@@ -1909,23 +1915,55 @@ body.goko-resizing {
 }
 
 .goko-progress button.goko-progress-stop {
-  position: absolute;
-  top: 8px;
-  right: 84px;
-  padding: 2px 10px;
-  border: 0;
-  border-radius: 999px;
-  background: var(--background-modifier-border);
-  box-shadow: none;
-  color: var(--text-normal);
-  font-size: 11px;
-  line-height: 16px;
+  height: 20px !important;
+  min-height: 20px !important;
+  padding: 0 7px !important;
+  margin-left: 2px;
+  border: 1px solid var(--background-modifier-border) !important;
+  border-radius: var(--radius-s) !important;
+  background: var(--background-primary) !important;
+  box-shadow: none !important;
+  color: var(--text-muted) !important;
+  font-family: var(--font-interface) !important;
+  font-size: 11px !important;
+  line-height: 1 !important;
   cursor: pointer;
-  pointer-events: auto;
+  flex-shrink: 0;
 }
 
 .goko-progress button.goko-progress-stop:hover {
-  background: var(--background-modifier-hover);
+  background: var(--background-modifier-hover) !important;
+  color: var(--text-normal) !important;
+}
+
+.goko-progress-track {
+  height: 2px;
+  width: 100%;
+  background: var(--background-modifier-border);
+  overflow: hidden;
+}
+
+.goko-progress-fill {
+  height: 100%;
+  width: 0;
+  background: var(--interactive-accent);
+  transition: width 200ms ease;
+}
+
+.goko-progress.is-done .goko-progress-fill {
+  background: var(--color-green);
+}
+
+/* Work of unknown length: a travelling sliver rather than a fake percentage. */
+.goko-progress.is-indeterminate .goko-progress-fill {
+  width: 35%;
+  transition: none;
+  animation: goko-progress-slide 1.1s ease-in-out infinite;
+}
+
+@keyframes goko-progress-slide {
+  0% { transform: translateX(-100%); }
+  100% { transform: translateX(320%); }
 }
 
 /* A button inside a notice, for an offer the notice is making. */
@@ -6290,8 +6328,10 @@ body.is-mobile .goko-actionbar button.goko-bar-button {
 
 .hub-table-scroller {
   flex: 1;
+  min-height: 0;
   overflow-y: auto;
   overflow-x: auto;
+  overflow-anchor: none;
 }
 
 .hub-table {
@@ -6400,6 +6440,13 @@ tr.hub-vspacer td {
   padding: 0 !important;
   border: none !important;
   line-height: 0;
+  font-size: 0;
+}
+
+.hub-vspacer-fill {
+  display: block;
+  width: 1px;
+  pointer-events: none;
 }
 
 .hub-row:hover {

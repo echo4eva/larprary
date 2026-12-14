@@ -438,103 +438,111 @@ export class CaptureService {
       return;
     }
     const created = options.created ?? this.reserveCreated(1)[0];
+    let finishedVisible = false;
 
-    this.report(0.1, "Reading link…");
-    const link = await this.resolve(url);
+    try {
+      this.report(0.1, "Reading link…");
+      const link = await this.resolve(url);
 
-    // Some addresses only say what they are once they have been read: a
-    // pin.it link or a Threads share link resolves to the post's permalink,
-    // and a clipping of that permalink may already be in the library.
-    if (link && link.url !== url) {
-      const resolved = this.index.bySource(link.url);
-      if (resolved) {
-        await this.answerDuplicate(resolved.path, options.quiet);
+      // Some addresses only say what they are once they have been read: a
+      // pin.it link or a Threads share link resolves to the post's permalink,
+      // and a clipping of that permalink may already be in the library.
+      if (link && link.url !== url) {
+        const resolved = this.index.bySource(link.url);
+        if (resolved) {
+          await this.answerDuplicate(resolved.path, options.quiet);
+          return;
+        }
+      }
+
+      if (!link || !hasMediaToArchive(link)) {
+        finishedVisible = await this.saveWithoutMedia(url, link, created, grid, options.quiet);
         return;
       }
+
+      // Archive before writing the note, so the note can embed the files
+      // themselves. These CDN urls are signed and expire within days; a note
+      // that points at one is a note that stops working.
+      this.report(0.3, "Downloading media…");
+      const archived = await this.archiver.archiveResolved(
+        link.url,
+        link.media,
+        (done, total) =>
+          this.report(0.3 + (done / Math.max(1, total)) * 0.5, `Downloading ${done}/${total}…`),
+        // The work after the downloads announces itself, so the bar can never
+        // sit on "Downloading 1/1" while something else is what's running.
+        (label) => this.report(0.8, label),
+        // Fetched into the file, never written as an address: it is signed and
+        // expires. If it cannot be fetched the note keeps the poster, when the
+        // link has one.
+        link.sourceVideoUrl,
+        // A video that did not arrive for a reason the person can fix is told
+        // at once, except in a batch, where five hundred toasts would bury it.
+        // The cache still records it, and Download all clipping media says it.
+        { title: link.title, report: options.quiet ? () => {} : undefined }
+      );
+
+      const media = link.media.map((item) => ({
+        ...item,
+        localPath: archived.byUrl.get(item.url),
+      }));
+
+      // A video pulled from the post itself leads, so it becomes the cover and
+      // the first thing the note shows.
+      if (archived.sourceVideo) {
+        media.unshift({
+          url: link.url,
+          kind: "video" as const,
+          localPath: archived.sourceVideo,
+        });
+      }
+
+      // The post's video was all the link had, and it did not arrive. The
+      // clip then goes the way it went before the video was known about, so
+      // a refused or expired address leaves it no poorer than that.
+      if (media.length === 0) {
+        finishedVisible = await this.saveWithoutMedia(url, link, created, grid, options.quiet);
+        return;
+      }
+
+      this.report(0.85, "Creating clipping…");
+      const file = await this.createNote({ ...link, media }, created, undefined, grid);
+      if (!file) {
+        this.onProgress?.(null);
+        return;
+      }
+
+      // handleModify, not ingest: ingest updates the index silently, so the
+      // grid was never told the clipping had landed.
+      await this.index.handleModify(file);
+      await this.readPdfInto(file.path);
+
+      // The clipping is saved either way — the note, the address and whatever
+      // the page said about itself. But if every picture it named was refused
+      // at the source and no video of the post's own took their place, the
+      // card is going to be a sheet of words, and being told why beats
+      // wondering. Cloudflare's challenge page is the usual
+      // reason, and nothing a plugin sends will get past one.
+      if (
+        !options.quiet &&
+        pictureRefused(
+          link.media.map((item) => Boolean(this.archiver.cache.get(normalizeUrl(item.url))?.failed)),
+          archived.sourceVideo
+        )
+      ) {
+        new Notice("Library: saved, but the source refused to hand over the picture");
+      }
+
+      // The batch owns the bar and says how far through it is; a per-item
+      // finish would fight it for the same few pixels five hundred times.
+      if (!options.quiet) {
+        finishedVisible = true;
+        this.onFinished?.(link.title.slice(0, 40), file.path);
+      }
+      this.onCreated?.(file.path, options.quiet);
+    } finally {
+      if (!finishedVisible) this.onProgress?.(null);
     }
-
-    if (!link || !hasMediaToArchive(link)) {
-      await this.saveWithoutMedia(url, link, created, grid, options.quiet);
-      return;
-    }
-
-    // Archive before writing the note, so the note can embed the files
-    // themselves. These CDN urls are signed and expire within days; a note
-    // that points at one is a note that stops working.
-    this.report(0.3, "Downloading media…");
-    const archived = await this.archiver.archiveResolved(
-      link.url,
-      link.media,
-      (done, total) =>
-        this.report(0.3 + (done / Math.max(1, total)) * 0.5, `Downloading ${done}/${total}…`),
-      // The work after the downloads announces itself, so the bar can never
-      // sit on "Downloading 1/1" while something else is what's running.
-      (label) => this.report(0.8, label),
-      // Fetched into the file, never written as an address: it is signed and
-      // expires. If it cannot be fetched the note keeps the poster, when the
-      // link has one.
-      link.sourceVideoUrl,
-      // A video that did not arrive for a reason the person can fix is told
-      // at once, except in a batch, where five hundred toasts would bury it.
-      // The cache still records it, and Download all clipping media says it.
-      { title: link.title, report: options.quiet ? () => {} : undefined }
-    );
-
-    const media = link.media.map((item) => ({
-      ...item,
-      localPath: archived.byUrl.get(item.url),
-    }));
-
-    // A video pulled from the post itself leads, so it becomes the cover and
-    // the first thing the note shows.
-    if (archived.sourceVideo) {
-      media.unshift({
-        url: link.url,
-        kind: "video" as const,
-        localPath: archived.sourceVideo,
-      });
-    }
-
-    // The post's video was all the link had, and it did not arrive. The
-    // clip then goes the way it went before the video was known about, so
-    // a refused or expired address leaves it no poorer than that.
-    if (media.length === 0) {
-      await this.saveWithoutMedia(url, link, created, grid, options.quiet);
-      return;
-    }
-
-    this.report(0.85, "Creating clipping…");
-    const file = await this.createNote({ ...link, media }, created, undefined, grid);
-    if (!file) {
-      this.onProgress?.(null);
-      return;
-    }
-
-    // handleModify, not ingest: ingest updates the index silently, so the
-    // grid was never told the clipping had landed.
-    await this.index.handleModify(file);
-    await this.readPdfInto(file.path);
-
-    // The clipping is saved either way — the note, the address and whatever
-    // the page said about itself. But if every picture it named was refused
-    // at the source and no video of the post's own took their place, the
-    // card is going to be a sheet of words, and being told why beats
-    // wondering. Cloudflare's challenge page is the usual
-    // reason, and nothing a plugin sends will get past one.
-    if (
-      !options.quiet &&
-      pictureRefused(
-        link.media.map((item) => Boolean(this.archiver.cache.get(normalizeUrl(item.url))?.failed)),
-        archived.sourceVideo
-      )
-    ) {
-      new Notice("Goko: saved, but the source refused to hand over the picture");
-    }
-
-    // The batch owns the bar and says how far through it is; a per-item
-    // finish would fight it for the same few pixels five hundred times.
-    if (!options.quiet) this.onFinished?.(link.title.slice(0, 40), file.path);
-    this.onCreated?.(file.path, options.quiet);
   }
 
   /**
@@ -548,31 +556,14 @@ export class CaptureService {
     created: string,
     grid?: string,
     quiet = false
-  ): Promise<void> {
-    // A page that offers no media at all is still worth keeping: scan it
-    // into one tall picture and let that be the tile. Only as a fallback —
-    // a page's own picture always wins, which is what the reverted
-    // scan-by-default got backwards.
-    //
-    // Not a pin, though. A pin with nothing to show is one Pinterest keeps
-    // from a reader who is not signed in, and its page is then the site's
-    // front page or a sign-in form: a scan of that is a picture of
-    // Pinterest, not of the pin. The address alone is the honest clipping.
-    //
-    // Nor a post the site withheld: its page is the site's sign-in screen.
+  ): Promise<boolean> {
     const pin = canonicalPinUrl(url) ?? (link ? canonicalPinUrl(link.url) : null);
     if (scanAvailable() && !pin && !link?.withheld) {
-      const outcome = await this.scanAndSave(url, created, grid, link?.article);
-      if (outcome.ok) return;
-      console.warn(`Goko: scan of ${url} failed (${outcome.reason})`);
+      const outcome = await this.scanAndSave(url, created, grid, link?.article, quiet);
+      if (outcome.ok) return !quiet;
+      console.warn(`Library: scan of ${url} failed (${outcome.reason})`);
     }
-    // And if even that is not on the table, the clipping is still made.
-    // The scanner is desktop-only, so on a phone this was every link
-    // without a picture, and a phone is where a link arrives through the
-    // share sheet from someone who is not looking at the screen: they
-    // shared it, saw a notice about nothing being created or saw nothing
-    // at all, and believed they had saved it.
-    await this.saveBare(link ?? bareLink(url), bareNotice(link), created, grid, quiet);
+    return this.saveBare(link ?? bareLink(url), bareNotice(link), created, grid, quiet);
   }
 
   /**
@@ -614,11 +605,13 @@ export class CaptureService {
     created: string,
     grid?: string,
     quiet = false
-  ): Promise<void> {
+  ): Promise<boolean> {
     this.report(0.85, "Creating clipping…");
     const file = await this.createNote({ ...link, media: [] }, created, undefined, grid);
-    this.onProgress?.(null);
-    if (!file) return;
+    if (!file) {
+      this.onProgress?.(null);
+      return false;
+    }
 
     await this.index.handleModify(file);
     if (!quiet) {
@@ -626,6 +619,7 @@ export class CaptureService {
       this.onFinished?.((link.title || domainOf(link.url) || link.url).slice(0, 40), file.path);
     }
     this.onCreated?.(file.path, quiet);
+    return !quiet;
   }
 
   private async resolve(url: string): Promise<ResolvedLink | null> {
@@ -911,7 +905,8 @@ export class CaptureService {
     url: string,
     created: string,
     grid?: string,
-    article = ""
+    article = "",
+    quiet = false
   ): Promise<{ ok: true } | { ok: false; reason: string }> {
     this.report(null, "Loading page…");
     let scanned;
@@ -958,8 +953,8 @@ export class CaptureService {
     );
     if (!file) return { ok: false, reason: "could not create the note" };
     await this.index.handleModify(file);
-    this.onFinished?.(link.title.slice(0, 40), file.path);
-    this.onCreated?.(file.path);
+    if (!quiet) this.onFinished?.(link.title.slice(0, 40), file.path);
+    this.onCreated?.(file.path, quiet);
     return { ok: true };
   }
 

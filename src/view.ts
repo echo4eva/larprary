@@ -445,7 +445,19 @@ export class GokoView extends ItemView {
     this.contentEl.addClass("goko-view");
 
     this.progress = new ProgressBar(this.contentEl);
-    this.plugin.capture.onProgress = (state) => this.progress?.set(state);
+    this.plugin.capture.onProgress = (state) => {
+      if (this.plugin.isFilingInBackground) return;
+      this.progress?.set(state);
+    };
+    this.plugin.onFilingProgress = (state, finishedLabel) => {
+      if (finishedLabel) {
+        this.progress?.finish(finishedLabel);
+      } else {
+        this.progress?.set(state);
+      }
+    };
+    const initialFiling = this.plugin.currentFilingProgress();
+    if (initialFiling) this.progress.set(initialFiling);
     // A long describe is the job most in need of a count and a way out: at
     // several at once, a thousand clippings still take a while, and each one
     // is a Claude Code run or a request that is paid for.
@@ -816,6 +828,7 @@ export class GokoView extends ItemView {
       },
       onNoteLinksContextMenu: (entries, x, y) => this.openNativeNoteLinksMenu(entries, x, y),
       getArchivedNoteLinks: () => this.plugin.settings.archivedNoteLinks ?? [],
+      getPendingNoteLinks: () => this.plugin.pendingNoteLinks,
       onArchiveNoteLinks: (urls) => void this.archiveNoteLinks(urls),
       onUnarchiveNoteLinks: (urls) => void this.unarchiveNoteLinks(urls),
       onSelectSavedClipping: (clippingPath) => {
@@ -1110,53 +1123,6 @@ export class GokoView extends ItemView {
 
       // Escape backs out of a folder once nothing else is up to close: the
       // palette, a sheet, a menu and the selection all take it first.
-      // Table & From Notes keyboard navigation: ↑/↓ step rows, Enter opens, / or Cmd+F searches,
-      // Cmd+A selects all, Backspace/Delete deletes (Library) or archives/restores (From Notes).
-      if (quiet && !typing && this.tableView?.isVisible) {
-        const mod = event.metaKey || event.ctrlKey;
-        if ((mod && event.key.toLowerCase() === "f") || (!mod && !event.altKey && event.key === "/")) {
-          event.preventDefault();
-          event.stopPropagation();
-          this.tableView.focusSearch();
-          return;
-        }
-        if (mod && event.key.toLowerCase() === "a") {
-          event.preventDefault();
-          event.stopPropagation();
-          this.tableView.selectAllVisible();
-          return;
-        }
-        if (!mod && !event.altKey && (event.key === "ArrowDown" || event.key === "j")) {
-          event.preventDefault();
-          event.stopPropagation();
-          this.tableView.stepSelection(1, event.shiftKey);
-          return;
-        }
-        if (!mod && !event.altKey && (event.key === "ArrowUp" || event.key === "k")) {
-          event.preventDefault();
-          event.stopPropagation();
-          this.tableView.stepSelection(-1, event.shiftKey);
-          return;
-        }
-        if (!event.isComposing && event.key === "Enter" && !event.shiftKey) {
-          event.preventDefault();
-          event.stopPropagation();
-          this.tableView.openFocused(mod || event.altKey);
-          return;
-        }
-        if (
-          (event.key === "Backspace" || event.key === "Delete") &&
-          !this.showingFromNotes &&
-          !mod &&
-          this.tableSelectedIds.length > 0
-        ) {
-          event.preventDefault();
-          event.stopPropagation();
-          this.confirmDelete([...this.tableSelectedIds]);
-          return;
-        }
-      }
-
       if (
         (event.key === "Backspace" || event.key === "Delete") &&
         this.showingFromNotes &&
@@ -1767,6 +1733,7 @@ export class GokoView extends ItemView {
     this.readyShare = null;
     this.plugin.capture.onProgress = null;
     this.plugin.capture.onFinished = null;
+    this.plugin.onFilingProgress = null;
     this.plugin.vision.onProgress = null;
     this.progress?.destroy();
     this.progress = null;
@@ -3892,7 +3859,8 @@ export class GokoView extends ItemView {
         active: this.showingFromNotes,
         count: this.plugin.noteLinks.unsavedCount(
           this.plugin.settings.noteLinkFolders ?? [],
-          this.plugin.settings.archivedNoteLinks ?? []
+          this.plugin.settings.archivedNoteLinks ?? [],
+          this.plugin.pendingNoteLinks
         ),
       }
     );
@@ -4095,7 +4063,7 @@ export class GokoView extends ItemView {
     const added = next.length - prev.length;
     this.plugin.settings.archivedNoteLinks = next;
     await this.plugin.saveSettings();
-    this.tableView?.clearNoteLinkSelection();
+    this.tableView?.clearNoteLinkSelection(true);
     this.tableView?.refreshNoteLinksView();
     this.paintSidebar(this.paintedTiles);
     if (added > 0) {
@@ -4119,7 +4087,7 @@ export class GokoView extends ItemView {
     const removed = prev.length - next.length;
     this.plugin.settings.archivedNoteLinks = next;
     await this.plugin.saveSettings();
-    this.tableView?.clearNoteLinkSelection();
+    this.tableView?.clearNoteLinkSelection(true);
     this.tableView?.refreshNoteLinksView();
     this.paintSidebar(this.paintedTiles);
     if (removed > 0) {
@@ -4134,7 +4102,17 @@ export class GokoView extends ItemView {
     }
   }
 
-  /** One-shot clips/moves one or more From Notes URLs straight into a target category or nested category. */
+  /** Refreshes From Notes table and sidebar badge after background filing changes. */
+  refreshFromNotesState(): void {
+    this.tableView?.refreshNoteLinksView();
+    this.paintSidebar(this.paintedTiles);
+  }
+
+  /**
+   * Optimistically removes From Notes URLs from the list immediately and queues
+   * the actual clipping/category conversion in the background so the user can
+   * keep organizing without waiting.
+   */
   private async fileNoteLinksToCategory(
     urls: string[],
     gridName: string,
@@ -4148,36 +4126,14 @@ export class GokoView extends ItemView {
     const nextArchived = unarchiveNoteLinkKeys(prevArchived, unique);
     if (nextArchived.length !== prevArchived.length) {
       this.plugin.settings.archivedNoteLinks = nextArchived;
-      await this.plugin.saveSettings();
+      void this.plugin.saveSettings();
     }
 
-    const batch = unique.length > 1;
-    const destLabel = folderName
-      ? gridName && gridName !== this.plugin.settings.homeGridName
-        ? `${gridName} / ${folderName}`
-        : folderName
-      : gridName;
-
-    if (batch) {
-      new Notice(`Library: adding ${unique.length} links to ${destLabel}…`);
-    }
-
-    let okCount = 0;
-    for (const url of unique) {
-      const ok = await this.plugin.assignUrlToCategory(url, gridName, folderName, batch);
-      if (ok) okCount++;
-    }
-
-    this.tableView?.clearNoteLinkSelection();
+    // Remove from From Notes instantly and run conversion in the background queue.
+    this.plugin.enqueueNoteLinksToCategory(unique, gridName, folderName);
+    this.tableView?.clearNoteLinkSelection(true);
     this.tableView?.refreshNoteLinksView();
     this.paintSidebar(this.paintedTiles);
-    if (batch) {
-      new Notice(
-        okCount === 1
-          ? `Library: added 1 link to ${destLabel}`
-          : `Library: added ${okCount} links to ${destLabel}`
-      );
-    }
   }
 
   /** Native category picker menu for filing one or more From Notes URLs directly. */
