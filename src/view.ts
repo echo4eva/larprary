@@ -28,7 +28,7 @@ import { ActionBar } from "./action-bar";
 import { buildCommands, facetValueCommands } from "./core/commands";
 import type { PaletteContext } from "./core/commands";
 import { ConfirmDeleteModal, ConfirmRemovePlaceModal } from "./confirm";
-import { isDateToken, todayISO } from "./core/dates";
+import { todayISO } from "./core/dates";
 import { settled } from "./core/settle";
 import { Sheet } from "./sheet";
 import type { SheetRow } from "./sheet";
@@ -96,17 +96,25 @@ import {
   facetLabel,
   facetsOf,
   heldFirst,
-  isEmptyValue,
   isFilterEmpty,
   matchesFilter,
   propertyVocabulary,
   pruneFilter,
   toggleFacet,
   typedFacets,
-  valueLabel,
   withHeldValues,
 } from "./core/filter";
 import type { FacetDef, FilterState } from "./core/filter";
+import {
+  activeBasesRuleCount,
+  collectBasesFieldValues,
+  emptyBasesFilter,
+  isBasesFilterEmpty,
+  isRuleActive,
+  matchesBasesFilter,
+  type BasesFilterGroup,
+} from "./core/bases-filter";
+import { BasesFilterPopover } from "./bases-filter";
 import { PENDING_RETRY_MS, PendingSources } from "./core/pending";
 import { SpaceBar } from "./space-bar";
 import { Sidebar } from "./sidebar";
@@ -324,6 +332,8 @@ export class GokoView extends ItemView {
    * nobody remembers. Each grid opens whole.
    */
   private filter: FilterState = emptyFilter();
+  private basesFilter: BasesFilterGroup = emptyBasesFilter();
+  private basesFilterPopover: BasesFilterPopover | null = null;
   /**
    * The folder open on the wall, or null for the grid whole. Session state
    * beside the filter: never saved, dropped on a grid switch.
@@ -899,9 +909,10 @@ export class GokoView extends ItemView {
         this.refreshTileProperties();
         this.refresh();
       },
-      onOpenFilterMenu: (x, y) => this.openFilter(x, y),
+      onOpenFilterMenu: (x, y, anchor) => this.openFilter(x, y, anchor),
       onOpenWallSettings: (x, y) => this.openSettings(x, y),
-      getActiveFilterCount: () => activeCount(this.activeFilter()),
+      getActiveFilterCount: () =>
+        activeCount(this.activeFilter()) + activeBasesRuleCount(this.basesFilter),
       onReadingFilterChanged: () => this.applyFilter({ replace: true }),
       onBulkMove: (ids, x, y) => this.showNativeMenu(this.gridMoveRows(ids), x, y),
       onBulkStatus: (ids, x, y) => {
@@ -1020,7 +1031,11 @@ export class GokoView extends ItemView {
       // selection or else for the card under the pointer. A hand on the
       // keyboard clears an inbox in seconds; the buttons stay for the other
       // hand and for the phone.
-      const quiet = !this.palette?.isOpen && !this.sheet?.isOpen && !this.menu?.isOpen;
+      const quiet =
+        !this.palette?.isOpen &&
+        !this.sheet?.isOpen &&
+        !this.menu?.isOpen &&
+        !this.basesFilterPopover?.isOpen;
       const typing = (event.target as HTMLElement | null)?.closest(
         "input, textarea, [contenteditable='true']"
       );
@@ -1777,6 +1792,8 @@ export class GokoView extends ItemView {
     this.ruleStrip = null;
     this.menu?.close();
     this.menu = null;
+    this.basesFilterPopover?.close();
+    this.basesFilterPopover = null;
     this.detail?.close(true);
     this.detail = null;
     this.grid?.destroy();
@@ -2652,15 +2669,24 @@ export class GokoView extends ItemView {
    */
   private applyFilter(options: { replace?: boolean }): void {
     const filter = this.activeFilter();
-    this.spaceBar?.setFilterCount(activeCount(filter));
+    const basesActive = !isBasesFilterEmpty(this.basesFilter);
+    const anyFilterActive = !isFilterEmpty(filter) || basesActive;
+    const homeGridName = this.plugin.settings.homeGridName;
+    this.spaceBar?.setFilterCount(activeCount(filter) + activeBasesRuleCount(this.basesFilter));
     const defs = this.defs();
-    const narrow = (tiles: TileModel[]): TileModel[] =>
-      isFilterEmpty(filter) ? tiles : tiles.filter((tile) => matchesFilter(tile, filter, defs));
+    const narrow = (tiles: TileModel[]): TileModel[] => {
+      if (!anyFilterActive) return tiles;
+      return tiles.filter(
+        (tile) =>
+          (isFilterEmpty(filter) || matchesFilter(tile, filter, defs)) &&
+          (!basesActive || matchesBasesFilter(tile, this.basesFilter, homeGridName))
+      );
+    };
     const shown = narrow(this.facets);
     // A folder stays on a narrowed wall only while something in it matches,
     // and its collage shows the matches. An empty folder shows on a wall that
     // is not narrowed: it was just made, and has to be there to be filled.
-    const folders = isFilterEmpty(filter)
+    const folders = !anyFilterActive
       ? this.folderTiles
       : this.folderTiles
           .map((f) => ({ ...f, members: narrow(f.members) }))
@@ -2689,7 +2715,7 @@ export class GokoView extends ItemView {
         !this.search &&
           wallShown.length === 0 &&
           wallFolders.length === 0 &&
-          isFilterEmpty(filter) &&
+          !anyFilterActive &&
           readingFilter === "all" &&
           this.snoozedCount === 0
       );
@@ -2805,7 +2831,7 @@ export class GokoView extends ItemView {
     return {
       grid: this.activeGrid().name,
       unloadable: [...this.unloadable.entries()],
-      filtered: !isFilterEmpty(this.activeFilter()),
+      filtered: !isFilterEmpty(this.activeFilter()) || !isBasesFilterEmpty(this.basesFilter),
     };
   }
 
@@ -2820,6 +2846,9 @@ export class GokoView extends ItemView {
 
   private setFilter(next: FilterState): void {
     this.filter = next;
+    if (isFilterEmpty(next)) {
+      this.basesFilter = emptyBasesFilter();
+    }
     // Straight to the narrowing pass; the tiles behind it have not changed.
     this.applyFilter({ replace: true });
     // Placed at the top, as a grid switch is. Left to relayout, the camera
@@ -2830,81 +2859,102 @@ export class GokoView extends ItemView {
     this.grid?.resetView(false);
   }
 
-  private openFilter(x: number, y: number): void {
-    const build = (): MenuItem[] => {
-      const defs = this.defs();
-      const available = facetsOf(this.facets, defs);
-      const filter = this.activeFilter();
-
-      const items: MenuItem[] = defs.map((def) => {
-        const values = available[def.id] ?? [];
-        const chosen = filter[def.id] ?? [];
-
-        const row = (value: string, count: number): MenuItem => ({
-          // No left icon at all, so the panel drops the gutter. A chosen value
-          // marks itself where its count was: the count of a value you have
-          // already picked is not what you are looking at the row for.
-          icon: "",
-          // A date facet's values are groups and comparisons rather than words
-          // a clipping carries, so they are read back as words here. Any other
-          // facet's value is already the word.
-          label: valueLabel(def, value),
-          // Absence is set apart from the values it is the absence of.
-          divider: isEmptyValue(def, value),
-          detail: String(count),
-          detailIcon: chosen.includes(value) ? "check" : undefined,
-          keepOpen: true,
-          onSelect: () => this.setFilter(toggleFacet(this.activeFilter(), def.id, value)),
-        });
-
-        const submenu = values.map((entry) => row(entry.value, entry.count));
-
-        if (def.shape === "date") {
-          // A comparison is not a value any clipping reports, so it never
-          // shows up in the tally and would have no row to switch it off with.
-          for (const value of chosen) {
-            if (!isDateToken(value) || values.some((entry) => entry.value === value)) continue;
-            const hit = this.facets.filter((tile) =>
-              matchesFilter(tile, { [def.id]: [value] }, defs)
-            ).length;
-            submenu.push(row(value, hit));
-          }
-
-          submenu.push({
-            icon: "",
-            label: "Custom…",
-            alwaysShow: true,
-            divider: true,
-            onSelect: () => this.promptDateFilter(def),
-          });
+  private allScopeTiles(): TileModel[] {
+    const seen = new Set<string>();
+    const out: TileModel[] = [];
+    for (const t of this.facets) {
+      if (!seen.has(t.id)) {
+        seen.add(t.id);
+        out.push(t);
+      }
+    }
+    for (const f of this.folderTiles) {
+      for (const m of f.members) {
+        if (!seen.has(m.id)) {
+          seen.add(m.id);
+          out.push(m);
         }
+      }
+    }
+    return out;
+  }
 
-        return {
-          icon: def.icon,
-          label: def.label,
-          // Nothing to offer is still worth showing: an absent row reads as a
-          // missing feature, a disabled one reads as an empty shelf.
-          disabled: submenu.length === 0,
-          detail: values.length === 0 ? "none" : chosen.length > 0 ? `${chosen.length}` : undefined,
-          submenu,
+  private configuredCategoryNames(): string[] {
+    const home = this.plugin.settings.homeGridName;
+    const out: string[] = [];
+    if (home) out.push(home);
+    for (const g of this.plugin.settings.grids) {
+      if (g.name) out.push(g.name);
+    }
+    for (const f of this.plugin.settings.folders) {
+      if (!f.name) continue;
+      const parent = f.grid || home;
+      out.push(parent ? `${parent} / ${f.name}` : f.name);
+    }
+    return out;
+  }
+
+  private openFilter(x: number, y: number, anchor?: HTMLElement): void {
+    if (this.basesFilterPopover?.isOpen) {
+      this.basesFilterPopover.close();
+      return;
+    }
+
+    const anchorRect =
+      anchor?.getBoundingClientRect() ??
+      ({
+        left: x,
+        right: x,
+        top: y - 4,
+        bottom: y - 4,
+        width: 0,
+        height: 0,
+        x,
+        y: y - 4,
+        toJSON: () => ({}),
+      } as DOMRect);
+
+    const homeGridName = this.plugin.settings.homeGridName;
+
+    this.basesFilterPopover = new BasesFilterPopover({
+      doc: this.contentEl.doc,
+      anchorRect,
+      anchorEl: anchor,
+      initial: this.basesFilter,
+      getSuggestions: (field) =>
+        collectBasesFieldValues(
+          this.allScopeTiles(),
+          field,
+          homeGridName,
+          field === "category" ? this.configuredCategoryNames() : []
+        ),
+      getMatchCount: (group) => {
+        const legacy = this.activeFilter();
+        const defs = this.defs();
+        const tiles = this.allScopeTiles();
+        return tiles.filter(
+          (tile) =>
+            (isFilterEmpty(legacy) || matchesFilter(tile, legacy, defs)) &&
+            matchesBasesFilter(tile, group, homeGridName)
+        ).length;
+      },
+      onChange: (next) => {
+        this.basesFilter = next;
+        this.applyFilter({ replace: true });
+        if (this.plugin.settings.viewMode !== "table" && !this.showingFromNotes) {
+          this.grid?.resetView(false);
+        }
+        this.tableView?.refreshStatusBar();
+      },
+      onClose: () => {
+        this.basesFilter = {
+          match: this.basesFilter.match,
+          rules: this.basesFilter.rules.filter(isRuleActive),
         };
-      });
-
-      const active = activeCount(filter);
-      items.push({
-        icon: "circle-slash",
-        label: "Clear filters",
-        divider: true,
-        disabled: active === 0,
-        detail: active > 0 ? `${active} active` : undefined,
-        keepOpen: true,
-        onSelect: () => this.setFilter(emptyFilter()),
-      });
-
-      return items;
-    };
-
-    this.showNativeMenu(build(), x, y);
+        this.basesFilterPopover = null;
+        this.tableView?.refreshStatusBar();
+      },
+    });
   }
 
   /**
@@ -3712,57 +3762,6 @@ export class GokoView extends ItemView {
     });
 
     return rows;
-  }
-
-  /** Picks an operator, then a date, and adds the comparison as a value. */
-  private promptDateFilter(def: FacetDef): void {
-    const sheet = this.sheet;
-    if (!sheet) return;
-
-    const askDate = (op: "before" | "since", label: string): void => {
-      sheet.push({
-        title: label,
-        placeholder: "yyyy-mm-dd",
-        value: todayISO(),
-        filters: false,
-        hints: [
-          ["\u21b5", "apply"],
-          ["esc", "back"],
-        ],
-        rows: () => [],
-        onSubmit: (typed) => {
-          if (!/^\d{4}-\d{2}-\d{2}$/.test(typed)) {
-            new Notice("Goko: a date reads yyyy-mm-dd");
-            return;
-          }
-          sheet.close();
-          this.setFilter(toggleFacet(this.activeFilter(), def.id, `${op}:${typed}`));
-        },
-      });
-    };
-
-    sheet.open({
-      title: def.label,
-      placeholder: "Search…",
-      filters: true,
-      hints: [
-        ["\u2191\u2193", "navigate"],
-        ["\u21b5", "select"],
-        ["esc", "close"],
-      ],
-      rows: () => [
-        {
-          label: "Before",
-          icon: "chevron-left",
-          onChoose: () => askDate("before", "Before"),
-        },
-        {
-          label: "On or after",
-          icon: "chevron-right",
-          onChoose: () => askDate("since", "On or after"),
-        },
-      ],
-    });
   }
 
   private promptPropertyValue(

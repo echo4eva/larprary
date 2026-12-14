@@ -70,7 +70,7 @@ export interface TableViewHandlers {
   onSetShowDetailedProgress?: (show: boolean) => void;
   getWallDisplay?: () => { title: boolean; tags: boolean; category: boolean };
   onSetWallDisplay?: (next: { title: boolean; tags: boolean; category: boolean }) => void;
-  onOpenFilterMenu?: (x: number, y: number) => void;
+  onOpenFilterMenu?: (x: number, y: number, anchor?: HTMLElement) => void;
   onOpenWallSettings?: (x: number, y: number) => void;
   getActiveFilterCount?: () => number;
   onReadingFilterChanged?: (filter: ReadingFilter) => void;
@@ -582,21 +582,22 @@ export class HubTableView {
           const activeFilters = this.handlers.getActiveFilterCount?.() ?? 0;
           const filterBtn = this.statusBar.createEl("button", {
             cls: `hub-filter-pill hub-filter-btn${rightCls()}${activeFilters > 0 ? " is-active" : ""}`,
-            attr: { "aria-label": "Filter Wall items" },
+            attr: { title: "Filter items by tags, category, status, and more" },
           });
           setIcon(filterBtn.createSpan({ cls: "hub-filter-icon" }), "funnel");
           filterBtn.createSpan({ text: activeFilters > 0 ? `Filter (${activeFilters})` : "Filter" });
           filterBtn.onclick = (e) => {
             e.stopPropagation();
+            this.closeColumnsPopover();
             const rect = filterBtn.getBoundingClientRect();
-            this.handlers.onOpenFilterMenu?.(rect.left, rect.bottom + 4);
+            this.handlers.onOpenFilterMenu?.(rect.left, rect.bottom + 4, filterBtn);
           };
         }
 
         if (this.handlers.getWallDisplay && this.handlers.onSetWallDisplay) {
           const dispBtn = this.statusBar.createEl("button", {
             cls: `hub-filter-pill hub-filter-btn${rightCls()}`,
-            attr: { "aria-label": "Choose what appears on Wall cards and on hover" },
+            attr: { title: "Choose what appears on Wall cards and on hover" },
           });
           setIcon(dispBtn.createSpan({ cls: "hub-filter-icon" }), "sliders-horizontal");
           dispBtn.createSpan({ text: "Display" });
@@ -607,19 +608,20 @@ export class HubTableView {
               return;
             }
             const rect = dispBtn.getBoundingClientRect();
-            this.openWallDisplayPopover(rect.left, rect.bottom + 4);
+            this.openWallDisplayPopover(rect.left, rect.bottom + 4, dispBtn);
           };
         }
 
         if (this.handlers.onOpenWallSettings) {
           const settingsBtn = this.statusBar.createEl("button", {
             cls: `hub-filter-pill hub-filter-btn${rightCls()}`,
-            attr: { "aria-label": "Wall settings (tile size, order, category)" },
+            attr: { title: "Wall settings (tile size, order, category)" },
           });
           setIcon(settingsBtn.createSpan({ cls: "hub-filter-icon" }), "layout-grid");
           settingsBtn.createSpan({ text: "Wall" });
           settingsBtn.onclick = (e) => {
             e.stopPropagation();
+            this.closeColumnsPopover();
             const rect = settingsBtn.getBoundingClientRect();
             this.handlers.onOpenWallSettings?.(rect.left, rect.bottom + 4);
           };
@@ -627,7 +629,7 @@ export class HubTableView {
 
         const selectBtn = this.statusBar.createEl("button", {
           cls: `hub-filter-pill hub-filter-btn${rightCls()}`,
-          attr: { "aria-label": "Select multiple cards for bulk actions (or Shift+click cards)" },
+          attr: { title: "Select multiple cards for bulk actions (or Shift+click cards)" },
         });
         setIcon(selectBtn.createSpan({ cls: "hub-filter-icon" }), "check-square");
         selectBtn.createSpan({ text: "Select" });
@@ -882,8 +884,31 @@ export class HubTableView {
       });
       doneBtn.onclick = () => this.exitSelectionMode();
     } else {
+      let placedRight = false;
+      const rightCls = (): string => {
+        if (placedRight) return "";
+        placedRight = true;
+        return " hub-filter-right";
+      };
+
+      if (this.handlers.onOpenFilterMenu) {
+        const activeFilters = this.handlers.getActiveFilterCount?.() ?? 0;
+        const filterBtn = this.statusBar.createEl("button", {
+          cls: `hub-filter-pill hub-filter-btn${rightCls()}${activeFilters > 0 ? " is-active" : ""}`,
+          attr: { title: "Filter items by tags, category, status, and more" },
+        });
+        setIcon(filterBtn.createSpan({ cls: "hub-filter-icon" }), "funnel");
+        filterBtn.createSpan({ text: activeFilters > 0 ? `Filter (${activeFilters})` : "Filter" });
+        filterBtn.onclick = (e) => {
+          e.stopPropagation();
+          this.closeColumnsPopover();
+          const rect = filterBtn.getBoundingClientRect();
+          this.handlers.onOpenFilterMenu?.(rect.left, rect.bottom + 4, filterBtn);
+        };
+      }
+
       const colsBtn = this.statusBar.createEl("button", {
-        cls: "hub-filter-pill hub-filter-btn hub-filter-right",
+        cls: `hub-filter-pill hub-filter-btn${rightCls()}`,
         attr: { title: "Show, hide, and drag to reorder table columns" },
       });
       setIcon(colsBtn.createSpan({ cls: "hub-filter-icon" }), "columns-3");
@@ -895,7 +920,7 @@ export class HubTableView {
           return;
         }
         const rect = colsBtn.getBoundingClientRect();
-        this.openColumnsPopover(rect.left, rect.bottom + 4);
+        this.openColumnsPopover(rect.left, rect.bottom + 4, colsBtn);
       };
 
       const selectBtn = this.statusBar.createEl("button", {
@@ -912,6 +937,10 @@ export class HubTableView {
         this.renderBody();
       };
     }
+  }
+
+  refreshStatusBar(): void {
+    this.renderStatusBar();
   }
 
   private appendBulkClippingButtons(ids: string[]): void {
@@ -964,50 +993,72 @@ export class HubTableView {
     this.colsPopover = null;
   }
 
-  /** Native-styled Wall display popover for toggling title, tags, and category badges. */
-  private openWallDisplayPopover(x: number, y: number): void {
+  /** Native Obsidian-styled Wall display popover with native toggle switches. */
+  private openWallDisplayPopover(x: number, y: number, anchorEl?: HTMLElement): void {
     this.closeColumnsPopover();
     const getDisplay = this.handlers.getWallDisplay;
     const setDisplay = this.handlers.onSetWallDisplay;
     if (!getDisplay || !setDisplay) return;
 
     const doc = this.root.doc;
-    const pop = doc.body.createDiv({ cls: "hub-cols-popover" });
+    const pop = doc.body.createDiv({ cls: "hub-cols-popover hub-display-popover" });
     this.colsPopover = pop;
 
-    const head = pop.createDiv({ cls: "hub-cols-head" });
-    head.createSpan({ cls: "hub-cols-title", text: "Wall display" });
+    const head = pop.createDiv({ cls: "hub-display-head" });
+    head.createSpan({ cls: "hub-display-title", text: "Card display" });
 
     const listEl = pop.createDiv({ cls: "hub-cols-list" });
-    const rows: Array<{ key: "title" | "tags" | "category"; label: string }> = [
-      { key: "title", label: "Title on hover" },
-      { key: "tags", label: "Tags on hover" },
-      { key: "category", label: "Category badge" },
+    const rows: Array<{ key: "title" | "tags" | "category"; label: string; icon: string }> = [
+      { key: "title", label: "Title on hover", icon: "type" },
+      { key: "tags", label: "Tags on hover", icon: "tag" },
+      { key: "category", label: "Category badge", icon: "folder" },
     ];
 
     const state = { ...getDisplay() };
     for (const r of rows) {
-      const labelEl = listEl.createEl("label", { cls: "hub-cols-toggle-row" });
-      const box = labelEl.createEl("input", {
-        type: "checkbox",
-        cls: "hub-col-check-box",
+      const row = listEl.createDiv({ cls: "hub-display-row" });
+      const iconEl = row.createSpan({ cls: "hub-display-icon" });
+      setIcon(iconEl, r.icon);
+      row.createSpan({ cls: "hub-display-label", text: r.label });
+
+      const toggle = row.createDiv({
+        cls: `checkbox-container hub-display-switch${state[r.key] ? " is-enabled" : ""}`,
       });
-      box.checked = state[r.key];
-      labelEl.createSpan({ cls: "hub-col-label", text: r.label });
-      box.onchange = () => {
-        state[r.key] = box.checked;
+      const input = toggle.createEl("input", { type: "checkbox", attr: { tabindex: "-1" } });
+      input.checked = state[r.key];
+
+      const commitToggle = (): void => {
+        state[r.key] = !state[r.key];
+        input.checked = state[r.key];
+        toggle.toggleClass("is-enabled", state[r.key]);
         setDisplay({ ...state });
+      };
+      row.onclick = (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        commitToggle();
       };
     }
 
-    const vw = doc.documentElement.clientWidth;
-    const vh = doc.documentElement.clientHeight;
-    const popW = Math.min(220, vw - 16);
-    pop.style.left = `${Math.max(8, Math.min(x, vw - popW - 8))}px`;
-    pop.style.top = `${Math.max(8, Math.min(y, vh - 200))}px`;
+    const place = (): void => {
+      const vw = doc.documentElement.clientWidth;
+      const vh = doc.documentElement.clientHeight;
+      const rect = pop.getBoundingClientRect();
+      const popW = rect.width || 236;
+      const popH = rect.height || 140;
+      const anchorRight = anchorEl ? anchorEl.getBoundingClientRect().right : x + popW;
+      const left = x + popW > vw - 12 ? anchorRight - popW : x;
+      pop.style.left = `${Math.max(8, Math.min(left, vw - popW - 8))}px`;
+      pop.style.top = `${Math.max(8, Math.min(y, vh - popH - 8))}px`;
+    };
+    place();
+    doc.defaultView?.requestAnimationFrame(place);
 
     const onOutside = (e: PointerEvent): void => {
-      if (!pop.contains(e.target as Node)) this.closeColumnsPopover();
+      const target = e.target as Node | null;
+      if (target && pop.contains(target)) return;
+      if (target && anchorEl?.contains(target)) return;
+      this.closeColumnsPopover();
     };
     const onKey = (e: KeyboardEvent): void => {
       if (e.key === "Escape") {
@@ -1028,7 +1079,7 @@ export class HubTableView {
    * Native-styled dropdown popover for toggling and drag-reordering table columns.
    * Top row = leftmost column, bottom row = rightmost column.
    */
-  private openColumnsPopover(x: number, y: number): void {
+  private openColumnsPopover(x: number, y: number, anchorEl?: HTMLElement): void {
     this.closeColumnsPopover();
     const doc = this.root.doc;
     const pop = doc.body.createDiv({ cls: "hub-cols-popover" });
@@ -1192,16 +1243,22 @@ export class HubTableView {
       }
 
       if (this.handlers.onSetShowDetailedProgress) {
-        const footer = listEl.createDiv({ cls: "hub-cols-footer" });
-        const toggleRow = footer.createEl("label", { cls: "hub-cols-toggle-row" });
-        const box = toggleRow.createEl("input", {
-          type: "checkbox",
-          cls: "hub-col-check-box",
+        const footer = listEl.createDiv({ cls: "hub-cols-sep" });
+        let enabled = Boolean(this.handlers.getShowDetailedProgress?.());
+        const toggleRow = footer.createDiv({ cls: "hub-display-row" });
+        toggleRow.createSpan({ cls: "hub-display-label", text: "Detailed progress" });
+        const sw = toggleRow.createDiv({
+          cls: `checkbox-container hub-display-switch${enabled ? " is-enabled" : ""}`,
         });
-        box.checked = Boolean(this.handlers.getShowDetailedProgress?.());
-        toggleRow.createSpan({ cls: "hub-col-label", text: "Detailed progress" });
-        box.onchange = () => {
-          this.handlers.onSetShowDetailedProgress?.(box.checked);
+        const input = sw.createEl("input", { type: "checkbox", attr: { tabindex: "-1" } });
+        input.checked = enabled;
+        toggleRow.onclick = (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          enabled = !enabled;
+          input.checked = enabled;
+          sw.toggleClass("is-enabled", enabled);
+          this.handlers.onSetShowDetailedProgress?.(enabled);
           this.renderBody();
         };
       }
@@ -1212,17 +1269,24 @@ export class HubTableView {
     // Position inside viewport bounds
     const place = (): void => {
       const win = doc.defaultView;
-      const w = pop.offsetWidth || 210;
+      const w = pop.offsetWidth || 214;
       const h = pop.offsetHeight || 280;
-      const maxX = Math.max(8, (win?.innerWidth ?? 800) - w - 8);
-      const maxY = Math.max(8, (win?.innerHeight ?? 600) - h - 8);
-      pop.style.left = `${Math.max(8, Math.min(x, maxX))}px`;
+      const vw = win?.innerWidth ?? 800;
+      const vh = win?.innerHeight ?? 600;
+      const anchorRight = anchorEl ? anchorEl.getBoundingClientRect().right : x + w;
+      const left = x + w > vw - 12 ? anchorRight - w : x;
+      const maxX = Math.max(8, vw - w - 8);
+      const maxY = Math.max(8, vh - h - 8);
+      pop.style.left = `${Math.max(8, Math.min(left, maxX))}px`;
       pop.style.top = `${Math.max(8, Math.min(y, maxY))}px`;
     };
     doc.defaultView?.requestAnimationFrame(place);
 
     const onOutside = (e: PointerEvent): void => {
-      if (!pop.contains(e.target as Node)) this.closeColumnsPopover();
+      const target = e.target as Node | null;
+      if (target && pop.contains(target)) return;
+      if (target && anchorEl?.contains(target)) return;
+      this.closeColumnsPopover();
     };
     const onKey = (e: KeyboardEvent): void => {
       if (e.key === "Escape") {
