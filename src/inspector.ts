@@ -85,6 +85,8 @@ export interface InspectorHandlers {
   onClear: () => void;
   /** A width the person dragged, to be remembered for this device. */
   onResize: (width: number) => void;
+  /** The inspector appearing, closing, or resizing so the wall can reflow beside it. */
+  onLayout?: () => void;
   /** What the archived file weighs, for the folded facts. */
   bytesOf: (model: TileModel) => number;
   /** A vault path as something an <img> can load. */
@@ -163,6 +165,7 @@ export class Inspector {
   setWidth(width: number): void {
     this.width = clampInspectorWidth(width);
     this.apply();
+    if (this.shown && !Platform.isMobile) this.handlers.onLayout?.();
   }
 
   /**
@@ -251,12 +254,13 @@ export class Inspector {
 
     this.root.toggleClass("is-showing", shown);
     this.root.style.width = Platform.isMobile ? "" : `${this.width}px`;
-    // How far the wall's own controls step aside. Not the wall itself: the
-    // drawer is over it, so the masonry is never laid out again.
+    // Reserve the inspector's exact width on the right of the wall so cards
+    // reflow cleanly beside the drawer instead of getting covered.
     this.container.style.setProperty(
       "--goko-inspector-w",
       shown && !Platform.isMobile ? `${this.width}px` : "0px"
     );
+    if (changed && !Platform.isMobile) this.handlers.onLayout?.();
 
     if (shown) {
       const nextKey = this.renderSignature(this.models[0]);
@@ -869,6 +873,7 @@ export class Inspector {
       this.width = next;
       this.root.style.width = `${next}px`;
       this.container.style.setProperty("--goko-inspector-w", `${next}px`);
+      this.handlers.onLayout?.();
     };
     const up = (): void => {
       window.removeEventListener("pointermove", move);

@@ -779,6 +779,11 @@ export class GokoView extends ItemView {
           this.plugin.settings.inspectorWidth = width;
           void this.plugin.saveSettings();
         },
+        onLayout: () => {
+          if (!this.showingFromNotes && this.plugin.settings.viewMode === "wall") {
+            this.grid?.relayout();
+          }
+        },
         bytesOf: (model) => this.bytesOf(model),
         resource: (path) => resourceUrl(this.app.vault, path) || path,
         reelFor: (model) => tilesForRecord(model.record, this.plugin.archiver.cache),
@@ -3829,7 +3834,12 @@ export class GokoView extends ItemView {
    * a folder takes the clipping out of whichever folder it was in.
    */
   private async assign(paths: string[], target: string, folder = ""): Promise<MoveResult> {
-    return this.plugin.placement.move(paths, target, folder);
+    const result = await this.plugin.placement.move(paths, target, folder);
+    for (const movedPath of result.paths) {
+      const file = this.app.vault.getAbstractFileByPath(normalizePath(movedPath));
+      if (file instanceof TFile) await this.plugin.index.handleModify(file);
+    }
+    return result;
   }
 
   /** Whether the vault's folder tree is what says where a clipping is filed. */
@@ -5211,8 +5221,19 @@ export class GokoView extends ItemView {
     ];
     items.push({ icon: "palette", label: "Colour", submenu: colours });
     items.push({
+      icon: "bookmark",
+      label: "Mark new items as Reference",
+      detailIcon: grid.autoReference ? "check" : undefined,
+      onSelect: () => {
+        const next: GridSpace = { ...grid };
+        if (next.autoReference) delete next.autoReference;
+        else next.autoReference = true;
+        void save(next);
+      },
+    });
+    items.push({
       icon: "sliders-horizontal",
-      label: "Edit icon & color\u2026",
+      label: "Edit category\u2026",
       onSelect: () => this.openCategoryModal(grid),
     });
     items.push({
@@ -5314,8 +5335,19 @@ export class GokoView extends ItemView {
         onSelect: () => this.renameFolderInRail(entry),
       },
       {
+        icon: "bookmark",
+        label: "Mark new items as Reference",
+        detailIcon: entry.autoReference ? "check" : undefined,
+        onSelect: () => {
+          const next: FolderSpace = { ...entry };
+          if (next.autoReference) delete next.autoReference;
+          else next.autoReference = true;
+          void save(next);
+        },
+      },
+      {
         icon: "sliders-horizontal",
-        label: "Edit icon & color\u2026",
+        label: "Edit category\u2026",
         onSelect: () => this.openNestedCategoryModal(gridKey, folderParentPath(entry.name), entry),
       },
       {
@@ -5348,6 +5380,7 @@ export class GokoView extends ItemView {
           name: folderLeafName(existing.name),
           icon: existing.icon || "folder",
           color: existing.color,
+          autoReference: existing.autoReference,
         }
       : undefined;
 
@@ -5373,6 +5406,8 @@ export class GokoView extends ItemView {
           };
           if (saved.color) next.color = saved.color;
           else delete next.color;
+          if (saved.autoReference) next.autoReference = true;
+          else delete next.autoReference;
           await this.renameFolderDef(existing.name, next);
         } else {
           const created: FolderSpace = {
@@ -5382,6 +5417,7 @@ export class GokoView extends ItemView {
             width: 1,
           };
           if (saved.color) created.color = saved.color;
+          if (saved.autoReference) created.autoReference = true;
           await this.createFolderDef(created);
           this.sidebar?.expand(this.gridNameFor(gridKey));
         }

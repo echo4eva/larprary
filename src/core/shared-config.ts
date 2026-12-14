@@ -189,6 +189,7 @@ function readGrid(grid: GridSpace): GridSpace {
   if (!isGridColor(out.color)) delete out.color;
   if (typeof out.description !== "string" || !out.description.trim()) delete out.description;
   else out.description = out.description.trim().slice(0, MAX_GRID_DESCRIPTION);
+  if (out.autoReference !== true) delete out.autoReference;
   return out;
 }
 
@@ -208,6 +209,7 @@ function readFolder(value: unknown): FolderSpace | null {
   if (width === null) return null;
   const out: FolderSpace = { name: folder.name, icon: folder.icon, grid: folder.grid, width };
   if (isGridColor(folder.color)) out.color = folder.color;
+  if (folder.autoReference === true) out.autoReference = true;
   return out;
 }
 

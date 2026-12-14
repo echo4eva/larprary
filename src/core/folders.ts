@@ -31,6 +31,8 @@ export interface FolderSpace {
   /** The grid this folder sits on. "" is home, as it is in `grid:`. */
   grid: string;
   width: FolderWidth;
+  /** When true, items added or moved into this nested category default to Reference. */
+  autoReference?: boolean;
 }
 
 /** Leaf display name of a possibly nested folder path ("Papers/AI" -> "AI"). */

@@ -5,6 +5,7 @@ import {
   gridColorVar,
   gridTint,
   groupedGrids,
+  isAutoReferenceDestination,
   isGridColor,
   isSmartGrid,
   filterByGrid,
@@ -311,5 +312,33 @@ describe("category colors", () => {
     expect(gridColorVar("blue")).toBe("var(--color-blue)");
     expect(gridColorVar("#ff6b6b")).toBe("#ff6b6b");
     expect(gridTint({ name: "Reading", color: "#ff6b6b" })).toBe("#ff6b6b");
+  });
+});
+
+describe("isAutoReferenceDestination", () => {
+  const grids: GridSpace[] = [
+    { name: "Docs", icon: "book", autoReference: true },
+    { name: "Reading", icon: "book-open" },
+  ];
+  const folders = [
+    { name: "Refs", grid: "Reading", autoReference: true },
+    { name: "Refs/API", grid: "Reading" },
+    { name: "Articles", grid: "Reading" },
+  ];
+
+  it("matches a root category with autoReference enabled and any nested folder inside it", () => {
+    expect(isAutoReferenceDestination("Docs", "", grids, folders, "Inbox")).toBe(true);
+    expect(isAutoReferenceDestination("Docs", "Sub/Deep", grids, folders, "Inbox")).toBe(true);
+  });
+
+  it("matches a nested category with autoReference enabled and its descendants", () => {
+    expect(isAutoReferenceDestination("Reading", "Refs", grids, folders, "Inbox")).toBe(true);
+    expect(isAutoReferenceDestination("Reading", "Refs/API", grids, folders, "Inbox")).toBe(true);
+  });
+
+  it("stays false for normal categories, normal nested folders, and Inbox", () => {
+    expect(isAutoReferenceDestination("Reading", "", grids, folders, "Inbox")).toBe(false);
+    expect(isAutoReferenceDestination("Reading", "Articles", grids, folders, "Inbox")).toBe(false);
+    expect(isAutoReferenceDestination("Inbox", "", grids, folders, "Inbox")).toBe(false);
   });
 });

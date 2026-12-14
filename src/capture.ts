@@ -11,7 +11,7 @@ import { readPdfText } from "./pdf-cover";
 import { PreviewNotices, needsAdopting } from "./core/preview-route";
 import { readArticle } from "./article";
 import { normalizeUrl } from "./core/normalize";
-import { fileableGrid } from "./core/spaces";
+import { fileableGrid, isAutoReferenceDestination } from "./core/spaces";
 import { withCreated, withGridKey } from "./core/drop";
 import { freePath, takenIgnoringCase } from "./core/placement";
 import type { ClippingIndex } from "./index-store";
@@ -260,10 +260,15 @@ export class CaptureService {
         notePath,
         buildPastedImageNote(title, attachment, created, grid)
       );
-      if (epubCoverPath || epubMeta?.author) {
+      const autoRef = this.isAutoReferenceGrid(grid);
+      if (epubCoverPath || epubMeta?.author || autoRef) {
         await this.app.fileManager.processFrontMatter(file, (fm: Record<string, unknown>) => {
           if (epubCoverPath) fm.cover = epubCoverPath;
           if (epubMeta?.author) fm.author = epubMeta.author;
+          if (autoRef) {
+            fm.status = "reference";
+            fm.progress = 0;
+          }
         });
       }
       // Same as the link path: ingest alone leaves the grid unaware.
@@ -381,6 +386,7 @@ export class CaptureService {
     let file: TFile;
     try {
       file = await this.app.vault.create(path, withCreated(withGridKey(body, target), created));
+      await this.applyAutoReferenceIfNeeded(file, target);
     } catch (error) {
       if (!options.quiet) new Notice(`Goko: could not add the note (${String(error)})`);
       return;
@@ -986,10 +992,31 @@ export class CaptureService {
     const path = this.freeNotePath(folder, noteNameFor(link.title, link.url));
 
     try {
-      return await this.app.vault.create(path, content ? content(grid) : buildNote(link, created, grid));
+      const file = await this.app.vault.create(
+        path,
+        content ? content(grid) : buildNote(link, created, grid)
+      );
+      await this.applyAutoReferenceIfNeeded(file, grid);
+      return file;
     } catch (error) {
       new Notice(`Goko: could not create the note (${String(error)})`);
       return null;
     }
+  }
+
+  private isAutoReferenceGrid(grid: string): boolean {
+    if (!grid) return false;
+    const s = this.settings();
+    return isAutoReferenceDestination(grid, "", s.grids, s.folders, s.homeGridName);
+  }
+
+  private async applyAutoReferenceIfNeeded(file: TFile, grid: string): Promise<void> {
+    if (!this.isAutoReferenceGrid(grid)) return;
+    await this.app.fileManager
+      .processFrontMatter(file, (fm: Record<string, unknown>) => {
+        fm.status = "reference";
+        fm.progress = 0;
+      })
+      .catch(() => {});
   }
 }

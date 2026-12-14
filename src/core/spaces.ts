@@ -104,6 +104,39 @@ export interface GridSpace {
    * it and cannot orphan it. Every key is an override; see look.ts.
    */
   look?: GridLook;
+  /**
+   * When true, items added or moved into this category (or any nested category
+   * inside it) are automatically marked as Reference instead of Unread.
+   */
+  autoReference?: boolean;
+}
+
+/**
+ * True when the destination category (or any ancestor nested category) is set
+ * to automatically mark newly added items as Reference.
+ */
+export function isAutoReferenceDestination(
+  grid: string,
+  folder: string,
+  grids: readonly GridSpace[],
+  folders: readonly { name: string; grid: string; autoReference?: boolean }[],
+  homeGridName = ""
+): boolean {
+  const gridKey = grid === homeGridName ? "" : grid;
+  if (gridKey) {
+    const g = grids.find((entry) => entry.name === gridKey);
+    if (g?.autoReference) return true;
+  }
+  if (folder) {
+    const parts = folder.split("/").filter(Boolean);
+    let acc = "";
+    for (const part of parts) {
+      acc = acc ? `${acc}/${part}` : part;
+      const f = folders.find((entry) => entry.grid === gridKey && entry.name === acc);
+      if (f?.autoReference) return true;
+    }
+  }
+  return false;
 }
 
 /**

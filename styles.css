@@ -216,16 +216,10 @@
 .goko-viewport {
   flex: 1 1 auto;
   position: relative;
-  /* The rail takes its width off the left of the wall. A margin rather than a
-     flex sibling: everything over the wall is positioned against the view,
-     and a rail that took part in the layout would have meant rebuilding all
-     of it. Zero when the rail is away, so no gap is left behind. */
+  /* Both sidebars take their width off the wall via margins so the masonry
+     always lays out inside the exact visible area without overlapping cards. */
   margin-left: var(--goko-sidebar-w, 0px);
-  /* Nothing on the right. The panel of card details slides over the wall
-     rather than beside it, so opening it never lays the masonry out again
-     and never moves the card that was just clicked. What it covers is the
-     last column, which a scroll answers, and the wall's own controls, which
-     step aside by --goko-inspector-w on their own. */
+  margin-right: var(--goko-inspector-w, 0px);
   overflow: hidden;
   contain: strict;
   overscroll-behavior: contain;
@@ -4713,10 +4707,8 @@ textarea.goko-detail-note.is-inline:focus {
   display: flex;
   flex-direction: column;
   border-left: 1px solid var(--background-modifier-border);
-  /* Opaque, and lifted off the wall by a shadow rather than by a gap: it is
-     over the cards now, and glass over a busy wall is unreadable. */
   background: var(--background-primary);
-  box-shadow: -14px 0 32px rgba(0, 0, 0, 0.22);
+  box-shadow: none;
   /* Parked off the edge. visibility rather than display, so the slide has
      something to animate, and so nothing is painted while it is away. */
   transform: translateX(100%);
@@ -5013,10 +5005,11 @@ textarea.goko-detail-note.is-inline:focus {
 /* Everything that can be done to what is selected, as buttons rather than as
    a menu: the rule the whole plugin is held to. */
 .goko-view button.goko-inspector-action {
-  flex: 0 0 auto;
+  flex: 0 1 var(--goko-bar-btn);
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  min-width: 26px;
   width: var(--goko-bar-btn);
   height: var(--goko-bar-btn);
   padding: 0;
@@ -5033,12 +5026,6 @@ textarea.goko-detail-note.is-inline:focus {
 .goko-view button.goko-inspector-action:hover {
   background: var(--background-modifier-hover);
   color: var(--text-normal);
-}
-
-/* Last in the row and apart from it, so the one that cannot be undone is not
-   the one next to the one you meant. */
-.goko-view button.goko-inspector-action.is-destructive {
-  margin-left: auto;
 }
 
 .goko-view button.goko-inspector-action.is-destructive:hover {
@@ -7132,16 +7119,22 @@ button.hub-note-filter-btn svg {
 }
 
 .hub-inspector-pills {
-  display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  display: flex;
+  align-items: center;
   gap: 4px;
+  min-width: 0;
 }
 
 .hub-inspector-pill {
+  flex: 1 1 auto;
+  min-width: 0;
   height: 24px;
-  padding: 0 4px;
+  padding: 0 6px;
   font-size: 12px;
   font-weight: 500;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
   border-radius: 12px;
   border: 1px solid var(--background-modifier-border);
   background: var(--background-secondary);
@@ -7569,6 +7562,16 @@ button.hub-note-filter-btn svg {
   font-size: 12px;
   color: var(--text-muted);
   text-align: center;
+}
+
+.hub-cat-modal .hub-cat-toggle-row {
+  border-top: none;
+  padding: 6px 0 2px;
+}
+
+.hub-cat-modal .hub-cat-toggle-row .setting-item-name {
+  font-size: 13px;
+  font-weight: 500;
 }
 
 /* Native-styled drag-to-reorder Columns dropdown popover */

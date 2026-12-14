@@ -21,6 +21,7 @@ export class CategoryModal extends Modal {
   private nameValue: string;
   private selectedIcon: string;
   private selectedColor: GridColor | undefined;
+  private autoReference: boolean;
   private iconQuery = "";
 
   constructor(app: App, private opts: CategoryModalOptions) {
@@ -28,6 +29,7 @@ export class CategoryModal extends Modal {
     this.nameValue = opts.existing?.name ?? "";
     this.selectedIcon = opts.existing?.icon || GRID_ICONS[0];
     this.selectedColor = opts.existing?.color;
+    this.autoReference = Boolean(opts.existing?.autoReference);
   }
 
   onOpen(): void {
@@ -211,6 +213,8 @@ export class CategoryModal extends Modal {
       base.icon = this.selectedIcon || GRID_ICONS[0];
       if (this.selectedColor) base.color = this.selectedColor;
       else delete base.color;
+      if (this.autoReference) base.autoReference = true;
+      else delete base.autoReference;
 
       this.close();
       void this.opts.onSubmit(base);
@@ -223,7 +227,17 @@ export class CategoryModal extends Modal {
       }
     };
 
-    // 4. Native Obsidian footer buttons
+    // 4. Mark new items as Reference toggle
+    new Setting(contentEl)
+      .setClass("hub-cat-toggle-row")
+      .setName("Mark new items as Reference")
+      .addToggle((toggle) => {
+        toggle.setValue(this.autoReference).onChange((value) => {
+          this.autoReference = value;
+        });
+      });
+
+    // 5. Native Obsidian footer buttons
     new Setting(contentEl)
       .addButton((btn) => btn.setButtonText("Cancel").onClick(() => this.close()))
       .addButton((btn) =>

@@ -12,9 +12,9 @@ import type { TileModel } from "./tile";
  * second idea rather than the same one on the other side.
  */
 
-export const INSPECTOR_MIN = 240;
+export const INSPECTOR_MIN = 300;
 export const INSPECTOR_MAX = 460;
-export const INSPECTOR_DEFAULT = 300;
+export const INSPECTOR_DEFAULT = 320;
 
 /** A dragged width, clamped. A stored width from a hand-edited file too. */
 export function clampInspectorWidth(width: number): number {

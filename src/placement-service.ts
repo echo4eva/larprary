@@ -10,6 +10,7 @@ import {
 } from "./core/placement";
 import type { FolderTree } from "./core/placement";
 import type { GokoSettings } from "./core/settings";
+import { isAutoReferenceDestination } from "./core/spaces";
 
 /**
  * The one door through which a clipping changes where it is filed.
@@ -75,13 +76,25 @@ export class PlacementService {
    * a folder takes the clipping out of whichever folder it was in.
    */
   async move(paths: readonly string[], grid: string, folder = ""): Promise<MoveResult> {
+    const s = this.settings();
     const placement: Placement = { grid: this.folderName(grid), folder };
-    if (this.byFolders) return this.moveFiles(paths, placement);
-    return { moved: await this.writeKeys(paths, placement), paths: [...paths] };
+    const autoRef = isAutoReferenceDestination(
+      grid,
+      folder,
+      s.grids,
+      s.folders,
+      s.homeGridName
+    );
+    if (this.byFolders) return this.moveFiles(paths, placement, autoRef);
+    return { moved: await this.writeKeys(paths, placement, autoRef), paths: [...paths] };
   }
 
   /** Folder mode: the note travels. Obsidian rewrites the links into it. */
-  private async moveFiles(paths: readonly string[], placement: Placement): Promise<MoveResult> {
+  private async moveFiles(
+    paths: readonly string[],
+    placement: Placement,
+    autoRef: boolean
+  ): Promise<MoveResult> {
     const root = this.root();
     await this.ensureFolder(folderForPlacement(root, placement));
 
@@ -98,6 +111,14 @@ export class PlacementService {
       try {
         await this.app.fileManager.renameFile(file, free);
         now[now.length - 1] = free;
+        if (autoRef) {
+          await this.app.fileManager
+            .processFrontMatter(file, (fm: Record<string, unknown>) => {
+              fm.status = "reference";
+              fm.progress = 0;
+            })
+            .catch(() => {});
+        }
         moved++;
       } catch (error) {
         new Notice(`Goko: could not move ${file.name} (${String(error)})`);
@@ -116,7 +137,11 @@ export class PlacementService {
   }
 
   /** Frontmatter mode: the key travels, the note stays. */
-  private async writeKeys(paths: readonly string[], placement: Placement): Promise<number> {
+  private async writeKeys(
+    paths: readonly string[],
+    placement: Placement,
+    autoRef: boolean
+  ): Promise<number> {
     let written = 0;
     for (const path of paths) {
       const file = this.app.vault.getAbstractFileByPath(normalizePath(path));
@@ -130,6 +155,10 @@ export class PlacementService {
           else fm.grid = placement.grid;
           if (placement.folder) fm.folder = placement.folder;
           else delete fm.folder;
+          if (autoRef) {
+            fm.status = "reference";
+            fm.progress = 0;
+          }
         });
         written++;
       } catch (error) {
