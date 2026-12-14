@@ -4373,7 +4373,7 @@ export class GokoView extends ItemView {
     if (inArchive) {
       menu.addItem((item) =>
         item
-          .setTitle(single ? "Restore to From Notes" : `Restore ${entries.length} links`)
+          .setTitle(single ? "Restore to From vault" : `Restore ${entries.length} links`)
           .setIcon("rotate-ccw")
           .onClick(() => void this.unarchiveNoteLinks(urls))
       );

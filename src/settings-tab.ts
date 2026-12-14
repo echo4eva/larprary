@@ -414,7 +414,7 @@ export class GokoSettingTab extends PluginSettingTab {
             },
           },
           {
-            name: "Folders to scan for From Notes",
+            name: "Folders to scan for From vault",
             desc: "One vault folder path per line (for example: Daily or Reading/Notes). Leave blank to scan the entire vault outside your clippings folder.",
             control: {
               type: "textarea",

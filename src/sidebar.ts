@@ -391,7 +391,7 @@ export class Sidebar {
     if (this.showingFromNotes) row.addClass("is-on");
     const glyph = row.createSpan({ cls: "goko-sidebar-glyph" });
     setIcon(glyph, "link");
-    row.createSpan({ cls: "goko-sidebar-name", text: "From Notes" });
+    row.createSpan({ cls: "goko-sidebar-name", text: "From vault" });
     row.createSpan({ cls: "goko-sidebar-count", text: count > 0 ? String(count) : "" });
     row.onclick = (event) => {
       event.stopPropagation();

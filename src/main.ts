@@ -397,7 +397,7 @@ export default class GokoPlugin extends Plugin {
 
     this.addCommand({
       id: "show-from-notes",
-      name: "Show links from notes",
+      name: "Show links from vault",
       callback: () => {
         void this.activateView().then((view) => view?.showFromNotes());
       },
@@ -1087,8 +1087,8 @@ export default class GokoPlugin extends Plugin {
         if (failed > 0) {
           new Notice(
             failed === 1
-              ? "Library: 1 link could not be saved and returned to From Notes"
-              : `Library: ${failed} links could not be saved and returned to From Notes`
+              ? "Library: 1 link could not be saved and returned to From vault"
+              : `Library: ${failed} links could not be saved and returned to From vault`
           );
         }
       }

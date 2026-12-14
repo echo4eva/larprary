@@ -506,7 +506,7 @@ export class HubTableView {
     for (const u of [...this.selectedNoteUrls]) {
       if (!validUrls.has(u)) this.selectedNoteUrls.delete(u);
     }
-    this.headingEl.setText("From Notes");
+    this.headingEl.setText("From vault");
     if (modeChanged) this.scroller.scrollTop = 0;
     this.renderStatusBar();
     this.renderBody();
@@ -709,7 +709,7 @@ export class HubTableView {
           if (this.notesFilter === "archived") {
             const restoreBtn = this.statusBar.createEl("button", {
               cls: "hub-filter-pill hub-filter-btn",
-              attr: { "aria-label": `Restore ${count} links to From Notes` },
+              attr: { "aria-label": `Restore ${count} links to From vault` },
             });
             setIcon(restoreBtn.createSpan({ cls: "hub-filter-icon" }), "rotate-ccw");
             restoreBtn.createSpan({ text: "Restore" });
@@ -719,7 +719,7 @@ export class HubTableView {
           } else {
             const archiveBtn = this.statusBar.createEl("button", {
               cls: "hub-filter-pill hub-filter-btn",
-              attr: { "aria-label": `Archive ${count} links (hide from From Notes)` },
+              attr: { "aria-label": `Archive ${count} links (hide from From vault)` },
             });
             setIcon(archiveBtn.createSpan({ cls: "hub-filter-icon" }), "trash-2");
             archiveBtn.createSpan({ text: "Archive" });
@@ -782,7 +782,7 @@ export class HubTableView {
       // Quiet icon-only trash bin for archived From Notes links (also accepts dragged links!)
       const trashLabel =
         this.notesFilter === "archived"
-          ? "Back to From Notes"
+          ? "Back to From vault"
           : archivedCount > 0
             ? `Archived links (${archivedCount})`
             : "Archived links";
@@ -1372,7 +1372,7 @@ export class HubTableView {
         cls: "hub-empty-hint",
         text:
           this.models.length === 0
-            ? "Paste a URL (Cmd+V), drop a PDF or EPUB here, or check From Notes in the left rail."
+            ? "Paste a URL (Cmd+V), drop a PDF or EPUB here, or check From vault in the left rail."
             : "Switch back to All to see every item in this category.",
       });
       return;
@@ -2023,7 +2023,7 @@ export class HubTableView {
         cls: "hub-empty-hint",
         text:
           this.notesFilter === "archived"
-            ? "Links you archive from From Notes appear here while staying untouched in your notes."
+            ? "Links you archive from From vault appear here while staying untouched in your notes."
             : "Paste any http(s) link in a daily note and it will appear right here automatically.",
       });
       return;
@@ -2411,7 +2411,7 @@ export class HubTableView {
       const restoreBtn = actions.createEl("button", {
         cls: "hub-save-btn",
         text: "Restore",
-        attr: { "aria-label": "Restore to From Notes" },
+        attr: { "aria-label": "Restore to From vault" },
       });
       restoreBtn.onclick = (e) => {
         e.stopPropagation();
@@ -2445,7 +2445,7 @@ export class HubTableView {
 
       const archiveBtn = actions.createEl("button", {
         cls: "hub-save-btn hub-row-icon-btn",
-        attr: { type: "button", "aria-label": "Archive (hide from From Notes)" },
+        attr: { type: "button", "aria-label": "Archive (hide from From vault)" },
       });
       setIcon(archiveBtn, "trash-2");
       archiveBtn.onclick = (e) => {
@@ -2553,7 +2553,7 @@ export class HubTableView {
     if (this.notesArchiveBtnEl) {
       const label =
         this.notesFilter === "archived"
-          ? "Back to From Notes"
+          ? "Back to From vault"
           : archivedCount > 0
             ? `Archived links (${archivedCount})`
             : "Archived links";
