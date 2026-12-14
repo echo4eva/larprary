@@ -522,7 +522,7 @@ export class HubTableView {
         { id: "unread", label: `Unread (${counts.unread})` },
         { id: "reading", label: `Reading (${counts.reading})` },
         { id: "done", label: `Done (${counts.done})` },
-        { id: "reference", label: `Ref (${counts.reference})` },
+        { id: "reference", label: `Reference (${counts.reference})` },
       ];
       for (const p of pills) {
         const btn = this.statusBar.createEl("button", {
@@ -830,7 +830,7 @@ export class HubTableView {
       { id: "unread", label: `Unread (${counts.unread})` },
       { id: "reading", label: `Reading (${counts.reading})` },
       { id: "done", label: `Done (${counts.done})` },
-      { id: "reference", label: `Ref (${counts.reference})` },
+      { id: "reference", label: `Reference (${counts.reference})` },
     ];
     for (const p of pills) {
       const btn = this.statusBar.createEl("button", {
