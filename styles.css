@@ -1244,8 +1244,9 @@ body.goko-resizing {
     background: var(--background-primary);
   }
 
-  .goko-tile:hover .goko-frame:has(.goko-caption) .goko-media {
-    clip-path: inset(0 0 20px 0);
+  .goko-tile:hover .goko-frame:has(.goko-caption) .goko-media,
+  .goko-tile:hover .goko-frame:has(.goko-caption) .goko-reel-clip {
+    clip-path: inset(0 0 24px 0);
   }
 
   .goko-tile:hover .goko-meta {
