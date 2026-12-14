@@ -22,6 +22,15 @@ import { installPlan, toolList } from "./core/tool-install";
 import type { InstallPlan } from "./core/tool-install";
 import { GokoView, VIEW_TYPE_GRID } from "./view";
 import type GokoPlugin from "./main";
+import { GRID_COLORS, isHexColor } from "./core/spaces";
+import {
+  COLORED_STATUSES,
+  DEFAULT_STATUS_COLORS,
+  STATUS_COLOR_MODE_LABELS,
+  normalizeStatusColors,
+  resolveStatusStyle,
+} from "./core/status-colors";
+import type { ColoredStatus, StatusColorChoice, StatusColorMode } from "./core/status-colors";
 
 /** How the effort levels read in the pane. Keys are what `claude --effort` takes. */
 const EFFORT_LABELS: Record<Effort, string> = {
@@ -134,6 +143,118 @@ export class GokoSettingTab extends PluginSettingTab {
       if (leaf.view instanceof GokoView) leaf.view.refresh();
     }
     this.update();
+  }
+
+  /** Applies updated status color CSS variables to every open Library view immediately. */
+  private applyStatusColorsToOpenViews(): void {
+    for (const leaf of this.app.workspace.getLeavesOfType(VIEW_TYPE_GRID)) {
+      if (leaf.view instanceof GokoView) leaf.view.applyStatusColors();
+    }
+  }
+
+  /** Renders the 5-row per-status color swatch picker when statusColorMode is "custom". */
+  private paintStatusColorsPicker(setting: Setting): () => void {
+    const host = setting.settingEl.createDiv({ cls: "hub-status-colors-panel" });
+    const render = (): void => {
+      host.empty();
+      const colors = normalizeStatusColors(this.plugin.settings.statusColors);
+
+      const pick = (status: ColoredStatus, choice: StatusColorChoice): void => {
+        this.plugin.settings.statusColors = { ...colors, [status]: choice };
+        void this.plugin.saveSettings();
+        this.applyStatusColorsToOpenViews();
+        render();
+      };
+
+      for (const { id, label } of COLORED_STATUSES) {
+        const current = colors[id];
+        const resolved = resolveStatusStyle(id, "custom", colors);
+        const row = host.createDiv({ cls: "hub-sc-row" });
+
+        const preview = row.createSpan({ cls: "hub-sc-preview", text: label });
+        preview.style.color = resolved.fg;
+        preview.style.background = resolved.bg;
+        preview.style.borderColor = resolved.border;
+
+        const swatches = row.createDiv({ cls: "hub-sc-swatches" });
+
+        // Gray swatch
+        const grayBtn = swatches.createEl("button", {
+          cls: `hub-sc-swatch is-gray${current === "gray" ? " is-selected" : ""}`,
+          attr: { type: "button", title: "Gray" },
+        });
+        grayBtn.onclick = () => pick(id, "gray");
+
+        // Obsidian accent swatch
+        const accentBtn = swatches.createEl("button", {
+          cls: `hub-sc-swatch is-accent${current === "accent" ? " is-selected" : ""}`,
+          attr: { type: "button", title: "Obsidian accent" },
+        });
+        accentBtn.onclick = () => pick(id, "accent");
+
+        // Theme palette swatches
+        for (const c of GRID_COLORS) {
+          const title = c.charAt(0).toUpperCase() + c.slice(1);
+          const btn = swatches.createEl("button", {
+            cls: `hub-sc-swatch${current === c ? " is-selected" : ""}`,
+            attr: { type: "button", title },
+          });
+          btn.style.backgroundColor = `var(--color-${c})`;
+          btn.onclick = () => pick(id, c);
+        }
+
+        // Custom hex color picker
+        const isCustom = isHexColor(current);
+        const customLabel = swatches.createEl("label", {
+          cls: `hub-sc-swatch is-custom${isCustom ? " is-selected" : ""}`,
+          attr: { title: isCustom ? current.toUpperCase() : "Custom color" },
+        });
+        if (isCustom) {
+          customLabel.style.backgroundColor = current;
+        } else {
+          setIcon(customLabel, "pipette");
+        }
+        const colorInput = customLabel.createEl("input", {
+          type: "color",
+          cls: "hub-cat-color-native",
+        });
+        colorInput.value = isCustom ? current : "#d97706";
+        colorInput.oninput = () => {
+          const hex = colorInput.value.toLowerCase();
+          if (isHexColor(hex)) {
+            this.plugin.settings.statusColors = { ...colors, [id]: hex };
+            customLabel.addClass("is-selected");
+            customLabel.style.backgroundColor = hex;
+            customLabel.querySelector("svg")?.remove();
+            const live = resolveStatusStyle(id, "custom", this.plugin.settings.statusColors);
+            preview.style.color = live.fg;
+            preview.style.background = live.bg;
+            preview.style.borderColor = live.border;
+            this.applyStatusColorsToOpenViews();
+          }
+        };
+        colorInput.onchange = () => {
+          void this.plugin.saveSettings();
+          render();
+        };
+      }
+
+      const foot = host.createDiv({ cls: "hub-sc-foot" });
+      const resetBtn = foot.createEl("button", {
+        cls: "hub-sc-reset",
+        text: "Reset defaults",
+        attr: { type: "button" },
+      });
+      resetBtn.onclick = () => {
+        this.plugin.settings.statusColors = { ...DEFAULT_STATUS_COLORS };
+        void this.plugin.saveSettings();
+        this.applyStatusColorsToOpenViews();
+        render();
+      };
+    };
+
+    render();
+    return () => host.remove();
   }
 
   /** Runs a button row's work once at a time, with its button off meanwhile. */
@@ -387,6 +508,24 @@ export class GokoSettingTab extends PluginSettingTab {
             name: "Detailed progress",
             desc: "Show percentage and status text alongside progress bars. Off by default so only the bar is shown.",
             control: { type: "toggle", key: "showDetailedProgress" },
+          },
+          {
+            name: "Status colors",
+            desc: "Color scheme for status pills and progress bars across Table and Inspector.",
+            control: {
+              type: "dropdown",
+              key: "statusColorMode",
+              options: STATUS_COLOR_MODE_LABELS,
+            },
+          },
+          {
+            name: "Per-status colors",
+            desc: "Pick any color for each status (applies to status badges and progress bars).",
+            visible: () => (settings.statusColorMode ?? "custom") === "custom",
+            render: (setting) => {
+              setting.settingEl.addClass("hub-status-colors-setting");
+              return this.paintStatusColorsPicker(setting);
+            },
           },
           {
             name: "Quote export format",
@@ -861,6 +1000,14 @@ export class GokoSettingTab extends PluginSettingTab {
         // is on, so it appears and goes as the switch is flipped.
         settings.gridsFollowFolders = value === true;
         return this.plugin.saveSettings().then(() => this.refreshDomState());
+      }
+      case "statusColorMode": {
+        settings.statusColorMode =
+          value === "accent" || value === "gray" ? (value as StatusColorMode) : "custom";
+        return this.plugin.saveSettings().then(() => {
+          this.applyStatusColorsToOpenViews();
+          this.update();
+        });
       }
       case "showDetailedProgress":
       case "wallShowTitle":

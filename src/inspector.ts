@@ -718,7 +718,7 @@ export class Inspector {
       const btn = pillRow.createEl("button", {
         cls: `hub-inspector-pill${active ? " is-active" : ""}`,
         text: c.label,
-        attr: { "aria-pressed": String(active), title: c.label },
+        attr: { "aria-pressed": String(active), title: c.label, "data-status": c.id },
       });
       if (c.id === "reference") refBtn = btn;
       btn.onclick = () => {
@@ -771,6 +771,7 @@ export class Inspector {
           "aria-valuemin": "0",
           "aria-valuemax": "100",
           "aria-valuenow": String(progress),
+          "data-status": status,
           title: `${progress}%`,
         },
       });

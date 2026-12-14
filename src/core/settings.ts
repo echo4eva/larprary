@@ -1,6 +1,8 @@
 import type { SavedBasesView } from "./bases-filter";
 import type { AnnotationExportStyle } from "./export-annotations";
 import type { DensityStage } from "./density";
+import { DEFAULT_STATUS_COLORS } from "./status-colors";
+import type { StatusColorMap, StatusColorMode } from "./status-colors";
 import type { GridLook, LookScope } from "./look";
 import type { FolderSpace } from "./folders";
 import type { GridSpace, SharedClipTarget } from "./spaces";
@@ -287,6 +289,10 @@ export interface GokoSettings {
   savedFilters: SavedBasesView[];
   /** Preferred Markdown formatting when copying or exporting quotes ("blockquote" or "callout"). */
   annotationExportStyle: AnnotationExportStyle;
+  /** How status pills and progress bars are colored: custom per status, Obsidian accent, or monochrome gray. */
+  statusColorMode: StatusColorMode;
+  /** Per-status color choices when statusColorMode is "custom". */
+  statusColors: StatusColorMap;
 }
 
 export const DEFAULT_SETTINGS: GokoSettings = {
@@ -353,6 +359,8 @@ export const DEFAULT_SETTINGS: GokoSettings = {
   epubFontSize: 17,
   savedFilters: [],
   annotationExportStyle: "blockquote",
+  statusColorMode: "custom",
+  statusColors: { ...DEFAULT_STATUS_COLORS },
 };
 
 /**

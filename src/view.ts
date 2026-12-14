@@ -120,6 +120,7 @@ import { BulkTagModal } from "./bulk-tag-modal";
 import { formatItemAnnotationsMarkdown } from "./core/export-annotations";
 import { canonicalLinkKey } from "./core/note-links";
 import { BulkExportModal, BulkImportModal } from "./import-export-modal";
+import { buildStatusColorCssVars } from "./core/status-colors";
 import { TagManagerModal } from "./tag-manager-modal";
 import { PENDING_RETRY_MS, PendingSources } from "./core/pending";
 import { SpaceBar } from "./space-bar";
@@ -467,6 +468,7 @@ export class GokoView extends ItemView {
   async onOpen(): Promise<void> {
     this.contentEl.empty();
     this.contentEl.addClass("goko-view");
+    this.applyStatusColors();
 
     this.progress = new ProgressBar(this.contentEl);
     this.plugin.capture.onProgress = (state) => {
@@ -4588,6 +4590,17 @@ export class GokoView extends ItemView {
     });
     await navigator.clipboard.writeText(md);
     new Notice("Library: copied quotes & notes as Markdown");
+  }
+
+  /** Applies configured status tag & progress bar colors as CSS variables on the view root. */
+  applyStatusColors(): void {
+    const vars = buildStatusColorCssVars(
+      this.plugin.settings.statusColorMode ?? "custom",
+      this.plugin.settings.statusColors
+    );
+    for (const [k, v] of Object.entries(vars)) {
+      this.contentEl.style.setProperty(k, v);
+    }
   }
 
   /** Opens any clipping record directly (used by Quick-open command). */
