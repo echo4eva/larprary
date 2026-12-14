@@ -1184,7 +1184,7 @@ export default class GokoPlugin extends Plugin {
     });
     await this.index.handleModify(file);
     for (const leaf of this.app.workspace.getLeavesOfType(VIEW_TYPE_GRID)) {
-      if (leaf.view instanceof GokoView) leaf.view.refresh();
+      if (leaf.view instanceof GokoView) leaf.view.refresh({ immediate: true });
     }
     this.webViewerCategoryBar.refreshStates();
     new Notice(wasDone ? "Library: marked as reading" : "Library: marked as done");
@@ -1203,12 +1203,9 @@ export default class GokoPlugin extends Plugin {
     const existing = await this.app.vault.read(file);
     const updated = appendQuoteToMarkdown(existing, quote);
     await this.app.vault.modify(file, updated);
-    await this.app.fileManager.processFrontMatter(file, (fm: Record<string, unknown>) => {
-      fm.updated = todayISO();
-    });
     await this.index.handleModify(file);
     for (const leaf of this.app.workspace.getLeavesOfType(VIEW_TYPE_GRID)) {
-      if (leaf.view instanceof GokoView) leaf.view.refresh();
+      if (leaf.view instanceof GokoView) leaf.view.refresh({ immediate: true });
     }
     this.webViewerCategoryBar.refreshStates();
     if (!silent) new Notice("Library: saved quote");
@@ -1223,12 +1220,9 @@ export default class GokoPlugin extends Plugin {
     const updated = removeQuoteFromMarkdown(existing, index);
     if (updated === existing) return false;
     await this.app.vault.modify(file, updated);
-    await this.app.fileManager.processFrontMatter(file, (fm: Record<string, unknown>) => {
-      fm.updated = todayISO();
-    });
     await this.index.handleModify(file);
     for (const leaf of this.app.workspace.getLeavesOfType(VIEW_TYPE_GRID)) {
-      if (leaf.view instanceof GokoView) leaf.view.refresh();
+      if (leaf.view instanceof GokoView) leaf.view.refresh({ immediate: true });
     }
     this.webViewerCategoryBar.refreshStates();
     return true;
@@ -1276,6 +1270,11 @@ export default class GokoPlugin extends Plugin {
         return false;
       }
 
+      await this.app.fileManager.processFrontMatter(file, (fm: Record<string, unknown>) => {
+        fm.offline = true;
+        if (article.byline && !fm.author) fm.author = article.byline;
+        fm.updated = todayISO();
+      });
       const raw = await this.app.vault.read(file);
       const markerStart = "<!-- library-offline-copy-start -->";
       const markerEnd = "<!-- library-offline-copy-end -->";
@@ -1291,14 +1290,9 @@ export default class GokoPlugin extends Plugin {
         nextContent = `${raw.trimEnd()}${sep}${block}\n`;
       }
       await this.app.vault.modify(file, nextContent);
-      await this.app.fileManager.processFrontMatter(file, (fm: Record<string, unknown>) => {
-        fm.offline = true;
-        if (article.byline && !fm.author) fm.author = article.byline;
-        fm.updated = todayISO();
-      });
       await this.index.handleModify(file);
       for (const leaf of this.app.workspace.getLeavesOfType(VIEW_TYPE_GRID)) {
-        if (leaf.view instanceof GokoView) leaf.view.refresh();
+        if (leaf.view instanceof GokoView) leaf.view.refresh({ immediate: true });
       }
       working.hide();
       new Notice("Library: saved offline copy");

@@ -975,6 +975,7 @@ export class GridRenderer {
       }
     }
     this.relayout();
+    if (!options.replace) this.repaintMetas();
   }
 
   /**

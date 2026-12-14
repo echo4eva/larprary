@@ -2348,17 +2348,15 @@ export class GokoView extends ItemView {
    * discarded. A switch is exempt: it is a direct answer to a click and has
    * to land now.
    */
-  refresh(options: { replace?: boolean } = {}): void {
-    if (options.replace) {
+  refresh(options: { replace?: boolean; immediate?: boolean } = {}): void {
+    if (options.replace || options.immediate) {
       this.cancelRefresh();
-      this.paint(options);
+      this.paint({ replace: options.replace });
       return;
     }
-    // Held while a menu, a sheet or the selection bar is up. A repaint
-    // re-runs the filter, and on a wall narrowed to "is empty" the clipping
-    // being given its first category would vanish under the menu before the
-    // second could be given. What was changed is on disk already; the wall
-    // catches up when the surface comes down (releaseRefresh).
+    // Held only while an ephemeral popup menu, sheet, or multi-selection bar is
+    // open. A single selected card in the Inspector must still receive live updates
+    // (quote add/remove, completion changes, reading progress, offline copies).
     if (this.holdingRefresh()) {
       this.refreshHeld = true;
       return;
@@ -2380,7 +2378,7 @@ export class GokoView extends ItemView {
     return (
       (this.menu?.isOpen ?? false) ||
       (this.sheet?.isOpen ?? false) ||
-      (this.grid?.selectedIds().length ?? 0) > 0
+      (this.grid?.selectedIds().length ?? 0) > 1
     );
   }
 
@@ -3579,6 +3577,8 @@ export class GokoView extends ItemView {
       // so a key the gate above refused, or a write that threw, never paints
       // a value the note does not have. The tile id is the note's path.
       this.grid?.setRecordProperty(path, key, values);
+      await this.plugin.index.handleModify(file);
+      this.refresh({ immediate: true });
     } catch (error) {
       new Notice(`Goko: could not update ${key} (${String(error)})`);
       // The menu is showing a value the note does not have. Drop it so the
@@ -4688,7 +4688,7 @@ export class GokoView extends ItemView {
         fm.updated = todayISO();
       });
       await this.plugin.index.handleModify(file);
-      this.refresh({ replace: true });
+      this.refresh({ immediate: true });
     } catch {
       new Notice("Library: could not update title");
     }
@@ -4768,7 +4768,7 @@ export class GokoView extends ItemView {
           fm.updated = todayISO();
         });
         await this.plugin.index.handleModify(file);
-        this.refresh({ replace: true });
+        this.refresh({ immediate: true });
       } catch {
         new Notice("Library: could not save properties");
       }
@@ -4806,7 +4806,7 @@ export class GokoView extends ItemView {
       }
     }
     if (updated > 0) {
-      this.refresh({ replace: true });
+      this.refresh({ immediate: true });
       new Notice(`Updated properties on ${updated} items`);
     }
   }
@@ -4860,14 +4860,14 @@ export class GokoView extends ItemView {
       if (await applyOne(id, status, progress)) updated++;
     }
     if (updated > 0) {
-      this.refresh({ replace: true });
+      this.refresh({ immediate: true });
       if (ids.length > 1) new Notice(`Library: updated ${updated} items to ${status}`);
       if (record && before.length > 0) {
         this.history.push({
           label: `Set status to ${status}`,
           undo: async () => {
             for (const prev of before) await applyOne(prev.id, prev.status, prev.progress);
-            this.refresh({ replace: true });
+            this.refresh({ immediate: true });
           },
           redo: async () => {
             await this.setReadingStateBatch(ids, status, progress, false);

@@ -113,9 +113,12 @@ export class ClippingIndex {
     this.emit();
   }
 
-  async ingest(file: TFile): Promise<boolean> {
+  async ingest(file: TFile, fresh = false): Promise<boolean> {
     if (!isInFolder(file.path, this.folder())) return false;
-    const body = await this.app.vault.cachedRead(file);
+    const body =
+      fresh && typeof this.app.vault.read === "function"
+        ? await this.app.vault.read(file)
+        : await this.app.vault.cachedRead(file);
     const record = scanClipping(
       file.path,
       this.frontmatterOf(file, body),
@@ -165,26 +168,28 @@ export class ClippingIndex {
    * the tile appearing. The body is already in hand, so read it from there.
    */
   private frontmatterOf(file: TFile, body: string): Record<string, unknown> {
-    const cached = this.app.metadataCache.getFileCache(file)?.frontmatter;
-    if (cached && Object.keys(cached).length > 0) return cached;
-
+    // Parse fresh YAML straight from the file body first so edits made via
+    // processFrontMatter or vault.modify take effect immediately without
+    // reading stale data from Obsidian's asynchronous metadataCache.
     const { yaml } = splitFrontmatter(body);
-    if (!yaml) return cached ?? {};
-
-    try {
-      const parsed: unknown = this.parseYaml(yaml);
-      return parsed && typeof parsed === "object" && !Array.isArray(parsed)
-        ? (parsed as Record<string, unknown>)
-        : cached ?? {};
-    } catch {
-      // Half-written yaml is normal mid-clip; the cache will catch up.
-      return cached ?? {};
+    if (yaml) {
+      try {
+        const parsed: unknown = this.parseYaml(yaml);
+        if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+          return parsed as Record<string, unknown>;
+        }
+      } catch {
+        // Half-written yaml mid-edit: fall back to metadataCache below.
+      }
     }
+
+    const cached = this.app.metadataCache.getFileCache(file)?.frontmatter;
+    return cached && Object.keys(cached).length > 0 ? cached : {};
   }
 
   async handleModify(file: TFile): Promise<void> {
     if (!isInFolder(file.path, this.folder())) return;
-    const changed = await this.ingest(file);
+    const changed = await this.ingest(file, true);
     if (changed) this.emit();
   }
 
