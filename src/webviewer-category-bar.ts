@@ -1,7 +1,12 @@
 import { Menu, Platform, setIcon } from "obsidian";
 import type { App, View, WorkspaceLeaf } from "obsidian";
 import { CategoryModal } from "./category-modal";
-import { buildAnnotationStream } from "./core/annotations";
+import {
+  WEBVIEW_SIDEBAR_DEFAULT,
+  buildAnnotationStream,
+  clampWebViewerSidebarWidth,
+  formatAnnotationTime,
+} from "./core/annotations";
 import type { AnnotationFilter, AnnotationOrder } from "./core/annotations";
 import { canonicalLinkKey } from "./core/note-links";
 import type { NoteEntry } from "./core/notes";
@@ -46,6 +51,7 @@ export interface WebViewerCategoryHandlers {
   onAddNoteForUrl?: (url: string, note: string) => Promise<void>;
   onUpdateNoteForUrl?: (url: string, index: number, note: string) => Promise<void>;
   onRemoveNoteForUrl?: (url: string, index: number) => Promise<void>;
+  onResizeSidebar?: (width: number) => void;
 }
 
 interface AttachedTab {
@@ -59,8 +65,11 @@ interface AttachedTab {
   quoteCountEl: HTMLElement;
   doneBtn: HTMLButtonElement;
   sidebar: HTMLElement;
+  sidebarBody: HTMLDivElement;
+  sidebarWidth: number;
   sidebarHost: HTMLElement | null;
   sidebarOpen: boolean;
+  searchOpen: boolean;
   noteComposerOpen: boolean;
   streamOrder: AnnotationOrder;
   streamFilter: AnnotationFilter;
@@ -181,6 +190,16 @@ export class WebViewerCategoryBar {
     const sidebar = doc.createElement("aside");
     sidebar.className = "hub-wv-quotes-sidebar";
     sidebar.setAttribute("data-hub-wv-quotes-sidebar", "true");
+    const resizeHandle = doc.createElement("div");
+    resizeHandle.className = "hub-wv-resize-handle";
+    resizeHandle.setAttribute("title", "Drag to resize (double-click to reset)");
+    sidebar.appendChild(resizeHandle);
+    const sidebarBody = doc.createElement("div");
+    sidebarBody.className = "hub-wv-sidebar-body";
+    sidebar.appendChild(sidebarBody);
+
+    const initialWidth = clampWebViewerSidebarWidth(this.handlers.getSettings().webViewerSidebarWidth);
+    sidebar.style.width = `${initialWidth}px`;
 
     const tab: AttachedTab = {
       view,
@@ -193,8 +212,11 @@ export class WebViewerCategoryBar {
       quoteCountEl,
       doneBtn,
       sidebar,
+      sidebarBody,
+      sidebarWidth: initialWidth,
       sidebarHost: null,
       sidebarOpen: false,
+      searchOpen: false,
       noteComposerOpen: false,
       streamOrder: "newest",
       streamFilter: "all",
@@ -213,6 +235,8 @@ export class WebViewerCategoryBar {
       lastUrl: "",
       lastPaintKey: "",
     };
+
+    this.installSidebarResize(tab, resizeHandle);
 
     button.onclick = (e: MouseEvent) => {
       e.preventDefault();
@@ -483,7 +507,7 @@ export class WebViewerCategoryBar {
 
     const totalCount = entries.length + noteEntries.length;
     const tint = view.saved ? gridColorVar(view.color) : "";
-    const paintKey = `${view.icon}|${view.label}|${tint}|${view.saved}|${isDone}|${entries.length}|${entriesSig}|${notesSig}|${tab.sidebarOpen}|${tab.noteComposerOpen}|${tab.streamOrder}|${tab.streamFilter}|${tab.quoteQuery}|${tab.quoteColorFilter}|${tab.activeQuoteIndex}|${tab.selectedColor}|${tab.busy}|${view.tooltip}`;
+    const paintKey = `${view.icon}|${view.label}|${tint}|${view.saved}|${isDone}|${entries.length}|${entriesSig}|${notesSig}|${tab.sidebarOpen}|${tab.searchOpen}|${tab.noteComposerOpen}|${tab.streamOrder}|${tab.streamFilter}|${tab.quoteQuery}|${tab.quoteColorFilter}|${tab.activeQuoteIndex}|${tab.selectedColor}|${tab.busy}|${view.tooltip}`;
     if (paintKey === tab.lastPaintKey) return;
     tab.lastPaintKey = paintKey;
 
@@ -707,6 +731,46 @@ export class WebViewerCategoryBar {
     return { host: content, topPx };
   }
 
+  private installSidebarResize(tab: AttachedTab, handle: HTMLElement): void {
+    handle.addEventListener("pointerdown", (event: PointerEvent) => {
+      if (event.button !== 0) return;
+      event.preventDefault();
+      event.stopPropagation();
+      const doc = tab.view.containerEl.doc;
+      const win = tab.view.containerEl.win;
+      const startX = event.clientX;
+      const startW = tab.sidebarWidth;
+      handle.addClass("is-dragging");
+      tab.sidebarHost?.addClass("hub-wv-resizing");
+      doc.body.addClass("goko-resizing");
+
+      const onMove = (ev: PointerEvent): void => {
+        const next = clampWebViewerSidebarWidth(startW + (startX - ev.clientX));
+        tab.sidebarWidth = next;
+        tab.sidebar.style.width = `${next}px`;
+      };
+      const onUp = (): void => {
+        win.removeEventListener("pointermove", onMove, true);
+        win.removeEventListener("pointerup", onUp, true);
+        win.removeEventListener("pointercancel", onUp, true);
+        handle.removeClass("is-dragging");
+        tab.sidebarHost?.removeClass("hub-wv-resizing");
+        doc.body.removeClass("goko-resizing");
+        this.handlers.onResizeSidebar?.(tab.sidebarWidth);
+      };
+      win.addEventListener("pointermove", onMove, true);
+      win.addEventListener("pointerup", onUp, true);
+      win.addEventListener("pointercancel", onUp, true);
+    });
+
+    handle.addEventListener("dblclick", (event: MouseEvent) => {
+      event.stopPropagation();
+      tab.sidebarWidth = WEBVIEW_SIDEBAR_DEFAULT;
+      tab.sidebar.style.width = `${tab.sidebarWidth}px`;
+      this.handlers.onResizeSidebar?.(tab.sidebarWidth);
+    });
+  }
+
   private mountAndPaintSidebar(
     tab: AttachedTab,
     url: string,
@@ -719,6 +783,7 @@ export class WebViewerCategoryBar {
     if (tab.sidebarHost && tab.sidebarHost !== host) {
       tab.sidebarHost.removeClass("hub-wv-sidebar-rel");
       tab.sidebarHost.removeClass("hub-wv-has-sidebar");
+      tab.sidebarHost.removeClass("hub-wv-resizing");
     }
     tab.sidebarHost = host;
     const pos = tab.view.containerEl.win.getComputedStyle(host).position;
@@ -726,27 +791,54 @@ export class WebViewerCategoryBar {
       host.addClass("hub-wv-sidebar-rel");
     }
     tab.sidebar.style.top = topPx > 0 ? `${topPx}px` : "";
+    tab.sidebar.style.width = `${tab.sidebarWidth}px`;
     if (tab.sidebar.parentElement !== host) {
       host.appendChild(tab.sidebar);
     }
 
-    const activeSearch = tab.sidebar.querySelector<HTMLInputElement>(".hub-wv-quotes-search");
+    const body = tab.sidebarBody;
+    const activeSearch = body.querySelector<HTMLInputElement>(".hub-wv-quotes-search");
     const restoreSearchFocus = Boolean(
       activeSearch && tab.view.containerEl.doc.activeElement === activeSearch
     );
     const searchSelStart = activeSearch?.selectionStart ?? null;
 
-    tab.sidebar.empty();
+    body.empty();
     const total = entries.length + noteEntries.length;
 
-    // 1. Header: title + sort direction toggle (newest-first stack vs oldest-first) + close
-    const head = tab.sidebar.createDiv({ cls: "hub-wv-quotes-head" });
+    // 1. Header: title + Search toggle + Sort toggle + Close
+    const head = body.createDiv({ cls: "hub-wv-quotes-head" });
     head.createDiv({
       cls: "hub-wv-quotes-title",
       text: total > 0 ? `Notes (${total})` : "Notes",
     });
 
     const headRight = head.createDiv({ cls: "hub-wv-head-actions" });
+
+    if (total > 0) {
+      const searchBtn = headRight.createEl("button", {
+        cls: `hub-wv-quotes-close${tab.searchOpen || tab.quoteQuery ? " is-active" : ""}`,
+        attr: {
+          type: "button",
+          "aria-label": tab.searchOpen ? "Hide search" : "Search quotes & notes",
+          title: tab.searchOpen ? "Hide search" : "Search quotes & notes",
+        },
+      });
+      setIcon(searchBtn, "search");
+      searchBtn.onclick = (e) => {
+        e.stopPropagation();
+        tab.searchOpen = !tab.searchOpen;
+        if (!tab.searchOpen) tab.quoteQuery = "";
+        tab.lastPaintKey = "";
+        this.paintButton(tab);
+        if (tab.searchOpen) {
+          window.requestAnimationFrame(() => {
+            body.querySelector<HTMLInputElement>(".hub-wv-quotes-search")?.focus();
+          });
+        }
+      };
+    }
+
     const sortBtn = headRight.createEl("button", {
       cls: "hub-wv-quotes-close",
       attr: {
@@ -757,7 +849,7 @@ export class WebViewerCategoryBar {
             : "Oldest first · click for newest first",
         title:
           tab.streamOrder === "newest"
-            ? "Newest first (stack) · click for oldest first"
+            ? "Newest first · click for oldest first"
             : "Oldest first · click for newest first",
       },
     });
@@ -771,7 +863,7 @@ export class WebViewerCategoryBar {
 
     const closeBtn = headRight.createEl("button", {
       cls: "hub-wv-quotes-close",
-      attr: { type: "button", "aria-label": "Close sidebar" },
+      attr: { type: "button", "aria-label": "Close sidebar", title: "Close sidebar" },
     });
     setIcon(closeBtn, "x");
     closeBtn.onclick = (e) => {
@@ -781,8 +873,41 @@ export class WebViewerCategoryBar {
       this.paintButton(tab);
     };
 
+    // Collapsible search input (hidden by default; opened from header Search button)
+    if (total > 0 && (tab.searchOpen || tab.quoteQuery)) {
+      const search = body.createEl("input", {
+        type: "search",
+        cls: "hub-wv-quotes-search",
+        attr: { placeholder: "Search quotes & notes…" },
+      });
+      search.value = tab.quoteQuery;
+      search.oninput = () => {
+        tab.quoteQuery = search.value;
+        tab.lastPaintKey = "";
+        this.paintButton(tab);
+      };
+      search.onkeydown = (e: KeyboardEvent) => {
+        e.stopPropagation();
+        if (e.key === "Escape") {
+          e.preventDefault();
+          tab.searchOpen = false;
+          tab.quoteQuery = "";
+          tab.lastPaintKey = "";
+          this.paintButton(tab);
+        }
+      };
+      if (restoreSearchFocus) {
+        window.requestAnimationFrame(() => {
+          search.focus();
+          if (searchSelStart !== null) {
+            search.setSelectionRange(searchSelStart, searchSelStart);
+          }
+        });
+      }
+    }
+
     // 2. Compact icon + text action row: Highlight & Note
-    const quickBar = tab.sidebar.createDiv({ cls: "hub-wv-quick-actions" });
+    const quickBar = body.createDiv({ cls: "hub-wv-quick-actions" });
 
     const hlBtn = quickBar.createEl("button", {
       cls: "hub-wv-quick-btn",
@@ -810,14 +935,14 @@ export class WebViewerCategoryBar {
       this.paintButton(tab);
       if (tab.noteComposerOpen) {
         window.requestAnimationFrame(() => {
-          tab.sidebar.querySelector<HTMLTextAreaElement>(".hub-wv-note-draft")?.focus();
+          body.querySelector<HTMLTextAreaElement>(".hub-wv-note-draft")?.focus();
         });
       }
     };
 
     // Inline note composer (slides open right below Highlight | Note)
     if (tab.noteComposerOpen) {
-      const composer = tab.sidebar.createDiv({ cls: "hub-wv-note-composer" });
+      const composer = body.createDiv({ cls: "hub-wv-note-composer" });
       const draft = composer.createEl("textarea", {
         cls: "hub-wv-note-draft",
         attr: { rows: "2", placeholder: "Write a note…", "aria-label": "New note" },
@@ -873,7 +998,7 @@ export class WebViewerCategoryBar {
     }
 
     // Compact highlight color row (defaults to the user's Obsidian accent color)
-    const palette = tab.sidebar.createDiv({ cls: "hub-wv-hl-colors" });
+    const palette = body.createDiv({ cls: "hub-wv-hl-colors" });
     for (const color of QUOTE_COLORS) {
       const label = quoteColorLabel(color);
       const dot = palette.createEl("button", {
@@ -889,30 +1014,9 @@ export class WebViewerCategoryBar {
       };
     }
 
-    // 3. Search + Filter pills (All | Quotes | Notes | With notes + color dots)
+    // 3. Filter pills (All | Quotes | Notes | With notes + color dots)
     if (total > 0) {
-      const controls = tab.sidebar.createDiv({ cls: "hub-wv-quotes-controls" });
-      const search = controls.createEl("input", {
-        type: "search",
-        cls: "hub-wv-quotes-search",
-        attr: { placeholder: "Search quotes & notes…" },
-      });
-      search.value = tab.quoteQuery;
-      search.oninput = () => {
-        tab.quoteQuery = search.value;
-        tab.lastPaintKey = "";
-        this.paintButton(tab);
-      };
-      if (restoreSearchFocus) {
-        window.requestAnimationFrame(() => {
-          search.focus();
-          if (searchSelStart !== null) {
-            search.setSelectionRange(searchSelStart, searchSelStart);
-          }
-        });
-      }
-
-      const filterRow = controls.createDiv({ cls: "hub-wv-quotes-filters" });
+      const filterRow = body.createDiv({ cls: "hub-wv-quotes-filters" });
       const filters: Array<{ id: AnnotationFilter; label: string }> = [
         { id: "all", label: "All" },
         { id: "quotes", label: "Quotes" },
@@ -974,7 +1078,7 @@ export class WebViewerCategoryBar {
       query: tab.quoteQuery,
     });
 
-    const list = tab.sidebar.createDiv({ cls: "hub-wv-quotes-list" });
+    const list = body.createDiv({ cls: "hub-wv-quotes-list" });
     if (total === 0) {
       list.createDiv({
         cls: "hub-wv-quotes-empty",
@@ -1073,13 +1177,19 @@ export class WebViewerCategoryBar {
     };
     if (entry.note) mountInlineNote(false);
 
-    const actions = card.createDiv({ cls: "hub-wv-quote-card-actions" });
+    // Compact footer: timestamp on left, quiet icon actions flush right (zero overflow)
+    const foot = card.createDiv({ cls: "hub-card-foot" });
+    const ts = formatAnnotationTime(entry.createdAt);
+    if (ts) {
+      foot.createSpan({ cls: "hub-card-time", text: ts.short, attr: { title: ts.full } });
+    }
+    const actions = foot.createDiv({ cls: "hub-card-icon-actions" });
 
     const jumpBtn = actions.createEl("button", {
-      cls: "hub-quote-action-btn",
-      text: "Jump",
-      attr: { type: "button" },
+      cls: "hub-card-icon-btn",
+      attr: { type: "button", title: "Jump to highlight", "aria-label": "Jump to highlight" },
     });
+    setIcon(jumpBtn, "locate-fixed");
     jumpBtn.onclick = (e) => {
       e.stopPropagation();
       tab.activeQuoteIndex = idx;
@@ -1089,12 +1199,15 @@ export class WebViewerCategoryBar {
     };
 
     if (this.handlers.onUpdateQuoteForUrl) {
-      actions.createSpan({ cls: "hub-quote-dot", text: "·" });
       const noteBtn = actions.createEl("button", {
-        cls: "hub-quote-action-btn",
-        text: entry.note ? "Edit note" : "Note",
-        attr: { type: "button" },
+        cls: "hub-card-icon-btn",
+        attr: {
+          type: "button",
+          title: entry.note ? "Edit note" : "Add note",
+          "aria-label": entry.note ? "Edit note" : "Add note",
+        },
       });
+      setIcon(noteBtn, entry.note ? "message-square" : "message-square-plus");
       noteBtn.onclick = (e) => {
         e.stopPropagation();
         const existing = noteHost.querySelector<HTMLTextAreaElement>("textarea");
@@ -1102,14 +1215,16 @@ export class WebViewerCategoryBar {
         else mountInlineNote(true);
       };
 
-      actions.createSpan({ cls: "hub-quote-dot", text: "·" });
       const colorBtn = actions.createEl("button", {
-        cls: "hub-quote-action-btn hub-quote-color-btn",
-        attr: { type: "button", title: `Highlight color: ${quoteColorLabel(entry.color)}` },
+        cls: "hub-card-icon-btn hub-card-color-btn",
+        attr: {
+          type: "button",
+          title: `Highlight color: ${quoteColorLabel(entry.color)}`,
+          "aria-label": "Change highlight color",
+        },
       });
-      const swatch = colorBtn.createSpan({ cls: "hub-quote-color-dot" });
+      const swatch = colorBtn.createSpan({ cls: "hub-card-color-swatch" });
       swatch.style.backgroundColor = quoteColorCssVar(entry.color);
-      colorBtn.createSpan({ text: "Color" });
       colorBtn.onclick = (e) => {
         e.stopPropagation();
         const menu = new Menu();
@@ -1132,30 +1247,31 @@ export class WebViewerCategoryBar {
       };
     }
 
-    actions.createSpan({ cls: "hub-quote-dot", text: "·" });
-
     const copyBtn = actions.createEl("button", {
-      cls: "hub-quote-action-btn",
-      text: "Copy",
-      attr: { type: "button" },
+      cls: "hub-card-icon-btn",
+      attr: { type: "button", title: "Copy quote", "aria-label": "Copy quote" },
     });
+    setIcon(copyBtn, "copy");
     copyBtn.onclick = (e) => {
       e.stopPropagation();
       void navigator.clipboard.writeText(entry.text).then(() => {
-        copyBtn.setText("Copied");
+        copyBtn.empty();
+        setIcon(copyBtn, "check");
         window.setTimeout(() => {
-          if (copyBtn.isConnected) copyBtn.setText("Copy");
+          if (copyBtn.isConnected) {
+            copyBtn.empty();
+            setIcon(copyBtn, "copy");
+          }
         }, 1200);
       });
     };
 
     if (this.handlers.onRemoveQuoteForUrl) {
-      actions.createSpan({ cls: "hub-quote-dot", text: "·" });
       const rmBtn = actions.createEl("button", {
-        cls: "hub-quote-action-btn is-remove",
-        text: "Remove",
-        attr: { type: "button" },
+        cls: "hub-card-icon-btn is-remove",
+        attr: { type: "button", title: "Remove highlight", "aria-label": "Remove highlight" },
       });
+      setIcon(rmBtn, "trash-2");
       rmBtn.onclick = (e) => {
         e.stopPropagation();
         void this.handlers.onRemoveQuoteForUrl?.(url, idx).then(() => {
@@ -1221,29 +1337,38 @@ export class WebViewerCategoryBar {
       }
     };
 
-    const actions = card.createDiv({ cls: "hub-wv-quote-card-actions" });
+    const foot = card.createDiv({ cls: "hub-card-foot" });
+    const ts = formatAnnotationTime(entry.createdAt);
+    if (ts) {
+      foot.createSpan({ cls: "hub-card-time", text: ts.short, attr: { title: ts.full } });
+    }
+    const actions = foot.createDiv({ cls: "hub-card-icon-actions" });
+
     const copyBtn = actions.createEl("button", {
-      cls: "hub-quote-action-btn",
-      text: "Copy",
-      attr: { type: "button" },
+      cls: "hub-card-icon-btn",
+      attr: { type: "button", title: "Copy note", "aria-label": "Copy note" },
     });
+    setIcon(copyBtn, "copy");
     copyBtn.onclick = (e) => {
       e.stopPropagation();
       void navigator.clipboard.writeText(held).then(() => {
-        copyBtn.setText("Copied");
+        copyBtn.empty();
+        setIcon(copyBtn, "check");
         window.setTimeout(() => {
-          if (copyBtn.isConnected) copyBtn.setText("Copy");
+          if (copyBtn.isConnected) {
+            copyBtn.empty();
+            setIcon(copyBtn, "copy");
+          }
         }, 1200);
       });
     };
 
     if (this.handlers.onRemoveNoteForUrl) {
-      actions.createSpan({ cls: "hub-quote-dot", text: "·" });
       const rmBtn = actions.createEl("button", {
-        cls: "hub-quote-action-btn is-remove",
-        text: "Remove",
-        attr: { type: "button" },
+        cls: "hub-card-icon-btn is-remove",
+        attr: { type: "button", title: "Remove note", "aria-label": "Remove note" },
       });
+      setIcon(rmBtn, "trash-2");
       rmBtn.onclick = (e) => {
         e.stopPropagation();
         void this.handlers.onRemoveNoteForUrl?.(url, idx);

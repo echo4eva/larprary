@@ -295,6 +295,10 @@ export default class GokoPlugin extends Plugin {
       onRemoveNoteForUrl: async (url, index) => {
         await this.removeNoteForUrl(url, index);
       },
+      onResizeSidebar: (width) => {
+        this.settings.webViewerSidebarWidth = width;
+        void this.saveSettings();
+      },
     });
     this.register(() => this.webViewerCategoryBar.dispose());
     this.index.onChange(() => this.webViewerCategoryBar.refreshStates());

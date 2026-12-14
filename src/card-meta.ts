@@ -1,5 +1,7 @@
 import { Menu, setIcon } from "obsidian";
+import { formatAnnotationTime } from "./core/annotations";
 import { facetLabel } from "./core/filter";
+import type { NoteEntry } from "./core/notes";
 import { QUOTE_COLORS, quoteColorCssVar, quoteColorLabel } from "./core/quotes";
 import type { QuoteColor, QuoteEntry } from "./core/quotes";
 import { isHttpUrl } from "./core/resolve";
@@ -379,14 +381,15 @@ export function paintCardMeta(
  * Shows when there is 1+ note card, or offers a quiet "+ Add note" button right beside Note.
  */
 function itemNotesField(host: HTMLElement, model: TileModel, writes: MetaWrites): void {
-  const notes = model.record.itemNotes ?? [];
-  if (notes.length === 0 && !writes.onAddItemNote) return;
+  const entries: NoteEntry[] =
+    model.record.itemNoteEntries ?? (model.record.itemNotes ?? []).map((text) => ({ text }));
+  if (entries.length === 0 && !writes.onAddItemNote) return;
 
   const block = host.createDiv({ cls: "goko-detail-field goko-detail-item-notes" });
   const head = block.createDiv({ cls: "hub-quotes-head" });
   head.createDiv({
     cls: "goko-detail-label",
-    text: notes.length > 0 ? `Notes (${notes.length})` : "Notes",
+    text: entries.length > 0 ? `Notes (${entries.length})` : "Notes",
   });
 
   if (writes.onAddItemNote) {
@@ -431,15 +434,16 @@ function itemNotesField(host: HTMLElement, model: TileModel, writes: MetaWrites)
     };
   }
 
-  if (notes.length === 0) return;
+  if (entries.length === 0) return;
   const list = block.createDiv({ cls: "hub-item-notes-list" });
-  notes.forEach((text, idx) => {
+  const ordered = entries.map((entry, idx) => ({ entry, idx })).reverse();
+  ordered.forEach(({ entry, idx }) => {
     const card = list.createDiv({ cls: "hub-item-note-card" });
     const area = card.createEl("textarea", {
       cls: "hub-item-note-input",
       attr: { rows: "1", "aria-label": `Note ${idx + 1}` },
     });
-    let held = text;
+    let held = entry.text;
     area.value = held;
     const fit = (): void => {
       area.style.height = "auto";
@@ -480,28 +484,36 @@ function itemNotesField(host: HTMLElement, model: TileModel, writes: MetaWrites)
       }
     };
 
-    const actions = card.createDiv({ cls: "hub-quote-actions" });
+    const foot = card.createDiv({ cls: "hub-card-foot" });
+    const ts = formatAnnotationTime(entry.createdAt);
+    if (ts) {
+      foot.createSpan({ cls: "hub-card-time", text: ts.short, attr: { title: ts.full } });
+    }
+    const actions = foot.createDiv({ cls: "hub-card-icon-actions" });
     const copyBtn = actions.createEl("button", {
-      cls: "hub-quote-action-btn",
-      text: "Copy",
-      attr: { type: "button" },
+      cls: "hub-card-icon-btn",
+      attr: { type: "button", title: "Copy note", "aria-label": "Copy note" },
     });
+    setIcon(copyBtn, "copy");
     copyBtn.onclick = (e) => {
       e.stopPropagation();
       void navigator.clipboard.writeText(held).then(() => {
-        copyBtn.setText("Copied");
+        copyBtn.empty();
+        setIcon(copyBtn, "check");
         window.setTimeout(() => {
-          if (copyBtn.isConnected) copyBtn.setText("Copy");
+          if (copyBtn.isConnected) {
+            copyBtn.empty();
+            setIcon(copyBtn, "copy");
+          }
         }, 1200);
       });
     };
     if (writes.onRemoveItemNote) {
-      actions.createSpan({ cls: "hub-quote-dot", text: "·" });
       const rmBtn = actions.createEl("button", {
-        cls: "hub-quote-action-btn is-remove",
-        text: "Remove",
-        attr: { type: "button" },
+        cls: "hub-card-icon-btn is-remove",
+        attr: { type: "button", title: "Remove note", "aria-label": "Remove note" },
       });
+      setIcon(rmBtn, "trash-2");
       rmBtn.onclick = (e) => {
         e.stopPropagation();
         writes.onRemoveItemNote?.(model.id, idx);
@@ -627,14 +639,23 @@ function quotesField(host: HTMLElement, model: TileModel, writes: MetaWrites): v
 
     if (entry.note) mountInlineNote(false);
 
-    const actions = card.createDiv({ cls: "hub-quote-actions" });
+    const foot = card.createDiv({ cls: "hub-card-foot" });
+    const ts = formatAnnotationTime(entry.createdAt);
+    if (ts) {
+      foot.createSpan({ cls: "hub-card-time", text: ts.short, attr: { title: ts.full } });
+    }
+    const actions = foot.createDiv({ cls: "hub-card-icon-actions" });
 
     if (writes.onUpdateQuote) {
       const noteBtn = actions.createEl("button", {
-        cls: "hub-quote-action-btn",
-        text: entry.note ? "Edit note" : "Note",
-        attr: { type: "button" },
+        cls: "hub-card-icon-btn",
+        attr: {
+          type: "button",
+          title: entry.note ? "Edit note" : "Add note",
+          "aria-label": entry.note ? "Edit note" : "Add note",
+        },
       });
+      setIcon(noteBtn, entry.note ? "message-square" : "message-square-plus");
       noteBtn.onclick = (e) => {
         e.stopPropagation();
         const existing = noteHost.querySelector<HTMLTextAreaElement>("textarea");
@@ -642,15 +663,16 @@ function quotesField(host: HTMLElement, model: TileModel, writes: MetaWrites): v
         else mountInlineNote(true);
       };
 
-      actions.createSpan({ cls: "hub-quote-dot", text: "·" });
-
       const colorBtn = actions.createEl("button", {
-        cls: "hub-quote-action-btn hub-quote-color-btn",
-        attr: { type: "button", title: `Highlight color: ${quoteColorLabel(entry.color)}` },
+        cls: "hub-card-icon-btn hub-card-color-btn",
+        attr: {
+          type: "button",
+          title: `Highlight color: ${quoteColorLabel(entry.color)}`,
+          "aria-label": "Change highlight color",
+        },
       });
-      const swatch = colorBtn.createSpan({ cls: "hub-quote-color-dot" });
+      const swatch = colorBtn.createSpan({ cls: "hub-card-color-swatch" });
       swatch.style.backgroundColor = quoteColorCssVar(entry.color);
-      colorBtn.createSpan({ text: "Color" });
       colorBtn.onclick = (e) => {
         e.stopPropagation();
         const menu = new Menu();
@@ -669,32 +691,33 @@ function quotesField(host: HTMLElement, model: TileModel, writes: MetaWrites): v
         const rect = colorBtn.getBoundingClientRect();
         menu.showAtPosition({ x: Math.round(rect.left), y: Math.round(rect.bottom + 4) });
       };
-
-      actions.createSpan({ cls: "hub-quote-dot", text: "·" });
     }
 
     const copyBtn = actions.createEl("button", {
-      cls: "hub-quote-action-btn",
-      text: "Copy",
-      attr: { type: "button" },
+      cls: "hub-card-icon-btn",
+      attr: { type: "button", title: "Copy quote", "aria-label": "Copy quote" },
     });
+    setIcon(copyBtn, "copy");
     copyBtn.onclick = (e) => {
       e.stopPropagation();
       void navigator.clipboard.writeText(entry.text).then(() => {
-        copyBtn.setText("Copied");
+        copyBtn.empty();
+        setIcon(copyBtn, "check");
         window.setTimeout(() => {
-          if (copyBtn.isConnected) copyBtn.setText("Copy");
+          if (copyBtn.isConnected) {
+            copyBtn.empty();
+            setIcon(copyBtn, "copy");
+          }
         }, 1200);
       });
     };
 
     if (writes.onRemoveQuote) {
-      actions.createSpan({ cls: "hub-quote-dot", text: "·" });
       const rmBtn = actions.createEl("button", {
-        cls: "hub-quote-action-btn is-remove",
-        text: "Remove",
-        attr: { type: "button" },
+        cls: "hub-card-icon-btn is-remove",
+        attr: { type: "button", title: "Remove highlight", "aria-label": "Remove highlight" },
       });
+      setIcon(rmBtn, "trash-2");
       rmBtn.onclick = (e) => {
         e.stopPropagation();
         writes.onRemoveQuote?.(model.id, idx);

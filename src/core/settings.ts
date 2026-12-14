@@ -203,6 +203,8 @@ export interface GokoSettings {
    */
   inspectorWidth: number;
   inspectorHidden: boolean;
+  /** Width of the docked right Notes & Quotes sidebar in Obsidian Web Viewer. */
+  webViewerSidebarWidth: number;
   /**
    * How a picked card is shown on a desktop: described in the panel down the
    * right, opened full screen from its Open, or opened at once by the click
@@ -315,6 +317,7 @@ export const DEFAULT_SETTINGS: GokoSettings = {
   sidebarHidden: false,
   inspectorWidth: INSPECTOR_DEFAULT,
   inspectorHidden: false,
+  webViewerSidebarWidth: 284,
   detailStyle: "panel",
   inboxGrouped: false,
   gridLookScope: "all",

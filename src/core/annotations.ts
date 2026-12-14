@@ -6,6 +6,45 @@
 import type { NoteEntry } from "./notes";
 import type { QuoteColor, QuoteEntry } from "./quotes";
 
+export const WEBVIEW_SIDEBAR_MIN = 256;
+export const WEBVIEW_SIDEBAR_MAX = 520;
+export const WEBVIEW_SIDEBAR_DEFAULT = 284;
+
+export function clampWebViewerSidebarWidth(width: number): number {
+  if (!Number.isFinite(width)) return WEBVIEW_SIDEBAR_DEFAULT;
+  return Math.min(WEBVIEW_SIDEBAR_MAX, Math.max(WEBVIEW_SIDEBAR_MIN, Math.round(width)));
+}
+
+const SHORT_MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+/** Formats an annotation timestamp cleanly ("Just now", "5m ago", "10:34 PM", "Dec 12") + full tooltip. */
+export function formatAnnotationTime(
+  ts?: number,
+  nowMs = Date.now()
+): { short: string; full: string } | null {
+  if (typeof ts !== "number" || !Number.isFinite(ts) || ts <= 0) return null;
+  const d = new Date(ts);
+  const now = new Date(nowMs);
+  const diffSec = Math.floor((nowMs - ts) / 1000);
+  const hour24 = d.getHours();
+  const ampm = hour24 >= 12 ? "PM" : "AM";
+  const hour12 = hour24 % 12 || 12;
+  const mins = String(d.getMinutes()).padStart(2, "0");
+  const timeStr = `${hour12}:${mins} ${ampm}`;
+  const dateStr = `${SHORT_MONTHS[d.getMonth()]} ${d.getDate()}`;
+  const full = `${dateStr}, ${d.getFullYear()} at ${timeStr}`;
+
+  if (diffSec >= 0 && diffSec < 60) return { short: "Just now", full };
+  if (diffSec >= 60 && diffSec < 3600) return { short: `${Math.floor(diffSec / 60)}m ago`, full };
+  const sameDay =
+    d.getFullYear() === now.getFullYear() &&
+    d.getMonth() === now.getMonth() &&
+    d.getDate() === now.getDate();
+  if (sameDay) return { short: timeStr, full };
+  if (d.getFullYear() === now.getFullYear()) return { short: `${dateStr}, ${timeStr}`, full };
+  return { short: `${dateStr}, ${d.getFullYear()}`, full };
+}
+
 export type AnnotationOrder = "newest" | "oldest";
 export type AnnotationFilter = "all" | "quotes" | "notes" | "with-notes";
 

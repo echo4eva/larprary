@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { buildAnnotationStream } from "../src/core/annotations";
+import {
+  buildAnnotationStream,
+  clampWebViewerSidebarWidth,
+  formatAnnotationTime,
+} from "../src/core/annotations";
 import {
   appendNoteToMarkdown,
   extractNoteEntriesFromMarkdown,
@@ -149,5 +153,18 @@ describe("unified chronological annotation stack", () => {
         query: "",
       }).map((x) => x.entry.text)
     ).toEqual(["First highlight"]);
+  });
+
+  it("formats annotation timestamps and clamps Web Viewer sidebar width", () => {
+    const now = new Date(2026, 11, 13, 22, 40, 0).getTime();
+    expect(formatAnnotationTime(undefined, now)).toBeNull();
+    expect(formatAnnotationTime(now - 20_000, now)?.short).toBe("Just now");
+    expect(formatAnnotationTime(now - 10 * 60_000, now)?.short).toBe("10m ago");
+    expect(formatAnnotationTime(new Date(2026, 11, 13, 14, 5, 0).getTime(), now)?.short).toBe(
+      "2:05 PM"
+    );
+    expect(clampWebViewerSidebarWidth(100)).toBe(256);
+    expect(clampWebViewerSidebarWidth(900)).toBe(520);
+    expect(clampWebViewerSidebarWidth(340)).toBe(340);
   });
 });
