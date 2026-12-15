@@ -5622,8 +5622,9 @@ body.is-mobile .goko-dock {
 
 /* The open field is the whole bar on a phone, until it is cleared: a query
    squeezed between five buttons at the touch size would have no room to be
-   read. Kept to the desktop's measure on a tablet, where the foot is wide. */
-body.is-mobile .goko-spacebar.is-searching {
+   read. Kept to the desktop's measure on a tablet, where the foot is wide:
+   `is-mobile` is true there too, so the tier is what this asks. */
+body.is-mobile .goko-view.is-tier-phone .goko-spacebar.is-searching {
   flex: 1 1 auto;
   max-width: calc(var(--goko-search-w) + 2 * var(--goko-bar-pad) + 2px);
 }
@@ -5644,9 +5645,9 @@ body.is-mobile .goko-view .goko-dock input.goko-space-search-input {
 }
 
 /* Clipped while it grows, so the buttons are revealed rather than squashed.
-   Only here: on a desktop the bar never folds, and the tips that hang above
-   its buttons would be cut off. */
-body.is-mobile .goko-spacebar {
+   Only where the bar folds: unfolded, and on a desktop, the tips that hang
+   above its buttons would be cut off. */
+body.is-mobile .goko-view.is-tier-phone .goko-spacebar {
   overflow: hidden;
 }
 
@@ -5683,8 +5684,9 @@ body.is-mobile .goko-view {
 
 /* At that size seven actions and a count do not fit across a phone. The count
    is the one that goes: the bar being up is itself the news that something is
-   selected, and the panel says how many. */
-body.is-mobile .goko-actionbar-head {
+   selected, and the panel says how many. A tablet has the width, so it keeps
+   the count, which is the point of a selection. */
+body.is-mobile .goko-view.is-tier-phone .goko-actionbar-head {
   display: none;
 }
 
