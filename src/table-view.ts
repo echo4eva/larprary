@@ -1,6 +1,5 @@
 import { Platform, setIcon } from "obsidian";
 import { DRAG_TYPE, NOTE_LINK_DRAG_TYPE } from "./core/drag";
-import { standsAside } from "./core/tier";
 import type { DensityStage } from "./core/density";
 import type { WallOrder } from "./core/order";
 import type { SidebarMode } from "./core/sidebar";
@@ -1470,7 +1469,8 @@ export class HubTableView {
     const w = this.scroller.clientWidth || this.root.clientWidth;
     // 52 is a row with the second line under its title, which a phone always
     // shows and a wider pane shows only while it is too narrow for columns.
-    return standsAside(paneTier(w), w, NARROW_ROW_PANE) ? 52 : 35;
+    const twoLines = paneTier(w) === "phone" || (w > 0 && w <= NARROW_ROW_PANE);
+    return twoLines ? 52 : 35;
   }
 
   private mountVirtualTable(
@@ -1743,8 +1743,10 @@ export class HubTableView {
     ): void => {
       const avail = Math.max(0, (this.root.clientWidth || this.scroller.clientWidth) - checkColWidth);
       // Too narrow for the columns at their own widths: let responsive CSS
-      // size them to 100% of the pane, with no horizontal scroll.
-      if (avail > 0 && standsAside(paneTier(avail), avail, NARROW_TABLE_PANE)) {
+      // size them to 100% of the pane, with no horizontal scroll. A phone
+      // does so even before its pane has been measured; a wider one only
+      // while it really is that narrow.
+      if (paneTier(avail) === "phone" || (avail > 0 && avail < NARROW_TABLE_PANE)) {
         table.setCssProps({ width: "100%" });
         if (this.scroller.scrollLeft !== 0) this.scroller.scrollLeft = 0;
         for (const c of cols) {
@@ -2436,7 +2438,7 @@ export class HubTableView {
 
     const applyNotesTableWidth = (fitToViewport = true, anchorCol?: NotesColId): void => {
       const avail = Math.max(0, (this.root.clientWidth || this.scroller.clientWidth) - checkColWidth);
-      if (avail > 0 && standsAside(paneTier(avail), avail, NARROW_TABLE_PANE)) {
+      if (paneTier(avail) === "phone" || (avail > 0 && avail < NARROW_TABLE_PANE)) {
         table.setCssProps({ width: "100%" });
         if (this.scroller.scrollLeft !== 0) this.scroller.scrollLeft = 0;
         for (const c of noteCols) {
