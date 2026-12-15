@@ -20,6 +20,8 @@ import { COVER_COUNT, collagePlan, heightRatioFor, spanFor, widthForDrag } from 
 import { DRAG_TYPE, dragPayload, dragSet } from "./core/drag";
 import { coverBand, coverDropTarget, offersCover } from "./core/cover-drop";
 import type { CoverDropTarget } from "./core/cover-drop";
+import type { Lift } from "./core/lift";
+import { LiftGesture, LiftGhost } from "./lift-gesture";
 import type { FolderTileModel, FolderWidth } from "./core/folders";
 import {
   computeLayout,
@@ -173,12 +175,6 @@ const MOUNT_ALL_BUDGET = 150;
 /** Movement past which a pointer gesture is a pan, not a click. */
 const CLICK_SLOP = 3;
 /**
- * How long a finger must rest on a card before it starts a selection.
- * Long enough not to fire on a slow flick, short enough that the gesture
- * feels answered rather than ignored.
- */
-const LONG_PRESS_MS = 450;
-/**
  * A finger wanders further than a mouse does, so a press survives more
  * travel than a click before it is reclassified as a pan.
  */
@@ -194,6 +190,20 @@ const TRACK_SLIDE_MS = 300;
 const HANDLE_PRESS_MS = 450;
 /** How long the wall stays dimmed around a folder that has just been made. */
 const SPOTLIGHT_MS = 1600;
+
+/**
+ * What a card carried by a finger would be let go into, on the wall itself.
+ *
+ * The rail is not here: it is a surface of its own, and answers for itself
+ * through onLiftOver and onLiftDrop.
+ */
+type WallDrop =
+  /** An island's cards, in the folder's pocket when one is named. */
+  | { kind: "island"; key: string; folder: string }
+  /** Another card's cover band, which takes the carried picture as a cover. */
+  | { kind: "cover"; id: string }
+  /** A folder's card, which takes the carried card into the folder. */
+  | { kind: "folder"; folder: string };
 
 interface TileElement {
   root: HTMLElement;
@@ -307,11 +317,14 @@ export class GridRenderer {
    */
   private touches = new Map<number, Point>();
   private touchPan: { x: number; y: number; camX: number; camY: number } | null = null;
+  private liftGesture: LiftGesture | null = null;
+  private liftGhost: LiftGhost | null = null;
+  /** What the carried card is over on the wall itself, for painting and drops. */
+  private liftDrop: WallDrop | null = null;
   private readonly nativeScroll: boolean;
   /** Sized to the scaled wall, so the browser has something to scroll over. */
   private scroller: HTMLElement | null = null;
   private onScroll: (() => void) | null = null;
-  private longPress = 0;
   /**
    * Touch has no modifier keys, so multi-select is a mode rather than a
    * chord: a long press turns it on and taps then add and remove, the way
@@ -389,6 +402,23 @@ export class GridRenderer {
    * going; anywhere else over a card the promise holds, and the frame is up.
    */
   onCoverAim: (aimed: boolean) => void = () => {};
+  /**
+   * A card carried by a finger is over the rail, or is not. Answers whether
+   * the rail has the point, and marks the row it would take: the rail is not
+   * the wall's to paint.
+   */
+  onLiftOver: (point: Point) => boolean = () => false;
+  /**
+   * The same reading at the moment the finger lets go. Answers whether a
+   * surface outside the wall took the drop, so the wall leaves it be.
+   */
+  onLiftDrop: (ids: string[], point: Point) => boolean = () => false;
+  /**
+   * A carried card let go over another card's cover band: the carried card's
+   * picture becomes that card's cover, which is the one cover gesture a
+   * finger has. `picture` is a vault path or a URL, as setCover takes it.
+   */
+  onLiftCoverDropped: (id: string, picture: string) => void = () => {};
   onFolderContextRequested: (name: string, x: number, y: number) => void = () => {};
   /** Right-click on the wall itself, with no card or folder under it. */
   onSpaceContextRequested: (x: number, y: number) => void = () => {};
@@ -461,6 +491,7 @@ export class GridRenderer {
     this.installIslandDrops();
     this.installHover();
     this.installTouch();
+    this.installLift();
   }
 
   get viewportEl(): HTMLElement {
@@ -1455,6 +1486,23 @@ export class GridRenderer {
    */
   private startDragScroll(): void {
     if (this.dragScrollFrame || this.nativeScroll) return;
+    this.startEdgeScroll();
+  }
+
+  /**
+   * The same edge scroll for a card carried by a finger.
+   *
+   * A lift sends no dragover, so nothing else would start it, and a phone's
+   * wall is a native scroller that the drag loop deliberately leaves alone:
+   * without this a card picked up at the foot of a long wall could not reach
+   * a rail row at the top of it.
+   */
+  private startLiftScroll(): void {
+    if (this.dragScrollFrame) return;
+    this.startEdgeScroll();
+  }
+
+  private startEdgeScroll(): void {
     const step = (): void => {
       this.dragScrollFrame = 0;
       if (performance.now() - this.dragSeenAt > 400) return;
@@ -1922,8 +1970,9 @@ export class GridRenderer {
         return;
       }
       // A second finger makes the gesture something other than a tap, so
-      // the click that eventually follows must not open anything.
-      this.clearLongPress();
+      // the click that eventually follows must not open anything, and a card
+      // held under the first one is put back down.
+      this.liftGesture?.abort();
       this.panMoved = true;
       this.touchPan = null;
     });
@@ -1940,7 +1989,7 @@ export class GridRenderer {
       if (Math.abs(dx) > TOUCH_SLOP || Math.abs(dy) > TOUCH_SLOP) {
         // Past the slop this is a pan, not a press held slightly unsteadily.
         this.panMoved = true;
-        this.clearLongPress();
+        this.liftGesture?.abort();
       }
       this.camera = {
         ...this.camera,
@@ -1956,7 +2005,6 @@ export class GridRenderer {
       if (this.viewport.hasPointerCapture(event.pointerId)) {
         this.viewport.releasePointerCapture(event.pointerId);
       }
-      this.clearLongPress();
 
       const live = [...this.touches.values()];
       if (live.length >= 2) return;
@@ -2050,29 +2098,209 @@ export class GridRenderer {
   }
 
   /**
-   * Starts the clock on a press, which opens the card's menu.
+   * A finger's reorder: hold a card to pick it up, move to carry it, let go
+   * over an island, a folder or another card's band to put it there.
    *
-   * Touch has no right button, so a press is the only thing a context menu
-   * can hang off. Selection mode is reached from inside that menu rather
-   * than from the press itself: one gesture cannot mean two things, and of
-   * the two the menu is the one worth reaching in a single motion.
+   * This is what the wall has instead of the browser's drag on a touch
+   * screen, since iPadOS starts no HTML5 drag from a touch or a Pencil. The
+   * gesture itself and the reasons behind its shape are in core/lift.ts; the
+   * mechanical half is lift-gesture.ts, and this is what a card does with it.
+   *
+   * The press is picked up here rather than on each card because a card is a
+   * pooled element used for card after card, and one gesture reading the
+   * element under the finger cannot be lost to recycling.
    */
-  private armLongPress(id: string, at: Point): void {
-    this.clearLongPress();
-    this.longPress = window.setTimeout(() => {
-      this.longPress = 0;
-      // Pressing outside the selection acts on that card alone, which is
-      // what the right-click on a desktop does and what a file manager does
-      // everywhere.
-      // Pressing outside the selection acts on that card alone, which is
-      // what the right-click on a desktop does and what a file manager does
-      // everywhere.
-      if (!this.selection.has(id)) this.selectOnly(id, new Set([id]));
-      // The press has been answered. Suppressing the click that follows the
-      // lift stops the card opening behind the menu that just appeared.
-      this.panMoved = true;
-      this.onContextRequested([...this.selection], at.x, at.y);
-    }, LONG_PRESS_MS);
+  private installLift(): void {
+    this.liftGhost = new LiftGhost(this.viewport.doc.body, (host, grabbed, ids) =>
+      this.paintGhostCards(host, grabbed, ids)
+    );
+    this.liftGesture = new LiftGesture(this.viewport, {
+      pick: (event) => {
+        // A second finger is a pinch: it is not picking anything up, and the
+        // one already down has just been put back.
+        if (this.touches.size > 1) return null;
+        const target = event.target;
+        const root = target instanceof HTMLElement ? target.closest<HTMLElement>(".goko-tile") : null;
+        // A folder's card is a place rather than a clipping: its own hold
+        // shows its resize handles, and it is moved from its row in the rail.
+        if (!root || root.hasClass("goko-folder-tile")) return null;
+        const id = root.dataset.tileId ?? "";
+        if (!id) return null;
+        return { grabbed: id, ids: dragSet(id, this.selectedIds()) };
+      },
+      lift: (lift) => this.pickUpLift(lift),
+      drag: (lift) => this.startLiftDrag(lift),
+      move: (lift) => this.carryLift(lift),
+      drop: (lift) => this.dropLift(lift),
+      menu: (lift) => this.openLiftMenu(lift),
+      end: () => this.endLift(),
+    });
+  }
+
+  /**
+   * Picked up, still under the finger. The card has come off the wall and
+   * says so, but it is not faded yet: that wait is a hold that may still turn
+   * into the card's own menu, and a card faded behind its own menu reads as
+   * one that went away. Fading starts when it actually travels.
+   */
+  private pickUpLift(lift: Lift): void {
+    this.dragging = new Set(lift.ids);
+    this.mounted.get(lift.grabbed)?.root.addClass("is-lifted");
+    // The press has been answered, so the click that follows the finger
+    // coming off must not also open the card behind wherever it lands.
+    this.panMoved = true;
+  }
+
+  private startLiftDrag(lift: Lift): void {
+    this.viewport.addClass("is-dropping");
+    for (const [id, element] of this.mounted) this.paintDragState(element, id);
+    this.onDragLifted?.(true);
+    this.liftGhost?.show(lift.grabbed, lift.ids, lift.at);
+  }
+
+  private carryLift(lift: Lift): void {
+    this.liftGhost?.move(lift.at);
+    // The edge scroll a drag gets from its own dragover: a lift sends none,
+    // and a card picked up at the foot of a long wall has to be able to
+    // travel to a rail row at the top of it.
+    this.dragPointerY = lift.at.y;
+    this.dragSeenAt = performance.now();
+    this.startLiftScroll();
+    if (this.onLiftOver(lift.at)) {
+      // The rail is over the wall here, and nothing on the wall is under the
+      // finger: it is the row that should light, not an island behind it.
+      this.paintWallDrop(null);
+      return;
+    }
+    this.paintWallDrop(this.wallDropAt(lift));
+  }
+
+  private dropLift(lift: Lift): void {
+    if (this.onLiftDrop(lift.ids, lift.at)) return;
+    const target = this.wallDropAt(lift);
+    if (!target) return;
+    if (target.kind === "island") {
+      this.onIslandDropped?.(lift.ids, target.key, target.folder);
+      return;
+    }
+    if (target.kind === "folder") {
+      this.onDropIntoFolder?.(lift.ids, target.folder);
+      return;
+    }
+    const picture = this.pictureOf(lift.grabbed);
+    if (picture) this.onLiftCoverDropped(target.id, picture);
+  }
+
+  /**
+   * A hold that never travelled is the card's menu, which is what the press
+   * has always meant here. Touch has no right button, so a press is the only
+   * thing a context menu can hang off, and selection mode is reached from
+   * inside that menu rather than from the press itself: one gesture cannot
+   * mean two things, and of the two the menu is the one worth reaching in a
+   * single motion.
+   *
+   * Asked for on release rather than at the hold, because until the finger
+   * goes somewhere the same press could still be a drag. A hand that stays
+   * still asks for the menu; a hand that moves picks the card up.
+   */
+  private openLiftMenu(lift: Lift): void {
+    // Pressing outside the selection acts on that card alone, which is what
+    // the right-click on a desktop does and what a file manager does
+    // everywhere.
+    if (!this.selection.has(lift.grabbed)) {
+      this.selectOnly(lift.grabbed, new Set([lift.grabbed]));
+    }
+    this.onContextRequested([...this.selection], lift.origin.x, lift.origin.y);
+  }
+
+  private endLift(): void {
+    this.liftGhost?.hide();
+    this.paintWallDrop(null);
+    for (const element of this.mounted.values()) element.root.removeClass("is-lifted");
+    this.endDrag();
+  }
+
+  /**
+   * What the carried card would be let go into, read from the point under it.
+   *
+   * A card under the finger is either a folder, which takes it, or another
+   * card's foot, which takes its picture as a cover. Anywhere else on a card
+   * is wall like the rest of the wall, and the island it sits in answers.
+   */
+  private wallDropAt(lift: Lift): WallDrop | null {
+    const under = this.cardUnder(lift.at);
+    if (under?.folder) return { kind: "folder", folder: under.folder };
+    if (under && !lift.ids.includes(under.id) && this.liftCarriesPicture(lift)) {
+      // A phone offers no band at all, for the reason cover-drop.ts gives: a
+      // phone's cards are too small to aim one at, and the card's menu sets a
+      // cover there.
+      if (!Platform.isPhone) {
+        const card = this.coverFrameOf(under.root).getBoundingClientRect();
+        if (coverDropTarget(card, lift.at) === "cover") return { kind: "cover", id: under.id };
+      }
+    }
+    if (!this.islands) return null;
+    const point = this.toContentPoint(lift.at.x, lift.at.y);
+    const over = hitToOver(islandAt(this.islandHeaders, point.y, ISLAND_DROP_SLACK));
+    return over ? { kind: "island", key: over.key, folder: over.pocket ?? "" } : null;
+  }
+
+  /** Whether the card at the front of the lift has a picture to give away. */
+  private liftCarriesPicture(lift: Lift): boolean {
+    const model = this.byId.get(lift.grabbed);
+    return model !== undefined && model.kind !== "note" && model.filePath !== "";
+  }
+
+  /** The picture a card shows, as a vault path or a URL: what a cover is set to. */
+  private pictureOf(id: string): string {
+    return this.byId.get(id)?.filePath ?? "";
+  }
+
+  /**
+   * The card or folder under a point, or null over empty wall.
+   *
+   * Asked of the document rather than worked out from the layout: in island
+   * mode the cards are laid out per island, and a pointer on a card is a
+   * question the browser has already answered exactly. The carried card's
+   * ghost is not in the way of this, being transparent to pointers.
+   */
+  private cardUnder(point: Point): { root: HTMLElement; id: string; folder: string | null } | null {
+    const el = this.viewport.doc.elementFromPoint(point.x, point.y);
+    const root = el instanceof HTMLElement ? el.closest<HTMLElement>(".goko-tile") : null;
+    if (!root || !this.viewport.contains(root)) return null;
+    const folder = this.folderById.get(root.dataset.folderId ?? "");
+    if (folder) return { root, id: folder.id, folder: folder.folder.name };
+    const id = root.dataset.tileId ?? "";
+    return id ? { root, id, folder: null } : null;
+  }
+
+  /**
+   * Paints the wall for what the carried card is over, and only the parts of
+   * it that changed: the island band, a card's cover band and a folder's
+   * frame are each drawn once per target rather than once per movement.
+   */
+  private paintWallDrop(next: WallDrop | null): void {
+    const before = this.liftDrop;
+    const wasIsland = before?.kind === "island" ? `${before.key}\u0000${before.folder}` : "";
+    const isIsland = next?.kind === "island" ? `${next.key}\u0000${next.folder}` : "";
+    if (wasIsland !== isIsland) {
+      this.dragOver =
+        next?.kind === "island" ? { key: next.key, pocket: next.folder || null } : null;
+      this.paintDragOver();
+    }
+
+    const wasCover = before?.kind === "cover" ? this.mounted.get(before.id)?.root ?? null : null;
+    const cover = next?.kind === "cover" ? this.mounted.get(next.id)?.root ?? null : null;
+    if (cover !== wasCover) this.offerCover(cover, cover !== null);
+
+    const wasFolder = before?.kind === "folder" ? before.folder : "";
+    const folder = next?.kind === "folder" ? next.folder : "";
+    if (wasFolder !== folder) {
+      for (const [id, root] of this.mountedFolders) {
+        root.toggleClass("is-drop-into", this.folderById.get(id)?.folder.name === folder);
+      }
+    }
+    this.liftDrop = next;
   }
 
   /**
@@ -2082,11 +2310,6 @@ export class GridRenderer {
   beginTouchSelection(id: string): void {
     this.touchSelecting = true;
     this.selectOnly(id, new Set([id]));
-  }
-
-  private clearLongPress(): void {
-    if (this.longPress) window.clearTimeout(this.longPress);
-    this.longPress = 0;
   }
 
   /**
@@ -2390,14 +2613,6 @@ export class GridRenderer {
       this.onDragStarted?.(ids);
     });
 
-    // Every way out of a press — a second finger, movement past the slop,
-    // the lift — is on the viewport, which sees the whole gesture.
-    root.addEventListener("pointerdown", (event: PointerEvent) => {
-      if (event.pointerType !== "touch") return;
-      const id = root.dataset.tileId ?? "";
-      if (id) this.armLongPress(id, { x: event.clientX, y: event.clientY });
-    });
-
     // A picture from outside over a card: the band across its foot takes it
     // as that card's cover, and the rest of the card is wall like any other,
     // where a drop is a new clipping. On a phone there is no band, and the
@@ -2527,9 +2742,21 @@ export class GridRenderer {
    */
   private setDragImage(event: DragEvent, grabbed: string, ids: readonly string[]): void {
     const ghost = this.viewport.doc.body.createDiv({ cls: "goko-drag-ghost" });
+    this.paintGhostCards(ghost, grabbed, ids);
+    // Measured rather than assumed: the box is CSS's business, and a constant
+    // repeated here would be one to keep in step with it.
+    event.dataTransfer?.setDragImage(ghost, ghost.offsetWidth / 2, ghost.offsetHeight / 2);
+    window.requestAnimationFrame(() => ghost.remove());
+  }
 
-    // The card actually grabbed goes in front; the others fan out behind it,
-    // which is what a handful of pictures looks like when you pick them up.
+  /**
+   * The cards a carried handful looks like: the one actually grabbed in
+   * front, the others fanned out behind it, and a count for the rest.
+   *
+   * Shared by the browser's drag image and by the ghost a finger carries, so
+   * that picking cards up looks the same whichever way they are being moved.
+   */
+  private paintGhostCards(ghost: HTMLElement, grabbed: string, ids: readonly string[]): void {
     // Three at most: past that the fan is a smear, and the count says the rest.
     const order = [grabbed, ...ids.filter((id) => id !== grabbed)].slice(0, DRAG_GHOST_FAN);
     // A card of words has no picture to shrink, and a blank rectangle under
@@ -2560,11 +2787,6 @@ export class GridRenderer {
 
     // Says how many are travelling, which three thumbnails cannot.
     if (ids.length > 1) ghost.createSpan({ cls: "goko-drag-ghost-count", text: String(ids.length) });
-
-    // Measured rather than assumed: the box is CSS's business, and a constant
-    // repeated here would be one to keep in step with it.
-    event.dataTransfer?.setDragImage(ghost, ghost.offsetWidth / 2, ghost.offsetHeight / 2);
-    window.requestAnimationFrame(() => ghost.remove());
   }
 
   /** Dims a card while it is the one being carried. */
@@ -2578,6 +2800,11 @@ export class GridRenderer {
     tile.root.setCssStyles({ display: "none" });
     tile.root.removeClass("is-gliding");
     tile.root.removeClass("is-entering");
+    // A card put back into the pool mid-lift keeps nothing of it: the wall
+    // can repaint under a carried card, and the next card to use this
+    // element is not the one that was picked up.
+    tile.root.removeClass("is-lifted");
+    tile.root.removeClass("is-dragging");
     tile.root.empty();
     tile.id = "";
     tile.signature = "";
@@ -3200,6 +3427,9 @@ export class GridRenderer {
     root.style.width = `${position.w}px`;
     root.style.height = `${position.h}px`;
     root.dataset.width = String(model.folder.width);
+    // Read back when a carried card is let go over this card: the root is
+    // reused for whichever folder it is painting.
+    root.dataset.folderId = model.id;
 
     // Pictures lead, and cards of words fill what is left.
     //

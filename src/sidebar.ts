@@ -12,6 +12,9 @@ import {
   railDrop,
   sidebarModeVisible,
 } from "./core/sidebar";
+import { liftTargetAt } from "./core/lift";
+import type { LiftPoint, LiftTarget } from "./core/lift";
+import { LiftGesture, LiftGhost, paintLiftPill, swallowLiftClicks } from "./lift-gesture";
 import { standsAside } from "./core/tier";
 import { paneTier } from "./tier";
 import { HOME_TINT, gridColorVar, gridTint } from "./core/spaces";
@@ -123,6 +126,22 @@ export class Sidebar {
   private renaming: { grid: string; folder: string | null; value: string; commit: (name: string) => Promise<boolean> } | null = null;
   /** The name typed into the New grid row, while it is a field. */
   private creating: { value: string } | null = null;
+  /**
+   * The rows that can be picked up and moved, by their element. Kept here
+   * because the rail is rebuilt on every wall refresh: the gesture reads the
+   * element under the finger, and this is what turns one back into an item.
+   */
+  private movableRows = new Map<HTMLElement, RailItem>();
+  private liftGesture: LiftGesture | null = null;
+  private liftGhost: LiftGhost | null = null;
+  /** The row a finger has picked up, and where its drop would land. */
+  private liftRow: { row: HTMLElement; item: RailItem } | null = null;
+  private liftMarkRow: HTMLElement | null = null;
+  private pendingRail: RailDrop | null = null;
+  /** The row a carried card from the wall is over, if one is. */
+  private targetMarkRow: HTMLElement | null = null;
+  /** Eats the click a lifted row's finger leaves behind (see lift-gesture.ts). */
+  private armClickSwallow: () => void = () => {};
 
   constructor(
     private container: HTMLElement,
@@ -152,6 +171,7 @@ export class Sidebar {
     this.handle.setAttribute("aria-hidden", "true");
     this.installResize();
     this.installDrawerSwipe();
+    this.installLift();
     this.apply();
   }
 
@@ -171,6 +191,9 @@ export class Sidebar {
   }
 
   closeDrawer(): void {
+    // A row carried by a finger goes back where it came from: the list it
+    // was being carried across is closing.
+    this.liftGesture?.abort();
     if (!this.drawerOpen) return;
     this.drawerOpen = false;
     this.apply();
@@ -197,6 +220,8 @@ export class Sidebar {
       "touchend",
       (e: TouchEvent) => {
         if (!this.drawerMode || !this.drawerOpen || e.changedTouches.length !== 1) return;
+        // A row carried to the left is a reorder, not a swipe to dismiss.
+        if (this.liftRow) return;
         const dx = e.changedTouches[0].clientX - startX;
         const dy = Math.abs(e.changedTouches[0].clientY - startY);
         if (dx < -54 && Math.abs(dx) > dy * 1.3) {
@@ -393,6 +418,9 @@ export class Sidebar {
     const model = this.model;
     if (!model) return;
     this.list.empty();
+    // A row that is gone is gone: a lift in flight holds its own element, and
+    // the map is about the rows that exist now.
+    this.movableRows.clear();
 
     // The two rows that are not boards: everything there is, and what has
     // not been filed yet. Above the rule, because neither can be renamed,
@@ -790,6 +818,7 @@ export class Sidebar {
   private makeMovable(row: HTMLElement, item: RailItem): void {
     // Not while its name is being typed over; see nameField.
     row.draggable = !row.querySelector(".goko-sidebar-rename");
+    this.movableRows.set(row, item);
     const unmark = (): void => {
       row.removeClass("is-drop-before");
       row.removeClass("is-drop-after");
@@ -836,6 +865,179 @@ export class Sidebar {
       this.moving = null;
       this.handlers.onRailDrop(drop);
     });
+  }
+
+  /**
+   * The rail's own lift: a row held, picked up and put down somewhere else in
+   * the list, which is the only way to reorder one on a touch screen.
+   *
+   * One gesture on the list rather than one per row, because the rail is
+   * rebuilt on every wall refresh and a listener per row would be thrown away
+   * with it. What was pressed is read from the element under the finger.
+   *
+   * A rail row's hold means nothing else here, so the row is picked up the
+   * moment the hold lands and carries a pill under the finger from then on.
+   */
+  private installLift(): void {
+    this.liftGhost = new LiftGhost(this.root.doc.body, (host, grabbed, ids) =>
+      paintLiftPill(host, "grip-vertical", grabbed, ids.length)
+    );
+    this.armClickSwallow = swallowLiftClicks(this.list);
+    this.liftGesture = new LiftGesture(this.list, {
+      pick: (event) => {
+        const target = event.target;
+        const row = target instanceof HTMLElement ? target.closest<HTMLElement>(".goko-sidebar-row") : null;
+        if (!row) return null;
+        // Not the row's own controls, and not a name being typed over.
+        if (target instanceof HTMLElement && target.closest(".goko-sidebar-more, .goko-sidebar-rename")) {
+          return null;
+        }
+        const item = this.movableRows.get(row);
+        if (!item) return null;
+        this.liftRow = { row, item };
+        return { grabbed: this.labelOf(row), ids: [this.labelOf(row)] };
+      },
+      lift: (lift) => {
+        if (!this.liftRow) return;
+        // The same state a dragged row keeps, so the row that is being moved
+        // is the row that looks like it is being moved.
+        this.moving = this.liftRow.item;
+        this.liftRow.row.addClass("is-moving");
+        this.liftGhost?.show(lift.grabbed, lift.ids, lift.at);
+      },
+      drag: (lift) => this.liftGhost?.move(lift.at),
+      move: (lift) => {
+        this.liftGhost?.move(lift.at);
+        this.paintRowLift(lift.at);
+      },
+      drop: () => {
+        const drop = this.pendingRail;
+        this.pendingRail = null;
+        if (drop) this.handlers.onRailDrop(drop);
+      },
+      // A row's hold has no other meaning, so there is nothing owed here.
+      menu: () => {},
+      end: (lift) => {
+        // The finger coming off must not also pick the row it is over.
+        if (lift.phase !== "pressing") this.armClickSwallow();
+        this.endRowLift();
+      },
+    });
+  }
+
+  /** The words on a row, for the pill a carried row shows under the finger. */
+  private labelOf(row: HTMLElement): string {
+    return row.querySelector(".goko-sidebar-name")?.textContent ?? "";
+  }
+
+  /**
+   * What letting go here would do with the row in the air, and the row it
+   * would do it to, marked the way a dropped row marks it.
+   */
+  private paintRowLift(point: LiftPoint): void {
+    const moving = this.moving;
+    const under = moving ? this.movableRowAt(point) : null;
+    let drop: RailDrop | null = null;
+    if (under && moving) {
+      const rect = under.getBoundingClientRect();
+      const item = this.movableRows.get(under);
+      if (item) {
+        const zone = dropZone(point.y - rect.top, rect.height, offersInto(moving, item));
+        drop = railDrop(moving, item, zone);
+      }
+    }
+    this.markLiftRow(drop ? under : null, drop);
+    this.pendingRail = drop;
+  }
+
+  private markLiftRow(row: HTMLElement | null, drop: RailDrop | null): void {
+    if (this.liftMarkRow && this.liftMarkRow !== row) {
+      this.liftMarkRow.removeClass("is-drop-before");
+      this.liftMarkRow.removeClass("is-drop-after");
+      this.liftMarkRow.removeClass("is-drop-into");
+    }
+    this.liftMarkRow = row;
+    if (!row || !drop) return;
+    const into = (drop.kind === "demote" && drop.beside === null) || drop.kind === "folder-move";
+    const after = !into && "after" in drop && drop.after;
+    row.toggleClass("is-drop-into", into);
+    row.toggleClass("is-drop-before", !into && !after);
+    row.toggleClass("is-drop-after", after);
+  }
+
+  private endRowLift(): void {
+    this.liftRow?.row.removeClass("is-moving");
+    this.liftRow = null;
+    this.liftGhost?.hide();
+    this.markLiftRow(null, null);
+    this.pendingRail = null;
+    this.moving = null;
+    this.markTargetRow(null);
+  }
+
+  /**
+   * The row a carried card off the wall is over, marked as somewhere it
+   * would be filed. Answers whether the rail has the point at all: off the
+   * rail, what the finger is over is the wall behind it.
+   */
+  markLiftTarget(point: LiftPoint): boolean {
+    const row = this.dropRowAt(point);
+    this.markTargetRow(row);
+    return row !== null;
+  }
+
+  /** What a carried card let go here would be filed into, if anything. */
+  dropTargetAt(point: LiftPoint): { grid: string; folder: string } | null {
+    const row = this.dropRowAt(point);
+    const grid = row?.dataset.grid;
+    if (!grid) return null;
+    return { grid, folder: row.dataset.folder ?? "" };
+  }
+
+  private markTargetRow(row: HTMLElement | null): void {
+    if (this.targetMarkRow && this.targetMarkRow !== row) this.targetMarkRow.removeClass("is-target");
+    this.targetMarkRow = row;
+    row?.addClass("is-target");
+  }
+
+  /**
+   * Rows that take a clipping: a grid or one of its folders.
+   *
+   * "All clippings" is marked droppable too, but it is a way of looking at
+   * the library rather than a place in it, and filing a card there means
+   * nothing: a desktop drag over it leaves the card where it is, and so does
+   * this.
+   */
+  private dropRows(): HTMLElement[] {
+    const rows = Array.from(this.list.querySelectorAll<HTMLElement>(".goko-sidebar-row.is-droppable"));
+    return rows.filter((row) => (row.dataset.grid ?? "") !== "");
+  }
+
+  private movableRowAt(point: LiftPoint): HTMLElement | null {
+    const rows: HTMLElement[] = [];
+    for (const row of this.movableRows.keys()) if (row.isConnected) rows.push(row);
+    return this.rowAt(point, rows);
+  }
+
+  private dropRowAt(point: LiftPoint): HTMLElement | null {
+    return this.rowAt(point, this.dropRows());
+  }
+
+  /**
+   * Which of some rows a point is over.
+   *
+   * Measured from the rows themselves rather than counted from the model:
+   * the rail has captions, a rule and an add-row in it, and a list whose
+   * arithmetic disagreed with its own layout by one row would file a card
+   * into its neighbour.
+   */
+  private rowAt(point: LiftPoint, rows: HTMLElement[]): HTMLElement | null {
+    const targets: LiftTarget[] = rows.map((row, index) => {
+      const rect = row.getBoundingClientRect();
+      return { key: String(index), left: rect.left, top: rect.top, width: rect.width, height: rect.height };
+    });
+    const key = liftTargetAt(targets, point);
+    return key === null ? null : rows[Number(key)] ?? null;
   }
 
   /**
@@ -909,6 +1111,10 @@ export class Sidebar {
    */
   setDropHint(lifted: boolean): void {
     this.root.toggleClass("is-dropping", lifted);
+    // The hint going down is the card having been let go, wherever it was
+    // let go: a row left lit under a gesture that ended elsewhere would go on
+    // promising a drop nothing is going to deliver.
+    if (!lifted) this.markTargetRow(null);
   }
 
   /** The right edge, dragged to set the width or snap into/out of icons-only mode. */

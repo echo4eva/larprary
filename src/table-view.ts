@@ -1,5 +1,7 @@
 import { Platform, setIcon } from "obsidian";
 import { DRAG_TYPE, NOTE_LINK_DRAG_TYPE } from "./core/drag";
+import type { LiftPoint } from "./core/lift";
+import { LiftGesture, LiftGhost, paintLiftPill, swallowLiftClicks } from "./lift-gesture";
 import type { DensityStage } from "./core/density";
 import type { WallOrder } from "./core/order";
 import type { SidebarMode } from "./core/sidebar";
@@ -107,6 +109,10 @@ export interface TableViewHandlers {
   onWallClearSelection?: () => void;
   getWallSelectedIds?: () => string[];
   onDragLifted?: (lifted: boolean) => void;
+  /** A row carried by a finger is over the rail, or is not. */
+  onLiftOver?: (point: LiftPoint) => boolean;
+  /** The same reading at the release: answers whether the rail took the drop. */
+  onLiftDrop?: (ids: string[], point: LiftPoint) => boolean;
 }
 
 /**
@@ -138,6 +144,15 @@ export class HubTableView {
   private selectedNoteUrls: Set<string> = new Set();
   private notesSelectionMode = false;
   private lastNoteAnchorUrl: string | null = null;
+  /**
+   * A row picked up by a finger. The table's own way of moving one on a touch
+   * screen, since iPadOS starts no HTML5 drag from one: hold a row, carry it
+   * to a row in the rail, let go.
+   */
+  private liftGesture: LiftGesture | null = null;
+  private liftGhost: LiftGhost | null = null;
+  /** Eats the click a lifted row's finger leaves behind (see lift-gesture.ts). */
+  private armClickSwallow: () => void = () => {};
   private visibleNoteUrls: string[] = [];
   private visibleNoteByUrl = new Map<string, NoteLinkEntry>();
   private notesSortCol: "recent" | "refs" | "title" | "source" | "note" = "recent";
@@ -259,6 +274,8 @@ export class HubTableView {
       { passive: true }
     );
 
+    this.installLift();
+
     // Keep the parent view's --hub-nav-h in sync with the top nav bar height
     // so the Wall viewport always starts cleanly below it without overlap,
     // and expand the virtualized table slice if the scroller grows taller.
@@ -288,7 +305,72 @@ export class HubTableView {
     syncNavHeight();
   }
 
+  /**
+   * A row picked up by a finger and carried to the rail.
+   *
+   * One gesture on the scroller rather than one per row: the body is a
+   * virtual list that replaces its rows as it scrolls, and a listener per
+   * row would be discarded with the row. What was pressed is read from the
+   * element under the finger, which is the row that is there now.
+   *
+   * The rail is the only place a row can be put: a table's order is its sort
+   * order, and moving a row somewhere is filing it, exactly as it is on a
+   * desktop. The rail answers for the target through the view.
+   */
+  private installLift(): void {
+    if (!this.handlers.onLiftDrop) return;
+    this.liftGhost = new LiftGhost(this.root.doc.body, (host, grabbed, ids) =>
+      paintLiftPill(host, ids.length > 1 ? "layers" : "list", grabbed, ids.length)
+    );
+    this.armClickSwallow = swallowLiftClicks(this.scroller);
+    this.liftGesture = new LiftGesture(this.scroller, {
+      pick: (event) => {
+        const target = event.target;
+        const tr = target instanceof HTMLElement ? target.closest<HTMLElement>("tr.hub-row") : null;
+        const id = tr?.dataset.clipId ?? "";
+        // A note-link row carries a URL rather than a clipping and keeps the
+        // desktop's own drag: its drop is a different one.
+        if (!id) return null;
+        const ids =
+          this.selectedIds.has(id) && this.selectedIds.size > 1 ? [...this.selectedIds] : [id];
+        return { grabbed: tr?.querySelector(".hub-title-text")?.textContent ?? "", ids };
+      },
+      lift: (lift) => {
+        for (const tr of this.paintedRows()) {
+          tr.toggleClass("is-dragging", lift.ids.includes(tr.dataset.clipId ?? ""));
+        }
+        this.liftGhost?.show(lift.grabbed, lift.ids, lift.at);
+      },
+      drag: (lift) => {
+        this.liftGhost?.move(lift.at);
+        this.handlers.onDragLifted?.(true);
+      },
+      move: (lift) => {
+        this.liftGhost?.move(lift.at);
+        this.handlers.onLiftOver?.(lift.at);
+      },
+      drop: (lift) => {
+        this.handlers.onLiftDrop?.(lift.ids, lift.at);
+      },
+      // A row's hold has no other meaning here, so there is nothing owed.
+      menu: () => {},
+      end: (lift) => {
+        // The finger coming off must not also toggle the row it is over.
+        if (lift.phase !== "pressing") this.armClickSwallow();
+        for (const tr of this.paintedRows()) tr.removeClass("is-dragging");
+        this.liftGhost?.hide();
+        this.handlers.onDragLifted?.(false);
+      },
+    });
+  }
+
+  /** The rows in the body right now, which is what a carried row can be one of. */
+  private paintedRows(): HTMLElement[] {
+    return Array.from(this.scroller.querySelectorAll<HTMLElement>("tr.hub-row"));
+  }
+
   destroy(): void {
+    this.liftGesture?.abort();
     if (this.virtualFrame) {
       window.cancelAnimationFrame(this.virtualFrame);
       this.virtualFrame = 0;
@@ -1918,6 +2000,11 @@ export class HubTableView {
     const tr = tbody.createEl("tr", { cls: "hub-row" });
     const isSelected = this.selectedIds.has(row.id);
     if (isSelected) tr.addClass("is-selected");
+
+    // Read back by the lift, which finds the row under the finger rather than
+    // being attached to one: the table's rows are painted into a virtual list
+    // and are replaced as it scrolls.
+    tr.dataset.clipId = row.id;
 
     // Drag single or multi-selected rows straight onto any category/nested category in the left sidebar (desktop only)
     tr.draggable = !Platform.isMobile;
