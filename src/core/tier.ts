@@ -2,16 +2,18 @@
  * Which shape of layout a pane is getting: a phone's, a tablet's or a
  * desktop's.
  *
- * Obsidian answers two questions about the platform and neither of them is
- * this one. `isMobile` is true on a phone and on an iPad alike, and `isPhone`
- * is false on both an iPad and a Mac, so a 12.9" iPad and a 390px iPhone
- * looked identical to every layout in the plugin: both got a drawer rail and
- * a bottom sheet, because that is what mobile used to mean.
+ * Obsidian does say which device it is on: `isMobile`, `isPhone`, `isTablet`.
+ * None of them answers this question, because all three describe the device
+ * and what decides here is the pane. `isMobile` is true on a phone and on an
+ * iPad alike, and `isPhone` is false on both an iPad and a Mac, so a 12.9"
+ * iPad and a 390px iPhone looked identical to every layout in the plugin:
+ * both got a drawer rail and a bottom sheet, because that is what mobile used
+ * to mean. `isTablet` would call an iPad in a split view a tablet while the
+ * pane in it is 390 wide, which is the drawer's shape and not the rail's.
  *
- * A tablet is not a smaller desktop and not a larger phone. It is a pane with
- * a desktop's width and a finger's input, so the answer depends on the width
- * as well: an iPad in a split view is as narrow as a phone and wants the
- * phone's drawer, and the same iPad full screen wants the rail.
+ * So the device says only whether a finger is doing the pointing; the width
+ * says how much room there is for the rail and the panel, and that is the
+ * half an iPad actually varies in.
  *
  * Pure, and the only thing that decides. The widgets ask this and never
  * `Platform` for a layout question.

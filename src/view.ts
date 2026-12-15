@@ -682,13 +682,15 @@ export class GokoView extends ItemView {
       );
       if (ids.length === 0) this.releaseRefresh();
       // The wall's own controls give up the bottom to the selection bar,
-      // there being room for only one of them across a phone.
+      // there being room for only one of them across a phone. Both are told
+      // either way rather than only on a phone: a pane that widens
+      // mid-selection has the room back, and nothing else would say so.
       const phone = this.currentTier() === "phone";
-      if (phone) this.spaceBar?.setHidden(ids.length > 0);
-      else this.spaceBar?.fitDock();
+      this.spaceBar?.setHidden(phone && ids.length > 0);
       // And the selection bar gives the bottom up to the panel when there is
       // one card, which says everything the bar does and more.
-      if (phone) this.actionBar?.setSuppressed(ids.length === 1);
+      this.actionBar?.setSuppressed(phone && ids.length === 1);
+      if (!phone) this.spaceBar?.fitDock();
     };
 
     this.menu = new ContextMenu(this.contentEl);
@@ -4070,17 +4072,15 @@ export class GokoView extends ItemView {
   }
 
   /**
-   * Writes the tier onto the view, for the stylesheet.
+   * Marks the view as the phone's shape or not, for the stylesheet.
    *
    * The phone's type scale and its 44pt controls are set on `body.is-mobile`,
-   * which Obsidian also sets on an iPad and which no selector can narrow; the
-   * few rules that were a phone's alone read this instead.
+   * which Obsidian also sets on an iPad and which no selector can narrow. The
+   * three rules below that were a phone's alone read this instead; the rest
+   * of that block is the touch scale a tablet wants as well.
    */
   private applyTier(paneWidth: number): void {
-    const tier = paneTier(paneWidth);
-    this.contentEl.toggleClass("is-tier-phone", tier === "phone");
-    this.contentEl.toggleClass("is-tier-tablet", tier === "tablet");
-    this.contentEl.toggleClass("is-tier-desktop", tier === "desktop");
+    this.contentEl.toggleClass("is-tier-phone", paneTier(paneWidth) === "phone");
   }
 
   /**

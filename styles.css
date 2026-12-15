@@ -5645,9 +5645,9 @@ body.is-mobile .goko-view .goko-dock input.goko-space-search-input {
 }
 
 /* Clipped while it grows, so the buttons are revealed rather than squashed.
-   Only here: on a desktop the bar never folds, and the tips that hang above
-   its buttons would be cut off. */
-body.is-mobile .goko-spacebar {
+   Only where the bar folds: unfolded, and on a desktop, the tips that hang
+   above its buttons would be cut off. */
+body.is-mobile .goko-view.is-tier-phone .goko-spacebar {
   overflow: hidden;
 }
 
