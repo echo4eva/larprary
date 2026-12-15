@@ -2977,8 +2977,8 @@ body.goko-resizing {
 /* A phone and a tablet have no hover, so a tip hanging above a button is a
    label nobody can read, and the bar was a row of icons with no words on it.
    The words go in the buttons instead. Nine labelled buttons do not fit a
-   phone, so the bar scrolls along rather than shrinking them below a size a
-   thumb can aim at; a tablet's pane is wide enough to hold them all. */
+   phone, and a tablet's widest pane can just about miss too, so the bar
+   scrolls along rather than shrinking them below a size a thumb can aim at. */
 body.is-mobile .goko-detail-actions {
   max-width: calc(100% - 20px);
   overflow-x: auto;
