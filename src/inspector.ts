@@ -673,13 +673,17 @@ export class Inspector {
     };
 
     if (models.length === 1 && models[0].record.source && this.handlers.onOpenBrowser) {
+      // A finger cannot hold the modifier this used to need, so on a phone or
+      // a tablet the browser button is the browser, and says so. The Reader
+      // button above it is the way into Obsidian from the same panel.
+      const touch = paneTier(this.container.getBoundingClientRect().width) !== "desktop";
       button(
         "external-link",
-        "Open in Obsidian browser (⌘/Alt+click for default browser)",
+        touch ? "Open in browser" : "Open in Obsidian browser (⌘/Alt+click for default browser)",
         (event) =>
           this.handlers.onOpenBrowser?.(
             ids[0],
-            event.metaKey || event.ctrlKey || event.altKey
+            touch || event.metaKey || event.ctrlKey || event.altKey
           )
       );
     }
