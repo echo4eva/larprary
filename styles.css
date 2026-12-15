@@ -647,6 +647,70 @@ body.goko-resizing {
   box-shadow: none;
 }
 
+/* A card a finger has picked up but not yet moved: off the wall, and saying
+   so the way a hovered card does, only more so. It is not faded yet — that
+   wait is a hold that may still turn into the card's menu, and a card faded
+   behind its own menu reads as one that went away. */
+.goko-tile.is-lifted .goko-frame {
+  transform: scale(1.04);
+  box-shadow: var(--goko-tile-lift-strong);
+}
+
+/* What a finger is carrying, following it.
+   The browser draws its own image for a drag and puts it wherever it likes;
+   this one has to be ours, because it is the only thing on screen saying
+   what is in the air. Kept small and above the fingertip, which covers about
+   9mm of glass: the island or row being aimed at has to stay readable under
+   it. Transparent to pointers, so the card under it is still the card under
+   it when the finger lets go. */
+.goko-lift-ghost {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 70;
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+}
+
+/* The rail's and the table's contribution: one line naming what is in the
+   air, which for a row is all there is to say. */
+.goko-lift-pill {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 240px;
+  padding: 7px 11px;
+  border-radius: 9px;
+  background: var(--background-primary);
+  color: var(--text-normal);
+  font-size: 13px;
+  box-shadow:
+    0 6px 18px rgba(0, 0, 0, 0.3),
+    inset 0 0 0 1.5px var(--background-modifier-border);
+}
+
+.goko-lift-pill-icon {
+  display: inline-flex;
+  color: var(--text-muted);
+}
+
+.goko-lift-pill-icon .svg-icon {
+  width: 14px;
+  height: 14px;
+}
+
+.goko-lift-pill-text {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.goko-lift-pill-count {
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
 /* Every row that can take the card says so while one is in flight, rather
    than each waiting to be found under the pointer. Faint and dashed: an
    invitation, not a target yet. The row under the cursor lights properly,

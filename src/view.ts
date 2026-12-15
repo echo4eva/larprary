@@ -54,6 +54,7 @@ import type { ReadingStatus } from "./core/reading";
 import { placesFor } from "./core/places";
 import { classifyDrop, describeSkipped, titleForDropped, wantsDrop } from "./core/drop";
 import { isCoverType } from "./core/cover-drop";
+import type { LiftPoint } from "./core/lift";
 import { kindForMime } from "./core/formats";
 import { pdfPathOf } from "./core/pdf";
 import { previewNotice } from "./core/preview-route";
@@ -657,6 +658,12 @@ export class GokoView extends ItemView {
     this.grid.onIslandDropped = (ids: string[], key: string, folder: string) =>
       this.dropOnIsland(ids, key, folder);
     this.grid.onDragLifted = (lifted: boolean) => this.sidebar?.setDropHint(lifted);
+    // A card carried by a finger, over the rail and then let go there: the
+    // same two questions the browser's dragover and drop ask the rows, asked
+    // about a point instead of a transfer.
+    this.grid.onLiftOver = (point) => this.railLiftOver(point);
+    this.grid.onLiftDrop = (ids, point) => this.railLiftDrop(ids, point);
+    this.grid.onLiftCoverDropped = (id: string, picture: string) => void this.setCoverFromCard(id, picture);
     this.grid.onSuggestionTap = (id: string) => this.fileAsSuggested(id);
     this.grid.onSuggestionDismiss = (id: string) => this.dismissSuggestions([id]);
     this.grid.onIslandOffer = () => void this.createGridFromIdea();
@@ -1041,6 +1048,8 @@ export class GokoView extends ItemView {
       onWallClearSelection: () => this.grid?.clearSelection(),
       getWallSelectedIds: () => this.grid?.selectedIds() ?? [],
       onDragLifted: (lifted) => this.sidebar?.setDropHint(lifted),
+      onLiftOver: (point) => this.railLiftOver(point),
+      onLiftDrop: (ids, point) => this.railLiftDrop(ids, point),
     });
 
     this.unsubNoteLinks = this.plugin.noteLinks.onChange(() => {
@@ -7473,6 +7482,42 @@ export class GokoView extends ItemView {
       changed = true;
     }
     if (changed) this.refresh({ replace: true });
+  }
+
+  /**
+   * A card carried by a finger, over the rail.
+   *
+   * The rail is not the wall's to paint, so it answers for itself: it marks
+   * the row under the point and says whether it has it at all. Off the rail
+   * the wall behind the finger is what the card is over, and the islands
+   * take over.
+   */
+  private railLiftOver(point: LiftPoint): boolean {
+    return this.sidebar?.markLiftTarget(point) ?? false;
+  }
+
+  /**
+   * The same reading of the same point at the moment the finger lets go.
+   *
+   * Answers whether the rail took the card, so the wall knows not to file it
+   * anywhere as well: two drops from one gesture would be a card filed twice.
+   */
+  private railLiftDrop(ids: string[], point: LiftPoint): boolean {
+    const target = this.sidebar?.dropTargetAt(point);
+    if (!target) return false;
+    void this.moveTo(ids, target.grid, target.folder);
+    return true;
+  }
+
+  /**
+   * One card's picture given to another card as its cover, which is the one
+   * cover gesture a finger has: there is no file to drag in from outside, so
+   * the picture carried is the one already on the wall.
+   */
+  private async setCoverFromCard(id: string, picture: string): Promise<void> {
+    if (!picture || !this.plugin.index.get(id)) return;
+    if (!(await this.setCover(id, picture))) return;
+    new Notice("Library: cover set");
   }
 
   /** The chip tapped: the card goes where it was suggested. */
