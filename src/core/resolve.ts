@@ -976,7 +976,8 @@ export function buildScanNote(
   attachmentPath: string,
   created: string,
   grid = "",
-  article = ""
+  article = "",
+  pagePath = ""
 ): string {
   return [
     "---",
@@ -994,6 +995,10 @@ export function buildScanNote(
     "",
     `![[${attachmentPath}]]`,
     "",
+    // The page the card is a crop of, when the card shows one screen. Second
+    // in the note so the wall's cover stays first, and embedded so the
+    // inspector's reel can show the whole page without leaving the wall.
+    ...(pagePath ? [`![[${pagePath}]]`, ""] : []),
     `[${url}](${url})`,
     "",
     // A scan is a picture of the page; the article is the page's words. A

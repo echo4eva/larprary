@@ -16,6 +16,7 @@ import { DEFAULT_COLUMN_ORDER, DEFAULT_TABLE_COLUMNS } from "./table";
 import type { TableColumnId, TableOptionalColumn } from "./table";
 import { SIDEBAR_DEFAULT } from "./sidebar";
 import type { SidebarMode } from "./sidebar";
+import type { ScanFraming } from "./page-scan";
 import type { Effort, VisionProvider } from "./vision";
 import { DEFAULT_CONCURRENCY, DEFAULT_EFFORT } from "./vision";
 import type { ArrivalMode } from "./arrivals";
@@ -37,6 +38,13 @@ export interface GokoSettings {
   archiveOnCreate: boolean;
   /** Add new files in the clippings folder to the wall as they appear. */
   watchClippings: boolean;
+  /**
+   * What a scanned page keeps as the card's picture: the screen it lands on,
+   * or the whole page as one tall image. The full-page capture is taken
+   * either way, so a card showing the first screen still has its page beside
+   * it in the inspector.
+   */
+  scanFraming: ScanFraming;
   /**
    * Whether the wall's videos play by themselves while they are in view.
    * Off by default, so a video plays while the pointer is over it: a wall
@@ -315,6 +323,7 @@ export const DEFAULT_SETTINGS: GokoSettings = {
   attachmentFolder: "Attachments/Clippings",
   archiveOnCreate: true,
   watchClippings: true,
+  scanFraming: "first",
   autoplayVideo: false,
   openVideosMuted: true,
   maxBytes: 26214400,

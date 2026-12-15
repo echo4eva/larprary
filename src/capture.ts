@@ -58,6 +58,7 @@ import {
   pinterestPinId,
 } from "./core/pinterest";
 import type { ProgressState } from "./core/progress";
+import { scanFramingOf } from "./core/page-scan";
 import type { GokoSettings } from "./core/settings";
 import { scanAvailable, scanPage } from "./page-scanner";
 import { sniffThreadsImages } from "./sniff";
@@ -937,7 +938,8 @@ export class CaptureService {
     this.report(null, "Loading page…");
     let scanned;
     try {
-      scanned = await scanPage(url, (label) => this.report(null, label));
+      const framing = scanFramingOf(this.settings().scanFraming);
+      scanned = await scanPage(url, (label) => this.report(null, label), framing);
     } catch (error) {
       return { ok: false, reason: error instanceof Error ? error.message : String(error) };
     }
@@ -950,16 +952,35 @@ export class CaptureService {
     // scan- rather than pasted-: both prefixes are what sweep.ts accepts as
     // proof the plugin made a file, and the name should say what it is.
     const stamp = todayStamp();
-    let attachment = normalizePath(`${folder}/scan-${stamp}.${scanned.encoding.ext}`);
-    let n = 2;
-    while (this.app.vault.getAbstractFileByPath(attachment)) {
-      attachment = normalizePath(`${folder}/scan-${stamp}-${n}.${scanned.encoding.ext}`);
-      n++;
-    }
+    // Two scans can be made in the same minute, and the page shot of one must
+    // not land on the other: the names are claimed against the vault, and the
+    // page shot is claimed after the card's own file.
+    const claim = (base: string, ext: string): string => {
+      let path = normalizePath(`${folder}/${base}.${ext}`);
+      for (let n = 2; this.app.vault.getAbstractFileByPath(path); n++) {
+        path = normalizePath(`${folder}/${base}-${n}.${ext}`);
+      }
+      return path;
+    };
+    const attachment = claim(`scan-${stamp}`, scanned.encoding.ext);
     try {
       await this.app.vault.createBinary(attachment, await scanned.blob.arrayBuffer());
     } catch (error) {
       return { ok: false, reason: `could not save the scan: ${String(error)}` };
+    }
+
+    // The whole page, when the card shows only its first screen. Named -page
+    // so the two files of one scan sort together and read as a pair.
+    let page = "";
+    if (scanned.page) {
+      page = claim(`scan-${stamp}-page`, scanned.page.encoding.ext);
+      try {
+        await this.app.vault.createBinary(page, await scanned.page.blob.arrayBuffer());
+      } catch {
+        // The card is already saved and worth keeping; the tall view of the
+        // page is the part that is missing, and a scan is not lost for it.
+        page = "";
+      }
     }
 
     this.report(0.9, "Creating clipping…");
@@ -974,7 +995,7 @@ export class CaptureService {
     const file = await this.createNote(
       link,
       created,
-      (target) => buildScanNote(link.title, url, attachment, created, target, article),
+      (target) => buildScanNote(link.title, url, attachment, created, target, article, page),
       grid
     );
     if (!file) return { ok: false, reason: "could not create the note" };

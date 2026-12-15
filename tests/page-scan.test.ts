@@ -6,6 +6,7 @@ import {
   MAX_SCAN_HEIGHT,
   prepareScript,
   scanEncoding,
+  scanFramingOf,
   scanPlan,
   scanTitle,
   scrollScript,
@@ -119,5 +120,17 @@ describe("isOverlay", () => {
     const script = prepareScript(900);
     expect(script).toContain("const isOverlay = function isOverlay(");
     expect(() => new Function(`return ${script}`)).not.toThrow();
+  });
+});
+
+describe("scanFramingOf", () => {
+  it("keeps the full page when that is what was chosen", () => {
+    expect(scanFramingOf("page")).toBe("page");
+  });
+
+  it("reads a first screen from the default, and from anything it does not know", () => {
+    expect(scanFramingOf("first")).toBe("first");
+    expect(scanFramingOf(undefined)).toBe("first");
+    expect(scanFramingOf("everything")).toBe("first");
   });
 });

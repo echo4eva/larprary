@@ -109,6 +109,20 @@ export const COPY = copy({
     ),
     aliases: ["watch", "live", "refresh", "sync"],
   },
+  scanFraming: {
+    name: "Screenshot: first screen or full page",
+    lines: [
+      {
+        label: "First screen",
+        text: "The page is saved as the screen it opens on, with the whole page kept beside it.",
+      },
+      {
+        label: "Full page",
+        text: "The page is saved as one tall image of everything on it.",
+      },
+    ],
+    aliases: ["screenshot", "screen", "capture", "scan", "page"],
+  },
   rescan: {
     name: "Rescan clippings folder",
     desc: "Reads the whole folder again. Use it when a clipping is missing from the wall.",

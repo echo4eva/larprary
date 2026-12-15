@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Screenshot: first screen or full page** in settings, defaulting to the
+  first screen. A scanned page is saved as the screen it opens on, at the
+  scanner's width, and the whole page is kept beside it as the second picture
+  in the card's preview. **Full page** keeps the tall image as before.
 
 ## [1.2.1] - 2026-12-15
 
