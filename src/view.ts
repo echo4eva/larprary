@@ -190,6 +190,7 @@ import { parseRules } from "./core/rules";
 import type { Proposal } from "./core/magnets";
 import type { IslandModel, IslandPocketModel, Suggestion } from "./grid";
 import type { TileModel } from "./core/tile";
+import { NO_MODIFIERS, openChoice } from "./core/open-choice";
 import { paneTier } from "./tier";
 import type { LayoutTier } from "./core/tier";
 
@@ -598,9 +599,14 @@ export class GokoView extends ItemView {
 
     this.grid.onOpenNoteRequested = (id: string) => this.openNote(id);
     this.grid.onQuickOpen = (model) => {
+      // A card opened from a phone or a tablet goes the same way a row does:
+      // to its source in a browser, since a finger has no modifier to hold.
+      const choice = openChoice(this.currentTier(), NO_MODIFIERS, model.isDocument === true);
       void openHubItem(this.app, model, this.plugin.archiver.cache, {
-        preferWebViewer: this.plugin.settings.openWebInViewer,
+        preferWebViewer: !choice.externalBrowser && this.plugin.settings.openWebInViewer,
         readerModeDomains: this.plugin.settings.readerModeDomains ?? [],
+        externalBrowser: choice.externalBrowser,
+        preferMarkdown: choice.preferMarkdown,
         openLightbox: (tid) => this.openLightbox(tid),
       });
     };
@@ -880,6 +886,7 @@ export class GokoView extends ItemView {
           this.inspector?.scrollToQuotes();
         }
       },
+      getLayoutTier: () => this.currentTier(),
       onOpen: (model, opts) => {
         void openHubItem(this.app, model, this.plugin.archiver.cache, {
           preferWebViewer: this.plugin.settings.openWebInViewer,
@@ -1448,6 +1455,7 @@ export class GokoView extends ItemView {
       onDescribe: (id) => this.plugin.vision.describe([id], true),
       onMakeCover: (id, media) => void this.setCover(id, media),
       isMenuOpen: () => this.menu?.isOpen ?? false,
+      isTouch: () => this.currentTier() !== "desktop",
       isSelected: (id) => this.grid?.isSelected(id) ?? false,
       onToggleSelect: (id) => this.grid?.toggleSelected(id),
       onCopyImage: (model) => void this.copyImage(model),

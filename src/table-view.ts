@@ -3,6 +3,9 @@ import { DRAG_TYPE, NOTE_LINK_DRAG_TYPE } from "./core/drag";
 import type { DensityStage } from "./core/density";
 import type { WallOrder } from "./core/order";
 import type { SidebarMode } from "./core/sidebar";
+import type { LayoutTier } from "./core/tier";
+import { openChoice } from "./core/open-choice";
+import type { OpenChoice } from "./core/open-choice";
 import { matchesScanFolders } from "./core/note-links";
 import type { NoteLinkEntry } from "./core/note-links";
 import { nextStatus } from "./core/reading";
@@ -45,6 +48,10 @@ export interface TableViewHandlers {
   onSelect: (ids: string[]) => void;
   onOpenQuotes?: (id: string) => void;
   onOpen: (model: TileModel, opts?: { preferMarkdown?: boolean; externalBrowser?: boolean }) => void;
+  /** Which layout this pane is: a phone's, a tablet's or a desktop's, so
+   * a plain open knows where it goes. Read per gesture, like the view reads
+   * it, because a rotation or a split changes it mid-session. */
+  getLayoutTier: () => LayoutTier;
   onCycleStatus: (id: string, next: ReadingStatus) => void;
   onContextMenu: (ids: string[], x: number, y: number) => void;
   onSwitchMode: (mode: "table" | "wall") => void;
@@ -360,6 +367,22 @@ export class HubTableView {
     this.readingFilter = filter;
     this.renderStatusBar();
     this.renderBody();
+  }
+
+  /**
+   * Where this row's open goes, for this pane and this event.
+   *
+   * One reader of the rule, so a row's double-click and the Open button
+   * beside it cannot send the same gesture to two different places. Clippings
+   * bring their model, since a document in the vault stays a document; a From
+   * Notes row is a URL and has none to bring.
+   */
+  private openChoiceFor(e: MouseEvent, model?: TileModel): OpenChoice {
+    return openChoice(
+      this.handlers.getLayoutTier(),
+      { shift: e.shiftKey, modifier: e.metaKey || e.ctrlKey || e.altKey },
+      model?.isDocument === true
+    );
   }
 
   setSelected(ids: string[]): void {
@@ -1988,10 +2011,7 @@ export class HubTableView {
     tr.ondblclick = (e) => {
       if (this.selectionMode) return;
       e.preventDefault();
-      this.handlers.onOpen(row.model, {
-        preferMarkdown: e.shiftKey,
-        externalBrowser: e.metaKey || e.ctrlKey || e.altKey,
-      });
+      this.handlers.onOpen(row.model, this.openChoiceFor(e, row.model));
     };
 
     tr.oncontextmenu = (e) => {
@@ -2106,10 +2126,7 @@ export class HubTableView {
           });
           openBtn.onclick = (e) => {
             e.stopPropagation();
-            this.handlers.onOpen(row.model, {
-              preferMarkdown: e.shiftKey,
-              externalBrowser: e.metaKey || e.ctrlKey || e.altKey,
-            });
+            this.handlers.onOpen(row.model, this.openChoiceFor(e, row.model));
           };
 
           const rowMoreBtn = titleWrap.createEl("button", {
@@ -2667,7 +2684,7 @@ export class HubTableView {
     tr.ondblclick = (e) => {
       if (this.notesSelectionMode) return;
       e.preventDefault();
-      this.handlers.onOpenNoteLinkUrl(entry.url, e.metaKey || e.ctrlKey || e.altKey);
+      this.handlers.onOpenNoteLinkUrl(entry.url, this.openChoiceFor(e).externalBrowser);
     };
 
     tr.oncontextmenu = (e) => {
@@ -2737,7 +2754,7 @@ export class HubTableView {
     });
     openBtn.onclick = (e) => {
       e.stopPropagation();
-      this.handlers.onOpenNoteLinkUrl(entry.url, e.metaKey || e.ctrlKey || e.altKey || e.shiftKey);
+      this.handlers.onOpenNoteLinkUrl(entry.url, this.openChoiceFor(e).externalBrowser);
     };
 
     if (this.notesFilter === "archived") {
