@@ -68,6 +68,12 @@ export interface DetailActions {
   onMakeCover: (id: string, media: string) => void;
   /** Whether a menu is up, so the overlay can leave the keyboard to it. */
   isMenuOpen: () => boolean;
+  /**
+   * Whether this pane is a phone's or a tablet's, where there is no pointer
+   * to hover and so no tip to read a button by. The words go on the button
+   * instead, which is also the only way the browser is offered there.
+   */
+  isTouch: () => boolean;
   /** Whether the clipping is in the wall's selection. */
   isSelected: (id: string) => boolean;
   /**
@@ -918,6 +924,7 @@ export class DetailView {
 
     // Every tip advertises a key, so every key is bound below. A label
     // promising a shortcut that does nothing is worse than no label.
+    const touch = this.actions.isTouch();
     const add = (
       icon: string,
       label: string,
@@ -927,7 +934,12 @@ export class DetailView {
     ): HTMLElement => {
       const button = bar.createEl("button", { cls: "goko-detail-button" });
       setIcon(button, icon);
-      attachTip(button, label, shortcut);
+      // A tip waits for a hover a finger never gives it, so on a touch screen
+      // the label is drawn in the bar. Its shortcut stays out of the words:
+      // the key still works where there is a keyboard, and naming it here
+      // would be naming something most of these screens do not have.
+      if (touch) button.createSpan({ cls: "goko-detail-button-label", text: label });
+      else attachTip(button, label, shortcut);
       button.onclick = (event: MouseEvent) => {
         event.stopPropagation();
         run();
