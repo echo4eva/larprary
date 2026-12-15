@@ -1276,6 +1276,31 @@ body.goko-resizing {
   }
 }
 
+/* What to borrow from the reference, along the foot of the card and there at
+   rest. Over the picture rather than under it: a take is the reason a card is
+   kept, and the layout neither knows nor cares whether a card has one, so no
+   tile's height depends on it. The hover block below covers it while it is
+   up, which is what a hover is for. */
+.goko-take {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: var(--goko-layer-chrome);
+  box-sizing: border-box;
+  padding: 18px 10px 8px;
+  background: linear-gradient(to top, rgba(20, 20, 24, 0.82) 52%, rgba(20, 20, 24, 0));
+  color: #fff;
+  font-family: var(--font-interface);
+  font-size: 11.5px;
+  font-weight: 500;
+  line-height: 1.35;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  pointer-events: none;
+}
+
 /* Hover reveals one block at the foot of the card — pills, then the name —
    over a fade rather than a band: the card stays a picture, and what the
    pills say is chosen in Settings → Goko → Show on tiles. Pointer events
@@ -1339,6 +1364,7 @@ body.goko-resizing {
    */
   .goko-viewport.is-tiny .goko-marks,
   .goko-viewport.is-tiny .goko-dots,
+  .goko-viewport.is-tiny .goko-take,
   .goko-viewport.is-tiny .goko-suggest {
     opacity: 0;
     pointer-events: none;
@@ -1347,6 +1373,7 @@ body.goko-resizing {
 
   .goko-viewport.is-tiny .goko-tile:hover .goko-marks,
   .goko-viewport.is-tiny .goko-tile:hover .goko-dots,
+  .goko-viewport.is-tiny .goko-tile:hover .goko-take,
   .goko-viewport.is-tiny .goko-tile:hover .goko-suggest {
     opacity: 1;
     transition-delay: 420ms;

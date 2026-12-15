@@ -61,6 +61,7 @@ Free and open source, for Obsidian on desktop and on your phone.
 - ✂️&nbsp; [Clip anything](#clip-anything)
 - 🍱&nbsp; [The bento wall](#the-bento-wall)
 - 🗂️&nbsp; [Grids and folders](#grids-and-folders)
+- 🎨&nbsp; [A board of references](#a-board-of-references)
 - 🔍&nbsp; [Search](#search)
 - 🤖&nbsp; [AI, if you want it](#ai-if-you-want-it)
 - 🛠️&nbsp; [Optional tools](#optional-tools)
@@ -281,6 +282,49 @@ Accept or correct a whole island in one gesture. Nothing moves until you say
 so.
 
 </details>
+
+---
+
+## A board of references
+
+Design references want a board of their own: cards kept for what they show,
+not for where they came from. One grid holds them, and two small keys make it
+a place to work from.
+
+```yaml
+# in a clipping's properties
+grid: inspiration
+take: Bold flat shapes, one accent colour, no gradients
+```
+
+Make a grid named `inspiration` in the rail once, then `grid: inspiration`
+files a clipping onto it, and every note carrying that value is on the board.
+
+`take` is the line you write for yourself: what to borrow from this one. It
+runs along the bottom edge of the card and stays there at rest, so a wall of
+references can be read by looking at it rather than by hovering one card at a
+time. A card without a `take` looks exactly as it did before.
+
+Scanned pages keep the screen they open on. **Settings → Goko → Clippings →
+Screenshot: first screen or full page** starts on **First screen**, captured at
+the scanner's own width, which is the part of a page worth a card. The whole
+page is still captured and sits beside it as the second picture in the card's
+preview. **Full page** is the tall image every scan used to be.
+
+### Reading the board from a shell
+
+`bin/inspo` prints a board as text, so a design thread can read it without
+opening notes:
+
+```bash
+bin/inspo                                # ~/Documents/small, the inspiration grid
+bin/inspo ~/Documents/small --limit 12   # the first dozen cards
+bin/inspo --board inspiration --json     # the same as data
+```
+
+It reads the vault's `clippings` folder and prints each card's title and tags,
+its take, the picture and the source. The vault is `$INSPO_VAULT`, the first
+argument, or `~/Documents/small`. It needs Node and nothing else.
 
 ---
 

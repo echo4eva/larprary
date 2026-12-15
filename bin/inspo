@@ -1,0 +1,85 @@
+#!/usr/bin/env node
+/**
+ * A board of design references as plain text: what each one is, what to take
+ * from it, where its picture is, and where it came from. For a design thread
+ * that needs the wall's contents without opening the notes.
+ *
+ * No dependencies and no build step. The reading and the printing are in
+ * src/core/inspo.ts, which imports nothing at all, so Node loads it by
+ * stripping its types and the tests can cover it directly.
+ *
+ *   bin/inspo                      the inspiration board in ~/Documents/small
+ *   bin/inspo --board inspiration   another grid
+ *   bin/inspo --limit 12 --json     the same, as data
+ *   bin/inspo --help
+ */
+import { readdirSync, readFileSync, statSync } from "node:fs";
+import { homedir } from "node:os";
+import { join, relative, sep } from "node:path";
+import {
+  INSPO_USAGE,
+  boardEntry,
+  boardText,
+  onBoard,
+  parseInspoArgs,
+  sortEntries,
+} from "../src/core/inspo.ts";
+
+const args = parseInspoArgs(process.argv.slice(2), homedir(), process.env.INSPO_VAULT ?? "");
+
+if (args.help) {
+  console.log(INSPO_USAGE);
+  process.exit(0);
+}
+if (args.error) {
+  console.error(`inspo: ${args.error}\n\n${INSPO_USAGE}`);
+  process.exit(1);
+}
+
+/**
+ * Where the clippings live. The folder's name is a setting in the plugin, so
+ * it is found by name rather than assumed, and a vault that keeps its
+ * clippings somewhere else outright is read whole.
+ */
+function clippingsOf(vault) {
+  for (const name of readdirSync(vault)) {
+    const path = join(vault, name);
+    if (/^clippings$/i.test(name) && statSync(path).isDirectory()) return path;
+  }
+  return vault;
+}
+
+/** Every Markdown file under a folder. */
+function notesIn(folder, found = []) {
+  for (const entry of readdirSync(folder, { withFileTypes: true })) {
+    if (entry.name.startsWith(".")) continue;
+    const path = join(folder, entry.name);
+    if (entry.isDirectory()) notesIn(path, found);
+    else if (entry.name.toLowerCase().endsWith(".md")) found.push(path);
+  }
+  return found;
+}
+
+let vault;
+try {
+  vault = statSync(args.vault).isDirectory() ? args.vault : "";
+} catch {
+  vault = "";
+}
+if (!vault) {
+  console.error(`inspo: no vault at ${args.vault}\n\n${INSPO_USAGE}`);
+  process.exit(1);
+}
+
+const entries = [];
+for (const file of notesIn(clippingsOf(vault))) {
+  const note = readFileSync(file, "utf8");
+  if (!onBoard(note, args.board)) continue;
+  entries.push(boardEntry(relative(vault, file).split(sep).join("/"), note));
+}
+
+const sorted = sortEntries(entries);
+const shown = args.limit > 0 ? sorted.slice(0, args.limit) : sorted;
+
+if (args.json) console.log(JSON.stringify(shown, null, 2));
+else process.stdout.write(boardText(args.board, shown));

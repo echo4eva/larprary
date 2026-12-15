@@ -494,3 +494,20 @@ describe("note and summary in the haystack", () => {
     expect(r.haystack.indexOf("sidebar")).toBeLessThan(r.haystack.indexOf("long article"));
   });
 });
+
+describe("take", () => {
+  it("reads the one line a clipping is saved for", () => {
+    const r = scanClipping("Clippings/a.md", { title: "A", take: "Flat colour, one accent" }, "");
+    expect(r.take).toBe("Flat colour, one accent");
+  });
+
+  it("folds a take written as a block into one line", () => {
+    const r = scanClipping("Clippings/a.md", { title: "A", take: "Flat colour,\n  one accent\n" }, "");
+    expect(r.take).toBe("Flat colour, one accent");
+  });
+
+  it("is empty for a card that has none, which is every card saved before it existed", () => {
+    const r = scanClipping("Clippings/a.md", { title: "A" }, "");
+    expect(r.take).toBe("");
+  });
+});
