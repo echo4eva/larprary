@@ -144,6 +144,16 @@ export class Inspector {
   private barObserver: ResizeObserver | null = null;
   private pillObserver: ResizeObserver | null = null;
   private lastRenderKey = "";
+  /**
+   * The block inside the table, when it is the one holding this panel.
+   *
+   * One set of controls with two places to stand: the column beside the wall,
+   * and the row's own block in the table. The panel that is not on screen
+   * paints nothing, so the two never race for the same selection.
+   */
+  private inlineHost: HTMLElement | null = null;
+  /** The table is hosting the controls, so the column stands aside. */
+  private inline = false;
 
   constructor(
     private container: HTMLElement,
@@ -208,6 +218,19 @@ export class Inspector {
     return this.hidden;
   }
 
+  /**
+   * The table hosts these controls in the row they belong to, so the column
+   * stands aside and gives the table its width back.
+   *
+   * A flag rather than a second panel: the table draws the same rows from here,
+   * so the two can never disagree about what is selected.
+   */
+  setInline(inline: boolean): void {
+    if (this.inline === inline) return;
+    this.inline = inline;
+    this.apply();
+  }
+
   /** Whether the panel is on screen right now, pane width included. */
   get isShowing(): boolean {
     return this.shown;
@@ -246,8 +269,11 @@ export class Inspector {
     const paneWidth = knownWidth ?? this.container.getBoundingClientRect().width;
     // Hidden background tab measures 0px: keep current DOM intact so switching back is instant.
     if (paneWidth === 0) return;
-    const isSheet = standsAside(paneTier(paneWidth), paneWidth, INSPECTOR_MIN_PANE);
+    // With the table hosting the rows, this element has nothing to show and
+    // no width to hold: the block is inside the table's own scroll box.
+    const isSheet = !this.inline && standsAside(paneTier(paneWidth), paneWidth, INSPECTOR_MIN_PANE);
     const nextShown =
+      !this.inline &&
       this.models.length === 1 &&
       (isSheet ? !this.hidden : inspectorVisible(paneWidth, this.hidden));
     if (nextShown !== this.shown || isSheet !== this.root.hasClass("is-sheet")) {
@@ -304,8 +330,9 @@ export class Inspector {
     // A column takes width off the wall and a sheet does not, so this is the
     // one question the whole panel turns on: room enough to stand beside the
     // wall, on a device that has the room to give.
-    const isSheet = standsAside(paneTier(paneWidth), paneWidth, INSPECTOR_MIN_PANE);
+    const isSheet = !this.inline && standsAside(paneTier(paneWidth), paneWidth, INSPECTOR_MIN_PANE);
     const shown =
+      !this.inline &&
       this.models.length === 1 &&
       (isSheet ? !this.hidden : inspectorVisible(paneWidth, this.hidden));
     const changed = shown !== this.shown;
@@ -350,12 +377,15 @@ export class Inspector {
    */
   private isEditing(): boolean {
     const active = this.body.doc.activeElement;
-    if (!(active instanceof HTMLElement) || !this.body.contains(active)) return false;
-    return (
-      active.isContentEditable ||
-      active instanceof HTMLTextAreaElement ||
-      active instanceof HTMLInputElement
-    );
+    if (!(active instanceof HTMLElement)) return false;
+    // Either host: a repaint of one takes the caret out of whichever of them
+    // the person happens to be typing in.
+    const typing =
+      (this.body.contains(active) || Boolean(this.inlineHost?.contains(active))) &&
+      (active.isContentEditable ||
+        active instanceof HTMLTextAreaElement ||
+        active instanceof HTMLInputElement);
+    return typing;
   }
 
   /** Drops the contents of a drawer that is still shut when the slide ends. */
@@ -378,14 +408,55 @@ export class Inspector {
   }
 
   private renderOne(model: TileModel): void {
-    this.paintHead([model]);
-    this.paintPreview(model);
-    this.paintBar([model]);
-    if (this.handlers.onSetReading) this.paintReading(model);
+    this.paintHead(this.body, [model]);
+    this.paintPreview(this.body, model);
+    this.paintBar(this.body, [model]);
+    if (this.handlers.onSetReading) this.paintReading(this.body, model);
 
     const meta = this.body.createDiv({ cls: "goko-inspector-meta" });
+    this.paintMeta(meta, model);
+    this.paintPlace(meta, [model]);
+    this.paintFacts(meta, model);
+  }
+
+  /**
+   * The same controls, laid out for the table's own row.
+   *
+   * D1 "Picture left, controls right": the block is full table width and as
+   * wide as the table is, so the parts stand in three columns instead of one
+   * and everything is in view without a scroll. The parts themselves are the
+   * column's parts, drawn by the column's own code: what the block changes is
+   * where they stand, not what they are.
+   *
+   * The caller owns the element and its position. This paints into it and
+   * remembers it, so a repaint of the column does not take the caret out of a
+   * field that is in here.
+   */
+  paintInline(host: HTMLElement, model: TileModel): void {
+    this.inlineHost = host;
+    this.barObserver?.disconnect();
+    this.barObserver = null;
+    this.pillObserver?.disconnect();
+    this.pillObserver = null;
+    host.empty();
+
+    this.paintHead(host, [model]);
+    const row = host.createDiv({ cls: "goko-inline-row" });
+
+    this.paintPreview(row.createDiv({ cls: "goko-inline-cover" }), model);
+    this.paintBar(row.createDiv({ cls: "goko-inline-actions" }), [model]);
+
+    const meta = row.createDiv({ cls: "goko-inline-meta" });
+    if (this.handlers.onSetReading) this.paintReading(meta, model);
+    this.paintMeta(meta, model);
+    this.paintPlace(meta, [model]);
+    this.paintFacts(meta, model);
+  }
+
+  /** The card's own rows: title, source, properties, notes, quotes. */
+  private paintMeta(host: HTMLElement, model: TileModel): void {
     paintCardMeta(
-      meta,
+      host,
       model,
       { properties: this.handlers.properties, editable: this.handlers.editable },
       {
@@ -400,23 +471,30 @@ export class Inspector {
         onRemoveItemNote: this.handlers.onRemoveItemNote,
       }
     );
+  }
 
-    this.paintPlace(meta, [model]);
-    this.paintFacts(meta, model);
+  /** Forgets the table's block, which the table is about to remove. */
+  releaseInline(): void {
+    this.inlineHost = null;
+    this.barObserver?.disconnect();
+    this.barObserver = null;
+    this.pillObserver?.disconnect();
+    this.pillObserver = null;
   }
 
   /** Smoothly scrolls the Inspector body to the Quotes section once rendered. */
   scrollToQuotes(): void {
     const attempt = (): void => {
-      const el = this.body.querySelector<HTMLElement>(".goko-detail-quotes");
+      const host = this.inlineHost?.isConnected ? this.inlineHost : this.body;
+      const el = host.querySelector<HTMLElement>(".goko-detail-quotes");
       el?.scrollIntoView({ behavior: "smooth", block: "nearest" });
     };
     window.requestAnimationFrame(() => window.requestAnimationFrame(attempt));
   }
 
   /** The count, and a way out of the selection. */
-  private paintHead(models: TileModel[]): void {
-    const head = this.body.createDiv({ cls: "goko-inspector-head" });
+  private paintHead(host: HTMLElement, models: TileModel[]): void {
+    const head = host.createDiv({ cls: "goko-inspector-head" });
     head.createSpan({
       cls: "goko-inspector-count",
       text: selectionLabel(models.length),
@@ -437,13 +515,13 @@ export class Inspector {
    * unless it was given a poster, and shows its format chip alone rather
    * than a hole.
    */
-  private paintPreview(model: TileModel): void {
-    const frame = this.body.createDiv({ cls: "goko-inspector-frame" });
+  private paintPreview(host: HTMLElement, model: TileModel): void {
+    const frame = host.createDiv({ cls: "goko-inspector-frame" });
 
     // The colours go directly under whatever they were read from, so the row
     // is held open for them rather than landing at the foot of whatever had
     // been drawn by the time the decode finished.
-    const palette = this.body.createDiv({ cls: "goko-inspector-palette" });
+    const palette = host.createDiv({ cls: "goko-inspector-palette" });
 
     if (model.kind === "video" && model.filePath) {
       this.paintVideo(frame, model, palette);
@@ -619,9 +697,9 @@ export class Inspector {
    * single wide button. Doing something to a card is not the last thing you
    * think of after reading it, so it is not the last thing on the panel.
    */
-  private paintBar(models: TileModel[]): void {
+  private paintBar(host: HTMLElement, models: TileModel[]): void {
     const ids = models.map((model) => model.id);
-    const bar = this.body.createDiv({ cls: "goko-inspector-bar" });
+    const bar = host.createDiv({ cls: "goko-inspector-bar" });
     let openBtn: HTMLButtonElement | null = null;
     let actionCount = 0;
 
@@ -755,10 +833,10 @@ export class Inspector {
   }
 
   /** Optional Status pills (Unread / Reading / Seen / Done / Reference) + conditional progress slider. */
-  private paintReading(model: TileModel): void {
+  private paintReading(host: HTMLElement, model: TileModel): void {
     const status = readStatus(model.record, model.kind, model.isDocument);
     const progress = readProgress(model.record, status);
-    const box = this.body.createDiv({ cls: "hub-inspector-reading" });
+    const box = host.createDiv({ cls: "hub-inspector-reading" });
     box.createDiv({ cls: "hub-inspector-section-label", text: "Status" });
 
     const pillRow = box.createDiv({ cls: "hub-inspector-pills" });

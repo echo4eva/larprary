@@ -6486,6 +6486,8 @@ body.is-mobile .goko-actionbar button.goko-bar-button {
   overflow-y: auto;
   overflow-x: auto;
   overflow-anchor: none;
+  /* The inline inspector is placed against this box and scrolls inside it. */
+  position: relative;
 }
 
 .hub-table {
@@ -6600,6 +6602,102 @@ tr.hub-vspacer td {
   display: block;
   width: 1px;
   pointer-events: none;
+}
+
+/* The hole the inline inspector stands in: a row's worth of table that carries
+   the block's measured height instead of content, so the rows below it start
+   where the block ends. */
+tr.hub-inline-slot,
+tr.hub-inline-slot:hover {
+  border: none;
+  background: transparent;
+  pointer-events: none;
+}
+
+tr.hub-inline-slot td {
+  padding: 0;
+  border: none;
+  line-height: 0;
+  font-size: 0;
+}
+
+/* ── The inspector in the table's own row ───────────────────────────────────
+   D1 "Picture left, controls right": on a tablet the panel stands under the
+   row it describes, at the table's full width, with the picture and its
+   colours on the left, the actions beside them, and everything that is
+   written about the card on the right.
+
+   D2 "Pinned while it is open": it is one element outside the list the virtual
+   window rebuilds, placed by a transform. Scrolling moves it and nothing
+   inside it is rebuilt, so a caret in a field stays where it is put. The slot
+   it stands in is what tells the rows below to start lower. */
+.goko-inline-inspector {
+  position: absolute;
+  inset: 0 auto auto 0;
+  z-index: 1;
+  overflow: auto;
+  overscroll-behavior: contain;
+  border-left: none;
+  border-top: 1px solid var(--background-modifier-border);
+  border-bottom: 1px solid var(--background-modifier-border);
+  background: var(--background-primary);
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.14);
+  transform: none;
+  visibility: visible;
+  pointer-events: auto;
+  transition: none;
+  will-change: transform;
+}
+
+.goko-inline-inspector .goko-inspector-body {
+  height: auto;
+  padding: 10px 14px 12px;
+  overflow: visible;
+}
+
+/* The count and the way out are a row of the block rather than a bar held to
+   the top of a scrolling column: the block itself is what stays in view. */
+.goko-inline-inspector .goko-inspector-head {
+  position: static;
+  margin: 0 0 8px;
+  padding: 0;
+}
+
+.goko-inline-row {
+  display: grid;
+  grid-template-columns: minmax(160px, 30%) auto minmax(220px, 1fr);
+  gap: 12px 16px;
+  align-items: start;
+}
+
+.goko-inline-cover {
+  min-width: 0;
+}
+
+.goko-inline-cover .goko-inspector-frame {
+  max-height: 220px;
+  margin-bottom: 8px;
+}
+
+.goko-inline-cover .goko-inspector-image {
+  max-height: 204px;
+}
+
+/* The action row stands up instead of lying along the foot of the picture:
+   same buttons, same order, one column of them. */
+.goko-inline-inspector .goko-inspector-bar {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 2px;
+  margin-bottom: 0;
+}
+
+.goko-inline-inspector .goko-inline-actions button.goko-inspector-open {
+  flex: 0 0 auto;
+}
+
+.goko-inline-meta {
+  min-width: 0;
 }
 
 .hub-row:hover {

@@ -34,7 +34,15 @@ import type {
   TableSortDirection,
 } from "./core/table";
 import type { TileModel } from "./core/tile";
-import { computeVirtualWindow } from "./core/virtual-window";
+import { showsInlineBlock } from "./core/inline-block";
+import {
+  blockPinnedTop,
+  blockSlotTop,
+  computeVirtualWindow,
+  contentRowsHeight,
+} from "./core/virtual-window";
+import type { VirtualBlock } from "./core/virtual-window";
+import { InlineInspector } from "./inline-inspector";
 import { paneTier } from "./tier";
 
 /** How narrow the table's own area must be before its rows carry a second line. */
@@ -127,6 +135,10 @@ export interface TableViewHandlers {
   onLiftOver?: (point: LiftPoint) => boolean;
   /** The same reading at the release: answers whether the rail took the drop. */
   onLiftDrop?: (ids: string[], point: LiftPoint) => boolean;
+  /** The Inspector is switched off in the view's menu, so no block either. */
+  getInspectorHidden?: () => boolean;
+  /** The block is gone, so whatever drew into it should forget it. */
+  onInlineRelease?: () => void;
 }
 
 /**
@@ -197,6 +209,17 @@ export class HubTableView {
   private refitTableWidth: (() => void) | null = null;
   private isDraggingCol = false;
   private lastRootW = 0;
+  /**
+   * The inspector, when it stands in the table rather than beside it.
+   *
+   * The view decides that (it is the one place that knows the tier and which
+   * surface is on screen) and hands the paint over; everything about where
+   * the block goes is the table's, because the table is what knows its rows.
+   */
+  private inline: InlineInspector | null = null;
+  private inlinePaint: ((host: HTMLElement, model: TileModel) => void) | null = null;
+  /** The block the virtual offsets are counting for, or none. */
+  private inlineBlock: VirtualBlock | null = null;
 
   constructor(
     container: HTMLElement,
@@ -283,6 +306,7 @@ export class HubTableView {
         this.virtualFrame = window.requestAnimationFrame(() => {
           this.virtualFrame = 0;
           this.syncVirtualSlice(false);
+          this.pinInline();
         });
       },
       { passive: true }
@@ -392,6 +416,9 @@ export class HubTableView {
     this.virtualState = null;
     this.navObserver?.disconnect();
     this.navObserver = null;
+    this.inline?.destroy();
+    this.inline = null;
+    this.inlineBlock = null;
     this.closeFilterPopover();
     this.closeColumnsPopover();
     this.root.remove();
@@ -400,6 +427,7 @@ export class HubTableView {
   setVisible(visible: boolean): void {
     this.shown = visible;
     this.root.toggleClass("is-showing", visible);
+    this.syncInline();
   }
 
   setLayoutMode(mode: "table" | "wall"): void {
@@ -418,6 +446,7 @@ export class HubTableView {
     this.renderStatusBar();
     const h = isWall ? this.root.offsetHeight || this.toolbar.offsetHeight : this.toolbar.offsetHeight;
     if (h > 0) this.root.parentElement?.style.setProperty("--hub-nav-h", `${h}px`);
+    this.syncInline();
   }
 
   get isVisible(): boolean {
@@ -496,6 +525,144 @@ export class HubTableView {
       this.renderStatusBar();
       this.renderBody();
     }
+  }
+
+  /**
+   * Hands the table the inspector's controls to draw under a row, or takes
+   * them away.
+   *
+   * The view decides whether they belong here: it is the one place that knows
+   * the tier, which surface is on screen and whether the Inspector is switched
+   * off. The table only asks what a row needs, which is where the row is.
+   */
+  setInlineInspector(paint: ((host: HTMLElement, model: TileModel) => void) | null): void {
+    if (!paint) {
+      this.inline?.destroy();
+      this.inline = null;
+      this.inlinePaint = null;
+      this.dropInlineBlock();
+      return;
+    }
+    this.inlinePaint = paint;
+    if (!this.inline) {
+      this.inline = new InlineInspector(this.scroller, {
+        paint: (host, model) => this.inlinePaint?.(host, model),
+        resize: (height) => this.resizeInlineBlock(height),
+        release: () => this.handlers.onInlineRelease?.(),
+      });
+    }
+    this.syncInline();
+  }
+
+  /** The row the block describes, if this pane and this selection have one. */
+  private inlineModel(): TileModel | null {
+    if (!this.inline || !this.inlinePaint || this.selectedIds.size !== 1) return null;
+    const id = [...this.selectedIds][0];
+    const shown = showsInlineBlock({
+      tier: this.handlers.getLayoutTier(),
+      // A hidden tab has no block: it has nothing on screen to keep steady.
+      tableShowing: this.shown && this.layoutMode === "table" && this.mode === "clippings",
+      selectionCount: this.selectedIds.size,
+      selectionMode: this.selectionMode,
+      inspectorHidden: this.handlers.getInspectorHidden?.() ?? false,
+    });
+    return shown ? (this.models.find((model) => model.id === id) ?? null) : null;
+  }
+
+  /**
+   * Opens, closes or repaints the block, and gives the list its height.
+   *
+   * Called when the selection, the surface or the pane changes, never on
+   * scroll: the block's position is a transform and its contents stay where
+   * the caret is, so a scroll step moves it and touches nothing else.
+   */
+  private syncInline(): void {
+    const model = this.inlineModel();
+    if (!this.inline || !model) {
+      this.inline?.close();
+      this.dropInlineBlock();
+      return;
+    }
+    // Sized before it is measured, at the width it will live at: a block
+    // measured at the column's width wraps its rows and reports a height the
+    // table would then reserve for nothing.
+    this.inline.setWidth(this.tableWidth());
+    this.inline.setMaxHeight(this.inlineMaxHeight());
+    this.inline.show(model);
+    const index = this.visibleIds.indexOf(model.id);
+    if (index < 0) {
+      this.inline.close();
+      this.dropInlineBlock();
+      return;
+    }
+    const next: VirtualBlock = {
+      index,
+      height: Math.max(0, Math.round(this.inline.measure())),
+      pinTop: this.headerHeight(),
+    };
+    const prev = this.inlineBlock;
+    this.inlineBlock = next;
+    const changed =
+      !prev ||
+      prev.index !== next.index ||
+      prev.pinTop !== next.pinTop ||
+      Math.abs(prev.height - next.height) >= 2;
+    // The list is a fixed row height, so a block of another height is a hole
+    // the offsets have to be told about before the rows around it can land.
+    if (changed) this.syncVirtualSlice(true);
+    this.pinInline();
+  }
+
+  /**
+   * The block grew or shrank after it landed: a cover decoded, a fold opened.
+   *
+   * The slot is what keeps the rows below the block below it, so it follows.
+   * Under two pixels is the measure wobbling rather than anything moving.
+   */
+  private resizeInlineBlock(height: number): void {
+    if (!this.inlineBlock) return;
+    if (Math.abs(this.inlineBlock.height - height) < 2) return;
+    this.inlineBlock = { ...this.inlineBlock, height };
+    this.syncVirtualSlice(true);
+    this.pinInline();
+  }
+
+  /** Closes the block and gives the list back the height it was holding. */
+  private dropInlineBlock(): void {
+    if (!this.inlineBlock) return;
+    this.inlineBlock = null;
+    this.syncVirtualSlice(true);
+  }
+
+  /** The one thing a scroll step does to the block: it moves it. */
+  private pinInline(): void {
+    if (!this.inline || !this.inlineBlock) return;
+    const rowHeight = this.virtualState?.rowHeight ?? this.estimatedRowHeight();
+    this.inline.placeTop(
+      blockPinnedTop(
+        this.scroller.scrollTop,
+        blockSlotTop(this.inlineBlock.index, rowHeight),
+        this.inlineBlock.pinTop
+      )
+    );
+  }
+
+  /** What the block spans: the table's own width, so its edges match the rows'. */
+  private tableWidth(): number {
+    const table = this.scroller.querySelector<HTMLElement>("table.hub-table");
+    const measured = table?.offsetWidth ?? 0;
+    return measured > 0 ? measured : this.scroller.clientWidth;
+  }
+
+  /** The sticky header the block pins under, so the two never overlap. */
+  private headerHeight(): number {
+    return this.scroller.querySelector<HTMLElement>("thead")?.offsetHeight ?? 0;
+  }
+
+  /** However tall the block is, it may not outgrow the space it pins into. */
+  private inlineMaxHeight(): number {
+    const viewport = this.scroller.clientHeight || this.root.clientHeight || 0;
+    return Math.max(120, viewport - this.headerHeight() - 8);
   }
 
   exitSelectionMode(): void {
@@ -658,6 +825,9 @@ export class HubTableView {
     if (this.bodyDirty || !sameModels || !sameSel || this.scroller.childElementCount === 0) {
       this.renderBody();
     }
+    // Data arriving for the open row is the one other reason the block
+    // changes: a quote saved from the reader, a status set from the rail.
+    this.syncInline();
   }
 
   showNoteLinks(entries: NoteLinkEntry[]): void {
@@ -1595,7 +1765,10 @@ export class HubTableView {
       end: -1,
       paintAt,
     };
-    const maxScroll = Math.max(0, total * rowHeight - (this.scroller.clientHeight || 0));
+    const maxScroll = Math.max(
+      0,
+      contentRowsHeight(total, rowHeight, this.inlineBlock) - (this.scroller.clientHeight || 0)
+    );
     const targetScroll = Math.min(Math.max(0, preserveScrollTop), maxScroll);
     this.syncVirtualSlice(true, targetScroll);
     this.scroller.scrollTop = targetScroll;
@@ -1610,10 +1783,12 @@ export class HubTableView {
         if (measured >= 24 && measured <= 96 && Math.abs(measured - state.rowHeight) >= 2) {
           state.rowHeight = measured;
           this.syncVirtualSlice(true);
+          this.pinInline();
           return;
         }
       }
       this.syncVirtualSlice(false);
+      this.pinInline();
     });
   }
 
@@ -1638,13 +1813,38 @@ export class HubTableView {
     }
   }
 
+  /**
+   * The hole the inline block stands in, as a row of the table.
+   *
+   * The tbody is replaced on every scroll step and the block is not part of
+   * it, on purpose: a block rebuilt with the rows would take the caret out of
+   * whatever field was in it. So the list leaves the block's height behind as
+   * a gap, and the block sits over it, pinned or not.
+   */
+  private appendInlineSlot(tbody: HTMLElement, height: number, colSpan: number): void {
+    const row = tbody.createEl("tr", {
+      cls: "hub-inline-slot",
+      attr: { "aria-hidden": "true" },
+    });
+    const td = row.createEl("td", { attr: { colspan: String(colSpan) } });
+    td.createDiv({ cls: "hub-vspacer-fill" }).style.height = `${Math.max(0, Math.round(height))}px`;
+  }
+
   private syncVirtualSlice(force: boolean, scrollTopOverride?: number): void {
     const state = this.virtualState;
     if (!state || !state.tbody.isConnected) return;
 
     const scrollTop = scrollTopOverride ?? this.scroller.scrollTop;
     const viewportH = this.scroller.clientHeight || this.root.clientHeight || 640;
-    const win = computeVirtualWindow(state.total, scrollTop, viewportH, state.rowHeight, 12);
+    const block = this.inlineBlock;
+    const win = computeVirtualWindow(
+      state.total,
+      scrollTop,
+      viewportH,
+      state.rowHeight,
+      12,
+      block
+    );
 
     if (!force && win.start === state.start && win.end === state.end) return;
     state.start = win.start;
@@ -1657,6 +1857,9 @@ export class HubTableView {
 
     for (let i = win.start; i < win.end; i++) {
       state.paintAt(i, nextBody);
+      // The block stands where its row's slot is, in the same list: rows above
+      // it are unmoved, and this hole is what puts the rows below it lower.
+      if (block && i === block.index) this.appendInlineSlot(nextBody, block.height, state.colSpan);
     }
 
     if (win.bottomPad > 0) {
@@ -1668,6 +1871,14 @@ export class HubTableView {
   }
 
   private renderBody(): void {
+    // A field in the inline block has the caret and this rebuild replaces
+    // every row of the list the block is standing in. Keep the list as it is
+    // and take the next refresh: the edit being typed is what changes the
+    // data anyway, and it comes back through here when it is written.
+    if (this.inline?.isEditing()) {
+      this.bodyDirty = true;
+      return;
+    }
     this.bodyDirty = false;
     const prevScroll = this.scroller.scrollTop;
     this.virtualState = null;
@@ -1675,6 +1886,7 @@ export class HubTableView {
     this.scroller.empty();
     if (this.mode === "notes") {
       this.renderNoteLinksTable(prevScroll);
+      this.syncInline();
       return;
     }
 
@@ -1752,6 +1964,7 @@ export class HubTableView {
           this.renderBody();
         };
       }
+      this.syncInline();
       return;
     }
 
@@ -2025,6 +2238,9 @@ export class HubTableView {
       (i, targetBody) => this.paintRow(targetBody, sorted[i], showCheckboxes, orderedVisibleIds),
       prevScroll
     );
+    // After the list: the block needs the row height the table just settled
+    // on, and the row it belongs to needs to be in `visibleIds` to be found.
+    this.syncInline();
   }
 
   private paintRow(

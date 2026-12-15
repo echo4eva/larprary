@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- On a tablet the table's inspector opens in the row it belongs to. Picking a
+  row expands a block under it at the table's full width: the picture and its
+  colours on the left, the actions beside them, and the status, tags, notes and
+  quotes on the right. It holds every control the column holds, and the 320pt
+  column stands aside so the table gets its width back.
+- That block stays on screen while the rows scroll behind and below it, and a
+  field with the caret in it is never rebuilt while it is being typed in. The
+  table's rows make room for it through the same arithmetic that places them.
 
 ## [1.2.0] - 2026-12-15
 

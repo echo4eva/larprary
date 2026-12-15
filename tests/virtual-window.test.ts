@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { computeVirtualWindow } from "../src/core/virtual-window";
+import {
+  blockPinnedTop,
+  blockSlotTop,
+  computeVirtualWindow,
+  contentRowsHeight,
+  rowOffsetOf,
+} from "../src/core/virtual-window";
 
 describe("computeVirtualWindow", () => {
   it("returns an empty window when total is 0", () => {
@@ -38,5 +44,106 @@ describe("computeVirtualWindow", () => {
   it("renders all rows with zero spacers when list is smaller than viewport", () => {
     const win = computeVirtualWindow(12, 0, 700, 35, 10);
     expect(win).toEqual({ start: 0, end: 12, topPad: 0, bottomPad: 0 });
+  });
+});
+
+describe("computeVirtualWindow with the inline inspector open", () => {
+  const ROW = 35;
+  const HEIGHT = 300;
+  const block = { index: 10, height: HEIGHT, pinTop: 30 };
+
+  it("leaves the rows above the block exactly where they were", () => {
+    for (let index = 0; index <= block.index; index++) {
+      expect(rowOffsetOf(index, ROW, block)).toBe(index * ROW);
+    }
+    expect(blockSlotTop(block.index, ROW)).toBe((block.index + 1) * ROW);
+  });
+
+  it("starts every row below the block one block height lower", () => {
+    expect(rowOffsetOf(11, ROW, block)).toBe(11 * ROW + HEIGHT);
+    expect(rowOffsetOf(40, ROW, block)).toBe(40 * ROW + HEIGHT);
+    expect(contentRowsHeight(200, ROW, block)).toBe(200 * ROW + HEIGHT);
+  });
+
+  it("makes room in the spacers so the list is exactly as tall as it says", () => {
+    // The slot is mounted with the rows around it, so its height has to be
+    // carried by the spacer below rather than counted twice.
+    const win = computeVirtualWindow(200, 300, 700, ROW, 0, block);
+    expect(win.start).toBe(8);
+    expect(win.end).toBe(28);
+    expect(win.topPad).toBe(8 * ROW);
+    const mounted = win.end - win.start;
+    expect(win.topPad + mounted * ROW + HEIGHT + win.bottomPad).toBe(
+      contentRowsHeight(200, ROW, block)
+    );
+  });
+
+  it("carries the block in the top spacer once the slice starts below it", () => {
+    const win = computeVirtualWindow(200, 2000, 700, ROW, 0, block);
+    expect(win.start).toBe(58);
+    expect(win.topPad).toBe(58 * ROW + HEIGHT);
+    expect(win.topPad + (win.end - win.start) * ROW + win.bottomPad).toBe(
+      contentRowsHeight(200, ROW, block)
+    );
+  });
+
+  it("mounts the row right under the pinned block, not the ones behind it", () => {
+    const win = computeVirtualWindow(200, 2000, 700, ROW, 0, block);
+    // Pinned at 30, the block covers to 330: the first row anyone can see is
+    // the one starting at content 2330, which is row 58.
+    const firstUnderBlock = Math.ceil((2000 + block.pinTop) / ROW);
+    expect(win.start).toBe(firstUnderBlock);
+    expect(rowOffsetOf(firstUnderBlock, ROW, block)).toBe(2000 + block.pinTop + HEIGHT);
+  });
+
+  it("never leaves a visible row unmounted, wherever the list is scrolled", () => {
+    const total = 200;
+    const viewport = 700;
+    const tall = { index: 77, height: 420, pinTop: 34 };
+    const slotTop = blockSlotTop(tall.index, ROW);
+    const end = contentRowsHeight(total, ROW, tall);
+    for (let scroll = 0; scroll <= end; scroll += 17) {
+      const win = computeVirtualWindow(total, scroll, viewport, ROW, 2, tall);
+      // The header covers the top of the viewport and the block covers
+      // wherever its pinned rect falls; neither is a place a row can be seen.
+      const blockTop = blockPinnedTop(scroll, slotTop, tall.pinTop);
+      const blockBottom = blockTop + tall.height;
+      // What is left of the viewport is the band between the header and the
+      // block, and the band below the block. A row in either one is on screen.
+      const between = { top: scroll + tall.pinTop, bottom: Math.min(blockTop, scroll + viewport) };
+      const below = { top: blockBottom, bottom: scroll + viewport };
+      for (let index = 0; index < total; index++) {
+        const top = rowOffsetOf(index, ROW, tall);
+        const hits = (band: { top: number; bottom: number }): boolean =>
+          band.bottom > band.top && top + ROW > band.top && top < band.bottom;
+        if (!hits(between) && !hits(below)) continue;
+        expect(index).toBeGreaterThanOrEqual(win.start);
+        expect(index).toBeLessThan(win.end);
+      }
+    }
+  });
+
+  it("is the window it always was when no block is open", () => {
+    expect(computeVirtualWindow(1000, 3500, 700, ROW, 10, { index: 4, height: 0, pinTop: 0 })).toEqual(
+      computeVirtualWindow(1000, 3500, 700, ROW, 10)
+    );
+  });
+});
+
+describe("blockPinnedTop", () => {
+  it("stands in its slot until the slot reaches the top", () => {
+    // Slot at 385, pinned line at 30: scrolling to 300 leaves it at 385.
+    expect(blockPinnedTop(300, 385, 30)).toBe(385);
+    expect(blockPinnedTop(355, 385, 30)).toBe(385);
+  });
+
+  it("pins under the header once it is scrolled past", () => {
+    expect(blockPinnedTop(356, 385, 30)).toBe(386);
+    expect(blockPinnedTop(4000, 385, 30)).toBe(4030);
+  });
+
+  it("cannot be scrolled above the top of the list", () => {
+    expect(blockPinnedTop(-90, 70, 30)).toBe(70);
+    expect(blockPinnedTop(0, 0, 30)).toBe(30);
   });
 });
