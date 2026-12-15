@@ -63,6 +63,18 @@ describe("standsAside", () => {
     expect(standsAside("desktop", 700, SIDEBAR_MIN_PANE)).toBe(true);
   });
 
+  it("answers the narrower questions the table and the reader ask", () => {
+    // A phone keeps its compact shape however wide it is held, so its rows
+    // carry the second line and its columns share the pane at any width.
+    expect(standsAside("phone", 932, 640)).toBe(true);
+    // A tablet at full width has the room for both; a narrow pane of any
+    // tier has not.
+    expect(standsAside("tablet", 1024, 640)).toBe(false);
+    expect(standsAside("desktop", 600, 640)).toBe(true);
+    expect(standsAside("tablet", TABLET_MIN_PANE - 1, TABLET_MIN_PANE)).toBe(true);
+    expect(standsAside("tablet", 900, TABLET_MIN_PANE)).toBe(false);
+  });
+
   it("puts the panel's column and its sheet on the same line", () => {
     // One threshold each way: exactly one of the two is true at every width,
     // so the panel is never both a column and a sheet, and never neither.

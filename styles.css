@@ -3742,6 +3742,12 @@ body.goko-resizing {
   margin-top: 2px;
 }
 
+/* What a phone or tablet adds to a row whose program cannot run there, after
+   the setting's own words and its lines. */
+.goko-setting-needs {
+  margin-top: 6px;
+}
+
 .goko-setting-line-label {
   color: var(--text-normal);
   font-weight: var(--font-medium);

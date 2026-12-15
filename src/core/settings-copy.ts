@@ -235,7 +235,7 @@ export const COPY = copy({
   },
   toolsElsewhere: {
     name: "Not on this device",
-    desc: "Phones and tablets can't run yt-dlp or ffmpeg. A computer that has them downloads the videos, and syncing the vault brings them here.",
+    desc: "Phones and tablets can't run yt-dlp or ffmpeg, or read a page in a hidden browser. A computer does that, and syncing the vault brings the results here.",
     aliases: ["yt-dlp", "ffmpeg", "phone", "mobile", "video"],
   },
   thumbnailWidth: {
@@ -408,6 +408,21 @@ export function descParts(entry: SettingCopy): string[] {
   for (const line of entry.lines ?? []) parts.push(`${line.label}: ${line.text}`);
   return parts;
 }
+
+/**
+ * The one more sentence a row gets on a phone or tablet, where the program
+ * behind it cannot run at all.
+ *
+ * The control stays on screen rather than disappearing, because the value it
+ * holds still syncs to the computer that does the work, and a row that simply
+ * vanished would look like the setting had been withdrawn. What it does not
+ * do is silently nothing, so the row says which machine does it.
+ */
+export const NEEDS_COMPUTER = {
+  downloadVideos: "Phones and tablets can't run yt-dlp, so a video clipped here keeps its thumbnail.",
+  youtubeVideoMinutes: "This needs yt-dlp, so a phone or tablet downloads no videos of any length.",
+  claudeCli: "Claude Code runs on a computer only, so a phone or tablet cannot describe clippings with it.",
+} as const;
 
 /**
  * Shown in the rules box while it is empty: an example, not rules. Every line

@@ -1,5 +1,6 @@
 import { Platform, setIcon } from "obsidian";
 import { DRAG_TYPE, NOTE_LINK_DRAG_TYPE } from "./core/drag";
+import { standsAside } from "./core/tier";
 import type { DensityStage } from "./core/density";
 import type { WallOrder } from "./core/order";
 import type { SidebarMode } from "./core/sidebar";
@@ -30,6 +31,13 @@ import type {
 } from "./core/table";
 import type { TileModel } from "./core/tile";
 import { computeVirtualWindow } from "./core/virtual-window";
+import { paneTier } from "./tier";
+
+/** How narrow the table's own area must be before its rows carry a second line. */
+const NARROW_ROW_PANE = 680;
+
+/** How narrow it must be before the columns share that width instead of scrolling. */
+const NARROW_TABLE_PANE = 640;
 
 interface VirtualTableState {
   tbody: HTMLElement;
@@ -1460,7 +1468,9 @@ export class HubTableView {
 
   private estimatedRowHeight(): number {
     const w = this.scroller.clientWidth || this.root.clientWidth;
-    return Platform.isMobile || (w > 0 && w <= 680) ? 52 : 35;
+    // 52 is a row with the second line under its title, which a phone always
+    // shows and a wider pane shows only while it is too narrow for columns.
+    return standsAside(paneTier(w), w, NARROW_ROW_PANE) ? 52 : 35;
   }
 
   private mountVirtualTable(
@@ -1732,8 +1742,9 @@ export class HubTableView {
       anchorCol?: TableColumnId
     ): void => {
       const avail = Math.max(0, (this.root.clientWidth || this.scroller.clientWidth) - checkColWidth);
-      // On narrow mobile screens, let responsive CSS size the visible columns to 100% with zero horizontal scroll.
-      if (Platform.isMobile || (avail > 0 && avail < 640)) {
+      // Too narrow for the columns at their own widths: let responsive CSS
+      // size them to 100% of the pane, with no horizontal scroll.
+      if (avail > 0 && standsAside(paneTier(avail), avail, NARROW_TABLE_PANE)) {
         table.setCssProps({ width: "100%" });
         if (this.scroller.scrollLeft !== 0) this.scroller.scrollLeft = 0;
         for (const c of cols) {
@@ -2425,7 +2436,7 @@ export class HubTableView {
 
     const applyNotesTableWidth = (fitToViewport = true, anchorCol?: NotesColId): void => {
       const avail = Math.max(0, (this.root.clientWidth || this.scroller.clientWidth) - checkColWidth);
-      if (Platform.isMobile || (avail > 0 && avail < 640)) {
+      if (avail > 0 && standsAside(paneTier(avail), avail, NARROW_TABLE_PANE)) {
         table.setCssProps({ width: "100%" });
         if (this.scroller.scrollLeft !== 0) this.scroller.scrollLeft = 0;
         for (const c of noteCols) {

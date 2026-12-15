@@ -17,8 +17,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The selection bar shows its count where there is room for it, and the
   search field keeps the desktop's measure, on a tablet.
 
+### Changed
+
+- Three settings rows say when the work needs a computer. Download videos,
+  the YouTube length limit and the Claude Code provider keep their controls
+  on a phone or tablet, because the value still reaches the machine that does
+  the work, and each now ends with the reason it does nothing here. Not on
+  this device also names the hidden browser, which is what reads a page for a
+  video's address, a Threads post's pictures and a scan.
+
 ### Fixed
 
+- The table and the reader's contents asked the device instead of the pane.
+  A tablet estimated its rows at a phone's two-line height while the
+  stylesheet drew them one line high, so the virtual table's offsets drifted,
+  and an EPUB's contents closed on a window narrower than 720 and stayed open
+  over the text in a narrow pane of a wide window. Both now ask the layout
+  tier: a phone keeps its shape at any width, and a wider pane decides by its
+  own room.
 - The rail's drawer and the panel's sheet switched at 680pt while the width
   each of them needs was already written down as 720 and 560 beside them,
   which left a 40pt band on a narrow pane where the rail had stood aside and
