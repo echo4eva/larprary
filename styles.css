@@ -2974,6 +2974,34 @@ body.goko-resizing {
   transform: scale(0.93);
 }
 
+/* A phone and a tablet have no hover, so a tip hanging above a button is a
+   label nobody can read, and the bar was a row of icons with no words on it.
+   The words go in the buttons instead. Nine labelled buttons do not fit a
+   phone, and a tablet's widest pane can just about miss too, so the bar
+   scrolls along rather than shrinking them below a size a thumb can aim at. */
+body.is-mobile .goko-detail-actions {
+  max-width: calc(100% - 20px);
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+}
+
+body.is-mobile .goko-detail-actions::-webkit-scrollbar {
+  display: none;
+}
+
+body.is-mobile .goko-detail button.goko-detail-button {
+  flex: 0 0 auto;
+  width: auto;
+  gap: 7px;
+  padding: 0 12px;
+}
+
+body.is-mobile .goko-detail .goko-detail-button-label {
+  font-size: 13px;
+  white-space: nowrap;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .goko-detail-backdrop,
   .goko-detail-meta,
@@ -10644,14 +10672,21 @@ kbd.hub-kbd {
   }
 }
 
+/* A phone and a tablet get the more menu and nothing else in the row.
+   Open and Save are hover ornaments — the row itself is the way in, and the
+   double-tap is the open — and revealing them put a button on every row of a
+   table where the finger covers the thing it is aiming at. They are taken out
+   of the row rather than drawn over it: an invisible button that a thumb can
+   still press is worse than one that is not there. The menu names both routes
+   in words, which is where a touch screen reads them anyway. */
 body.is-mobile .hub-row .hub-open-btn,
-body.is-mobile .hub-row .hub-save-btn,
-body.is-mobile .hub-row .hub-row-more-btn {
-  opacity: 1 !important;
-  pointer-events: auto !important;
+body.is-mobile .hub-row .hub-save-btn {
+  display: none;
 }
 
 body.is-mobile .hub-row .hub-row-more-btn {
+  opacity: 1 !important;
+  pointer-events: auto !important;
   display: inline-flex;
 }
 

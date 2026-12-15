@@ -19,6 +19,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- On a phone or a tablet, opening a row in the table, a row in From Notes or a
+  card takes its source to a browser. A finger cannot hold ⌘, so every tap was
+  read as an ordinary open and landed on the clipped note inside Obsidian,
+  where the article it came from was two steps away. Shift still opens the
+  note, and the row's menu still names both routes.
+- The row's Open and Save buttons are not drawn on a touch screen at all, in
+  either table. They were revealed there because hover was the only way to
+  reach them, which put a button on every row of a table a thumb is already
+  covering. The row itself is the way in, and its more menu says what else can
+  be done.
+- The full screen's action bar draws each button's name, instead of leaving a
+  tip to say it where there is no pointer to hover. Open in browser was
+  otherwise the B key and nothing visible.
 - The rail's drawer and the panel's sheet switched at 680pt while the width
   each of them needs was already written down as 720 and 560 beside them,
   which left a 40pt band on a narrow pane where the rail had stood aside and
