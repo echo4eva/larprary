@@ -2247,13 +2247,17 @@ export class GridRenderer {
 
   /** Whether the card at the front of the lift has a picture to give away. */
   private liftCarriesPicture(lift: Lift): boolean {
-    const model = this.byId.get(lift.grabbed);
-    return model !== undefined && model.kind !== "note" && model.filePath !== "";
+    return this.pictureOf(lift.grabbed) !== "";
   }
 
-  /** The picture a card shows, as a vault path or a URL: what a cover is set to. */
+  /**
+   * The picture a card shows, as a vault path or a URL, which is what a cover
+   * is set to. Read from the tile rather than from its element: the element
+   * is a pooled card and its source is whatever this wall last resolved it to.
+   */
   private pictureOf(id: string): string {
-    return this.byId.get(id)?.filePath ?? "";
+    const model = this.tiles.find((tile) => tile.id === id);
+    return model && model.kind !== "note" ? model.filePath : "";
   }
 
   /**
