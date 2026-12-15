@@ -235,7 +235,7 @@ export const COPY = copy({
   },
   toolsElsewhere: {
     name: "Not on this device",
-    desc: "Phones and tablets can't run yt-dlp or ffmpeg, or read a page in a hidden browser. A computer does that, and syncing the vault brings the results here.",
+    desc: "Phones and tablets can't run yt-dlp or ffmpeg, or read a page in a hidden browser. A computer does that, and sync brings the results here.",
     aliases: ["yt-dlp", "ffmpeg", "phone", "mobile", "video"],
   },
   thumbnailWidth: {
@@ -421,7 +421,7 @@ export function descParts(entry: SettingCopy): string[] {
 export const NEEDS_COMPUTER = {
   downloadVideos: "Phones and tablets can't run yt-dlp, so a video clipped here keeps its thumbnail.",
   youtubeVideoMinutes: "This needs yt-dlp, so a phone or tablet downloads no videos of any length.",
-  claudeCli: "Claude Code runs on a computer only, so a phone or tablet cannot describe clippings with it.",
+  providerCli: "Claude Code runs on a computer only, so a phone or tablet cannot describe clippings with it.",
 } as const;
 
 /**

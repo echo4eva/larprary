@@ -945,7 +945,7 @@ export class GokoSettingTab extends PluginSettingTab {
     const provider: SettingDefinition = {
       ...words(
         none() ? COPY.providerNone : cli() ? COPY.providerCli : COPY.provider,
-        cli() ? needsComputer(NEEDS_COMPUTER.claudeCli) : undefined
+        cli() ? needsComputer(NEEDS_COMPUTER.providerCli) : undefined
       ),
       render: (setting) => {
         setting.addDropdown((dropdown) =>
