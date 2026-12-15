@@ -16,6 +16,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   split view, it keeps the phone's drawer and sheet.
 - The selection bar shows its count where there is room for it, and the
   search field keeps the desktop's measure, on a tablet.
+- Moving things with a finger or a Pencil. Hold a card to pick it up, move,
+  and let go over an island, a folder, another card's cover band or a row in
+  the rail. Rail rows reorder the same way, and a table row carried to a rail
+  row files into it. A hold that never travels is still the card's menu,
+  which now appears when the finger comes off.
 
 ### Fixed
 
