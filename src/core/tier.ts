@@ -52,7 +52,10 @@ export function layoutTier(facts: LayoutFacts): LayoutTier {
 }
 
 /**
- * Whether a rail or a panel has to stand aside here, as a drawer or a sheet.
+ * Whether something that needs room has to give way here: a rail or a panel
+ * standing aside into a drawer or a sheet, a reader's contents floating over
+ * the page they cannot sit beside, or a table's columns sharing its width
+ * instead of scrolling.
  *
  * A phone's pane has no room to give, whatever number the platform reports;
  * every other tier asks the width, since that is what the room actually is.

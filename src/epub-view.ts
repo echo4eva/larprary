@@ -1,11 +1,13 @@
 import { FileView, Notice, TFile, WorkspaceLeaf, setIcon } from "obsidian";
 import "foliate-js/view.js";
 import { readEpubCfi } from "./core/reading";
+import { TABLET_MIN_PANE, standsAside } from "./core/tier";
 import type { GokoSettings } from "./core/settings";
 import type { ClippingIndex } from "./index-store";
 import type { ProgressTracker } from "./progress-tracker";
 import { ReaderNotesSidebar } from "./reader-notes-dock";
 import type { ReaderAnnotationActions } from "./reader-notes-dock";
+import { paneTier } from "./tier";
 
 export const VIEW_TYPE_EPUB = "content-hub-epub";
 
@@ -383,7 +385,10 @@ export class EpubReaderView extends FileView {
       row.style.paddingLeft = `${12 + depth * 14}px`;
       row.onclick = () => {
         if (item.href) void this.foliate?.goTo(item.href);
-        if (window.innerWidth < 720) this.toggleToc();
+        // Where there is no room to keep the contents beside the text they
+        // float over it, so picking one puts them away again.
+        const width = this.contentEl.clientWidth;
+        if (standsAside(paneTier(width), width, TABLET_MIN_PANE)) this.toggleToc();
       };
       if (item.subitems?.length) this.renderToc(item.subitems, depth + 1);
     }

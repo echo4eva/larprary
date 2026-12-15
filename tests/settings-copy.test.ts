@@ -4,6 +4,7 @@ import {
   DESC_LIMIT,
   HEADINGS,
   LINE_LIMIT,
+  NEEDS_COMPUTER,
   NUMBER_LIMITS,
   PROPERTY_LIST_EMPTY,
   RULES_PLACEHOLDER,
@@ -148,6 +149,21 @@ describe("settings copy", () => {
     expect(finds("card")).toEqual(expect.arrayContaining(["tileProperty", "cardProperties"]));
     expect(finds("share sheet")).toEqual(["sharedClipTarget"]);
     expect(finds("privacy")).toEqual(expect.arrayContaining(["privacy", "useResolvers"]));
+  });
+});
+
+describe("needs a computer", () => {
+  const offWords = /\b(clips|bookmarks?|pins?|board|canvas|pane)\b/i;
+
+  it("adds one plain sentence to a row the tab already has", () => {
+    for (const [key, sentence] of Object.entries(NEEDS_COMPUTER)) {
+      expect(COPY[key as keyof typeof COPY], key).toBeDefined();
+      expect(sentence, key).toMatch(/^[A-Z].*\.$/);
+      expect(sentence.match(/\./g)?.length, `${key}: one sentence`).toBe(1);
+      expect(sentence.length, key).toBeLessThanOrEqual(LINE_LIMIT);
+      expect(sentence, key).not.toMatch(/[!\u2014\u2013]/);
+      expect(sentence, key).not.toMatch(offWords);
+    }
   });
 });
 

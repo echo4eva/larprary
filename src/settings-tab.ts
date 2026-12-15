@@ -10,6 +10,7 @@ import {
   COPY,
   HEADINGS,
   INSTALL_LABEL,
+  NEEDS_COMPUTER,
   NUMBER_LIMITS,
   PROPERTY_LIST_EMPTY,
   RULES_PLACEHOLDER,
@@ -48,8 +49,19 @@ const EFFORT_LABELS: Record<Effort, string> = {
 };
 
 /** A definition's words, from the one place every setting's copy is kept. */
-function words(copy: SettingCopy): { name: string; desc?: string | DocumentFragment; aliases: string[] } {
-  return { name: copy.name, desc: describe(copy), aliases: copy.aliases };
+function words(
+  copy: SettingCopy,
+  extra?: string
+): { name: string; desc?: string | DocumentFragment; aliases: string[] } {
+  return { name: copy.name, desc: describe(copy, extra), aliases: copy.aliases };
+}
+
+/**
+ * The sentence a row adds where the program behind it cannot run, and nothing
+ * where it can. See NEEDS_COMPUTER.
+ */
+function needsComputer(sentence: string): string | undefined {
+  return Platform.isMobile ? sentence : undefined;
 }
 
 /**
@@ -57,9 +69,12 @@ function words(copy: SettingCopy): { name: string; desc?: string | DocumentFragm
  * of its own, its label in the body colour, so the difference between on
  * and off, or between two choices, reads at a glance.
  */
-function describe(copy: SettingCopy): string | DocumentFragment | undefined {
+function describe(copy: SettingCopy, extra?: string): string | DocumentFragment | undefined {
   const lines = copy.lines ?? [];
-  if (lines.length === 0) return copy.desc;
+  if (lines.length === 0) {
+    if (!extra) return copy.desc;
+    return copy.desc ? `${copy.desc} ${extra}` : extra;
+  }
   return createFragment((fragment) => {
     if (copy.desc) fragment.createDiv({ cls: "goko-setting-lead", text: copy.desc });
     for (const line of lines) {
@@ -67,6 +82,7 @@ function describe(copy: SettingCopy): string | DocumentFragment | undefined {
       row.createSpan({ cls: "goko-setting-line-label", text: `${line.label}:` });
       row.appendText(` ${line.text}`);
     }
+    if (extra) fragment.createDiv({ cls: "goko-setting-needs", text: extra });
   });
 }
 
@@ -780,7 +796,7 @@ export class GokoSettingTab extends PluginSettingTab {
             control: { type: "toggle", key: "archiveOnCreate" },
           },
           {
-            ...words(COPY.downloadVideos),
+            ...words(COPY.downloadVideos, needsComputer(NEEDS_COMPUTER.downloadVideos)),
             control: { type: "toggle", key: "downloadVideos" },
           },
           {
@@ -788,7 +804,7 @@ export class GokoSettingTab extends PluginSettingTab {
             control: { type: "number", key: "maxSizeMb", validate: numberCheck("maxSizeMb") },
           },
           {
-            ...words(COPY.youtubeVideoMinutes),
+            ...words(COPY.youtubeVideoMinutes, needsComputer(NEEDS_COMPUTER.youtubeVideoMinutes)),
             visible: () => settings.downloadVideos,
             control: {
               type: "number",
@@ -927,7 +943,10 @@ export class GokoSettingTab extends PluginSettingTab {
     if (Platform.isDesktopApp || cli()) providers["claude-cli"] = "Claude Code (local CLI)";
 
     const provider: SettingDefinition = {
-      ...words(none() ? COPY.providerNone : cli() ? COPY.providerCli : COPY.provider),
+      ...words(
+        none() ? COPY.providerNone : cli() ? COPY.providerCli : COPY.provider,
+        cli() ? needsComputer(NEEDS_COMPUTER.providerCli) : undefined
+      ),
       render: (setting) => {
         setting.addDropdown((dropdown) =>
           dropdown
