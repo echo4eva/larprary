@@ -3,11 +3,14 @@ import { paintCardMeta } from "./card-meta";
 import {
   INSPECTOR_MAX,
   INSPECTOR_MIN,
+  INSPECTOR_MIN_PANE,
   clampInspectorWidth,
   fileFacts,
   inspectorVisible,
   selectionLabel,
 } from "./core/inspector";
+import { standsAside } from "./core/tier";
+import { paneTier } from "./tier";
 import { segmentIndex, stepIndex } from "./core/carousel";
 import { setGlyph } from "./glyph";
 import { paintSwatchStrip, readSwatches } from "./core/swatch-strip";
@@ -154,7 +157,6 @@ export class Inspector {
       this.handlers.onClear();
     };
     this.root = container.createDiv({ cls: "goko-inspector" });
-    if (Platform.isMobile) this.root.addClass("is-sheet");
     this.body = this.root.createDiv({ cls: "goko-inspector-body" });
     this.handle = this.root.createDiv({ cls: "goko-inspector-handle" });
     this.handle.setAttribute("aria-hidden", "true");
@@ -214,7 +216,9 @@ export class Inspector {
   setWidth(width: number): void {
     this.width = clampInspectorWidth(width);
     this.apply();
-    if (this.shown && !Platform.isMobile) this.handlers.onLayout?.();
+    // A sheet lies over the wall rather than beside it, so a phone has no
+    // width to give back; a column does.
+    if (this.shown && !this.root.hasClass("is-sheet")) this.handlers.onLayout?.();
   }
 
   /**
@@ -242,7 +246,7 @@ export class Inspector {
     const paneWidth = knownWidth ?? this.container.getBoundingClientRect().width;
     // Hidden background tab measures 0px: keep current DOM intact so switching back is instant.
     if (paneWidth === 0) return;
-    const isSheet = Platform.isMobile || paneWidth < 680;
+    const isSheet = standsAside(paneTier(paneWidth), paneWidth, INSPECTOR_MIN_PANE);
     const nextShown =
       this.models.length === 1 &&
       (isSheet ? !this.hidden : inspectorVisible(paneWidth, this.hidden));
@@ -279,6 +283,9 @@ export class Inspector {
     const paneWidth = knownWidth ?? this.container.getBoundingClientRect().width;
     // Hidden background tab: keep open/closed layout intact so switching back is instant,
     // while still refreshing in place if the selected item's data changed (e.g. reading progress).
+    // A phone is the case that must not take this road: its sheet takes no
+    // width off the wall, so it has nothing to wait for, and the zero it
+    // reports here is the tab being hidden rather than a pane to lay out.
     if (paneWidth === 0 && !Platform.isMobile) {
       if (this.shown && this.models.length === 1) {
         const nextKey = this.renderSignature(this.models[0]);
@@ -294,9 +301,10 @@ export class Inspector {
     // to that is on the selection bar already. The drawer then only lies over
     // the last column, where the cards someone is still sweeping into the
     // selection are, so it stays shut.
-    // The pane test is the desktop's alone: a phone is narrower than any
-    // threshold a column would need, and the sheet is not a column.
-    const isSheet = Platform.isMobile || paneWidth < 680;
+    // A column takes width off the wall and a sheet does not, so this is the
+    // one question the whole panel turns on: room enough to stand beside the
+    // wall, on a device that has the room to give.
+    const isSheet = standsAside(paneTier(paneWidth), paneWidth, INSPECTOR_MIN_PANE);
     const shown =
       this.models.length === 1 &&
       (isSheet ? !this.hidden : inspectorVisible(paneWidth, this.hidden));

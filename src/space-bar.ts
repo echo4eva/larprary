@@ -1,5 +1,6 @@
-import { Platform, setIcon } from "obsidian";
+import { setIcon } from "obsidian";
 import { settled } from "./core/settle";
+import { paneTier } from "./tier";
 import type { GridSpace } from "./core/spaces";
 import { setGlyph } from "./glyph";
 import { attachTip, retip } from "./core/tip";
@@ -276,18 +277,6 @@ export class SpaceBar {
       handlers.onBack();
     };
 
-    if (Platform.isMobile) {
-      this.more = this.root.createEl("button", { cls: "goko-bar-button goko-space-more" });
-      this.moreGlyph = this.more.createSpan({ cls: "goko-bar-glyph" });
-      setGlyph(this.moreGlyph, "more-horizontal");
-      this.more.setAttribute("aria-label", "Wall controls");
-      this.more.createDiv({ cls: "goko-notif-dot" });
-      this.more.onclick = (event: MouseEvent) => {
-        event.stopPropagation();
-        this.setExpanded(!this.expanded);
-      };
-      this.root.addClass("is-collapsed");
-    }
     this.showDot();
 
     // The grid menu now opens out of the settings button, the switcher that
@@ -343,6 +332,48 @@ export class SpaceBar {
   /** Whether the search field is open, with or without a query in it. */
   get isSearching(): boolean {
     return this.searchOpen;
+  }
+
+  /**
+   * The pane changed width, so the bar may have crossed between one button
+   * and the row.
+   *
+   * A phone's foot is one control in the corner: the bar above Obsidian's
+   * own navbar read as a second toolbar of the same size. A tablet and a
+   * desktop have the room for the whole row, and an iPad was folding for a
+   * phone reason it does not have.
+   */
+  measure(paneWidth: number): void {
+    const folded = paneTier(paneWidth) === "phone";
+    if (folded === (this.more !== null)) return;
+    if (folded) this.fold();
+    else this.unfold();
+  }
+
+  /** Folds the bar into one button in the corner. Last in the row, so the
+      button that was tapped stays where the thumb left it while the rest
+      arrive beside it. */
+  private fold(): void {
+    this.more = this.root.createEl("button", { cls: "goko-bar-button goko-space-more" });
+    this.moreGlyph = this.more.createSpan({ cls: "goko-bar-glyph" });
+    setGlyph(this.moreGlyph, "more-horizontal");
+    this.more.setAttribute("aria-label", "Wall controls");
+    this.more.createDiv({ cls: "goko-notif-dot" });
+    this.more.onclick = (event: MouseEvent) => {
+      event.stopPropagation();
+      this.setExpanded(!this.expanded);
+    };
+    this.root.addClass("is-collapsed");
+    this.showDot();
+  }
+
+  /** Back to the whole row, for a pane with the width for it. */
+  private unfold(): void {
+    this.more?.remove();
+    this.more = null;
+    this.moreGlyph = null;
+    this.expanded = false;
+    this.root.removeClass("is-collapsed");
   }
 
   /**

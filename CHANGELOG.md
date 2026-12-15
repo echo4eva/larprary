@@ -5,6 +5,25 @@ All notable changes to Goko are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- A tablet layout. An iPad was reading `isMobile` as "a phone" and drawing a
+  slide-over rail and a bottom sheet on a 1024pt screen. At 720pt or wider it
+  now has the rail, with every category's count, and the panel as a column
+  beside the wall, as a desktop pane that width already had. Narrower, in
+  split view, it keeps the phone's drawer and sheet.
+- The selection bar shows its count where there is room for it, and the
+  search field keeps the desktop's measure, on a tablet.
+
+### Fixed
+
+- The rail's drawer and the panel's sheet switched at 680pt while the width
+  each of them needs was already written down as 720 and 560 beside them,
+  which left a 40pt band on a narrow pane where the rail had stood aside and
+  no drawer had taken its place.
+
 ## [1.0.12] - 2026-10-26
 
 ### Changed

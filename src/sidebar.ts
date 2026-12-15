@@ -1,9 +1,10 @@
-import { Platform, setIcon, setTooltip } from "obsidian";
+import { setIcon, setTooltip } from "obsidian";
 import { DRAG_TYPE, NOTE_LINK_DRAG_TYPE } from "./core/drag";
 import type { RailDrop, RailItem, SidebarGrid, SidebarMode, SidebarModel } from "./core/sidebar";
 import {
   RAIL_TYPE,
   SIDEBAR_ICONS_WIDTH,
+  SIDEBAR_MIN_PANE,
   SIDEBAR_SNAP_ICONS,
   clampSidebarWidth,
   dropZone,
@@ -11,6 +12,8 @@ import {
   railDrop,
   sidebarModeVisible,
 } from "./core/sidebar";
+import { standsAside } from "./core/tier";
+import { paneTier } from "./tier";
 import { HOME_TINT, gridColorVar, gridTint } from "./core/spaces";
 import { folderDepth, folderLeafName, orderFoldersTree } from "./core/folders";
 
@@ -266,7 +269,7 @@ export class Sidebar {
     const paneWidth = knownWidth ?? this.container.getBoundingClientRect().width;
     // Background tab (display:none) measures 0px: keep current DOM intact so switching back is instant.
     if (paneWidth === 0) return;
-    const nextDrawer = Platform.isMobile || paneWidth < 680;
+    const nextDrawer = standsAside(paneTier(paneWidth), paneWidth, SIDEBAR_MIN_PANE);
     const nextShown = nextDrawer
       ? this.drawerOpen && !!this.model
       : sidebarModeVisible(paneWidth, this.mode) && !!this.model;
@@ -350,7 +353,7 @@ export class Sidebar {
       if (this.shown && this.model) this.render();
       return;
     }
-    const drawer = Platform.isMobile || paneWidth < 680;
+    const drawer = standsAside(paneTier(paneWidth), paneWidth, SIDEBAR_MIN_PANE);
     if (!drawer && this.drawerOpen) this.drawerOpen = false;
     this.drawerMode = drawer;
 

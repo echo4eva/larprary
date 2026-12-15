@@ -190,6 +190,8 @@ import { parseRules } from "./core/rules";
 import type { Proposal } from "./core/magnets";
 import type { IslandModel, IslandPocketModel, Suggestion } from "./grid";
 import type { TileModel } from "./core/tile";
+import { paneTier } from "./tier";
+import type { LayoutTier } from "./core/tier";
 
 export const VIEW_TYPE_GRID = "goko";
 
@@ -681,11 +683,12 @@ export class GokoView extends ItemView {
       if (ids.length === 0) this.releaseRefresh();
       // The wall's own controls give up the bottom to the selection bar,
       // there being room for only one of them across a phone.
-      if (Platform.isMobile) this.spaceBar?.setHidden(ids.length > 0);
+      const phone = this.currentTier() === "phone";
+      if (phone) this.spaceBar?.setHidden(ids.length > 0);
       else this.spaceBar?.fitDock();
       // And the selection bar gives the bottom up to the panel when there is
       // one card, which says everything the bar does and more.
-      if (Platform.isMobile) this.actionBar?.setSuppressed(ids.length === 1);
+      if (phone) this.actionBar?.setSuppressed(ids.length === 1);
     };
 
     this.menu = new ContextMenu(this.contentEl);
@@ -719,6 +722,10 @@ export class GokoView extends ItemView {
     this.dock.prepend(this.spaceBar.el);
     this.actionBar?.setPartner(this.spaceBar.el);
     this.spaceBar.setActive(this.activeGrid());
+    // Before the first resize, which arrives a frame later: the bar should
+    // never be drawn in the wrong shape even for that frame.
+    this.spaceBar.measure(this.contentEl.getBoundingClientRect().width);
+    this.applyTier(this.contentEl.getBoundingClientRect().width);
 
     this.sidebar = new Sidebar(
       this.contentEl,
@@ -1571,8 +1578,10 @@ export class GokoView extends ItemView {
       // Background tab (display:none) measures 0x0 — do nothing so switching back is instant.
       if (w === 0 || h === 0) return;
       // Sync rail/inspector visibility in O(1) in case selection/model changed while hidden.
+      this.spaceBar?.measure(w);
       this.sidebar?.measure(w);
       this.inspector?.measure(w);
+      this.applyTier(w);
       // Tab became visible again at the exact same dimensions — nothing needs relayout.
       if (w === lastPaneW && h === lastPaneH) return;
       lastPaneW = w;
@@ -4050,6 +4059,31 @@ export class GokoView extends ItemView {
   }
 
   /**
+   * The layout this pane is in: a phone's, a tablet's or a desktop's.
+   *
+   * Read from the pane each time rather than remembered: a rail toggle, a
+   * split, a rotation and a window drag all change it without telling the
+   * wall, and every one of them lands here as a new width.
+   */
+  private currentTier(): LayoutTier {
+    return paneTier(this.contentEl.getBoundingClientRect().width);
+  }
+
+  /**
+   * Writes the tier onto the view, for the stylesheet.
+   *
+   * The phone's type scale and its 44pt controls are set on `body.is-mobile`,
+   * which Obsidian also sets on an iPad and which no selector can narrow; the
+   * few rules that were a phone's alone read this instead.
+   */
+  private applyTier(paneWidth: number): void {
+    const tier = paneTier(paneWidth);
+    this.contentEl.toggleClass("is-tier-phone", tier === "phone");
+    this.contentEl.toggleClass("is-tier-tablet", tier === "tablet");
+    this.contentEl.toggleClass("is-tier-desktop", tier === "desktop");
+  }
+
+  /**
    * The rail, redrawn for the wall as it now stands.
    *
    * Given the tiles the paint just built, so a smart view's count is the same
@@ -4061,8 +4095,8 @@ export class GokoView extends ItemView {
     // While searching, every count is a count of matches, so the rail says
     // where in the library they are. Counted from tiles rather than records,
     // so a count never includes a card whose cover cannot be drawn. A phone
-    // has no rail to show them on.
-    const matched = this.search && !Platform.isMobile ? this.libraryMatchTiles() : null;
+    // has no rail to show them on, and a tablet has the rail.
+    const matched = this.search && this.currentTier() !== "phone" ? this.libraryMatchTiles() : null;
     const model = sidebarModel({
       records: matched ? matched.map((tile) => tile.record) : this.plugin.index.records(),
       grids: this.plugin.settings.grids,
