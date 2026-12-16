@@ -1015,6 +1015,40 @@ body.goko-resizing {
   pointer-events: none;
 }
 
+/* ── The board ──────────────────────────────────────────────────────────
+   The same cards, each where it was let go. Nothing is drawn behind them: no
+   dots, no guides, no snapping. A card is moved by holding it, and what the
+   hand is carrying rises off the canvas the way a lifted card does. */
+.goko-viewport.is-board .goko-tile {
+  cursor: grab;
+}
+
+.goko-viewport.is-board-dragging,
+.goko-viewport.is-board-dragging .goko-tile {
+  cursor: grabbing;
+  user-select: none;
+}
+
+.goko-viewport.is-board-dragging .goko-media {
+  pointer-events: none;
+}
+
+.goko-tile.is-board-dragging {
+  z-index: 5;
+}
+
+.goko-tile.is-board-dragging .goko-frame {
+  transform: scale(1.03);
+  box-shadow: var(--goko-tile-lift-strong);
+  transition: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .goko-tile.is-board-dragging .goko-frame {
+    transform: none;
+  }
+}
+
 /* Layout box only. Transparent and unclipped: the visible card is the frame
    inside it, which is what lets selection expand without overlapping.
    Deliberately not paint-contained, which would clip the selection ring

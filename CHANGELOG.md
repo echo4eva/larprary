@@ -13,6 +13,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   was dropped. Where a card sits is two whole-pixel keys in its own note,
   `board-x` and `board-y`, measured from the canvas's top-left corner; a card
   that was never dragged has neither and keeps the slot the wall would give it.
+- Drag a card on a board to put it anywhere. The drop is written once, as
+  `board-x` and `board-y` in that note, with no snapping and no guides;
+  Escape while dragging puts the card back, and undo restores its old place or
+  takes the keys out for a card that had none. A Board button sits beside Table
+  and Wall. There is no zoom on a board yet.
+- Deleting a board files its notes home first, so a note that still named it
+  does not bring it back.
 - A `grid:` value that no category has now makes one. A note saved with
   `grid: inspiration` puts an inspiration board in the rail and opens as a
   whiteboard. A mistyped value makes a board of its own until the note is

@@ -10,6 +10,13 @@ import {
   visibleContentBand,
 } from "./core/camera";
 import type { Camera, Point } from "./core/camera";
+import {
+  arrangeBoard,
+  boardExtent,
+  dragSpot,
+  pastDragSlop,
+} from "./core/board";
+import type { BoardSize, BoardSpot } from "./core/board";
 import { tileBadges, tilePills } from "./core/badges";
 import { computeIslands, islandAt } from "./core/islands";
 import type { IslandHeader, IslandHit } from "./core/islands";
@@ -243,6 +250,28 @@ interface TileElement {
  * inside the camera's content band exist in the DOM, and scrolling reuses
  * elements from a pool rather than building them.
  */
+/** One card let go on the board: where it is now, and what its note said before. */
+export interface BoardMove {
+  id: string;
+  spot: BoardSpot;
+  previous: BoardSpot | null;
+}
+
+/** A press on a card of a board, which becomes a drag once it has travelled. */
+interface BoardPress {
+  /** The card pressed. */
+  id: string;
+  pointerId: number;
+  start: BoardSpot;
+  last: BoardSpot;
+  /** The canvas's scroll offset when the press began. */
+  scroll: BoardSpot;
+  moved: boolean;
+  /** Every card being carried, with where it was picked up. Empty until moved. */
+  origins: Map<string, BoardSpot>;
+  ids: Set<string>;
+}
+
 export class GridRenderer {
   private viewport: HTMLElement;
   private canvas: HTMLElement;
@@ -304,6 +333,22 @@ export class GridRenderer {
   private leaving = new Set<TileElement>();
 
   private camera: Camera = { x: 0, y: 0, zoom: 1 };
+  /**
+   * Whether the cards are laid out as a board: each where it was dropped,
+   * the rest where the wall would have put them. Everything else about the
+   * wall — the cards, the selection, the pan — is unchanged by it.
+   */
+  private board = false;
+  /**
+   * Drops the notes have not reported back yet. A card is written into its
+   * note and comes back through the index a moment later, and a relayout in
+   * between would otherwise put it back where it was. Forgotten as soon as
+   * a record says the same thing.
+   */
+  private boardOverrides = new Map<string, BoardSpot>();
+  /** How big the canvas is while this is a board; see boardExtent. */
+  private boardSize: BoardSize | null = null;
+  private boardPress: BoardPress | null = null;
   private contentWidth = 0;
   private placed = false;
 
@@ -419,6 +464,12 @@ export class GridRenderer {
    * finger has. `picture` is a vault path or a URL, as setCover takes it.
    */
   onLiftCoverDropped: (id: string, picture: string) => void = () => {};
+  /**
+   * Cards were let go somewhere new on the board. `previous` is what each
+   * note said before: null for a card that had never been placed, which an
+   * undo takes the keys back out for.
+   */
+  onBoardMoved: (moves: BoardMove[]) => void = () => {};
   onFolderContextRequested: (name: string, x: number, y: number) => void = () => {};
   /** Right-click on the wall itself, with no card or folder under it. */
   onSpaceContextRequested: (x: number, y: number) => void = () => {};
@@ -492,6 +543,7 @@ export class GridRenderer {
     this.installHover();
     this.installTouch();
     this.installLift();
+    this.installBoardDrag();
   }
 
   get viewportEl(): HTMLElement {
@@ -857,10 +909,36 @@ export class GridRenderer {
   }
 
   private contentSize(): { width: number; height: number } {
+    if (this.boardSize) return this.boardSize;
     return { width: this.contentWidth, height: this.layout.totalHeight };
   }
 
+  /**
+   * Where a fresh wall starts: centred under its first row. A board starts at
+   * its own top-left corner, which is what its coordinates are measured from,
+   * and a canvas wider than the pane would otherwise open on its middle.
+   */
+  private homeCamera(size: { width: number; height: number }): Camera {
+    if (!this.board) return initialCamera(size, this.contentSize());
+    return clampCamera({ x: 0, y: 0, zoom: 1 }, size, this.contentSize());
+  }
+
+  /** How far the canvas has been scrolled, which is the camera's offset turned round. */
+  private scrollOffset(): BoardSpot {
+    return { x: -this.camera.x, y: -this.camera.y };
+  }
+
   private applyCamera(smooth = false): void {
+    // The board does not zoom: a card's coordinates are canvas pixels, and a
+    // scale would make a drag's distance and a card's size two different
+    // things. See dragSpot for where a zoom would go back in.
+    if (this.board && this.camera.zoom !== 1) this.camera = { ...this.camera, zoom: 1 };
+    this.applyCameraNow(smooth);
+    // The canvas moved under a card being carried, and the card goes with it.
+    if (this.boardPress?.moved) this.carryBoard(this.boardPress, this.boardPress.last);
+  }
+
+  private applyCameraNow(smooth: boolean): void {
     if (this.nativeScroll) {
       // Only the zoom is ours to clamp. How far the wall may travel is the
       // scroller's business, and it is already the authority on that.
@@ -986,7 +1064,7 @@ export class GridRenderer {
     this.cancelTween();
     const size = this.viewportSize();
     this.placed = true;
-    const target = initialCamera(size, this.contentSize());
+    const target = this.homeCamera(size);
     if (!animate) {
       this.camera = target;
       this.applyCamera();
@@ -1200,7 +1278,7 @@ export class GridRenderer {
     });
 
     this.positionById.clear();
-    if (this.islands) {
+    if (this.islands && !this.board) {
       // Folders are left out: sorting is a pass over loose cards, and a pile
       // standing in for five of them is five decisions you cannot make.
       const byId = new Map(tileItems.map((item) => [item.id, item]));
@@ -1240,13 +1318,24 @@ export class GridRenderer {
       this.layout = computeLayout([...folderItems, ...tileItems], size.width, columns, GAP);
     }
 
+    // The arrangement above is what the wall would show, and it is kept for
+    // every card nobody has placed. A placed card keeps its size and takes
+    // only its corner from the note.
+    if (this.board) {
+      const positions = arrangeBoard(this.layout.positions, this.boardSpots());
+      this.layout = { positions, totalHeight: this.layout.totalHeight };
+      this.boardSize = boardExtent(positions, size);
+    } else {
+      this.boardSize = null;
+    }
+
     for (const position of this.layout.positions) {
       this.positionById.set(position.id, position);
     }
 
     if (!this.placed && this.tiles.length > 0) {
       this.placed = true;
-      this.camera = initialCamera(size, this.contentSize());
+      this.camera = this.homeCamera(size);
     } else if (anchors.length > 0 && !options.hold) {
       // `hold` keeps the camera where it is. A corner drag reflows the wall
       // under the pointer several times a second, and following the anchor
@@ -1261,7 +1350,7 @@ export class GridRenderer {
       }
     }
 
-    if (this.islands) this.paintIslands();
+    if (this.islands && !this.board) this.paintIslands();
     this.applyCamera();
   }
 
@@ -1588,6 +1677,12 @@ export class GridRenderer {
       const target = event.target as HTMLElement | null;
       if (target?.closest("input, textarea, [contenteditable='true']")) return;
 
+      if (event.key === "Escape" && this.boardPress?.moved) {
+        event.preventDefault();
+        this.endBoardDrag(true);
+        return;
+      }
+
       if (event.code === "Space" && !event.repeat) {
         this.spaceHeld = true;
         this.viewport.addClass("is-pannable");
@@ -1694,6 +1789,202 @@ export class GridRenderer {
 
     this.viewport.addEventListener("pointerup", stop);
     this.viewport.addEventListener("pointercancel", stop);
+  }
+
+  /**
+   * Turns the board arrangement on or off.
+   *
+   * Cards are dragged by the pointer on a board, so the browser's own drag,
+   * which files a card onto a rail row, is off while it is on; a card's menu
+   * still moves it. The next layout starts the camera at the canvas's corner.
+   */
+  setBoard(on: boolean): void {
+    if (this.board === on) return;
+    this.board = on;
+    this.viewport.toggleClass("is-board", on);
+    this.boardPress = null;
+    this.boardOverrides.clear();
+    this.boardSize = null;
+    this.placed = false;
+    for (const tile of this.pool) tile.root.draggable = !on;
+    for (const tile of this.mounted.values()) tile.root.draggable = !on;
+  }
+
+  get isBoard(): boolean {
+    return this.board;
+  }
+
+  /** Where a card sits on the board by the notes, and by any drop they have not caught up to. */
+  private boardSpotOf(id: string): BoardSpot | null {
+    return this.boardOverrides.get(id) ?? this.byId.get(id)?.record.board ?? null;
+  }
+
+  private boardSpots(): Map<string, BoardSpot> {
+    const spots = new Map<string, BoardSpot>();
+    for (const tile of this.tiles) {
+      const held = tile.record.board;
+      const dropped = this.boardOverrides.get(tile.id);
+      if (dropped && held && held.x === dropped.x && held.y === dropped.y) {
+        this.boardOverrides.delete(tile.id);
+      }
+      const spot = this.boardOverrides.get(tile.id) ?? held;
+      if (spot) spots.set(tile.id, spot);
+    }
+    return spots;
+  }
+
+  /**
+   * Lets go of drops whose write did not land, so the cards return to where
+   * their notes say they are.
+   */
+  forgetBoardMoves(ids: readonly string[]): void {
+    for (const id of ids) this.boardOverrides.delete(id);
+    if (this.board) this.relayout({ hold: true });
+  }
+
+  /**
+   * Moving a card on a board: press, travel past the slop, carry, let go.
+   *
+   * Pointer events, so a pen works as a mouse does and a finger can be
+   * added without a second path. A touch is left to the touch handlers for
+   * now: they own scrolling and picking a card up, and a drag that also
+   * scrolled would fight them. Nothing is written while the card moves; the
+   * drop reports where each card ended up, once.
+   */
+  private installBoardDrag(): void {
+    this.viewport.addEventListener("pointerdown", (event: PointerEvent) => {
+      if (!this.board || this.spaceHeld || event.button !== 0) return;
+      if (event.pointerType === "touch") return;
+      if (event.shiftKey || event.metaKey || event.ctrlKey || event.altKey) return;
+      if (this.touchSelecting || this.clickSelectionMode) return;
+      const target = event.target;
+      const root = target instanceof HTMLElement ? target.closest<HTMLElement>(".goko-tile") : null;
+      const id = root?.dataset.tileId ?? "";
+      if (!root || !id || root.hasClass("goko-folder-tile") || !this.byId.has(id)) return;
+      const start = { x: event.clientX, y: event.clientY };
+      this.boardPress = {
+        id,
+        pointerId: event.pointerId,
+        start,
+        last: start,
+        scroll: this.scrollOffset(),
+        moved: false,
+        origins: new Map(),
+        ids: new Set(),
+      };
+    });
+
+    this.viewport.addEventListener("pointermove", (event: PointerEvent) => {
+      const press = this.boardPress;
+      if (!press || event.pointerId !== press.pointerId) return;
+      const now = { x: event.clientX, y: event.clientY };
+      press.last = now;
+      if (!press.moved) {
+        if (!pastDragSlop(press.start, now)) return;
+        this.beginBoardDrag(press);
+      }
+      this.carryBoard(press, now);
+    });
+
+    const finish = (event: PointerEvent): void => {
+      const press = this.boardPress;
+      if (!press || event.pointerId !== press.pointerId) return;
+      this.endBoardDrag(event.type === "pointercancel");
+    };
+    this.viewport.addEventListener("pointerup", finish);
+    this.viewport.addEventListener("pointercancel", finish);
+  }
+
+  private beginBoardDrag(press: BoardPress): void {
+    // Dragging a card picks it, which is what a card board does and what puts
+    // the ring and the caption on it. A card inside the selection takes the
+    // selection along.
+    if (!this.selection.has(press.id)) this.selectOnly(press.id, new Set([press.id]));
+    const carried = dragSet(press.id, this.selectedIds()).filter((id) => this.byId.has(id));
+    for (const id of carried) {
+      const at = this.positionById.get(id);
+      if (!at) continue;
+      press.origins.set(id, { x: at.x, y: at.y });
+      press.ids.add(id);
+    }
+    press.moved = true;
+    this.cancelTween();
+    // The press has been answered: the click that follows it must not also
+    // select or open whatever is under the pointer when it lets go.
+    this.panMoved = true;
+    this.viewport.addClass("is-board-dragging");
+    if (!this.viewport.hasPointerCapture(press.pointerId)) {
+      this.viewport.setPointerCapture(press.pointerId);
+    }
+    for (const id of press.ids) {
+      this.mounted.get(id)?.root.removeClass("is-gliding");
+      this.mounted.get(id)?.root.addClass("is-board-dragging");
+    }
+  }
+
+  private carryBoard(press: BoardPress, pointer: BoardSpot): void {
+    const scroll = this.scrollOffset();
+    for (const [id, origin] of press.origins) {
+      this.placeCard(
+        id,
+        dragSpot({
+          origin,
+          pointerStart: press.start,
+          pointerNow: pointer,
+          scrollStart: press.scroll,
+          scrollNow: scroll,
+        })
+      );
+    }
+  }
+
+  /** Puts a card at a spot at once, in the layout and on screen, with no glide. */
+  private placeCard(id: string, spot: BoardSpot): void {
+    const was = this.positionById.get(id);
+    if (!was) return;
+    const next = { ...was, x: spot.x, y: spot.y };
+    this.positionById.set(id, next);
+    const index = this.layout.positions.findIndex((position) => position.id === id);
+    if (index >= 0) this.layout.positions[index] = next;
+    const element = this.mounted.get(id);
+    if (!element) return;
+    element.root.removeClass("is-gliding");
+    element.root.style.transform = `translate3d(${spot.x}px, ${spot.y}px, 0)`;
+  }
+
+  /**
+   * Lets go of the cards. A cancel, or Escape, puts every one back where it
+   * was picked up and reports nothing; a drop keeps them, makes the canvas
+   * big enough for where they landed, and reports each one that moved.
+   */
+  private endBoardDrag(cancelled: boolean): void {
+    const press = this.boardPress;
+    this.boardPress = null;
+    if (!press || !press.moved) return;
+
+    this.viewport.removeClass("is-board-dragging");
+    if (this.viewport.hasPointerCapture(press.pointerId)) {
+      this.viewport.releasePointerCapture(press.pointerId);
+    }
+    for (const id of press.ids) this.mounted.get(id)?.root.removeClass("is-board-dragging");
+    // Cleared after the click that follows the pointer going up has passed.
+    window.setTimeout(() => {
+      this.panMoved = false;
+    }, 0);
+
+    const moves: BoardMove[] = [];
+    for (const [id, origin] of press.origins) {
+      if (cancelled) {
+        this.placeCard(id, origin);
+        continue;
+      }
+      const at = this.positionById.get(id);
+      if (!at || (at.x === origin.x && at.y === origin.y)) continue;
+      moves.push({ id, spot: { x: at.x, y: at.y }, previous: this.boardSpotOf(id) });
+    }
+    for (const move of moves) this.boardOverrides.set(move.id, move.spot);
+    this.relayout({ hold: true });
+    if (moves.length > 0) this.onBoardMoved(moves);
   }
 
   /** Screen point to content point under the current camera. */
@@ -1863,7 +2154,7 @@ export class GridRenderer {
   reveal(id: string, options: { fit?: boolean; select?: boolean } = {}): boolean {
     const position = this.positionById.get(id);
     if (!position) return false;
-    const fit = options.fit ?? true;
+    const fit = this.board ? false : (options.fit ?? true);
 
     this.cancelTween();
     this.animateCamera(
@@ -2614,8 +2905,14 @@ export class GridRenderer {
     // Wired once, on the pooled element rather than per paint: a tile is
     // recycled for card after card, and a listener added on each would stack
     // up one per repaint. The id is read at drag time for the same reason.
-    root.draggable = true;
+    root.draggable = !this.board;
     root.addEventListener("dragstart", (event: DragEvent) => {
+      // A board moves a card with the pointer. The browser's drag would take
+      // the pointer over, and end the gesture with a cancel.
+      if (this.board) {
+        event.preventDefault();
+        return;
+      }
       const element = this.mounted.get(root.dataset.tileId ?? "");
       const id = element?.id ?? root.dataset.tileId ?? "";
       if (!id || !event.dataTransfer) {
@@ -2827,6 +3124,7 @@ export class GridRenderer {
     // element is not the one that was picked up.
     tile.root.removeClass("is-lifted");
     tile.root.removeClass("is-dragging");
+    tile.root.removeClass("is-board-dragging");
     tile.root.empty();
     tile.id = "";
     tile.signature = "";
@@ -3052,7 +3350,11 @@ export class GridRenderer {
     // A tile that keeps representing the same clipping glides to its new
     // position; a pooled element reused for a different clipping snaps,
     // otherwise it would visibly fly across the canvas.
-    element.root.toggleClass("is-gliding", !this.restaging && element.id === model.id);
+    // Not for a card the hand is holding: a glide would trail the pointer.
+    element.root.toggleClass(
+      "is-gliding",
+      !this.restaging && element.id === model.id && !this.boardPress?.ids.has(model.id)
+    );
     element.root.toggleClass("is-focus-hidden", this.focusedId === model.id);
     element.root.style.transform = `translate3d(${position.x}px, ${position.y}px, 0)`;
     element.root.style.width = `${position.w}px`;

@@ -78,6 +78,9 @@ import type { GridLook, ResolvedLook } from "./core/look";
 import { History } from "./core/history";
 import type { FolderSpace, FolderTileModel, FolderWidth } from "./core/folders";
 import { GridRenderer } from "./grid";
+import type { BoardMove } from "./grid";
+import { writeBoardSpot } from "./core/board";
+import type { BoardSpot } from "./core/board";
 import type { Camera } from "./core/camera";
 import { matchesSearch, narrowToHits, searchHits, searchTerms } from "./core/wall-search";
 import type { SearchTerm, SearchTier } from "./core/wall-search";
@@ -157,7 +160,7 @@ import {
   membersOf,
   orderedGrids,
 } from "./core/spaces";
-import type { GridSpace } from "./core/spaces";
+import type { GridSpace, ViewMode } from "./core/spaces";
 import { buildTiles, previewOf, tilesForRecord } from "./core/tile";
 import { shuffleRecords } from "./index-store";
 import { byTitle, byUpdated } from "./core/order";
@@ -658,6 +661,7 @@ export class GokoView extends ItemView {
     this.grid.onIslandDropped = (ids: string[], key: string, folder: string) =>
       this.dropOnIsland(ids, key, folder);
     this.grid.onDragLifted = (lifted: boolean) => this.sidebar?.setDropHint(lifted);
+    this.grid.onBoardMoved = (moves: BoardMove[]) => void this.placeOnBoard(moves);
     // A card carried by a finger, over the rail and then let go there: the
     // same two questions the browser's dragover and drop ask the rows, asked
     // about a point instead of a transfer.
@@ -861,7 +865,7 @@ export class GokoView extends ItemView {
           void this.plugin.saveSettings();
         },
         onLayout: () => {
-          if (!this.showingFromNotes && this.plugin.settings.viewMode === "wall") {
+          if (!this.showingFromNotes && this.plugin.settings.viewMode !== "table") {
             this.grid?.relayout();
           }
         },
@@ -1584,7 +1588,7 @@ export class GokoView extends ItemView {
     // following live.
     const relayoutSettled = settled(
       () => {
-        if (!this.showingFromNotes && this.plugin.settings.viewMode === "wall") {
+        if (!this.showingFromNotes && this.plugin.settings.viewMode !== "table") {
           this.grid?.relayout({ restage: true });
         }
       },
@@ -1611,7 +1615,7 @@ export class GokoView extends ItemView {
       lastPaneH = h;
 
       this.spaceBar?.fitDock();
-      if (!this.showingFromNotes && this.plugin.settings.viewMode === "wall") {
+      if (!this.showingFromNotes && this.plugin.settings.viewMode !== "table") {
         relayoutSettled.call();
       }
       this.detail?.relayout();
@@ -2893,11 +2897,13 @@ export class GokoView extends ItemView {
           .map((f) => ({ ...f, members: narrow(f.members) }))
           .filter((f) => f.members.length > 0);
     const useTable = this.showingFromNotes || this.plugin.settings.viewMode === "table";
-    const grouped = this.isInbox() && this.plugin.settings.inboxGrouped;
+    const board = this.boardOn();
+    const grouped = this.isInbox() && this.plugin.settings.inboxGrouped && !board;
     this.shownTiles = shown;
 
     // Skip expensive masonry Wall layout, tile DOM mounting, and media decoding while in Table/From Notes mode.
     if (!useTable) {
+      this.grid?.setBoard(board);
       const readingFilter = this.tableView?.currentReadingFilter ?? "all";
       const matchesReading = (t: TileModel): boolean =>
         readingFilter === "all" || readStatus(t.record, t.kind, t.isDocument) === readingFilter;
@@ -3770,6 +3776,73 @@ export class GokoView extends ItemView {
     // to deselect it.
     this.repaintTile(path);
     return true;
+  }
+
+  /**
+   * Where cards were let go on the board, written into their notes.
+   *
+   * On the drop and not while the card moves: one write per card that moved,
+   * of exactly the two position keys, through the same frontmatter door every
+   * other per-note setting uses. `updated` is left as it was, because moving
+   * a card around a board is not an edit to what the note says.
+   *
+   * A write that does not land hands its card back to the position its note
+   * still holds, so the board never shows a place that is not saved.
+   */
+  private async placeOnBoard(moves: BoardMove[], record = true): Promise<void> {
+    const wanted = moves.map((move) => ({ path: move.id, spot: move.spot, was: move.previous }));
+    const failed = await this.writeBoardSpots(wanted.map((entry) => ({ path: entry.path, spot: entry.spot })));
+    if (failed.length > 0) {
+      this.grid?.forgetBoardMoves(failed);
+      new Notice(
+        failed.length === 1
+          ? "Library: could not save that card's place"
+          : `Library: could not save the place of ${failed.length} cards`
+      );
+    }
+    const kept = wanted.filter((entry) => !failed.includes(entry.path));
+    if (!record || kept.length === 0) return;
+    const ids = kept.map((entry) => entry.path);
+    this.history.push({
+      label: kept.length === 1 ? "Move card" : `Move ${kept.length} cards`,
+      undo: async () => {
+        this.grid?.forgetBoardMoves(ids);
+        await this.writeBoardSpots(kept.map((entry) => ({ path: entry.path, spot: entry.was })));
+        this.refresh({ immediate: true });
+      },
+      redo: async () => {
+        this.grid?.forgetBoardMoves(ids);
+        await this.writeBoardSpots(kept.map((entry) => ({ path: entry.path, spot: entry.spot })));
+        this.refresh({ immediate: true });
+      },
+    });
+  }
+
+  /**
+   * One frontmatter write per note, a spot or none. Returns the paths that
+   * could not be written. The index is told at once rather than waiting for
+   * the vault's own event, so the next layout already reads what was saved.
+   */
+  private async writeBoardSpots(
+    entries: Array<{ path: string; spot: BoardSpot | null }>
+  ): Promise<string[]> {
+    const failed: string[] = [];
+    for (const { path, spot } of entries) {
+      const file = this.app.vault.getAbstractFileByPath(normalizePath(path));
+      if (!(file instanceof TFile)) {
+        failed.push(path);
+        continue;
+      }
+      try {
+        await this.app.fileManager.processFrontMatter(file, (fm: Record<string, unknown>) => {
+          writeBoardSpot(fm, spot);
+        });
+        await this.plugin.index.handleModify(file);
+      } catch {
+        failed.push(path);
+      }
+    }
+    return failed;
   }
 
   /**
@@ -4799,15 +4872,24 @@ export class GokoView extends ItemView {
     });
   }
 
-  /** Switches between Zotero compact Table mode and Goko Masonry Wall mode, preserving active selection and Select mode. */
-  setViewMode(mode: "table" | "wall"): void {
+  /**
+   * Switches between Zotero compact Table mode, Goko Masonry Wall mode and
+   * the freeform board, preserving active selection and Select mode.
+   *
+   * The wall and the board are one renderer drawing the same cards, so
+   * moving between them keeps the selection where it is; only a move to or
+   * from the table has to carry it across.
+   */
+  setViewMode(mode: ViewMode): void {
     const prevMode = this.plugin.settings.viewMode;
     const wasFromNotes = this.showingFromNotes;
+    const toWall = mode !== "table";
+    const fromWall = prevMode !== "table";
 
     let carriedIds: string[] = [];
     let carriedSelectMode = false;
-    if (!wasFromNotes && prevMode !== mode) {
-      if (mode === "wall") {
+    if (!wasFromNotes && toWall !== fromWall) {
+      if (toWall) {
         carriedIds = [...this.tableSelectedIds];
         carriedSelectMode = this.tableView?.isSelecting ?? false;
       } else {
@@ -4823,7 +4905,7 @@ export class GokoView extends ItemView {
       void this.plugin.saveSettings();
     }
 
-    if (mode === "table" && !wasFromNotes && prevMode === "wall") {
+    if (!toWall && !wasFromNotes && fromWall) {
       this.tableSelectedIds = carriedIds;
       this.tableView?.setSelectionMode(carriedSelectMode);
     }
@@ -4831,8 +4913,8 @@ export class GokoView extends ItemView {
     this.syncViewMode();
     this.refresh({ replace: true });
 
-    if (mode === "wall") {
-      if (!wasFromNotes && prevMode === "table") {
+    if (toWall) {
+      if (!wasFromNotes && !fromWall) {
         this.grid?.setSelectionMode(carriedSelectMode);
         if (carriedIds.length > 0) {
           this.grid?.setSelectedIds(carriedIds);
@@ -4855,7 +4937,7 @@ export class GokoView extends ItemView {
   }
 
   private openLightbox(id: string): void {
-    if (!this.showingFromNotes && this.plugin.settings.viewMode === "wall") {
+    if (!this.showingFromNotes && this.plugin.settings.viewMode !== "table") {
       this.grid?.openTile(id);
       return;
     }
@@ -4872,11 +4954,27 @@ export class GokoView extends ItemView {
     });
   }
 
+  /**
+   * Whether the wall is drawn as a board: the board layout is chosen, and what
+   * is on screen is one category's own cards. The library, a smart view and
+   * From Notes gather cards from several categories, whose positions were
+   * each made against a canvas of their own, so there they stay a wall.
+   */
+  private boardOn(): boolean {
+    return (
+      this.plugin.settings.viewMode === "board" &&
+      !this.showingFromNotes &&
+      !this.showAll &&
+      !isSmartGrid(this.activeGrid())
+    );
+  }
+
   private syncViewMode(): void {
     const tableActive = this.showingFromNotes || this.plugin.settings.viewMode === "table";
     this.contentEl.toggleClass("is-hub-table", tableActive);
     this.tableView?.setVisible(true);
-    this.tableView?.setLayoutMode(tableActive ? "table" : "wall");
+    this.tableView?.setLayoutMode(tableActive ? "table" : this.plugin.settings.viewMode);
+    this.contentEl.toggleClass("is-board-mode", this.boardOn());
     this.syncInlineInspector();
   }
 
@@ -8719,16 +8817,25 @@ export class GokoView extends ItemView {
 
   private async removeGridDef(index: number, record = true): Promise<void> {
     const settings = this.plugin.settings;
-    const [removed] = settings.grids.splice(index, 1);
+    const removed = settings.grids[index];
     if (!removed) return;
+    // A note that still names a board brings it straight back (see
+    // adoptUsedGrids), so deleting one files its notes home first, while the
+    // board is still registered. Folder mode has no key to clear: removeGrid
+    // below takes the folder's notes home itself.
+    const members =
+      !this.byFolders && !isSmartGrid(removed)
+        ? membersOf(this.plugin.index.records(), removed.name).map((r) => r.path)
+        : [];
+    const placement = this.placementOf(members);
+    if (members.length > 0) await this.assign(members, settings.homeGridName);
+    settings.grids.splice(settings.grids.indexOf(removed), 1);
     // In folder mode there is a directory to take away, and clippings inside
     // it to bring home first. Never a delete of the clippings: a board is a
     // way of looking at them, not a container that owns them.
     if (this.byFolders && !isSmartGrid(removed)) {
       await this.plugin.placement.removeGrid(removed.name);
     }
-    // Members keep a key that no longer resolves, which spaces.ts reads as
-    // home. Nothing is rewritten, so recreating the grid undoes this.
     if (settings.activeGrid === removed.name) {
       settings.activeGrid = settings.homeGridName;
       // Home arrives whole, as it would through activate().
@@ -8743,6 +8850,7 @@ export class GokoView extends ItemView {
       undo: async () => {
         settings.grids.splice(Math.min(index, settings.grids.length), 0, removed);
         await this.plugin.saveSettings();
+        if (members.length > 0) await this.restorePlacement(placement, members);
         this.refresh();
       },
       redo: () => this.removeGridDef(settings.grids.indexOf(removed), false),

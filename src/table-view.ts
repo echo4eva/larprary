@@ -6,6 +6,7 @@ import type { DensityStage } from "./core/density";
 import type { WallOrder } from "./core/order";
 import type { SidebarMode } from "./core/sidebar";
 import type { LayoutTier } from "./core/tier";
+import type { ViewMode } from "./core/spaces";
 import { openChoice } from "./core/open-choice";
 import type { OpenChoice } from "./core/open-choice";
 import { matchesScanFolders } from "./core/note-links";
@@ -71,7 +72,7 @@ export interface TableViewHandlers {
   getLayoutTier: () => LayoutTier;
   onCycleStatus: (id: string, next: ReadingStatus) => void;
   onContextMenu: (ids: string[], x: number, y: number) => void;
-  onSwitchMode: (mode: "table" | "wall") => void;
+  onSwitchMode: (mode: ViewMode) => void;
   onClipClipboard: () => void;
   onSearch: (query: string) => void;
   onOpenNoteLinkUrl: (url: string, external?: boolean) => void;
@@ -156,9 +157,11 @@ export class HubTableView {
   private searchInput: HTMLInputElement;
   private tableSegBtn: HTMLButtonElement;
   private wallSegBtn: HTMLButtonElement;
+  private boardSegBtn: HTMLButtonElement;
   private scroller: HTMLElement;
   private navObserver: ResizeObserver | null = null;
   private layoutMode: "table" | "wall" = "table";
+  private viewMode: ViewMode = "table";
   private layoutInitialized = false;
   private bodyDirty = true;
 
@@ -278,8 +281,10 @@ export class HubTableView {
     const seg = right.createDiv({ cls: "hub-seg" });
     this.tableSegBtn = seg.createEl("button", { cls: "hub-seg-btn is-active", text: "Table" });
     this.wallSegBtn = seg.createEl("button", { cls: "hub-seg-btn", text: "Wall" });
+    this.boardSegBtn = seg.createEl("button", { cls: "hub-seg-btn", text: "Board" });
     this.tableSegBtn.onclick = () => this.handlers.onSwitchMode("table");
     this.wallSegBtn.onclick = () => this.handlers.onSwitchMode("wall");
+    this.boardSegBtn.onclick = () => this.handlers.onSwitchMode("board");
 
     if (this.handlers.onOpenMoreMenu) {
       const moreBtn = right.createEl("button", {
@@ -430,14 +435,21 @@ export class HubTableView {
     this.syncInline();
   }
 
-  setLayoutMode(mode: "table" | "wall"): void {
-    if (this.layoutInitialized && this.layoutMode === mode) return;
+  /**
+   * The table, or the wall in either of its arrangements. The board is the
+   * wall's own toolbar over a different layout, so it is a wall to everything
+   * here except which button is lit.
+   */
+  setLayoutMode(mode: ViewMode): void {
+    if (this.layoutInitialized && this.viewMode === mode) return;
     this.layoutInitialized = true;
-    this.layoutMode = mode;
-    const isWall = mode === "wall";
+    this.viewMode = mode;
+    this.layoutMode = mode === "table" ? "table" : "wall";
+    const isWall = mode !== "table";
     this.root.toggleClass("is-wall-mode", isWall);
-    this.tableSegBtn.toggleClass("is-active", !isWall);
-    this.wallSegBtn.toggleClass("is-active", isWall);
+    this.tableSegBtn.toggleClass("is-active", mode === "table");
+    this.wallSegBtn.toggleClass("is-active", mode === "wall");
+    this.boardSegBtn.toggleClass("is-active", mode === "board");
     this.closeFilterPopover();
     this.closeColumnsPopover();
     if (!isWall) {
