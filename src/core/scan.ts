@@ -1,4 +1,5 @@
 import { extensionOf, kindForExtension } from "./formats";
+import { TAKE_KEY, takeText } from "./inspo";
 import { extractNoteEntriesFromMarkdown } from "./notes";
 import type { NoteEntry } from "./notes";
 import { extractQuoteEntriesFromMarkdown } from "./quotes";
@@ -22,6 +23,12 @@ export interface ClippingRecord {
   created: string;
   /** Optional hand-set override for the grid tile's cover image. */
   cover: string;
+  /**
+   * One line on what to borrow from this reference, from the `take` key.
+   * Empty for every clipping saved for what it is rather than for what it
+   * teaches, and those cards read exactly as they did before it existed.
+   */
+  take?: string;
   /**
    * Which grid this clipping belongs to. Empty means it carries no key, which
    * is how every clipping that predates grids reads. Left raw here: turning
@@ -417,6 +424,7 @@ export function scanClipping(
   const description = str(frontmatter.description);
   const categories = asStringArray(frontmatter.categories);
   const created = str(frontmatter.created);
+  const take = takeText(frontmatter[TAKE_KEY]);
 
   // The body goes in last so a term shared with the title still reads as a
   // title hit: rank() scores this whole string as one secondary field, and
@@ -470,6 +478,7 @@ export function scanClipping(
     categories,
     created,
     cover,
+    take,
     grid,
     folder,
     media,

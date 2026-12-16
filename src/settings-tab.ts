@@ -721,6 +721,15 @@ export class GokoSettingTab extends PluginSettingTab {
             },
           },
           {
+            ...words(COPY.scanFraming),
+            control: {
+              type: "dropdown",
+              key: "scanFraming",
+              defaultValue: "first",
+              options: { first: "First screen", page: "Full page" },
+            },
+          },
+          {
             ...words(COPY.sharedClipTarget),
             control: {
               type: "dropdown",

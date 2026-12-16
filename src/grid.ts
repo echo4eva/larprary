@@ -745,6 +745,24 @@ export class GridRenderer {
     this.relayout();
   }
 
+  /**
+   * What the card is for, along its bottom edge, at rest.
+   *
+   * Not in .goko-meta, which is the hover block: the whole reason a take is
+   * worth a key of its own is that a wall of references is read by scanning
+   * them, and anything behind a hover can only be read one card at a time.
+   * It paints over the picture instead of taking room from it, so no tile's
+   * height depends on whether it has one.
+   *
+   * A card of words is left alone: its own prose is already on its sheet, and
+   * a strip over that would be a second line where there is no picture.
+   */
+  private paintTake(frame: HTMLElement, model: TileModel): void {
+    const take = model.record.take;
+    if (!take || model.kind === "note") return;
+    frame.createDiv({ cls: "goko-take", text: take, attr: { title: take } });
+  }
+
   private paintBadges(meta: HTMLElement, model: TileModel): void {
     let badges = tileBadges(model.record, this.tileSlots);
     if (badges.length === 0 && this.tileSlots.property === "categories") {
@@ -3261,6 +3279,7 @@ export class GridRenderer {
    * only difference between them stays what is drawn inside.
    */
   private installTile(element: TileElement, frame: HTMLElement, model: TileModel): void {
+    this.paintTake(frame, model);
     this.paintBadges(frame.createDiv({ cls: "goko-meta" }), model);
     this.paintSuggestion(element, model.id);
     this.paintPlace(element, model.id);

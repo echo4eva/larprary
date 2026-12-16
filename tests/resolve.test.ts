@@ -670,6 +670,12 @@ describe("buildScanNote", () => {
     const note = buildScanNote("T", "https://a.example/", "a.png", "2026-08-31", "Reading");
     expect(note).toContain('grid: "Reading"');
   });
+
+  it("keeps the whole page beside a card that shows one screen, after it", () => {
+    const note = buildScanNote("T", "https://a.example/", "first.png", "2026-08-31", "", "", "page.png");
+    expect(note).toContain('cover: "first.png"');
+    expect(note.indexOf("![[first.png]]")).toBeLessThan(note.indexOf("![[page.png]]"));
+  });
 });
 
 describe("refineThreadsLink", () => {

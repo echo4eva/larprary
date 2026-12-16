@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- A card can carry a `take`: one frontmatter line on what to borrow from the
+  reference. It runs along the bottom edge of the card and is there at rest,
+  not behind a hover, so a board of references is read by looking at it. A
+  card without one is drawn exactly as before.
+- **Screenshot: first screen or full page** in settings, defaulting to the
+  first screen. A scanned page is saved as the screen it opens on, at the
+  scanner's width, and the whole page is kept beside it as the second picture
+  in the card's preview. **Full page** keeps the tall image as before.
+- `bin/inspo` prints a board as plain text for a design thread to read:
+  title, tags, take, picture and source, with `--board`, `--limit` and
+  `--json`. It needs Node and nothing else, and reads the vault named by
+  `$INSPO_VAULT`, its first argument, or `~/Documents/small`.
 
 ## [1.2.1] - 2026-12-15
 

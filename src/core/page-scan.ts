@@ -21,6 +21,22 @@ export const MAX_SCAN_HEIGHT = 16000;
 const PNG_PIXEL_BUDGET = 6_000_000;
 export const JPEG_QUALITY = 92;
 
+/**
+ * What a scan keeps as the card's picture.
+ *
+ * "first" is the screen a page lands on, at the scanner's own width: a wall of
+ * references is read as pictures, and a whole page folded into a column of
+ * cards is a grey strip with a title somewhere in it. "page" is everything as
+ * one tall image, which is what every scan did before the choice existed and
+ * still what a clipping wants when the page is the point.
+ */
+export type ScanFraming = "first" | "page";
+
+/** A stored framing, and "first" for anything this build does not know. */
+export function scanFramingOf(value: unknown): ScanFraming {
+  return value === "page" ? "page" : "first";
+}
+
 export interface ScanPlan {
   /** Height to stretch the viewport to before capturing. */
   height: number;

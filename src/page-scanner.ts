@@ -7,13 +7,14 @@ import {
   scanTitle,
   scrollScript,
 } from "./core/page-scan";
-import type { ScanEncoding } from "./core/page-scan";
+import type { ScanEncoding, ScanFraming } from "./core/page-scan";
 import { nodeRequire } from "./core/system";
 
 /**
- * Renders a page in an Electron webview and captures the whole of it as one
- * image: a scan of the page as a visitor would see it, at the display's own
- * pixel density. Desktop only; the webview tag does not exist on mobile.
+ * Renders a page in an Electron webview and captures it: the first screen, or
+ * the whole page, as the framing asked. Either way it is the page as a
+ * visitor would see it, at the display's own pixel density. Desktop only; the
+ * webview tag does not exist on mobile.
  *
  * The webview is a real browser sharing Obsidian's session, so a site you
  * are signed into renders signed in. It is placed over the window at zero
@@ -31,11 +32,17 @@ const SCROLL_PAUSE_MS = 160;
 const RESIZE_SETTLE_MS = 900;
 
 export interface ScannedPage {
+  /** The picture the card shows. */
   blob: Blob;
-  title: string;
   encoding: ScanEncoding;
   width: number;
   height: number;
+  title: string;
+  /**
+   * The whole page, when the card shows only its first screen. Kept so the
+   * inspector can show the page the card is a crop of, rather than losing it.
+   */
+  page: { blob: Blob; encoding: ScanEncoding } | null;
 }
 
 /** The slice of Electron's webview tag this uses. */
@@ -50,6 +57,27 @@ interface WebviewLike extends HTMLElement {
 
 export function scanAvailable(): boolean {
   return typeof document !== "undefined" && nodeRequire("electron") !== null;
+}
+
+/** One capture, encoded: a copy of the bytes, since Electron's Buffer may
+    sit in a pool a Blob will not accept. */
+function encode(capture: {
+  getSize(): { width: number; height: number };
+  toPNG(): Uint8Array;
+  toJPEG(quality: number): Uint8Array;
+}): { blob: Blob; encoding: ScanEncoding; width: number; height: number } {
+  const size = capture.getSize();
+  if (!(size.width > 0 && size.height > 0)) throw new Error("the page rendered blank");
+  const encoding = scanEncoding(size.width, size.height);
+  const bytes = encoding.format === "jpeg" ? capture.toJPEG(encoding.quality ?? 90) : capture.toPNG();
+  const owned = new Uint8Array(bytes.byteLength);
+  owned.set(bytes);
+  return {
+    blob: new Blob([owned.buffer], { type: encoding.mime }),
+    encoding,
+    width: size.width,
+    height: size.height,
+  };
 }
 
 function sleep(ms: number): Promise<void> {
@@ -86,7 +114,8 @@ function awaitLoad(view: WebviewLike): Promise<void> {
 
 export async function scanPage(
   url: string,
-  report: (label: string) => void = () => undefined
+  report: (label: string) => void = () => undefined,
+  framing: ScanFraming = "first"
 ): Promise<ScannedPage> {
   if (!scanAvailable()) throw new Error("scanning needs the desktop app");
 
@@ -129,29 +158,32 @@ export async function scanPage(
 
     report("Rendering scan…");
     const plan = scanPlan(probe.height, SCAN_VIEWPORT_HEIGHT);
+
+    // The first screen is taken before the viewport is stretched, so it is
+    // the page's own top at the scanner's width: the same picture a visitor
+    // lands on, not the pane's width and not the card's.
+    const screen = framing === "first" ? encode(await view.capturePage()) : null;
+
     view.style.height = `${plan.height}px`;
     await sleep(RESIZE_SETTLE_MS);
 
-    const image = await view.capturePage();
-    const size = image.getSize();
+    const full = encode(await view.capturePage());
     // Left in: a scan that comes out wrong is diagnosed from these numbers.
-    console.debug("Goko scan", { url, probed: probe.height, planned: plan.height, size });
-    if (!(size.width > 0 && size.height > 0)) throw new Error("the page rendered blank");
-    const encoding = scanEncoding(size.width, size.height);
-    const bytes =
-      encoding.format === "jpeg" ? image.toJPEG(encoding.quality ?? 90) : image.toPNG();
+    console.debug("Goko scan", {
+      url,
+      probed: probe.height,
+      planned: plan.height,
+      size: { width: full.width, height: full.height },
+    });
 
-    // Copied into a fresh buffer: Electron hands back a Node Buffer, which
-    // may sit in a shared pool a Blob will not accept.
-    const owned = new Uint8Array(bytes.byteLength);
-    owned.set(bytes);
-
+    const shown = screen ?? full;
     return {
-      blob: new Blob([owned.buffer], { type: encoding.mime }),
+      blob: shown.blob,
+      encoding: shown.encoding,
+      width: shown.width,
+      height: shown.height,
       title: scanTitle(probe.title, url),
-      encoding,
-      width: size.width,
-      height: size.height,
+      page: screen ? { blob: full.blob, encoding: full.encoding } : null,
     };
   } finally {
     view.remove();
