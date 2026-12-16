@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+
+## [1.2.5] - 2026-12-15
+
 ### Fixed
 
 - The table's expanded row now fits the visible pane on an iPad instead of
