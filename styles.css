@@ -2924,96 +2924,6 @@ body.goko-resizing {
   text-decoration: underline;
 }
 
-/* The picture's palette, last in the details panel so it reads as another
-   field rather than a widget bolted on underneath. */
-.goko-swatches {
-  /* Nothing follows it, and the panel already pads its own bottom. */
-  margin-bottom: 0;
-}
-
-.goko-swatches-row {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
-  margin-top: 8px;
-}
-
-.goko-detail button.goko-swatch {
-  width: 28px;
-  height: 28px;
-  padding: 0;
-  border: 0;
-  border-radius: 50%;
-  /* The colour itself is set inline; this only has to not fight it. */
-  background-image: none;
-  /* An inset ring, not a border. A near-black swatch needs an edge against a
-     dark panel and a near-white one against a light panel, and an inset ring
-     stays the swatch's own shape instead of growing it. */
-  box-shadow: inset 0 0 0 1px var(--goko-rule);
-  cursor: pointer;
-  transition: transform 180ms cubic-bezier(0.22, 0.9, 0.28, 1);
-}
-
-.goko-detail button.goko-swatch:hover {
-  transform: scale(1.12);
-}
-
-.goko-detail button.goko-swatch:active {
-  transform: scale(0.94);
-}
-
-/* One readout for the whole row rather than a tip on each swatch: the panel
-   scrolls, and a scroll container clips absolutely positioned children, which
-   would cut the tips off the swatches at either end of the row. It is always
-   in the document and only fades, so showing a value cannot reflow the panel. */
-.goko-swatches-readout {
-  width: fit-content;
-  margin: 10px auto 0;
-  padding: 4px 8px;
-  border-radius: var(--radius-s);
-  background-color: var(--background-primary);
-  background-image: none;
-  border: 1px solid var(--background-modifier-border);
-  backdrop-filter: none;
-  -webkit-backdrop-filter: none;
-  box-shadow: var(--shadow-s);
-  color: var(--text-normal);
-  font-family: var(--font-interface);
-  font-size: 12px;
-  font-weight: 500;
-  letter-spacing: 0;
-  text-transform: none;
-  white-space: nowrap;
-  opacity: 0;
-  /* Centred by the auto margins, then carried sideways to sit under whichever
-     swatch is being pointed at, which swatch-strip.ts measures and clamps. One
-     label that travels rather than one per swatch: the panel scrolls, and a
-     scroll container clips absolutely positioned children, so a tip on each
-     would be cut off the first and the last. This one stays in the flow.
-
-     Both offsets ride in the single transform, since the second declaration of
-     a property replaces the first rather than adding to it, and the sideways
-     move has to survive the vertical one arriving. */
-  transform: translate(var(--goko-readout-x, 0px), -4px);
-  pointer-events: none;
-  transition:
-    opacity 120ms ease,
-    transform 120ms ease;
-}
-
-.goko-swatches-readout.is-visible {
-  opacity: 1;
-  transform: translate(var(--goko-readout-x, 0px), 0);
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .goko-detail button.goko-swatch,
-  .goko-swatches-readout {
-    transition: none;
-    animation: none;
-  }
-}
-
 /* The same box as the dock's bars, measure for measure: the full screen's
    bar is the dock of that screen, and two bars built to different sizes read
    as two designs. */
@@ -5038,39 +4948,30 @@ textarea.goko-detail-note.is-inline:focus {
   height: 28px;
 }
 
-/* Held open under the picture for colours that are still being read. Empty
-   until then, and empty forever for a picture whose canvas is tainted, so it
-   carries no margin of its own. */
-.goko-inspector-palette:empty {
-  display: none;
-}
-
-/* One row: the full screen, then everything else that can be done. The
-   actions used to sit at the foot of the panel, a scroll away on any card
-   with a few properties, while the top held a single wide button. */
+/* The panel's actions: one big Open button, the smaller ways of opening
+   under it, and Delete and More as a quiet pair at the foot. Most taps are
+   Open, so Open is the one large target; the rest are sized to be hit
+   without competing with it. A phone or a tablet gets 52 and 44, a desktop
+   the plugin's own 40 and 30. */
 .goko-inspector-bar {
   display: flex;
-  align-items: center;
-  gap: 4px;
+  flex-direction: column;
+  gap: 6px;
   margin-bottom: 16px;
 }
 
-/* The gesture a click used to be, now a button that says what it does. It
-   takes whatever the icons leave, and gives up its label before it gives up
-   the row. */
-.goko-view button.goko-inspector-open {
-  flex: 1 1 auto;
+.goko-view button.goko-inspector-btn {
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 6px;
+  gap: 8px;
   box-sizing: border-box;
-  min-width: 0;
+  width: 100%;
   height: var(--goko-bar-btn);
   margin: 0;
-  padding: 0 8px;
+  padding: 0 10px;
   border: 1px solid var(--background-modifier-border);
-  border-radius: 6px;
+  border-radius: 8px;
   background: var(--background-primary);
   background-image: none;
   box-shadow: none;
@@ -5081,48 +4982,69 @@ textarea.goko-detail-note.is-inline:focus {
   transition: background-color 100ms ease;
 }
 
-.goko-view button.goko-inspector-open:hover {
+.goko-view button.goko-inspector-btn:hover {
   background: var(--background-modifier-hover);
 }
 
-/* Collapse Reader to a clean borderless icon button whenever the sidebar is too narrow for the full label */
-.goko-view button.goko-inspector-open.is-icon-only {
-  flex: 0 0 auto;
-  width: var(--goko-bar-btn);
-  padding: 0;
-  border: none;
-  background: transparent;
-  color: var(--text-muted);
+.goko-view button.goko-inspector-btn.is-primary {
+  height: var(--goko-control-size);
+  border-color: transparent;
+  background: var(--interactive-accent);
+  color: var(--text-on-accent);
+  font-weight: 600;
 }
 
-.goko-view button.goko-inspector-open.is-icon-only:hover {
-  background: var(--background-modifier-hover);
-  color: var(--text-normal);
+.goko-view button.goko-inspector-btn.is-primary:hover {
+  background: color-mix(in srgb, var(--interactive-accent) 88%, var(--background-primary));
 }
 
-.goko-view button.goko-inspector-open.is-icon-only .goko-inspector-open-label {
-  display: none;
-}
-
-.goko-view button.goko-inspector-open.is-icon-only .svg-icon {
-  width: 15px;
-  height: 15px;
-}
-
-.goko-inspector-open-glyph {
+.goko-inspector-btn-glyph {
   display: inline-flex;
   flex: 0 0 auto;
 }
 
-.goko-inspector-open-label {
+.goko-inspector-btn .svg-icon {
+  width: 16px;
+  height: 16px;
+}
+
+.goko-inspector-btn-label {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.goko-inspector-open .svg-icon {
-  width: 14px;
-  height: 14px;
+.goko-inspector-foot {
+  display: flex;
+  gap: 6px;
+}
+
+/* The pair share the width rather than each asking for all of it. */
+.goko-inspector-foot .goko-inspector-btn {
+  flex: 1 1 0;
+  width: auto;
+  min-width: 0;
+}
+
+.goko-view button.goko-inspector-btn.is-quiet {
+  border-color: transparent;
+  background: var(--background-secondary);
+  color: var(--text-muted);
+  font-weight: 400;
+}
+
+.goko-view button.goko-inspector-btn.is-quiet.is-destructive {
+  color: var(--text-error);
+}
+
+.goko-view button.goko-inspector-btn.is-quiet:hover {
+  background: var(--background-modifier-hover);
+  color: var(--text-normal);
+}
+
+.goko-view button.goko-inspector-btn.is-destructive:hover {
+  background: var(--background-modifier-error);
+  color: var(--text-on-accent);
 }
 
 /* The shared rows are drawn for a full-bleed panel, where 22px between fields
@@ -5187,42 +5109,6 @@ textarea.goko-detail-note.is-inline:focus {
   color: var(--text-muted);
   overflow-wrap: anywhere;
   text-align: right;
-}
-
-/* Everything that can be done to what is selected, as buttons rather than as
-   a menu: the rule the whole plugin is held to. */
-.goko-view button.goko-inspector-action {
-  flex: 0 1 var(--goko-bar-btn);
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 26px;
-  width: var(--goko-bar-btn);
-  height: var(--goko-bar-btn);
-  padding: 0;
-  border: none;
-  border-radius: 6px;
-  background: transparent;
-  background-image: none;
-  box-shadow: none;
-  color: var(--text-muted);
-  cursor: pointer;
-  transition: background-color 100ms ease, color 100ms ease;
-}
-
-.goko-view button.goko-inspector-action:hover {
-  background: var(--background-modifier-hover);
-  color: var(--text-normal);
-}
-
-.goko-view button.goko-inspector-action.is-destructive:hover {
-  background: var(--background-modifier-error);
-  color: var(--text-on-accent);
-}
-
-.goko-inspector-action .svg-icon {
-  width: 15px;
-  height: 15px;
 }
 
 /* ── The same panel on a phone ──────────────────────────────────────────────
@@ -6744,17 +6630,10 @@ tr.hub-inline-slot td {
   max-height: 204px;
 }
 
-/* The action row stands up instead of lying along the foot of the picture:
-   same buttons, same order, one column of them. */
+/* The block is already a column of parts, so the actions only have to stop
+   asking for the panel's own bottom margin. */
 .goko-inline-inspector .goko-inspector-bar {
-  flex-direction: column;
-  align-items: stretch;
-  gap: 2px;
   margin-bottom: 0;
-}
-
-.goko-inline-inspector .goko-inline-actions button.goko-inspector-open {
-  flex: 0 0 auto;
 }
 
 .goko-inline-meta {
@@ -7566,11 +7445,6 @@ button.hub-note-filter-btn svg {
 .hub-progress-slider:hover .hub-progress-slider-thumb,
 .hub-progress-slider.is-dragging .hub-progress-slider-thumb {
   background: var(--text-on-accent);
-}
-
-.goko-inspector-action.is-active {
-  color: var(--interactive-accent) !important;
-  background: var(--background-modifier-hover) !important;
 }
 
 /* Table multi-selection column & status bar readout */

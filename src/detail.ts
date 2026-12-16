@@ -21,7 +21,6 @@ import { isHttpUrl } from "./core/resolve";
 import type { Box, FlightShape } from "./core/layout";
 import type { TileModel } from "./core/tile";
 import { previewOf } from "./core/tile";
-import { paintSwatchStrip, readSwatches } from "./core/swatch-strip";
 import { attachTip } from "./core/tip";
 import { systemAvailable } from "./core/system";
 import { SAVE_A_COPY, canShareFiles } from "./core/share";
@@ -56,8 +55,6 @@ export interface DetailActions {
    * gate. An empty value clears the key.
    */
   onEditText: (id: string, key: string, value: string) => void;
-  /** Sends this clipping to the vision model for a summary and tags. */
-  onDescribe: (id: string) => void;
   /**
    * Makes the picture now showing the one the wall shows for this clipping.
    *
@@ -321,8 +318,6 @@ export class DetailView {
     const layout = detailLayout(this.natural, { width: bounds.width, height: bounds.height });
     this.meta?.remove();
     this.meta = this.paintMeta(model, layout, false);
-    const image = this.layer?.querySelector("img");
-    if (image instanceof HTMLImageElement) void this.paintSwatches(this.meta, image);
   }
 
   private resource(path: string): string {
@@ -441,10 +436,7 @@ export class DetailView {
 
     this.onKey = (event: KeyboardEvent) => {
       const target = event.target as HTMLElement | null;
-      // A focused swatch handles its own Enter and Space. Without it here,
-      // the view's own Enter binding would close the overlay and open the note
-      // rather than copying the colour the swatch is showing.
-      if (target?.closest("input, textarea, [contenteditable='true'], .goko-swatch")) {
+      if (target?.closest("input, textarea, [contenteditable='true']")) {
         return;
       }
 
@@ -525,13 +517,12 @@ export class DetailView {
    * to the opening flight and reads as a stutter on an in-place swap.
    */
   private paintAll(model: TileModel, layout: DetailLayout, animate: boolean): void {
-    const image = this.paintMedia(model);
+    this.paintMedia(model);
     const panel = this.paintMeta(model, layout, animate);
     this.meta = panel;
     this.paintActions(model);
     this.paintReel();
     this.placeChrome(layout);
-    if (image) void this.paintSwatches(panel, image);
   }
 
   /**
@@ -639,12 +630,9 @@ export class DetailView {
     await this.show(this.reel[index], this.originNow, false);
   }
 
-  /** Returns the image on the stage, or null when the stage holds a video.
-      The palette needs the decoded element, and this is the only place that
-      knows which of the two was built. */
-  private paintMedia(model: TileModel): HTMLImageElement | null {
+  private paintMedia(model: TileModel): void {
     const host = this.layer;
-    if (!host) return null;
+    if (!host) return;
 
     if (model.kind === "video") {
       const video = host.createEl("video", { cls: "goko-detail-media" });
@@ -672,13 +660,12 @@ export class DetailView {
       video.playsInline = true;
       if (model.posterPath) video.poster = this.resource(model.posterPath);
       this.watchVisibility(video);
-      return null;
+      return;
     }
 
     const image = host.createEl("img", { cls: "goko-detail-media" });
     image.src = model.remote ? model.filePath : this.resource(model.filePath);
     image.decoding = "async";
-    return image;
   }
 
   /** Parity with the wall: nothing plays behind a window you cannot see. */
@@ -897,27 +884,6 @@ export class DetailView {
     return panel;
   }
 
-
-  private async paintSwatches(
-    panel: HTMLElement | null,
-    image: HTMLImageElement
-  ): Promise<void> {
-    if (!panel) return;
-    const swatches = await readSwatches(image);
-    if (!panel.isConnected || swatches.length === 0) return;
-
-    // Held until the panel has actually arrived. Reading the colours takes a
-    // few tens of milliseconds off an image the stage has already decoded,
-    // so without this the palette spent its whole entrance behind a panel
-    // still waiting out its own delay, and by the time anything was visible
-    // every swatch had finished. The row appearing after the panel is also
-    // the order that reads correctly: the details land, then their colours.
-    await this.reveal?.finished.catch(() => undefined);
-    if (!panel.isConnected) return;
-
-    paintSwatchStrip(panel, swatches);
-  }
-
   private paintActions(model: TileModel): void {
     if (!this.root) return;
     const bar = this.root.createDiv({ cls: "goko-detail-actions" });
@@ -1057,10 +1023,6 @@ export class DetailView {
       (event) => !mod(event) && !event.shiftKey && keyIs(event, "p"),
       openProperties
     );
-
-    // No key. It costs money and takes a few seconds, which is not what a
-    // stray keystroke should be able to spend.
-    add("sparkles", "Describe with AI", "", () => false, () => this.actions.onDescribe(model.id));
 
     // Only where there is a choice. A clipping with one picture has no other
     // frame for this to mean, and the wall already shows the one it has.
