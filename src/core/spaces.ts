@@ -11,9 +11,16 @@ import type { ClippingRecord } from "./scan";
  *
  * - No key means home. That is what lets grids ship without a migration; an
  *   existing vault is untouched until something is explicitly moved.
- * - A key naming no registered grid also means home. Deleting a grid therefore
- *   needs no cleanup pass, a half-finished rename cannot lose notes, and a
- *   hand-typed value is a harmless mistake rather than a disappearance.
+ * - A key naming no registered grid also means home. That is the fallback
+ *   effectiveGrid still gives, and it is what a note meets in the moment
+ *   before adoptUsedGrids registers the name it carries.
+ *
+ * Registering is not left to the person: a name some note carries is a board,
+ * so it appears in the rail by itself and the note shows there. The price is
+ * that a hand-typed value is no longer harmless: a typo is a board of its own
+ * until the note is corrected and the board deleted. A board deleted while
+ * notes still carry its name would come straight back, so deleting one files
+ * its notes home first.
  */
 /**
  * The colours a grid can be given, named rather than written as hex.
@@ -79,6 +86,13 @@ function nameHash(name: string): number {
 /** How long a grid's line of description may be. A line, not a paragraph. */
 export const MAX_GRID_DESCRIPTION = 120;
 
+/** How a grid's clippings are drawn: the compact table, the masonry wall, or the freeform board. */
+export type ViewMode = "table" | "wall" | "board";
+
+export function isViewMode(value: unknown): value is ViewMode {
+  return value === "table" || value === "wall" || value === "board";
+}
+
 export interface GridSpace {
   /** Identity and display both. This is the value written to `grid:`. */
   name: string;
@@ -109,8 +123,8 @@ export interface GridSpace {
    * inside it) are automatically marked as Reference instead of Unread.
    */
   autoReference?: boolean;
-  /** Optional preferred layout ("table" or "wall") when switching to this category. */
-  defaultViewMode?: "table" | "wall";
+  /** Optional preferred layout when switching to this category. */
+  defaultViewMode?: ViewMode;
   /** Optional tags automatically added to items clipped or moved into this category. */
   defaultTags?: string[];
 }
@@ -180,14 +194,14 @@ export function defaultTagsForDestination(
   return out;
 }
 
-/** Resolves the preferred view mode ("table" | "wall") for a category/folder, or null to inherit. */
+/** Resolves the preferred view mode for a category/folder, or null to inherit. */
 export function defaultViewModeForDestination(
   grid: string,
   folder: string,
   grids: readonly GridSpace[],
-  folders: readonly { name: string; grid: string; defaultViewMode?: "table" | "wall" }[],
+  folders: readonly { name: string; grid: string; defaultViewMode?: ViewMode }[],
   homeGridName = ""
-): "table" | "wall" | null {
+): ViewMode | null {
   const gridKey = grid === homeGridName ? "" : grid;
   if (folder) {
     const parts = folder.split("/").filter(Boolean);
@@ -304,6 +318,49 @@ export function effectiveGrid(
   if (!named) return home;
   if (named === home) return home;
   return registered.has(named) ? named : home;
+}
+
+/**
+ * The grid names notes carry that nothing registers: what the rail is missing.
+ *
+ * Alphabetical, so two devices reading the same vault append the same boards in
+ * the same order. A name that differs from home or from a registered grid only
+ * by case is left out: the registry never holds two names validateGridName would
+ * call the same, so that note stays where effectiveGrid puts it, at home, until
+ * its key is corrected.
+ */
+export function unregisteredGrids(
+  records: readonly ClippingRecord[],
+  home: string,
+  grids: readonly GridSpace[]
+): string[] {
+  const taken = new Set([home, ...grids.map((grid) => grid.name)].map((name) => name.toLowerCase()));
+  const found = new Set<string>();
+  for (const record of records) {
+    const named = record.grid.trim();
+    if (named && !taken.has(named.toLowerCase())) found.add(named);
+  }
+  return [...found].sort((a, b) => a.localeCompare(b));
+}
+
+/**
+ * The registry with a board added for every name a note carries that it does
+ * not have, or null when there is nothing to add.
+ *
+ * An adopted board opens as a whiteboard: a note that says `grid: inspiration`
+ * is saying where it sits, and the category it names is the one it is placed
+ * on. Everything else about it is a new board's default, and it is the person's
+ * to change from there like any other.
+ */
+export function adoptUsedGrids(
+  grids: readonly GridSpace[],
+  records: readonly ClippingRecord[],
+  home: string,
+  icon: string
+): GridSpace[] | null {
+  const names = unregisteredGrids(records, home, grids);
+  if (names.length === 0) return null;
+  return [...grids, ...names.map((name): GridSpace => ({ name, icon, defaultViewMode: "board" }))];
 }
 
 export function filterByGrid(

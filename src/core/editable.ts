@@ -4,6 +4,7 @@
  * Pure, no DOM and no Obsidian, so the contract below is testable on its own
  * rather than only discoverable by writing to somebody's notes.
  */
+import { BOARD_X_KEY, BOARD_Y_KEY } from "./board";
 
 /**
  * The Web Clipper's own keys. The vault treats these as a contract and
@@ -35,9 +36,20 @@ const OPTIONAL_CLIPPER_KEYS = new Set(["tags"]);
  * the clipping; `grid` has its own write path in view.assign and two routes to
  * one key is how they drift; `cover` and `media` are pointers at files, not
  * values to pick from a list; `origin` is where the clipped copy was first
- * published, as much the page's record of itself as the Clipper's `source`.
+ * published, as much the page's record of itself as the Clipper's `source`;
+ * the board's two keys are where a card was dropped, written by the drop and
+ * by nothing else.
  */
-const PLUGIN_KEYS = new Set(["type", "grid", "folder", "cover", "media", "origin"]);
+const PLUGIN_KEYS = new Set([
+  "type",
+  "grid",
+  "folder",
+  "cover",
+  "media",
+  "origin",
+  BOARD_X_KEY,
+  BOARD_Y_KEY,
+]);
 
 /**
  * What the caller is allowed to write, so a key's fate does not depend on

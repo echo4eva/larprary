@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  adoptUsedGrids,
   assignableValue,
   effectiveGrid,
   gridColorVar,
@@ -13,6 +14,7 @@ import {
   membersOf,
   reorderTarget,
   orderedGrids,
+  unregisteredGrids,
   validateGridName,
 } from "../src/core/spaces";
 import type { ClippingRecord } from "../src/core/scan";
@@ -65,6 +67,73 @@ describe("effectiveGrid", () => {
 
   it("ignores surrounding whitespace in the key", () => {
     expect(effectiveGrid(record("a", "  Demo  "), HOME.name, registered)).toBe("Demo");
+  });
+});
+
+describe("unregisteredGrids", () => {
+  it("names each grid a note carries that nothing registers, once", () => {
+    const records = [record("a", "inspiration"), record("b", "inspiration"), record("c", "Demo"), record("d", "refs")];
+    expect(unregisteredGrids(records, HOME.name, GRIDS)).toEqual(["inspiration", "refs"]);
+  });
+
+  it("leaves out notes with no key, home itself and registered grids", () => {
+    const records = [record("a"), record("b", "Clippings"), record("c", "Playground"), record("d", "  ")];
+    expect(unregisteredGrids(records, HOME.name, GRIDS)).toEqual([]);
+  });
+
+  it("reads a padded key as the name it spells", () => {
+    expect(unregisteredGrids([record("a", "  inspiration  ")], HOME.name, GRIDS)).toEqual(["inspiration"]);
+  });
+
+  it("lists them alphabetically, whatever order the notes came in", () => {
+    const records = [record("a", "zines"), record("b", "art"), record("c", "Moodboards")];
+    expect(unregisteredGrids(records, HOME.name, GRIDS)).toEqual(["art", "Moodboards", "zines"]);
+  });
+
+  it("does not make a second board that differs from one by case alone", () => {
+    const records = [record("a", "demo"), record("b", "DEMO"), record("c", "clippings")];
+    expect(unregisteredGrids(records, HOME.name, GRIDS)).toEqual([]);
+  });
+});
+
+describe("adoptUsedGrids", () => {
+  const records = [record("a", "inspiration"), record("b", "Demo"), record("c", "inspiration"), record("d")];
+
+  it("adds one board for a name some note carries", () => {
+    const next = adoptUsedGrids(GRIDS, records, HOME.name, "layout-grid");
+    expect(next?.map((grid) => grid.name)).toEqual(["Playground", "Demo", "inspiration"]);
+  });
+
+  it("keeps every grid it already had, untouched and in place", () => {
+    const next = adoptUsedGrids(GRIDS, records, HOME.name, "layout-grid");
+    expect(next?.slice(0, 2)).toEqual(GRIDS);
+  });
+
+  it("opens an adopted board as a whiteboard, with the icon it was given", () => {
+    const next = adoptUsedGrids(GRIDS, records, HOME.name, "layout-grid");
+    expect(next?.[2]).toEqual({ name: "inspiration", icon: "layout-grid", defaultViewMode: "board" });
+  });
+
+  it("is null when every name is already registered", () => {
+    expect(adoptUsedGrids(GRIDS, [record("a", "Demo"), record("b")], HOME.name, "layout-grid")).toBeNull();
+  });
+
+  it("is a fixed point: the board it adds is not added again", () => {
+    const next = adoptUsedGrids(GRIDS, records, HOME.name, "layout-grid") ?? [];
+    expect(adoptUsedGrids(next, records, HOME.name, "layout-grid")).toBeNull();
+  });
+
+  it("does not edit the list it was given", () => {
+    const before = GRIDS.map((grid) => ({ ...grid }));
+    adoptUsedGrids(GRIDS, records, HOME.name, "layout-grid");
+    expect(GRIDS).toEqual(before);
+  });
+
+  it("makes the note show on its own board: it no longer falls home", () => {
+    const next = adoptUsedGrids(GRIDS, records, HOME.name, "layout-grid") ?? [];
+    const names = new Set(next.map((grid) => grid.name));
+    expect(filterByGrid(records, "inspiration", HOME.name, names).map((r) => r.path)).toEqual(["a", "c"]);
+    expect(filterByGrid(records, "Clippings", HOME.name, names).map((r) => r.path)).toEqual(["d"]);
   });
 });
 

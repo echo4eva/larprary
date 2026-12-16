@@ -10,7 +10,7 @@ import type {
 } from "./status-colors";
 import type { GridLook, LookScope } from "./look";
 import type { FolderSpace } from "./folders";
-import type { GridSpace, SharedClipTarget } from "./spaces";
+import type { GridSpace, SharedClipTarget, ViewMode } from "./spaces";
 import { INSPECTOR_DEFAULT } from "./inspector";
 import { DEFAULT_COLUMN_ORDER, DEFAULT_TABLE_COLUMNS } from "./table";
 import type { TableColumnId, TableOptionalColumn } from "./table";
@@ -276,8 +276,8 @@ export interface GokoSettings {
    * for how a vault from before the guide is told apart from a new one.
    */
   guideShown: boolean;
-  /** Default center layout: Zotero-style compact table or Goko's masonry wall. */
-  viewMode: "table" | "wall";
+  /** Default center layout: Zotero-style compact table, Goko's masonry wall, or the freeform board. */
+  viewMode: ViewMode;
   /** Open web links inside Obsidian's built-in Web Viewer core plugin on desktop. */
   openWebInViewer: boolean;
   /** Websites (domains) the user explicitly opted into Obsidian Web Viewer Reader Mode. */

@@ -9,6 +9,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- A board is a category drawn as a freeform canvas, with each card where it
+  was dropped. Where a card sits is two whole-pixel keys in its own note,
+  `board-x` and `board-y`, measured from the canvas's top-left corner; a card
+  that was never dragged has neither and keeps the slot the wall would give it.
+- A `grid:` value that no category has now makes one. A note saved with
+  `grid: inspiration` puts an inspiration board in the rail and opens as a
+  whiteboard. A mistyped value makes a board of its own until the note is
+  corrected and the board deleted.
 - A card can carry a `take`: one frontmatter line on what to borrow from the
   reference. It runs along the bottom edge of the card and is there at rest,
   not behind a hover, so a board of references is read by looking at it. A

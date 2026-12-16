@@ -1,3 +1,5 @@
+import { readBoardSpot } from "./board";
+import type { BoardSpot } from "./board";
 import { extensionOf, kindForExtension } from "./formats";
 import { TAKE_KEY, takeText } from "./inspo";
 import { extractNoteEntriesFromMarkdown } from "./notes";
@@ -29,6 +31,12 @@ export interface ClippingRecord {
    * teaches, and those cards read exactly as they did before it existed.
    */
   take?: string;
+  /**
+   * Where the clipping sits on its board, from the `board-x` and `board-y`
+   * keys. Absent for every card that was never dragged, which is how each one
+   * reads until then: a board lays those out as the wall would.
+   */
+  board?: BoardSpot;
   /**
    * Which grid this clipping belongs to. Empty means it carries no key, which
    * is how every clipping that predates grids reads. Left raw here: turning
@@ -425,6 +433,7 @@ export function scanClipping(
   const categories = asStringArray(frontmatter.categories);
   const created = str(frontmatter.created);
   const take = takeText(frontmatter[TAKE_KEY]);
+  const board = readBoardSpot(frontmatter);
 
   // The body goes in last so a term shared with the title still reads as a
   // title hit: rank() scores this whole string as one secondary field, and
@@ -479,6 +488,7 @@ export function scanClipping(
     created,
     cover,
     take,
+    ...(board ? { board } : {}),
     grid,
     folder,
     media,

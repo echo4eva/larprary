@@ -1,3 +1,4 @@
+import { BOARD_X_KEY, BOARD_Y_KEY } from "./board";
 import { isDateProperty } from "./dates";
 import type { ClippingRecord } from "./scan";
 
@@ -9,7 +10,17 @@ import type { ClippingRecord } from "./scan";
 
 /** Free text, addresses, or plugin plumbing. Never suggested, but the settings list
     still shows them, so a user who wants one can add it by hand. */
-const RESERVED = new Set(["title", "description", "source", "origin", "cover", "grid", "media"]);
+const RESERVED = new Set([
+  "title",
+  "description",
+  "source",
+  "origin",
+  "cover",
+  "grid",
+  "media",
+  BOARD_X_KEY,
+  BOARD_Y_KEY,
+]);
 
 const MIN_DISTINCT = 2;
 const MAX_DISTINCT = 50;

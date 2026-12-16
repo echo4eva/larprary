@@ -78,7 +78,7 @@ import { pdfReadReport } from "./core/pdf";
 import { installRepair } from "./repair";
 import { ClipUrlModal } from "./clip-url-modal";
 import { cleanUrl, isHttpUrl, sharedHttpUrl } from "./core/resolve";
-import { isSmartGrid, sharedClipGrid } from "./core/spaces";
+import { adoptUsedGrids, isSmartGrid, sharedClipGrid } from "./core/spaces";
 import { GOKO_ICON_ID, GOKO_ICON_SVG } from "./core/icon";
 import { ConfirmSweepModal } from "./confirm";
 import { findOrphans, removeMedia, staleKeys } from "./sweep";
@@ -140,6 +140,8 @@ export default class GokoPlugin extends Plugin {
    * from the shared file too, and its look with it.
    */
   private retiredGrids: Retired<GridSpace> = new Map();
+  /** Set once the launch has read the shared file and the library; see syncUsedGrids. */
+  private usedGridsReady = false;
   private retiredFolders: Retired<FolderSpace> = new Map();
   private archiveTimer = 0;
   /**
@@ -338,6 +340,7 @@ export default class GokoPlugin extends Plugin {
     );
     this.register(() => this.pdfNotesDock.destroy());
     this.index.onChange(() => {
+      void this.syncUsedGrids();
       this.webViewerCategoryBar.refreshStates();
       this.pdfNotesDock.refreshAll();
     });
@@ -722,7 +725,7 @@ export default class GokoPlugin extends Plugin {
       this.watchShared();
       // A sync may have delivered the shared file while the vault was loading,
       // which is before anything was listening for it.
-      void this.rereadShared();
+      const sharedRead = this.rereadShared();
       // Here and not at load: whether the note is already there is a
       // question for the vault index, and a new tab needs a workspace to go in.
       void this.handOverGuide();
@@ -733,7 +736,16 @@ export default class GokoPlugin extends Plugin {
       //
       // The rebuild is waited for, since what arrived while this computer was
       // closed is counted from the finished library.
-      void this.syncRegistry().then(() => this.index.rebuild()).then(() => {
+      const rebuilt = this.syncRegistry().then(() => this.index.rebuild());
+      // Boards are adopted only once both halves of what they are measured
+      // against are here: the shared file's grids, so a board it already has is
+      // not made again plain, and the finished library, so none is made from a
+      // half-read one.
+      void Promise.all([sharedRead, rebuilt]).then(() => {
+        this.usedGridsReady = true;
+        return this.syncUsedGrids();
+      });
+      void rebuilt.then(() => {
         this.arrivals.count();
         void this.noteLinks.scanAll();
         // Archiving runs behind the grid, which is already showing remote
@@ -1723,6 +1735,31 @@ export default class GokoPlugin extends Plugin {
    * them. Devices that already had none, a phone that only ever received the
    * plugin through BRAT, then read that file rather than starting empty.
    */
+  /**
+   * Registers a board for every `grid:` value a note carries that has none,
+   * in frontmatter mode. Folder mode has syncRegistry, which reads the tree.
+   *
+   * Runs on every index change once the launch has settled, so a note saved
+   * with `grid: inspiration` puts a board in the rail as it lands. Saves only
+   * when something was added, and the list is replaced before the first await,
+   * so two changes arriving together register a board once.
+   */
+  private async syncUsedGrids(): Promise<void> {
+    if (!this.usedGridsReady || this.placement.byFolders) return;
+    const next = adoptUsedGrids(
+      this.settings.grids,
+      this.index.records(),
+      this.settings.homeGridName,
+      PLAIN_GRID_ICON
+    );
+    if (!next) return;
+    this.settings.grids = next;
+    await this.saveSettings();
+    for (const leaf of this.app.workspace.getLeavesOfType(VIEW_TYPE_GRID)) {
+      if (leaf.view instanceof GokoView) leaf.view.refreshGrids();
+    }
+  }
+
   /**
    * Brings the grid list in line with the folder tree, in folder mode.
    *

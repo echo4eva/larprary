@@ -35,6 +35,12 @@ describe("isEditable", () => {
     expect(isEditable("  Tags  ")).toBe(false);
   });
 
+  it("refuses the board's two position keys, which only a drop writes", () => {
+    expect(isEditable("board-x")).toBe(false);
+    expect(isEditable("board-y")).toBe(false);
+    expect(isEditable("  Board-X  ")).toBe(false);
+  });
+
   it("refuses the keys the plugin owns itself", () => {
     for (const key of ["type", "grid", "folder", "cover", "media"]) {
       expect(isEditable(key)).toBe(false);
