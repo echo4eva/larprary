@@ -10,6 +10,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [1.2.3] - 2026-12-15
 
+### Fixed
+
+- Opening a row in the table no longer pins its block under the header on
+  a touch screen. The block travels with its row and scrolls away, which
+  is what was fighting the iPad's scrolling; a desktop pane keeps the
+  pinned block exactly as it was.
 
 ## [1.2.2] - 2026-12-15
 
