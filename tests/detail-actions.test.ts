@@ -46,7 +46,7 @@ describe("nativeAppFor", () => {
 describe("planDetailActions: the big button", () => {
   it("puts the browser first on a desktop and offers Read under it", () => {
     const plan = planDetailActions(facts());
-    expect(plan.primary).toEqual({ kind: "browser", label: "Open in browser" });
+    expect(plan.primary).toEqual({ kind: "browser", label: "Open in browser", external: false });
     expect(plan.browser).toBe(false);
     expect(plan.read).toBe(true);
   });
@@ -72,7 +72,7 @@ describe("planDetailActions: the big button", () => {
   it("puts the browser first on a touch screen for a plain link, with nothing repeated under it", () => {
     for (const tier of ["phone", "tablet"] as const) {
       const plan = planDetailActions(facts({ tier }));
-      expect(plan.primary).toEqual({ kind: "browser", label: "Open in browser" });
+      expect(plan.primary).toEqual({ kind: "browser", label: "Open in browser", external: true });
       expect(plan.browser).toBe(false);
     }
   });
@@ -86,7 +86,7 @@ describe("planDetailActions: the big button", () => {
 
   it("names the destination when the link is a video that lives on YouTube", () => {
     const plan = planDetailActions(facts({ source: "https://www.youtube.com/watch?v=abcdefghijk" }));
-    expect(plan.primary).toEqual({ kind: "browser", label: "Open on YouTube" });
+    expect(plan.primary).toEqual({ kind: "browser", label: "Open on YouTube", external: false });
   });
 
   it("opens a clipping with no link inside Obsidian, with no Read and no browser", () => {
@@ -115,8 +115,8 @@ describe("planDetailActions: the big button", () => {
 describe("planDetailActions: the More menu", () => {
   const ids = (over: Partial<ActionFacts>): string[] => planDetailActions(facts(over)).more.map((row) => row.id);
 
-  it("offers four rows on a desktop, reader mode first", () => {
-    expect(ids({})).toEqual(["reader-mode", "note", "offline", "file"]);
+  it("offers the board's three rows on a desktop, plus reader mode at the foot", () => {
+    expect(ids({})).toEqual(["note", "offline", "file", "reader-mode"]);
   });
 
   it("offers three rows on a touch screen, with no reader mode", () => {
@@ -133,7 +133,7 @@ describe("planDetailActions: the More menu", () => {
   });
 
   it("leaves out the file row when there is no local file", () => {
-    expect(ids({ hasFile: false })).toEqual(["reader-mode", "note", "offline"]);
+    expect(ids({ hasFile: false })).toEqual(["note", "offline", "reader-mode"]);
   });
 
   it("leaves out the link rows when there is no link", () => {

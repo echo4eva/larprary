@@ -15,8 +15,6 @@ export interface ActionBarHandlers {
   onMoveToFolder: (x: number, y: number) => void;
   /** Leaves selection mode with nothing selected. */
   onDone: () => void;
-  /** Sends the selection to the vision model for a summary and tags. */
-  onDescribe: () => void;
   /** Files each selected card where its suggestion says, all at once. */
   onFileSuggested: () => void;
 }
@@ -43,7 +41,6 @@ export class ActionBar {
   private count: HTMLElement;
   private properties: HTMLElement;
   private folder: HTMLElement;
-  private describe: HTMLElement;
   private suggest: HTMLElement;
   private trash: HTMLElement;
   private suggestible = false;
@@ -105,11 +102,6 @@ export class ActionBar {
       handlers.onMoveToFolder(x, y);
     });
 
-    // What the selection is about, asked of a model. Beside Properties, since
-    // that is what it writes into; before Delete, since the bar reads left to
-    // right from doing to undoing.
-    this.describe = this.button("sparkles", "Describe with AI", "", handlers.onDescribe);
-
     // Every selected card to its own suggested place, in one press: the one
     // filing gesture the rail cannot make, since a drag has one destination.
     this.suggest = this.button("list-checks", "File as suggested", "\u21b5", handlers.onFileSuggested);
@@ -140,7 +132,6 @@ export class ActionBar {
     this.folder.toggle(false);
     // A folder has nothing for the model to look at and no suggestion of its
     // own, so those two go with the properties.
-    this.describe.toggle(clippings);
     this.suggest.toggle(clippings && this.suggestible);
     // Removing a folder takes nothing away on its own, so the button says
     // so; what it does to the clippings inside is the question it asks.

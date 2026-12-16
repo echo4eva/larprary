@@ -1,4 +1,4 @@
-import { Notice, Platform, setIcon } from "obsidian";
+import { Menu, Notice, Platform, setIcon } from "obsidian";
 import { paintCardMeta } from "./card-meta";
 import {
   INSPECTOR_MAX,
@@ -13,14 +13,14 @@ import { standsAside } from "./core/tier";
 import { paneTier } from "./tier";
 import { segmentIndex, stepIndex } from "./core/carousel";
 import { setGlyph } from "./glyph";
-import { paintSwatchStrip, readSwatches } from "./core/swatch-strip";
+import { planDetailActions } from "./core/detail-actions";
+import type { ActionPlan } from "./core/detail-actions";
 import { systemAvailable } from "./core/system";
 import { domainOf } from "./core/scan";
 import { pictureOf } from "./core/tile";
 import { startsMuted } from "./core/video-sound";
 import type { TileModel } from "./core/tile";
 import { attachTip } from "./core/tip";
-import { watchedOnYoutube } from "./core/youtube";
 import { hasProgressBar, readProgress, readStatus } from "./core/reading";
 import type { QuoteColor, QuoteEntry } from "./core/quotes";
 import type { ReadingStatus } from "./core/reading";
@@ -86,7 +86,6 @@ export interface InspectorHandlers {
   /** The clipping's first file, shown in the system file manager. */
   onReveal: (id: string) => void;
   onDelete: (ids: string[]) => void;
-  onDescribe: (ids: string[]) => void;
   /** One property's value picker, for every selected clipping at once. */
   onEditProperty: (ids: string[], key: string, x: number, y: number) => void;
   /** One prose property, written whole. Single selection only. */
@@ -141,7 +140,6 @@ export class Inspector {
   /** A repaint asked for this frame, so a marquee paints once rather than
       once per card it sweeps over. */
   private frame = 0;
-  private barObserver: ResizeObserver | null = null;
   private pillObserver: ResizeObserver | null = null;
   private lastRenderKey = "";
   /**
@@ -391,16 +389,12 @@ export class Inspector {
   /** Drops the contents of a drawer that is still shut when the slide ends. */
   private clearIfShut(): void {
     if (!this.shown) {
-      this.barObserver?.disconnect();
-      this.barObserver = null;
       this.body.empty();
     }
   }
 
   private render(): void {
     if (this.isEditing()) return;
-    this.barObserver?.disconnect();
-    this.barObserver = null;
     this.pillObserver?.disconnect();
     this.pillObserver = null;
     this.body.empty();
@@ -410,7 +404,7 @@ export class Inspector {
   private renderOne(model: TileModel): void {
     this.paintHead(this.body, [model]);
     this.paintPreview(this.body, model);
-    this.paintBar(this.body, [model]);
+    this.paintBar(this.body, model);
     if (this.handlers.onSetReading) this.paintReading(this.body, model);
 
     const meta = this.body.createDiv({ cls: "goko-inspector-meta" });
@@ -434,8 +428,6 @@ export class Inspector {
    */
   paintInline(host: HTMLElement, model: TileModel): void {
     this.inlineHost = host;
-    this.barObserver?.disconnect();
-    this.barObserver = null;
     this.pillObserver?.disconnect();
     this.pillObserver = null;
     host.empty();
@@ -444,7 +436,7 @@ export class Inspector {
     const row = host.createDiv({ cls: "goko-inline-row" });
 
     this.paintPreview(row.createDiv({ cls: "goko-inline-cover" }), model);
-    this.paintBar(row.createDiv({ cls: "goko-inline-actions" }), [model]);
+    this.paintBar(row.createDiv({ cls: "goko-inline-actions" }), model);
 
     const meta = row.createDiv({ cls: "goko-inline-meta" });
     if (this.handlers.onSetReading) this.paintReading(meta, model);
@@ -476,8 +468,6 @@ export class Inspector {
   /** Forgets the table's block, which the table is about to remove. */
   releaseInline(): void {
     this.inlineHost = null;
-    this.barObserver?.disconnect();
-    this.barObserver = null;
     this.pillObserver?.disconnect();
     this.pillObserver = null;
   }
@@ -518,13 +508,8 @@ export class Inspector {
   private paintPreview(host: HTMLElement, model: TileModel): void {
     const frame = host.createDiv({ cls: "goko-inspector-frame" });
 
-    // The colours go directly under whatever they were read from, so the row
-    // is held open for them rather than landing at the foot of whatever had
-    // been drawn by the time the decode finished.
-    const palette = host.createDiv({ cls: "goko-inspector-palette" });
-
     if (model.kind === "video" && model.filePath) {
-      this.paintVideo(frame, model, palette);
+      this.paintVideo(frame, model);
       return;
     }
 
@@ -532,7 +517,6 @@ export class Inspector {
     if (!preview) {
       // Auto-collapse preview block when the item has no cover image so notes sit near the top.
       frame.remove();
-      palette.remove();
       return;
     }
 
@@ -546,7 +530,6 @@ export class Inspector {
     image.decoding = "async";
 
     this.paintReel(frame, image, model, src);
-    void this.paintSwatches(image, palette);
   }
 
   /**
@@ -558,7 +541,7 @@ export class Inspector {
    * arrival and carries a timeline, which is the thing the wall cannot give
    * a clip and the reason to open one card at all.
    */
-  private paintVideo(frame: HTMLElement, model: TileModel, palette: HTMLElement): void {
+  private paintVideo(frame: HTMLElement, model: TileModel): void {
     const video = frame.createEl("video", { cls: "goko-inspector-image goko-inspector-video" });
     video.src = model.remote ? model.filePath : this.handlers.resource(model.filePath);
     if (model.posterPath) video.poster = this.handlers.resource(model.posterPath);
@@ -576,14 +559,6 @@ export class Inspector {
     video.autoplay = true;
     video.loop = true;
     video.playsInline = true;
-
-    // Read off the poster, there being no decoded picture to read otherwise.
-    // A video with no poster simply has no palette, which is honest.
-    if (model.posterPath) {
-      const still = createEl("img");
-      still.src = this.handlers.resource(model.posterPath);
-      void this.paintSwatches(still, palette);
-    }
 
     const grab = frame.createEl("button", { cls: "goko-inspector-grab" });
     setGlyph(grab.createSpan({ cls: "goko-bar-glyph" }), "image-plus", "image", "camera");
@@ -676,160 +651,114 @@ export class Inspector {
   }
 
   /**
-   * Adds the palette once the picture has decoded.
+   * One big Open button, then the two smaller ways of opening, then Delete
+   * and More as a quiet pair at the foot.
    *
-   * Not awaited by the caller: the colours are worth a moment's wait, the
-   * panel is not. The panel is rebuilt on every selection change, so by the
-   * time a large picture has decoded this host may belong to no document.
+   * Most taps on a card are Open, so Open is the one large target and the
+   * rest are smaller: Open in browser under an app-first Open, and Read, the
+   * way into Obsidian's reader, on a desktop only. Everything else lives in
+   * More, which is also where the wall's context menu already keeps it. Which
+   * buttons show, and what the big one is, is decided in core/detail-actions.
    */
-  private async paintSwatches(image: HTMLImageElement, host: HTMLElement): Promise<void> {
-    const swatches = await readSwatches(image);
-    if (!host.isConnected || swatches.length === 0) return;
-    paintSwatchStrip(host, swatches);
-  }
-
-  /**
-   * One row at the top: the full screen, then everything else that can be
-   * done to what is selected.
-   *
-   * The actions sat at the foot of the panel, which put them a scroll away on
-   * any card with a few properties, and left the top of the panel holding a
-   * single wide button. Doing something to a card is not the last thing you
-   * think of after reading it, so it is not the last thing on the panel.
-   */
-  private paintBar(host: HTMLElement, models: TileModel[]): void {
-    const ids = models.map((model) => model.id);
+  private paintBar(host: HTMLElement, model: TileModel): void {
+    const plan = this.actionPlan(model);
     const bar = host.createDiv({ cls: "goko-inspector-bar" });
-    let openBtn: HTMLButtonElement | null = null;
-    let actionCount = 0;
-
-    // Only for one card. A full screen of five is a lie about which one it
-    // would show, and the reel already walks the wall from inside it.
-    if (models.length === 1) {
-      openBtn = bar.createEl("button", { cls: "goko-inspector-open is-icon-only" });
-      const glyph = openBtn.createSpan({ cls: "goko-inspector-open-glyph" });
-      setIcon(glyph, "book-open");
-      openBtn.createSpan({ cls: "goko-inspector-open-label", text: "Reader" });
-      attachTip(
-        openBtn,
-        models[0].record.source ? "Open in Reader Mode" : "Open in Obsidian reader"
-      );
-      openBtn.setAttribute(
-        "aria-label",
-        models[0].record.source ? "Open in Reader Mode" : "Open in Obsidian reader"
-      );
-      openBtn.onclick = () => {
-        if (this.handlers.onReadInObsidian) {
-          this.handlers.onReadInObsidian(ids[0]);
-        } else {
-          this.handlers.onOpen(ids[0]);
-        }
-      };
-    }
 
     const button = (
+      parent: HTMLElement,
+      cls: string,
       icon: string,
       label: string,
       run: (event: MouseEvent) => void,
-      destructive = false,
-      active = false
-    ): void => {
-      actionCount++;
-      const cls = [
-        "goko-inspector-action",
-        destructive ? "is-destructive" : "",
-        active ? "is-active" : "",
-      ]
-        .filter(Boolean)
-        .join(" ");
-      const element = bar.createEl("button", { cls });
-      const glyph = element.createSpan({ cls: "goko-inspector-action-glyph" });
-      setIcon(glyph, icon);
-      attachTip(element, label);
-      element.setAttribute("aria-label", label);
+      tip = label
+    ): HTMLButtonElement => {
+      const element = parent.createEl("button", { cls: `goko-inspector-btn ${cls}` });
+      setIcon(element.createSpan({ cls: "goko-inspector-btn-glyph" }), icon);
+      element.createSpan({ cls: "goko-inspector-btn-label", text: label });
+      attachTip(element, tip);
+      element.setAttribute("aria-label", tip);
       element.onclick = (event: MouseEvent) => run(event);
+      return element;
     };
 
-    if (models.length === 1 && models[0].record.source && this.handlers.onOpenBrowser) {
-      // A finger cannot hold the modifier this used to need, so on a phone or
-      // a tablet the browser button is the browser, and says so. The Reader
-      // button above it is the way into Obsidian from the same panel.
-      const touch = paneTier(this.container.getBoundingClientRect().width) !== "desktop";
-      button(
-        "external-link",
-        touch ? "Open in browser" : "Open in Obsidian browser (⌘/Alt+click for default browser)",
-        (event) =>
-          this.handlers.onOpenBrowser?.(
-            ids[0],
-            touch || event.metaKey || event.ctrlKey || event.altKey
-          )
-      );
-    }
-    if (models.length === 1 && models[0].record.source && this.handlers.onToggleReaderMode) {
-      const host = domainOf(models[0].record.source);
-      if (host) {
-        const opted = this.handlers.isReaderModeForDomain?.(host) ?? false;
-        button(
-          "glasses",
-          opted ? `Reader Mode on for ${host} (click to turn off)` : `Always use Reader Mode for ${host}`,
-          () => {
-            this.handlers.onToggleReaderMode?.(host);
-            this.render();
-          },
-          false,
-          opted
-        );
-      }
-    }
-    if (models.length === 1 && models[0].record.source && this.handlers.onSaveOfflineCopy) {
-      const hasOffline =
-        (models[0].record.properties.offline ?? []).includes("true") ||
-        models[0].record.excerpt.length >= 400;
-      button(
-        "download",
-        hasOffline ? "Refresh offline copy" : "Save offline copy",
-        () => this.handlers.onSaveOfflineCopy?.(ids[0]),
-        false,
-        hasOffline
-      );
-    }
-    button("sparkles", "Describe with AI", () => this.handlers.onDescribe(ids));
-    if (models.length === 1) {
-      button("file-text", "Open note", () => this.handlers.onOpenNote(ids[0]));
-      // An ordinary YouTube video is kept as its cover, not downloaded, so
-      // the video itself is on YouTube and this is the way to it. The same
-      // as Open in browser in the full screen, which is a click further away.
-      const source = models[0].record.source;
-      if (watchedOnYoutube(source)) {
-        button("external-link", "Open on YouTube", () => window.open(source));
-      }
-      // Nothing to show for a clipping whose media is still someone else's
-      // URL. A phone has no file manager to reveal it in, so it opens the
-      // file in a tab there.
-      if (models[0].filePath && !models[0].remote) {
-        if (systemAvailable()) {
-          button("folder-open", "Show in system explorer", () => this.handlers.onReveal(ids[0]));
-        } else {
-          button("file", "Open file", () => this.handlers.onReveal(ids[0]));
-        }
-      }
-    }
-    button("trash-2", "Delete", () => this.handlers.onDelete(ids), true);
+    const openBrowser = (external: boolean): void =>
+      this.handlers.onOpenBrowser?.(model.id, external);
 
-    if (openBtn) {
-      const target = openBtn;
-      // Full button needs room for icon + "Reader" label + padding (~92px) plus every sibling action icon (~34px each).
-      const minFullWidth = actionCount * 34 + 92;
-      const syncOpenMode = (): void => {
-        const available = bar.clientWidth || Math.max(0, this.width - 32);
-        target.toggleClass("is-icon-only", available < minFullWidth);
-      };
-      syncOpenMode();
-      if (typeof ResizeObserver !== "undefined") {
-        this.barObserver = new ResizeObserver(syncOpenMode);
-        this.barObserver.observe(bar);
-      }
+    const { primary } = plan;
+    if (primary.kind === "app") {
+      // The link itself, handed to the system. Whether an https link reaches
+      // the app rather than a web view is the system's call, so this is the
+      // same call as Open in browser and the label is what has not been
+      // proven yet.
+      button(bar, "is-primary", "external-link", primary.label, () => openBrowser(true));
+    } else if (primary.kind === "browser") {
+      button(
+        bar,
+        "is-primary",
+        "globe",
+        primary.label,
+        (event) =>
+          openBrowser(primary.external || event.metaKey || event.ctrlKey || event.altKey),
+        primary.external ? primary.label : `${primary.label} (⌘/Alt+click for default browser)`
+      );
+    } else {
+      button(bar, "is-primary", "book-open", primary.label, () => {
+        if (this.handlers.onReadInObsidian) this.handlers.onReadInObsidian(model.id);
+        else this.handlers.onOpen(model.id);
+      });
     }
+
+    if (plan.browser) {
+      button(bar, "is-secondary", "globe", "Open in browser", () => openBrowser(true));
+    }
+    if (plan.read) {
+      button(bar, "is-secondary", "book-open", "Read", () => this.handlers.onReadInObsidian?.(model.id), "Open in Reader Mode");
+    }
+
+    const foot = bar.createDiv({ cls: "goko-inspector-foot" });
+    button(foot, "is-quiet is-destructive", "trash-2", "Delete", () => this.handlers.onDelete([model.id]));
+    button(foot, "is-quiet", "more-horizontal", "More", (event) => this.showMore(event, model));
+  }
+
+  /** What this card can do here, decided in core/detail-actions. */
+  private actionPlan(model: TileModel): ActionPlan {
+    const rec = model.record;
+    const host = domainOf(rec.source ?? "");
+    return planDetailActions({
+      tier: paneTier(this.container.getBoundingClientRect().width),
+      source: rec.source ?? "",
+      document: Boolean(model.isDocument),
+      hasOffline: (rec.properties.offline ?? []).includes("true") || rec.excerpt.length >= 400,
+      readerModeOptedIn: host ? (this.handlers.isReaderModeForDomain?.(host) ?? false) : false,
+      hasFile: Boolean(model.filePath) && !model.remote,
+      canReveal: systemAvailable(),
+    });
+  }
+
+  /** The rows core/detail-actions keeps out of the big buttons. */
+  private showMore(event: MouseEvent, model: TileModel): void {
+    const rows = this.actionPlan(model).more;
+
+    const menu = new Menu();
+    for (const row of rows) {
+      menu.addItem((item) => {
+        item.setTitle(row.label).setIcon(row.icon);
+        if (row.checked !== undefined) item.setChecked(row.checked);
+        item.onClick(() => {
+          if (row.id === "reader-mode" && row.host) {
+            this.handlers.onToggleReaderMode?.(row.host);
+            this.render();
+          } else if (row.id === "offline") {
+            this.handlers.onSaveOfflineCopy?.(model.id);
+          } else if (row.id === "note") {
+            this.handlers.onOpenNote(model.id);
+          } else if (row.id === "file") {
+            this.handlers.onReveal(model.id);
+          }
+        });
+      });
+    }
+    menu.showAtMouseEvent(event);
   }
 
   /** Optional Status pills (Unread / Reading / Seen / Done / Reference) + conditional progress slider. */
@@ -1037,8 +966,6 @@ export class Inspector {
 
   destroy(): void {
     this.soundOn = false;
-    this.barObserver?.disconnect();
-    this.barObserver = null;
     this.pillObserver?.disconnect();
     this.pillObserver = null;
     if (this.frame) window.cancelAnimationFrame(this.frame);

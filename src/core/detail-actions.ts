@@ -60,7 +60,10 @@ export interface ActionFacts {
 
 export type PrimaryAction =
   | { kind: "app"; app: NativeApp; label: string }
-  | { kind: "browser"; label: string }
+  /** `external`: a plain click goes to the system browser rather than
+   * Obsidian's, which is what a touch screen always wants and a desktop only
+   * asks for with a modifier held. */
+  | { kind: "browser"; label: string; external: boolean }
   | { kind: "open"; label: string };
 
 export interface MoreRow {
@@ -95,20 +98,11 @@ export function planDetailActions(facts: ActionFacts): ActionPlan {
     primary = {
       kind: "browser",
       label: watchedOnYoutube(facts.source) ? "Open on YouTube" : "Open in browser",
+      external: touch,
     };
   }
 
   const more: MoreRow[] = [];
-  const host = linked ? domainOf(facts.source) : "";
-  if (!touch && host) {
-    more.push({
-      id: "reader-mode",
-      icon: "glasses",
-      label: `Always use Reader Mode for ${host}`,
-      checked: facts.readerModeOptedIn,
-      host,
-    });
-  }
   more.push({ id: "note", icon: "file-text", label: "Open note" });
   if (linked) {
     more.push({
@@ -123,6 +117,16 @@ export function planDetailActions(facts: ActionFacts): ActionPlan {
         ? { id: "file", icon: "folder-open", label: "Show in system explorer" }
         : { id: "file", icon: "file", label: "Open file" }
     );
+  }
+  const host = linked ? domainOf(facts.source) : "";
+  if (!touch && host) {
+    more.push({
+      id: "reader-mode",
+      icon: "glasses",
+      label: `Always use Reader Mode for ${host}`,
+      checked: facts.readerModeOptedIn,
+      host,
+    });
   }
 
   return {

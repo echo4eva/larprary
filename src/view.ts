@@ -652,7 +652,6 @@ export class GokoView extends ItemView {
       onMoveToFolder: (x, y) =>
         this.showNativeMenu(this.folderMoveRows(this.grid?.selectedIds() ?? []), x, y),
       onDone: () => this.grid?.clearSelection(),
-      onDescribe: () => this.plugin.vision.describe(this.grid?.selectedIds() ?? [], true),
       onFileSuggested: () => void this.fileSelectionAsSuggested(this.grid?.selectedIds() ?? []),
     });
     this.ruleStrip = new RuleStrip(this.contentEl);
@@ -849,7 +848,6 @@ export class GokoView extends ItemView {
         onOpenNote: (id) => this.openNote(id),
         onReveal: (id) => this.revealFirstFile(id),
         onDelete: (ids) => this.confirmDelete(ids),
-        onDescribe: (ids) => this.plugin.vision.describe(ids, true),
         onEditProperty: (ids, key) => this.openNativePropertiesModal(ids, key),
         onEditText: (id, key, value) => void this.setProperty(id, key, value ? [value] : []),
         onMoveToGrid: (ids, x, y) => this.showNativeMenu(this.gridMoveRows(ids), x, y),
@@ -1469,7 +1467,6 @@ export class GokoView extends ItemView {
       onEditProperties: (id, x, y) => this.editProperties([id], x, y),
       onEditProperty: (id, key, x, y) => this.editProperty([id], key, x, y),
       onEditText: (id, key, value) => void this.setProperty(id, key, value ? [value] : []),
-      onDescribe: (id) => this.plugin.vision.describe([id], true),
       onMakeCover: (id, media) => void this.setCover(id, media),
       isMenuOpen: () => this.menu?.isOpen ?? false,
       isTouch: () => this.currentTier() !== "desktop",
@@ -2041,10 +2038,10 @@ export class GokoView extends ItemView {
   }
 
   /**
-   * Grouped by what a row acts on: reaching the clipping, describing it,
+   * Grouped by what a row acts on: reaching the clipping, changing it,
    * filing it, destroying it.
    *
-   * Describing and filing are ruled apart because the code draws that line
+   * Changing and filing are ruled apart because the code draws that line
    * too, and for the same reason: a property goes through setProperty behind
    * isEditable, while `grid` is excluded from it and has its own path in
    * assign. One is saying what a clipping is, the other is saying where it
@@ -2055,18 +2052,11 @@ export class GokoView extends ItemView {
     const count = n === 1 ? "1 selected" : `${n} selected`;
 
     const reach: MenuItem[] = [];
-    const describe: MenuItem[] = this.propertyRows(ids);
+    const change: MenuItem[] = this.propertyRows(ids);
     const file: MenuItem[] = [];
     const destroy: MenuItem[] = [];
 
-    // With the properties, since that is what it writes into.
-    describe.push({
-      icon: "sparkles",
-      label: n === 1 ? "Describe with AI" : `Describe ${n} with AI`,
-      onSelect: () => this.plugin.vision.describe(ids, true),
-    });
-
-    describe.push(...this.coverRows(ids));
+    change.push(...this.coverRows(ids));
 
     if (n === 1) {
       // Touch has no modifier key, so this is the way into selecting more
@@ -2194,7 +2184,7 @@ export class GokoView extends ItemView {
       onSelect: () => this.confirmDelete(ids),
     });
 
-    return groupedMenu([reach, describe, file, destroy]);
+    return groupedMenu([reach, change, file, destroy]);
   }
 
   /** The date already set, when every card in the selection shares one. */
