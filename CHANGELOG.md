@@ -8,6 +8,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 
+## [1.2.4] - 2026-12-15
+
+### Changed
+
+- The card panel and the table's expanded row now draw one large Open button
+  first, then the smaller ways of opening, then Delete and More at the foot.
+  On iPad and phone Open goes to the link's own app for X, Twitter and
+  Substack before the browser, and Read is hidden there because Obsidian has
+  no reader on mobile. Every touch button shows an icon and its words.
+
+### Removed
+
+- The Describe with AI button and the colour palette row are gone from the
+  card panel, the full-screen bar, the selection bar and the row menu.
+
 ## [1.2.3] - 2026-12-15
 
 ### Fixed
