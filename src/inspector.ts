@@ -669,7 +669,7 @@ export class Inspector {
       cls: string,
       icon: string,
       label: string,
-      run: (event: MouseEvent) => void,
+      run?: (event: MouseEvent) => void,
       tip = label
     ): HTMLButtonElement => {
       const element = parent.createEl("button", { cls: `goko-inspector-btn ${cls}` });
@@ -677,7 +677,7 @@ export class Inspector {
       element.createSpan({ cls: "goko-inspector-btn-label", text: label });
       attachTip(element, tip);
       element.setAttribute("aria-label", tip);
-      element.onclick = (event: MouseEvent) => run(event);
+      if (run) element.onclick = (event: MouseEvent) => run(event);
       return element;
     };
 
@@ -712,12 +712,28 @@ export class Inspector {
       button(bar, "is-secondary", "globe", "Open in browser", () => openBrowser(true));
     }
     if (plan.read) {
-      button(bar, "is-secondary", "book-open", "Read", () => this.handlers.onReadInObsidian?.(model.id), "Open in Reader Mode");
+      button(
+        bar,
+        "is-secondary",
+        "book-open",
+        "Read",
+        () => {
+          if (this.handlers.onReadInObsidian) this.handlers.onReadInObsidian(model.id);
+          else this.handlers.onOpen(model.id);
+        },
+        "Open in Reader Mode"
+      );
     }
 
     const foot = bar.createDiv({ cls: "goko-inspector-foot" });
     button(foot, "is-quiet is-destructive", "trash-2", "Delete", () => this.handlers.onDelete([model.id]));
-    button(foot, "is-quiet", "more-horizontal", "More", (event) => this.showMore(event, model));
+    // Anchored to its own button, so a tap and a keyboard press land in the
+    // same place rather than wherever the pointer happened to be.
+    const more = button(foot, "is-quiet", "more-horizontal", "More");
+    more.onclick = () => {
+      const rect = more.getBoundingClientRect();
+      this.showMore(model, rect.left, rect.bottom + 4);
+    };
   }
 
   /** What this card can do here, decided in core/detail-actions. */
@@ -736,7 +752,7 @@ export class Inspector {
   }
 
   /** The rows core/detail-actions keeps out of the big buttons. */
-  private showMore(event: MouseEvent, model: TileModel): void {
+  private showMore(model: TileModel, x: number, y: number): void {
     const rows = this.actionPlan(model).more;
 
     const menu = new Menu();
@@ -758,7 +774,7 @@ export class Inspector {
         });
       });
     }
-    menu.showAtMouseEvent(event);
+    menu.showAtPosition({ x, y });
   }
 
   /** Optional Status pills (Unread / Reading / Seen / Done / Reference) + conditional progress slider. */
