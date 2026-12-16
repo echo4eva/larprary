@@ -6246,6 +6246,9 @@ body.is-mobile .goko-actionbar button.goko-bar-button {
   border-bottom: 1px solid var(--background-modifier-border);
   background: var(--background-primary);
   flex-shrink: 0;
+  /* The search field is sized from the toolbar's own width, not the window's:
+     a split pane or the rail leaves the table narrower than the viewport. */
+  container-type: inline-size;
 }
 
 .hub-toolbar-left {
@@ -6281,6 +6284,13 @@ body.is-mobile .goko-actionbar button.goko-bar-button {
   position: relative;
   display: flex;
   align-items: center;
+  flex: 0 0 auto;
+  /* Fluid with the toolbar: 220px is the narrowest that still fits the
+     buttons beside it on a tablet pane, and 270px keeps it from looming on a
+     desktop. The fallback covers a renderer without container units. */
+  width: 236px;
+  width: clamp(220px, 34cqw, 270px);
+  min-width: 0;
 }
 
 .hub-search-icon {
@@ -6297,8 +6307,10 @@ body.is-mobile .goko-actionbar button.goko-bar-button {
 }
 
 .hub-search-input {
+  box-sizing: border-box;
   height: 28px;
-  width: 210px;
+  width: 100%;
+  min-width: 0;
   padding: 0 10px 0 28px !important;
   font-size: 12px !important;
   border-radius: 5px;
@@ -6570,9 +6582,10 @@ tr.hub-inline-slot td {
 
 /* ── The inspector in the table's own row ───────────────────────────────────
    D1 "Picture left, controls right": on a tablet the panel stands under the
-   row it describes, at the table's full width, with the picture and its
-   colours on the left, the actions beside them, and everything that is
-   written about the card on the right.
+   row it describes, across the visible pane rather than the table (which can
+   be wider and scroll sideways), with the preview card on the left, the
+   actions beside it, and everything that is written about the card on the
+   right.
 
    D2 "Pinned while it is open": it is one element outside the list the virtual
    window rebuilds, placed by a transform. Scrolling moves it and nothing
@@ -6582,6 +6595,7 @@ tr.hub-inline-slot td {
   position: absolute;
   inset: 0 auto auto 0;
   z-index: 1;
+  box-sizing: border-box;
   overflow: auto;
   overscroll-behavior: contain;
   border-left: none;
@@ -6612,22 +6626,77 @@ tr.hub-inline-slot td {
 
 .goko-inline-row {
   display: grid;
-  grid-template-columns: minmax(160px, 30%) auto minmax(220px, 1fr);
+  grid-template-columns: minmax(0, 1fr);
   gap: 12px 16px;
   align-items: start;
 }
 
+/* Breakpoints live in core/inline-layout.ts and arrive as this attribute.
+   Three columns mirror the board's proportions: a quarter for the preview
+   card, a fifth for the actions, the rest for the written metadata. */
+.goko-inline-inspector[data-inline-cols="three"] .goko-inline-row {
+  grid-template-columns: minmax(190px, 24%) minmax(200px, 22%) minmax(0, 1fr);
+  grid-template-areas: "cover actions meta";
+}
+
+/* Below 700px of inner width the metadata drops under the card and buttons
+   at full pane width, where its pills and fields are not squeezed. */
+.goko-inline-inspector[data-inline-cols="two"] .goko-inline-row {
+  grid-template-columns: minmax(190px, 0.9fr) minmax(200px, 1fr);
+  grid-template-areas:
+    "cover actions"
+    "meta meta";
+}
+
+.goko-inline-inspector[data-inline-cols="one"] .goko-inline-row {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-areas:
+    "cover"
+    "actions"
+    "meta";
+}
+
 .goko-inline-cover {
+  grid-area: cover;
   min-width: 0;
 }
 
+/* The preview is a card that fills its column: the saved cover art (for a
+   Substack or X card that art is the whole card) keeps its own aspect ratio
+   instead of floating at a capped height inside a wide grey plate. */
 .goko-inline-cover .goko-inspector-frame {
-  max-height: 220px;
-  margin-bottom: 8px;
+  width: 100%;
+  min-height: 0;
+  max-height: none;
+  margin-bottom: 0;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--background-modifier-border);
+  border-radius: 10px;
+  background: var(--background-primary);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.12);
 }
 
 .goko-inline-cover .goko-inspector-image {
-  max-height: 204px;
+  display: block;
+  width: 100%;
+  height: auto;
+  max-width: 100%;
+  max-height: 260px;
+  border-radius: 0;
+  object-fit: cover;
+}
+
+.goko-inline-actions {
+  grid-area: actions;
+  min-width: 0;
+}
+
+/* The column is wide enough for every button's full label; never clip one to
+   an ellipsis as a way of fitting. */
+.goko-inline-actions .goko-inspector-btn-label {
+  overflow: visible;
+  text-overflow: clip;
 }
 
 /* The block is already a column of parts, so the actions only have to stop
@@ -6637,6 +6706,7 @@ tr.hub-inline-slot td {
 }
 
 .goko-inline-meta {
+  grid-area: meta;
   min-width: 0;
 }
 
@@ -10813,6 +10883,11 @@ body.is-mobile .goko-inspector textarea {
   font-size: 16px !important;
 }
 
+body.is-mobile .hub-search-input {
+  height: 34px;
+  min-height: 34px;
+}
+
 body.is-mobile .hub-toolbar-left .hub-sidebar-toggle-btn,
 body.is-mobile .hub-more-btn {
   width: 34px;
@@ -10822,6 +10897,24 @@ body.is-mobile .hub-more-btn {
 body.is-mobile .hub-filter-pill {
   min-height: 30px;
   padding: 4px 10px;
+}
+
+/* On touch the pills wrap and keep their whole labels rather than shrinking
+   into ellipses; each stays a 44pt target, including at the right edge of
+   the expanded row. */
+body.is-mobile .hub-inspector-pills {
+  flex-wrap: wrap;
+}
+
+body.is-mobile .hub-inspector-pill {
+  flex: 0 0 auto;
+  height: auto;
+  min-height: 44px;
+  padding: 0 9px;
+  border-radius: 22px;
+  font-size: 12px;
+  overflow: visible;
+  text-overflow: clip;
 }
 
 body.is-mobile .hub-status-pill {

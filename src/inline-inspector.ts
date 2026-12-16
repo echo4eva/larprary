@@ -1,11 +1,12 @@
 import type { TileModel } from "./core/tile";
+import { inlineColumns } from "./core/inline-layout";
 
 /**
  * The inspector's controls, in the table, under the row they belong to.
  *
  * D1 "Picture left, controls right": on a tablet the 320pt column costs the
  * table a third of its width to describe a row that is on screen anyway, so the
- * block opens under that row at the table's full width instead.
+ * block opens under that row across the visible pane instead.
  *
  * D2 "In its row, not held over it": on a tablet the block stays where the flow
  * puts it, under the row it describes, and scrolls away with the table rather
@@ -40,6 +41,7 @@ export class InlineInspector {
   private width = 0;
   private maxHeight = 0;
   private top = 0;
+  private left = 0;
   private measured = 0;
   private observer: ResizeObserver | null = null;
 
@@ -76,16 +78,43 @@ export class InlineInspector {
     );
   }
 
-  /** The table's own width, so the block's edges match the rows' edges. */
+  /** The visible pane's width, so the block never runs past the right edge. */
   setWidth(width: number): void {
     this.width = width;
-    if (this.root) this.root.style.width = `${Math.max(0, Math.round(width))}px`;
+    if (this.root) {
+      this.root.style.width = `${Math.max(0, Math.round(width))}px`;
+      this.applyColumns();
+    }
   }
 
-  /** The space it pins into, which is as tall as it may ever be. */
+  /**
+   * Picks the block's grid from the width left inside its body padding.
+   *
+   * The breakpoint arithmetic lives in `core/inline-layout.ts`; this only
+   * publishes the answer as a data attribute the stylesheet lays out from.
+   */
+  private applyColumns(): void {
+    if (!this.root) return;
+    const view = this.root.doc.defaultView;
+    let padX = 0;
+    if (view && this.body) {
+      const style = view.getComputedStyle(this.body);
+      padX = (parseFloat(style.paddingLeft) || 0) + (parseFloat(style.paddingRight) || 0);
+    }
+    const mode = inlineColumns(Math.max(0, this.width - padX));
+    this.root.dataset.inlineCols = mode;
+  }
+
+  /**
+   * The ceiling a pinned block must fit under; zero leaves it as tall as its
+   * content, which is what an in-flow tablet block wants so the table scrolls
+   * past all of it without a second scroll inside.
+   */
   setMaxHeight(height: number): void {
     this.maxHeight = height;
-    if (this.root) this.root.style.maxHeight = `${Math.max(0, Math.round(height))}px`;
+    if (!this.root) return;
+    if (height > 0) this.root.style.maxHeight = `${Math.round(height)}px`;
+    else this.root.style.removeProperty("max-height");
   }
 
   /**
@@ -107,7 +136,7 @@ export class InlineInspector {
       this.body = this.root.createDiv({ cls: "goko-inspector-body" });
       this.setWidth(this.width);
       this.setMaxHeight(this.maxHeight);
-      this.placeTop(this.top);
+      this.place(this.top, this.left);
       this.watch();
     }
     this.options.paint(this.body, model);
@@ -117,13 +146,19 @@ export class InlineInspector {
   /**
    * Moves the block on its own, for the scroll step.
    *
-   * Only the transform: the width and the ceiling are the table's measure and
-   * do not change between two scroll steps, and reading them again here would
-   * put a layout on the frame the person is scrolling.
+   * Both axes are one transform: vertical for the pinned or in-flow top,
+   * horizontal for the pane's `scrollLeft` so the block stays at the left of
+   * what is visible when the table scrolls sideways. Only the transform: the
+   * width and the ceiling are the table's measure and do not change between
+   * two scroll steps, and reading them again here would put a layout on the
+   * frame the person is scrolling.
    */
-  placeTop(top: number): void {
+  place(top: number, left: number): void {
     this.top = top;
-    if (this.root) this.root.style.transform = `translateY(${Math.round(top)}px)`;
+    this.left = left;
+    if (this.root) {
+      this.root.style.transform = `translate(${Math.round(left)}px, ${Math.round(top)}px)`;
+    }
   }
 
   /** Measured height, which the virtual offsets need before anything lands. */

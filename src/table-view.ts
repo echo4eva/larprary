@@ -36,6 +36,13 @@ import type {
 } from "./core/table";
 import type { TileModel } from "./core/tile";
 import { pinsInlineBlock, showsInlineBlock } from "./core/inline-block";
+import { inlineBlockWidth } from "./core/inline-layout";
+import {
+  SEARCH_PLACEHOLDER_FULL,
+  SEARCH_PLACEHOLDER_MIN,
+  SEARCH_PLACEHOLDER_SHORT,
+  pickSearchPlaceholder,
+} from "./core/search-field";
 import {
   blockPinnedTop,
   blockSlotTop,
@@ -223,6 +230,8 @@ export class HubTableView {
   private inlinePaint: ((host: HTMLElement, model: TileModel) => void) | null = null;
   /** The block the virtual offsets are counting for, or none. */
   private inlineBlock: VirtualBlock | null = null;
+  /** The sticky header's height, which every scroll-box top is measured under. */
+  private inlineHead = 0;
 
   constructor(
     container: HTMLElement,
@@ -255,7 +264,7 @@ export class HubTableView {
     this.searchInput = searchWrap.createEl("input", {
       cls: "hub-search-input",
       type: "search",
-      placeholder: "Search title, domain, tags...",
+      placeholder: SEARCH_PLACEHOLDER_FULL,
     });
     this.searchInput.addEventListener("input", () => {
       this.searchQuery = this.searchInput.value;
@@ -337,7 +346,9 @@ export class HubTableView {
       if (!this.isDraggingCol && rootW > 0 && Math.abs(rootW - this.lastRootW) >= 4) {
         this.lastRootW = rootW;
         this.refitTableWidth?.();
+        if (this.inline) this.syncInline();
       }
+      this.syncSearchPlaceholder();
     };
     if (typeof ResizeObserver !== "undefined") {
       this.navObserver = new ResizeObserver(syncNavHeight);
@@ -596,10 +607,15 @@ export class HubTableView {
       return;
     }
     // Sized before it is measured, at the width it will live at: a block
-    // measured at the column's width wraps its rows and reports a height the
-    // table would then reserve for nothing.
-    this.inline.setWidth(this.tableWidth());
-    this.inline.setMaxHeight(this.inlineMaxHeight());
+    // measured at the table's width (wider than the pane when columns are
+    // saved wider than it) would reserve a height for a row the person cannot
+    // see the end of.
+    const pinned = pinsInlineBlock(this.handlers.getLayoutTier());
+    this.inline.setWidth(this.paneWidth());
+    // A pinned block is capped to the space under the header and scrolls
+    // inside. The tablet's block stays in the row, so its height is its
+    // content's and the table scroll travels the whole of it.
+    this.inline.setMaxHeight(pinned ? this.inlineMaxHeight() : 0);
     this.inline.show(model);
     const index = this.visibleIds.indexOf(model.id);
     if (index < 0) {
@@ -607,13 +623,15 @@ export class HubTableView {
       this.dropInlineBlock();
       return;
     }
+    const header = this.headerHeight();
+    this.inlineHead = header;
     const next: VirtualBlock = {
       index,
       height: Math.max(0, Math.round(this.inline.measure())),
       // The header's height is where a pinned block comes to rest. A tier that
       // does not pin reports nothing to rest under, and the block stays in its
       // slot in the flow.
-      pinTop: pinsInlineBlock(this.handlers.getLayoutTier()) ? this.headerHeight() : 0,
+      pinTop: pinned ? header : 0,
     };
     const prev = this.inlineBlock;
     this.inlineBlock = next;
@@ -646,6 +664,7 @@ export class HubTableView {
   private dropInlineBlock(): void {
     if (!this.inlineBlock) return;
     this.inlineBlock = null;
+    this.inlineHead = 0;
     this.syncVirtualSlice(true);
   }
 
@@ -653,20 +672,63 @@ export class HubTableView {
   private pinInline(): void {
     if (!this.inline || !this.inlineBlock) return;
     const rowHeight = this.virtualState?.rowHeight ?? this.estimatedRowHeight();
-    this.inline.placeTop(
-      blockPinnedTop(
-        this.scroller.scrollTop,
-        blockSlotTop(this.inlineBlock.index, rowHeight),
-        this.inlineBlock.pinTop
-      )
+    // The slot row lives inside the tbody, which starts below the sticky
+    // header; the block's transform is measured from the scroll box's top,
+    // which includes that header. Without this the block covers the bottom of
+    // the row it describes.
+    const slotTop = blockSlotTop(this.inlineBlock.index, rowHeight) + this.inlineHead;
+    this.inline.place(
+      blockPinnedTop(this.scroller.scrollTop, slotTop, this.inlineBlock.pinTop),
+      this.scroller.scrollLeft
     );
   }
 
-  /** What the block spans: the table's own width, so its edges match the rows'. */
-  private tableWidth(): number {
-    const table = this.scroller.querySelector<HTMLElement>("table.hub-table");
-    const measured = table?.offsetWidth ?? 0;
-    return measured > 0 ? measured : this.scroller.clientWidth;
+  /**
+   * What the block spans: the visible scroll pane, not the table inside it.
+   *
+   * The table can be wider than the pane (saved column widths on a tablet
+   * are the common case) and scroll sideways; a block as wide as the table
+   * would put the metadata column off the right edge, and a block left at
+   * the content origin would scroll away with it.
+   */
+  private paneWidth(): number {
+    const view = this.scroller.doc.defaultView;
+    const style = view?.getComputedStyle(this.scroller);
+    const padL = parseFloat(style?.paddingLeft ?? "") || 0;
+    const padR = parseFloat(style?.paddingRight ?? "") || 0;
+    return inlineBlockWidth(this.scroller.clientWidth, padL, padR);
+  }
+
+  /**
+   * Keeps the search hint inside the field the pane gives it.
+   *
+   * The stylesheet sizes the field from the pane; at touch's 16px font that
+   * can still be short of the full hint on a narrow pane, so the longest
+   * placeholder that measures within the field is used instead of clipping
+   * the full one mid-word.
+   */
+  private syncSearchPlaceholder(): void {
+    const input = this.searchInput;
+    if (!input.isConnected) return;
+    const view = input.doc.defaultView;
+    if (!view) return;
+    const style = view.getComputedStyle(input);
+    const available =
+      input.clientWidth -
+      (parseFloat(style.paddingLeft) || 0) -
+      (parseFloat(style.paddingRight) || 0) -
+      2;
+    if (available <= 0) return;
+    const context = input.doc.createElement("canvas").getContext("2d");
+    if (!context) return;
+    context.font = `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
+    const widthOf = (text: string): number => context.measureText(text).width;
+    const next = pickSearchPlaceholder(available, {
+      full: widthOf(SEARCH_PLACEHOLDER_FULL),
+      short: widthOf(SEARCH_PLACEHOLDER_SHORT),
+      min: widthOf(SEARCH_PLACEHOLDER_MIN),
+    });
+    if (input.placeholder !== next) input.placeholder = next;
   }
 
   /**

@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- The table's expanded row now fits the visible pane on an iPad instead of
+  matching the wider, sideways-scrolling table. Its metadata column, status
+  pills and buttons stay on screen, the block stays at the left edge while
+  the table scrolls sideways, the preview card fills its column, and the
+  three parts reflow on narrower panes instead of clipping. Delete keeps its
+  full label, touch status pills are 44 pt, and the header search field sizes
+  to the pane with a shorter placeholder when the full one would not fit.
 
 ## [1.2.4] - 2026-12-15
 
