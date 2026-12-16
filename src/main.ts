@@ -78,7 +78,7 @@ import { pdfReadReport } from "./core/pdf";
 import { installRepair } from "./repair";
 import { ClipUrlModal } from "./clip-url-modal";
 import { cleanUrl, isHttpUrl, sharedHttpUrl } from "./core/resolve";
-import { isSmartGrid, sharedClipGrid } from "./core/spaces";
+import { adoptUsedGrids, isSmartGrid, sharedClipGrid } from "./core/spaces";
 import { GOKO_ICON_ID, GOKO_ICON_SVG } from "./core/icon";
 import { ConfirmSweepModal } from "./confirm";
 import { findOrphans, removeMedia, staleKeys } from "./sweep";
@@ -92,6 +92,7 @@ import { WebViewerCategoryBar } from "./webviewer-category-bar";
 import { canonicalLinkKey } from "./core/note-links";
 import type { ProgressState } from "./core/progress";
 import { EpubReaderView, VIEW_TYPE_EPUB } from "./epub-view";
+import { settled } from "./core/settle";
 import { PdfNotesDock } from "./reader-notes-dock";
 import type { ReaderAnnotationActions } from "./reader-notes-dock";
 
@@ -103,6 +104,14 @@ interface FilingJob {
 }
 
 const MAX_FILING_CONCURRENCY = 2;
+
+/**
+ * How long the library must have been still before a board is registered for
+ * a `grid:` value that has none. Long enough for a rename to finish
+ * rewriting its notes; short enough that a note saved with a new value has
+ * its board before anyone looks for it.
+ */
+const USED_GRIDS_SETTLE_MS = 600;
 
 export default class GokoPlugin extends Plugin {
   settings: GokoSettings = DEFAULT_SETTINGS;
@@ -140,6 +149,8 @@ export default class GokoPlugin extends Plugin {
    * from the shared file too, and its look with it.
    */
   private retiredGrids: Retired<GridSpace> = new Map();
+  /** Set once the launch has read the shared file and the library; see syncUsedGrids. */
+  private usedGridsReady = false;
   private retiredFolders: Retired<FolderSpace> = new Map();
   private archiveTimer = 0;
   /**
@@ -337,7 +348,10 @@ export default class GokoPlugin extends Plugin {
       readerAnnotationActions
     );
     this.register(() => this.pdfNotesDock.destroy());
+    const adoptWhenQuiet = settled(() => void this.syncUsedGrids(), USED_GRIDS_SETTLE_MS, window);
+    this.register(() => adoptWhenQuiet.cancel());
     this.index.onChange(() => {
+      adoptWhenQuiet.call();
       this.webViewerCategoryBar.refreshStates();
       this.pdfNotesDock.refreshAll();
     });
@@ -722,7 +736,7 @@ export default class GokoPlugin extends Plugin {
       this.watchShared();
       // A sync may have delivered the shared file while the vault was loading,
       // which is before anything was listening for it.
-      void this.rereadShared();
+      const sharedRead = this.rereadShared();
       // Here and not at load: whether the note is already there is a
       // question for the vault index, and a new tab needs a workspace to go in.
       void this.handOverGuide();
@@ -733,7 +747,16 @@ export default class GokoPlugin extends Plugin {
       //
       // The rebuild is waited for, since what arrived while this computer was
       // closed is counted from the finished library.
-      void this.syncRegistry().then(() => this.index.rebuild()).then(() => {
+      const rebuilt = this.syncRegistry().then(() => this.index.rebuild());
+      // Boards are adopted only once both halves of what they are measured
+      // against are here: the shared file's grids, so a board it already has is
+      // not made again plain, and the finished library, so none is made from a
+      // half-read one.
+      void Promise.all([sharedRead, rebuilt]).then(() => {
+        this.usedGridsReady = true;
+        return this.syncUsedGrids();
+      });
+      void rebuilt.then(() => {
         this.arrivals.count();
         void this.noteLinks.scanAll();
         // Archiving runs behind the grid, which is already showing remote
@@ -1723,6 +1746,35 @@ export default class GokoPlugin extends Plugin {
    * them. Devices that already had none, a phone that only ever received the
    * plugin through BRAT, then read that file rather than starting empty.
    */
+  /**
+   * Registers a board for every `grid:` value a note carries that has none,
+   * in frontmatter mode. Folder mode has syncRegistry, which reads the tree.
+   *
+   * Runs once the index has been quiet for a moment, after the launch has
+   * settled, so a note saved with `grid: inspiration` puts a board in the rail
+   * as it lands. The wait is what keeps it from reading a rename in the
+   * middle: a rename registers the new name and then rewrites the notes one
+   * at a time, and the notes not yet reached still carry the old name, which
+   * is no longer registered. Looked at then, they would bring it back.
+   * Saves only when something was added, and the list is replaced before the
+   * first await, so two changes arriving together register a board once.
+   */
+  private async syncUsedGrids(): Promise<void> {
+    if (!this.usedGridsReady || this.placement.byFolders) return;
+    const next = adoptUsedGrids(
+      this.settings.grids,
+      this.index.records(),
+      this.settings.homeGridName,
+      PLAIN_GRID_ICON
+    );
+    if (!next) return;
+    this.settings.grids = next;
+    await this.saveSettings();
+    for (const leaf of this.app.workspace.getLeavesOfType(VIEW_TYPE_GRID)) {
+      if (leaf.view instanceof GokoView) leaf.view.refreshGrids();
+    }
+  }
+
   /**
    * Brings the grid list in line with the folder tree, in folder mode.
    *

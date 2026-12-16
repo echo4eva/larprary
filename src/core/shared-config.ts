@@ -4,7 +4,7 @@ import type { BasesConjunction, BasesField, BasesFilterRule, BasesOperator, Save
 import type { AnnotationExportStyle } from "./export-annotations";
 import { readFolderWidth } from "./folders";
 import type { FolderSpace } from "./folders";
-import { MAX_GRID_DESCRIPTION, isGridColor } from "./spaces";
+import { MAX_GRID_DESCRIPTION, isGridColor, isViewMode } from "./spaces";
 import type { GridSpace } from "./spaces";
 import {
   DEFAULT_ITEM_ICON_COLORS,
@@ -374,7 +374,7 @@ function readGrid(grid: GridSpace): GridSpace {
   if (typeof out.description !== "string" || !out.description.trim()) delete out.description;
   else out.description = out.description.trim().slice(0, MAX_GRID_DESCRIPTION);
   if (out.autoReference !== true) delete out.autoReference;
-  if (out.defaultViewMode !== "table" && out.defaultViewMode !== "wall") delete out.defaultViewMode;
+  if (!isViewMode(out.defaultViewMode)) delete out.defaultViewMode;
   if (Array.isArray(out.defaultTags)) {
     const clean = out.defaultTags.filter((t): t is string => typeof t === "string" && t.trim().length > 0);
     if (clean.length > 0) out.defaultTags = clean;
@@ -402,9 +402,7 @@ function readFolder(value: unknown): FolderSpace | null {
   const out: FolderSpace = { name: folder.name, icon: folder.icon, grid: folder.grid, width };
   if (isGridColor(folder.color)) out.color = folder.color;
   if (folder.autoReference === true) out.autoReference = true;
-  if (folder.defaultViewMode === "table" || folder.defaultViewMode === "wall") {
-    out.defaultViewMode = folder.defaultViewMode;
-  }
+  if (isViewMode(folder.defaultViewMode)) out.defaultViewMode = folder.defaultViewMode;
   if (Array.isArray(folder.defaultTags)) {
     const clean = folder.defaultTags.filter((t): t is string => typeof t === "string" && t.trim().length > 0);
     if (clean.length > 0) out.defaultTags = clean;

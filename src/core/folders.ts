@@ -1,4 +1,4 @@
-import type { GridColor } from "./spaces";
+import type { GridColor, ViewMode } from "./spaces";
 import type { TileModel } from "./tile";
 
 /**
@@ -33,8 +33,8 @@ export interface FolderSpace {
   width: FolderWidth;
   /** When true, items added or moved into this nested category default to Reference. */
   autoReference?: boolean;
-  /** Optional preferred layout ("table" or "wall") when switching to this nested category. */
-  defaultViewMode?: "table" | "wall";
+  /** Optional preferred layout when switching to this nested category. */
+  defaultViewMode?: ViewMode;
   /** Optional tags automatically added to items clipped or moved into this nested category. */
   defaultTags?: string[];
 }

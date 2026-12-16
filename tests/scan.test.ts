@@ -11,6 +11,24 @@ import {
   RACHEL_FM,
 } from "./fixtures/clippings";
 
+describe("a card's place on its board", () => {
+  it("reads board-x and board-y off the frontmatter", () => {
+    const r = scanClipping("Clippings/Combolands.md", { ...COMBOLANDS_FM, "board-x": 120, "board-y": 48 }, COMBOLANDS_BODY);
+    expect(r.board).toEqual({ x: 120, y: 48 });
+  });
+
+  it("has no board key at all for a card that was never dragged", () => {
+    const r = scanClipping("Clippings/Combolands.md", COMBOLANDS_FM, COMBOLANDS_BODY);
+    expect(r.board).toBeUndefined();
+    expect("board" in r).toBe(false);
+  });
+
+  it("reads half a position as none", () => {
+    const r = scanClipping("Clippings/Combolands.md", { ...COMBOLANDS_FM, "board-x": 120 }, COMBOLANDS_BODY);
+    expect(r.board).toBeUndefined();
+  });
+});
+
 describe("scanClipping", () => {
   it("pulls metadata off the clipper frontmatter", () => {
     const r = scanClipping("Clippings/Combolands.md", COMBOLANDS_FM, COMBOLANDS_BODY);

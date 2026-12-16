@@ -1,8 +1,8 @@
 import { Modal, Notice, Setting, setIcon } from "obsidian";
 import type { App } from "obsidian";
 import { GRID_ICONS, ICON_GROUPS, iconsMatching } from "./core/icon-choices";
-import { GRID_COLORS, gridColorVar, isHexColor } from "./core/spaces";
-import type { GridColor, GridSpace } from "./core/spaces";
+import { GRID_COLORS, gridColorVar, isHexColor, isViewMode } from "./core/spaces";
+import type { GridColor, GridSpace, ViewMode } from "./core/spaces";
 
 export interface CategoryModalOptions {
   /** Existing category when editing; omit when creating a new category. */
@@ -22,7 +22,7 @@ export class CategoryModal extends Modal {
   private selectedIcon: string;
   private selectedColor: GridColor | undefined;
   private autoReference: boolean;
-  private defaultViewMode: "table" | "wall" | "";
+  private defaultViewMode: ViewMode | "";
   private defaultTagsValue: string;
   private iconQuery = "";
 
@@ -256,9 +256,10 @@ export class CategoryModal extends Modal {
         dd.addOption("", "Inherit")
           .addOption("table", "Table")
           .addOption("wall", "Wall")
+          .addOption("board", "Whiteboard")
           .setValue(this.defaultViewMode)
           .onChange((val) => {
-            this.defaultViewMode = val === "table" || val === "wall" ? val : "";
+            this.defaultViewMode = isViewMode(val) ? val : "";
           });
       });
 

@@ -151,4 +151,9 @@ describe("per-category defaults", () => {
     );
     expect(defaultViewModeForDestination("Inbox", "", grids, folders, "Inbox")).toBeNull();
   });
+
+  it("resolves a grid that opens as a whiteboard", () => {
+    const boards = [{ name: "inspiration", icon: "layout-grid", defaultViewMode: "board" as const }];
+    expect(defaultViewModeForDestination("inspiration", "", boards, [], "Inbox")).toBe("board");
+  });
 });
