@@ -6,7 +6,7 @@ function facts(over: Partial<ActionFacts> = {}): ActionFacts {
   return {
     tier: "desktop",
     source: "https://example.com/post",
-    document: false,
+    inVault: false,
     hasOffline: false,
     readerModeOptedIn: false,
     hasFile: true,
@@ -99,14 +99,14 @@ describe("planDetailActions: the big button", () => {
   });
 
   it("keeps a document on a touch screen opening in the vault, with the browser under it", () => {
-    const plan = planDetailActions(facts({ tier: "tablet", document: true }));
+    const plan = planDetailActions(facts({ tier: "tablet", inVault: true }));
     expect(plan.primary.kind).toBe("open");
     expect(plan.browser).toBe(true);
     expect(plan.read).toBe(false);
   });
 
   it("opens a document in the browser first on a desktop, where Read is the way into the vault", () => {
-    const plan = planDetailActions(facts({ document: true }));
+    const plan = planDetailActions(facts({ inVault: true }));
     expect(plan.primary.kind).toBe("browser");
     expect(plan.read).toBe(true);
   });

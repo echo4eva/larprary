@@ -727,7 +727,7 @@ export class Inspector {
     return planDetailActions({
       tier: paneTier(this.container.getBoundingClientRect().width),
       source: rec.source ?? "",
-      document: Boolean(model.isDocument),
+      inVault: Boolean(model.isDocument),
       hasOffline: (rec.properties.offline ?? []).includes("true") || rec.excerpt.length >= 400,
       readerModeOptedIn: host ? (this.handlers.isReaderModeForDomain?.(host) ?? false) : false,
       hasFile: Boolean(model.filePath) && !model.remote,

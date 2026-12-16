@@ -46,8 +46,8 @@ export interface ActionFacts {
   tier: LayoutTier;
   /** The clipping's source address, or empty for a file with no link. */
   source: string;
-  /** A PDF or other file that is read inside the vault. */
-  document: boolean;
+  /** A PDF or other file that is read inside the vault, not on the web. */
+  inVault: boolean;
   /** An offline copy of the page is already saved in the note. */
   hasOffline: boolean;
   /** The source's domain is opted into Reader Mode. */
@@ -90,7 +90,7 @@ export function planDetailActions(facts: ActionFacts): ActionPlan {
   const app = touch && linked ? nativeAppFor(facts.source) : null;
 
   let primary: PrimaryAction;
-  if (!linked || (touch && facts.document)) {
+  if (!linked || (touch && facts.inVault)) {
     primary = { kind: "open", label: "Open" };
   } else if (app) {
     primary = { kind: "app", app, label: `Open in ${app.label}` };
