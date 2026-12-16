@@ -96,6 +96,34 @@ describe("computeVirtualWindow with the inline inspector open", () => {
     expect(rowOffsetOf(firstUnderBlock, ROW, block)).toBe(2000 + block.pinTop + HEIGHT);
   });
 
+  it("mounts the rows a block that does not pin has scrolled past", () => {
+    // Nothing is hidden behind a block that stays in its row, so the slice
+    // follows the rows down the list even though every one of them below the
+    // block starts a block's height lower than its number says.
+    const loose = { index: 10, height: HEIGHT, pinTop: 0 };
+    const win = computeVirtualWindow(200, 2000, 700, ROW, 0, loose);
+    const firstInView = Math.floor((2000 - HEIGHT - ROW) / ROW) + 1;
+    expect(win.start).toBe(firstInView);
+    expect(rowOffsetOf(firstInView, ROW, loose)).toBeLessThanOrEqual(2000);
+    expect(rowOffsetOf(firstInView + 1, ROW, loose)).toBeGreaterThan(2000);
+  });
+
+  it("never leaves a visible row unmounted when the block stays in its row", () => {
+    const total = 200;
+    const viewport = 700;
+    const loose = { index: 77, height: 420, pinTop: 0 };
+    const end = contentRowsHeight(total, ROW, loose);
+    for (let scroll = 0; scroll <= end; scroll += 17) {
+      const win = computeVirtualWindow(total, scroll, viewport, ROW, 2, loose);
+      for (let index = 0; index < total; index++) {
+        const top = rowOffsetOf(index, ROW, loose);
+        if (top + ROW <= scroll || top >= scroll + viewport) continue;
+        expect(index).toBeGreaterThanOrEqual(win.start);
+        expect(index).toBeLessThan(win.end);
+      }
+    }
+  });
+
   it("never leaves a visible row unmounted, wherever the list is scrolled", () => {
     const total = 200;
     const viewport = 700;
@@ -145,5 +173,12 @@ describe("blockPinnedTop", () => {
   it("cannot be scrolled above the top of the list", () => {
     expect(blockPinnedTop(-90, 70, 30)).toBe(70);
     expect(blockPinnedTop(0, 0, 30)).toBe(30);
+  });
+
+  it("stays in its slot when it does not pin", () => {
+    // A block with nothing to pin under keeps the flow's position however far
+    // the person scrolls: the flow is what moves it.
+    expect(blockPinnedTop(356, 385, 0)).toBe(385);
+    expect(blockPinnedTop(4000, 385, 0)).toBe(385);
   });
 });

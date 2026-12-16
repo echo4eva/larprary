@@ -33,3 +33,21 @@ export function showsInlineBlock(facts: InlineBlockFacts): boolean {
     !facts.inspectorHidden
   );
 }
+
+/**
+ * Whether the block stays put under the header while the rows scroll behind
+ * it, or rides along with the row it belongs to.
+ *
+ * The block is the tablet's inspector (`showsInlineBlock`), and on a tablet it
+ * must not pin: a thumb dragging the list expects the piece it opened to travel
+ * with the row underneath it, and a block that holds its place fights the drag.
+ * A desktop asking for one keeps the pinned block the column's stand-in was
+ * drawn as.
+ *
+ * A tier of "tablet" is already the touch answer: `layoutTier` says "desktop"
+ * for anything the platform does not report as mobile, so nothing pointed at
+ * with a mouse reaches this branch.
+ */
+export function pinsInlineBlock(tier: LayoutTier): boolean {
+  return tier !== "tablet";
+}
