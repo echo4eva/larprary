@@ -28,7 +28,14 @@ export interface VirtualBlock {
   index: number;
   /** Its measured height in pixels. */
   height: number;
-  /** Where the top of it pins inside the viewport, under the sticky header. */
+  /**
+   * Where the top of it pins inside the viewport, under the sticky header.
+   *
+   * Zero for a block that does not pin: it keeps the flow's own position and
+   * scrolls away with the row below it. Its height still counts in the
+   * offsets, because the rows under it do start lower; what changes is that
+   * nothing is hidden behind it.
+   */
   pinTop: number;
 }
 
@@ -67,12 +74,17 @@ export function contentRowsHeight(
  * The y the block's top sits at, in content coordinates, for this scroll
  * position: its slot until the slot would go above `pinTop`, then pinned.
  *
+ * A `pinTop` of zero is a block that does not pin, and its slot is where it
+ * stays: the flow moves it as the person scrolls, the same way it moves the
+ * row it belongs to.
+ *
  * This is the one number the block is moved by, and it is read on every scroll
  * step rather than on every paint, so the block never has to be rebuilt to
  * stay still on screen.
  */
 export function blockPinnedTop(scrollTop: number, slotTop: number, pinTop: number): number {
-  return Math.max(slotTop, Math.max(0, scrollTop) + Math.max(0, pinTop));
+  if (pinTop <= 0) return slotTop;
+  return Math.max(slotTop, Math.max(0, scrollTop) + pinTop);
 }
 
 /**
@@ -96,6 +108,15 @@ export function firstVisibleIndex(
 
   const slotTop = blockSlotTop(block.index, rowH);
   const pin = Math.max(0, block.pinTop);
+  if (pin === 0) {
+    // A block that does not pin covers no row, so every row is in the open.
+    // What it does do is hold its height in the list, which leaves the rows
+    // below it a block's height lower than their number says: the first one
+    // anyone can see is the first that begins past that shift.
+    if (scroll < slotTop) return Math.min(plain, block.index);
+    const below = Math.floor((scroll - block.height - rowH) / rowH) + 1;
+    return Math.min(last, Math.max(block.index + 1, below));
+  }
   // Above its slot: the rows above are still in view, and the block is below
   // them, so nothing is hidden yet.
   if (scroll + pin < slotTop) return Math.min(plain, block.index);

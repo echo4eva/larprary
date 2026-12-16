@@ -35,7 +35,7 @@ import type {
   TableSortDirection,
 } from "./core/table";
 import type { TileModel } from "./core/tile";
-import { showsInlineBlock } from "./core/inline-block";
+import { pinsInlineBlock, showsInlineBlock } from "./core/inline-block";
 import {
   blockPinnedTop,
   blockSlotTop,
@@ -610,7 +610,10 @@ export class HubTableView {
     const next: VirtualBlock = {
       index,
       height: Math.max(0, Math.round(this.inline.measure())),
-      pinTop: this.headerHeight(),
+      // The header's height is where a pinned block comes to rest. A tier that
+      // does not pin reports nothing to rest under, and the block stays in its
+      // slot in the flow.
+      pinTop: pinsInlineBlock(this.handlers.getLayoutTier()) ? this.headerHeight() : 0,
     };
     const prev = this.inlineBlock;
     this.inlineBlock = next;
@@ -666,7 +669,11 @@ export class HubTableView {
     return measured > 0 ? measured : this.scroller.clientWidth;
   }
 
-  /** The sticky header the block pins under, so the two never overlap. */
+  /**
+   * The sticky header: the line a pinned block rests under, and the room the
+   * block's ceiling leaves. The rows scroll under it either way, so it is
+   * measured the same whether the block pins or not.
+   */
   private headerHeight(): number {
     return this.scroller.querySelector<HTMLElement>("thead")?.offsetHeight ?? 0;
   }

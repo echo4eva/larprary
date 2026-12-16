@@ -7,10 +7,12 @@ import type { TileModel } from "./core/tile";
  * table a third of its width to describe a row that is on screen anyway, so the
  * block opens under that row at the table's full width instead.
  *
- * D2 "Pinned while it is open": it must stay on screen while the rows scroll
- * behind and below it, and it must not be rebuilt while a field in it has the
- * caret. Those two rules decide this class, because the table's body is a
- * virtual list that replaces every row it holds on each scroll step.
+ * D2 "In its row, not held over it": on a tablet the block stays where the flow
+ * puts it, under the row it describes, and scrolls away with the table rather
+ * than holding its place under the header while the rows move behind it. It
+ * must still not be rebuilt while a field in it has the caret. Those two rules
+ * decide this class, because the table's body is a virtual list that replaces
+ * every row it holds on each scroll step.
  *
  * So the block is not a row. It is one element in the table's scroll box,
  * outside the tbody the virtual window rebuilds, moved by a transform alone.
