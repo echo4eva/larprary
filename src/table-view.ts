@@ -35,7 +35,7 @@ import type {
   TableSortDirection,
 } from "./core/table";
 import type { TileModel } from "./core/tile";
-import { planInlineRowActions } from "./core/detail-actions";
+import { inlineRowOpenLabel } from "./core/detail-actions";
 import {
   TABLET_OPEN_ROW_HEIGHT,
   pinsInlineBlock,
@@ -593,13 +593,16 @@ export class HubTableView {
 
   /** Whether the selected row carries the tablet Open pill and More button. */
   private tabletRowBarActive(): boolean {
-    return showsTabletRowBar({
-      tier: this.handlers.getLayoutTier(),
-      tableShowing: this.shown && this.layoutMode === "table" && this.mode === "clippings",
-      selectionCount: this.selectedIds.size,
-      selectionMode: this.selectionMode,
-      inspectorHidden: this.handlers.getInspectorHidden?.() ?? false,
-    });
+    return (
+      this.inlinePaint !== null &&
+      showsTabletRowBar({
+        tier: this.handlers.getLayoutTier(),
+        tableShowing: this.shown && this.layoutMode === "table" && this.mode === "clippings",
+        selectionCount: this.selectedIds.size,
+        selectionMode: this.selectionMode,
+        inspectorHidden: this.handlers.getInspectorHidden?.() ?? false,
+      })
+    );
   }
 
   /** The row the block describes, if this pane and this selection have one. */
@@ -691,19 +694,15 @@ export class HubTableView {
       return;
     }
     const rec = model.record;
-    const plan = planInlineRowActions({
+    const label = inlineRowOpenLabel({
       tier: this.handlers.getLayoutTier(),
       source: rec.source ?? "",
       inVault: Boolean(model.isDocument),
-      hasOffline: (rec.properties.offline ?? []).includes("true") || rec.excerpt.length >= 400,
-      readerModeOptedIn: false,
-      hasFile: Boolean(model.filePath) && !model.remote,
-      canReveal: false,
     });
     if (
       this.rowBar?.isConnected &&
       this.rowBarModelId === model.id &&
-      this.rowBarPrimaryLabel === plan.primary.label
+      this.rowBarPrimaryLabel === label
     ) {
       return;
     }
@@ -713,10 +712,10 @@ export class HubTableView {
 
     const openBtn = actions.createEl("button", {
       cls: "goko-row-open-pill",
-      attr: { type: "button", title: plan.primary.label, "aria-label": plan.primary.label },
+      attr: { type: "button", title: label, "aria-label": label },
     });
-    setIcon(openBtn.createSpan({ cls: "goko-row-open-glyph" }), plan.primaryIcon);
-    openBtn.createSpan({ cls: "goko-row-open-label", text: plan.primary.label });
+    setIcon(openBtn.createSpan({ cls: "goko-row-open-glyph" }), "globe");
+    openBtn.createSpan({ cls: "goko-row-open-label", text: label });
     openBtn.onclick = (e) => {
       e.stopPropagation();
       this.handlers.onOpen(model, this.openChoiceFor(e, model));
@@ -739,7 +738,7 @@ export class HubTableView {
 
     this.rowBar = bar;
     this.rowBarModelId = model.id;
-    this.rowBarPrimaryLabel = plan.primary.label;
+    this.rowBarPrimaryLabel = label;
   }
 
   /**

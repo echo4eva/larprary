@@ -179,6 +179,23 @@ describe("computeVirtualWindow with the inline inspector open", () => {
       }
     }
   });
+
+  it("starts the pinned window at the first row poking out under the block, rowExtra and all", () => {
+    const extra = 17;
+    const tabletBlock = { index: 10, height: 386, pinTop: 30, rowExtra: extra };
+    // The selected row's extra height shifts the rows under the block down,
+    // so one of them pokes out under the block's bottom edge and must be in
+    // the window even though its own number would put it behind the block.
+    const expected = Math.floor((2000 + tabletBlock.pinTop - extra) / ROW);
+    const win = computeVirtualWindow(200, 2000, 700, ROW, 0, tabletBlock);
+    expect(win.start).toBe(expected);
+    const blockBottom = 2000 + tabletBlock.pinTop + tabletBlock.height;
+    const top = rowOffsetOf(expected, ROW, tabletBlock);
+    expect(top).toBeLessThan(blockBottom);
+    expect(top + ROW).toBeGreaterThan(blockBottom);
+    const above = rowOffsetOf(expected - 1, ROW, tabletBlock);
+    expect(above + ROW).toBeLessThanOrEqual(blockBottom);
+  });
 });
 
 describe("blockPinnedTop", () => {

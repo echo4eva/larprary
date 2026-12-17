@@ -25,21 +25,21 @@ describe("inlineBlockWidth", () => {
 });
 
 describe("inlineColumns", () => {
-  it("uses the board's three columns from the width that fits all three", () => {
+  it("gives the preview 30% from 700px of inner width up", () => {
     expect(INLINE_THREE_MIN).toBe(700);
     expect(inlineColumns(700)).toBe("three");
     expect(inlineColumns(732)).toBe("three");
     expect(inlineColumns(1072)).toBe("three");
   });
 
-  it("reflows to two columns with the metadata below when three do not fit", () => {
+  it("gives the preview 34% below that, down to 440px", () => {
     expect(inlineColumns(699)).toBe("two");
     expect(INLINE_TWO_MIN).toBe(440);
     expect(inlineColumns(440)).toBe("two");
     expect(inlineColumns(612)).toBe("two");
   });
 
-  it("stacks all three parts at the narrowest split panes", () => {
+  it("stacks the parts at the narrowest split panes", () => {
     expect(inlineColumns(439)).toBe("one");
     expect(inlineColumns(0)).toBe("one");
     expect(inlineColumns(Number.NaN)).toBe("one");

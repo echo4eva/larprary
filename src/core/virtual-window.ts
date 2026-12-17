@@ -125,7 +125,10 @@ export function firstVisibleIndex(
   if (scroll + pin < slotTop) return Math.min(plain, block.index);
   // Pinned: it starts at `pin` in the viewport and covers the top of the list,
   // so the first row anyone can see is the one below its slot that has not
-  // been scrolled past.
+  // been scrolled past. The rows under the block start a block's height lower
+  // and the block's bottom edge is that same height lower too, so the block's
+  // height cancels; the selected row's extra height shifts those rows down by
+  // that much more, which makes the first visible row start that much earlier.
   return Math.min(last, Math.max(block.index + 1, Math.floor((scroll + pin - extra) / rowH)));
 }
 

@@ -4165,9 +4165,7 @@ export class GokoView extends ItemView {
    * of that block is the touch scale a tablet wants as well.
    */
   private applyTier(paneWidth: number): void {
-    const tier = paneTier(paneWidth);
-    this.contentEl.toggleClass("is-tier-phone", tier === "phone");
-    this.contentEl.toggleClass("is-tier-tablet", tier === "tablet");
+    this.contentEl.toggleClass("is-tier-phone", paneTier(paneWidth) === "phone");
     // A rotation or a split changes the tier mid-session, and the block is
     // what the tier decides: the panel moves between the row and the column
     // without anything else being asked.

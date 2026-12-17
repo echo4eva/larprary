@@ -6728,6 +6728,7 @@ tr.hub-inline-slot td {
 .goko-row-bar-actions {
   display: inline-flex;
   align-items: center;
+  align-self: stretch;
   gap: 6px;
   padding-left: 18px;
   background: linear-gradient(
@@ -6735,7 +6736,8 @@ tr.hub-inline-slot td {
     transparent,
     color-mix(in srgb, var(--interactive-accent) 14%, var(--background-primary)) 18px
   );
-  pointer-events: auto;
+  /* The fade bleeds over the row's own cells; only the two buttons take taps. */
+  pointer-events: none;
 }
 
 .goko-view button.goko-row-open-pill {
@@ -6759,6 +6761,7 @@ tr.hub-inline-slot td {
   line-height: 1;
   white-space: nowrap;
   cursor: pointer;
+  pointer-events: auto;
 }
 
 .goko-view button.goko-row-open-pill:hover {
@@ -6792,6 +6795,7 @@ tr.hub-inline-slot td {
   box-shadow: none;
   color: var(--text-normal);
   cursor: pointer;
+  pointer-events: auto;
 }
 
 .goko-view button.goko-row-more-pill:hover {
@@ -6845,7 +6849,8 @@ tr.hub-inline-slot td {
   height: 24px;
   min-height: 24px;
   margin: 0;
-  padding: 0 4px;
+  /* "Reference" is nine characters at 11.5px; 2px sides leave it room at 64 wide. */
+  padding: 0 2px;
   font-family: inherit;
   font-size: 11.5px;
   font-weight: 500;

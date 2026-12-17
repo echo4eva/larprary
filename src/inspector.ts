@@ -14,8 +14,8 @@ import { standsAside } from "./core/tier";
 import { paneTier } from "./tier";
 import { segmentIndex, stepIndex } from "./core/carousel";
 import { setGlyph } from "./glyph";
-import { planDetailActions, planInlineRowActions } from "./core/detail-actions";
-import type { ActionFacts, ActionPlan, InlineRowActionPlan } from "./core/detail-actions";
+import { planDetailActions, planInlineRowMore } from "./core/detail-actions";
+import type { ActionFacts, ActionPlan, MoreRow } from "./core/detail-actions";
 import { showsInlineReadingBar } from "./core/inline-block";
 import { systemAvailable } from "./core/system";
 import { domainOf } from "./core/scan";
@@ -779,10 +779,6 @@ export class Inspector {
     return planDetailActions(this.actionFacts(model));
   }
 
-  private inlineActionPlan(model: TileModel): InlineRowActionPlan {
-    return planInlineRowActions(this.actionFacts(model));
-  }
-
   /** Opens the More menu for the selected tablet row, including Delete behind a rule. */
   showInlineMore(model: TileModel, x: number, y: number): void {
     this.showMore(model, x, y, true);
@@ -790,8 +786,8 @@ export class Inspector {
 
   /** The rows core/detail-actions keeps out of the big buttons. */
   private showMore(model: TileModel, x: number, y: number, includeDelete = false): void {
-    const rows = includeDelete
-      ? this.inlineActionPlan(model).more
+    const rows: MoreRow[] = includeDelete
+      ? planInlineRowMore(this.actionFacts(model))
       : this.actionPlan(model).more;
 
     const menu = new Menu();
