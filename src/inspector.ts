@@ -1,5 +1,6 @@
 import { Menu, Notice, Platform, setIcon } from "obsidian";
-import { paintCardMeta } from "./card-meta";
+import { paintCardAnnotations, paintCardMeta } from "./card-meta";
+import type { CardMetaOptions } from "./card-meta";
 import {
   INSPECTOR_MAX,
   INSPECTOR_MIN,
@@ -13,15 +14,16 @@ import { standsAside } from "./core/tier";
 import { paneTier } from "./tier";
 import { segmentIndex, stepIndex } from "./core/carousel";
 import { setGlyph } from "./glyph";
-import { planDetailActions } from "./core/detail-actions";
-import type { ActionPlan } from "./core/detail-actions";
+import { planDetailActions, planInlineRowActions } from "./core/detail-actions";
+import type { ActionFacts, ActionPlan, InlineRowActionPlan } from "./core/detail-actions";
+import { showsInlineReadingBar } from "./core/inline-block";
 import { systemAvailable } from "./core/system";
 import { domainOf } from "./core/scan";
 import { pictureOf } from "./core/tile";
 import { startsMuted } from "./core/video-sound";
 import type { TileModel } from "./core/tile";
 import { attachTip } from "./core/tip";
-import { hasProgressBar, readProgress, readStatus } from "./core/reading";
+import { formatProgressBadge, hasProgressBar, readProgress, readStatus } from "./core/reading";
 import type { QuoteColor, QuoteEntry } from "./core/quotes";
 import type { ReadingStatus } from "./core/reading";
 
@@ -150,6 +152,7 @@ export class Inspector {
    * paints nothing, so the two never race for the same selection.
    */
   private inlineHost: HTMLElement | null = null;
+  private inlineModelId = "";
   /** The table is hosting the controls, so the column stands aside. */
   private inline = false;
 
@@ -416,18 +419,16 @@ export class Inspector {
   /**
    * The same controls, laid out for the table's own row.
    *
-   * D1 "Picture left, controls right": the block is full table width and as
-   * wide as the table is, so the parts stand in three columns instead of one
-   * and everything is in view without a scroll. The parts themselves are the
-   * column's parts, drawn by the column's own code: what the block changes is
-   * where they stand, not what they are.
-   *
-   * The caller owns the element and its position. This paints into it and
-   * remembers it, so a repaint of the column does not take the caret out of a
-   * field that is in here.
+   * On a tablet the expanded block is two columns and details-only: thumbnail,
+   * notes and quotes on the left, and status + properties on the right. Open
+   * and More live on the selected row above it.
    */
   paintInline(host: HTMLElement, model: TileModel): void {
     this.inlineHost = host;
+    if (this.inlineModelId !== model.id) {
+      this.inlineModelId = model.id;
+      this.unfolded.delete("quotes");
+    }
     this.pillObserver?.disconnect();
     this.pillObserver = null;
     host.empty();
@@ -435,39 +436,62 @@ export class Inspector {
     this.paintHead(host, [model]);
     const row = host.createDiv({ cls: "goko-inline-row" });
 
-    this.paintPreview(row.createDiv({ cls: "goko-inline-cover" }), model);
-    this.paintBar(row.createDiv({ cls: "goko-inline-actions" }), model);
+    const coverCol = row.createDiv({ cls: "goko-inline-cover" });
+    this.paintPreview(coverCol, model);
+    this.paintAnnotations(coverCol, model);
 
     const meta = row.createDiv({ cls: "goko-inline-meta" });
-    if (this.handlers.onSetReading) this.paintReading(meta, model);
-    this.paintMeta(meta, model);
+    if (this.handlers.onSetReading) this.paintInlineReading(meta, model);
+    this.paintMeta(meta, model, { omitNotesAndQuotes: true });
     this.paintPlace(meta, [model]);
     this.paintFacts(meta, model);
   }
 
+  private metaWrites() {
+    return {
+      onEditProperty: (id: string, key: string, x: number, y: number) =>
+        this.handlers.onEditProperty([id], key, x, y),
+      onEditText: (id: string, key: string, value: string) =>
+        this.handlers.onEditText(id, key, value),
+      onEditTitle: this.handlers.onEditTitle,
+      onAddQuote: this.handlers.onAddQuote,
+      onUpdateQuote: this.handlers.onUpdateQuote,
+      onRemoveQuote: this.handlers.onRemoveQuote,
+      onAddItemNote: this.handlers.onAddItemNote,
+      onUpdateItemNote: this.handlers.onUpdateItemNote,
+      onRemoveItemNote: this.handlers.onRemoveItemNote,
+    };
+  }
+
   /** The card's own rows: title, source, properties, notes, quotes. */
-  private paintMeta(host: HTMLElement, model: TileModel): void {
+  private paintMeta(host: HTMLElement, model: TileModel, options?: CardMetaOptions): void {
     paintCardMeta(
       host,
       model,
       { properties: this.handlers.properties, editable: this.handlers.editable },
-      {
-        onEditProperty: (id, key, x, y) => this.handlers.onEditProperty([id], key, x, y),
-        onEditText: (id, key, value) => this.handlers.onEditText(id, key, value),
-        onEditTitle: this.handlers.onEditTitle,
-        onAddQuote: this.handlers.onAddQuote,
-        onUpdateQuote: this.handlers.onUpdateQuote,
-        onRemoveQuote: this.handlers.onRemoveQuote,
-        onAddItemNote: this.handlers.onAddItemNote,
-        onUpdateItemNote: this.handlers.onUpdateItemNote,
-        onRemoveItemNote: this.handlers.onRemoveItemNote,
-      }
+      this.metaWrites(),
+      options
     );
+  }
+
+  /** Notes and truncated quotes placed under the thumbnail in the tablet inline block. */
+  private paintAnnotations(host: HTMLElement, model: TileModel): void {
+    paintCardAnnotations(host, model, this.metaWrites(), {
+      quoteCardClass: "goko-row-quote",
+      truncateQuotes: true,
+      quotesExpanded: this.unfolded.has("quotes"),
+      onToggleQuotesExpanded: (expanded) => {
+        if (expanded) this.unfolded.add("quotes");
+        else this.unfolded.delete("quotes");
+      },
+    });
   }
 
   /** Forgets the table's block, which the table is about to remove. */
   releaseInline(): void {
     this.inlineHost = null;
+    this.inlineModelId = "";
+    this.unfolded.delete("quotes");
     this.pillObserver?.disconnect();
     this.pillObserver = null;
   }
@@ -736,11 +760,10 @@ export class Inspector {
     };
   }
 
-  /** What this card can do here, decided in core/detail-actions. */
-  private actionPlan(model: TileModel): ActionPlan {
+  private actionFacts(model: TileModel): ActionFacts {
     const rec = model.record;
     const host = domainOf(rec.source ?? "");
-    return planDetailActions({
+    return {
       tier: paneTier(this.container.getBoundingClientRect().width),
       source: rec.source ?? "",
       inVault: Boolean(model.isDocument),
@@ -748,18 +771,38 @@ export class Inspector {
       readerModeOptedIn: host ? (this.handlers.isReaderModeForDomain?.(host) ?? false) : false,
       hasFile: Boolean(model.filePath) && !model.remote,
       canReveal: systemAvailable(),
-    });
+    };
+  }
+
+  /** What this card can do here, decided in core/detail-actions. */
+  private actionPlan(model: TileModel): ActionPlan {
+    return planDetailActions(this.actionFacts(model));
+  }
+
+  private inlineActionPlan(model: TileModel): InlineRowActionPlan {
+    return planInlineRowActions(this.actionFacts(model));
+  }
+
+  /** Opens the More menu for the selected tablet row, including Delete behind a rule. */
+  showInlineMore(model: TileModel, x: number, y: number): void {
+    this.showMore(model, x, y, true);
   }
 
   /** The rows core/detail-actions keeps out of the big buttons. */
-  private showMore(model: TileModel, x: number, y: number): void {
-    const rows = this.actionPlan(model).more;
+  private showMore(model: TileModel, x: number, y: number, includeDelete = false): void {
+    const rows = includeDelete
+      ? this.inlineActionPlan(model).more
+      : this.actionPlan(model).more;
 
     const menu = new Menu();
     for (const row of rows) {
+      if (row.separatorBefore) menu.addSeparator();
       menu.addItem((item) => {
         item.setTitle(row.label).setIcon(row.icon);
         if (row.checked !== undefined) item.setChecked(row.checked);
+        if (row.destructive) {
+          (item as unknown as { dom?: HTMLElement }).dom?.addClass("is-warning");
+        }
         item.onClick(() => {
           if (row.id === "reader-mode" && row.host) {
             this.handlers.onToggleReaderMode?.(row.host);
@@ -770,11 +813,77 @@ export class Inspector {
             this.handlers.onOpenNote(model.id);
           } else if (row.id === "file") {
             this.handlers.onReveal(model.id);
+          } else if (row.id === "delete") {
+            this.handlers.onDelete([model.id]);
           }
         });
       });
     }
     menu.showAtPosition({ x, y });
+  }
+
+  /**
+   * Tablet inline Status section: five equal 64x24 pills with 44pt tap areas
+   * and a 4pt progress bar under them shown only while status is Reading.
+   */
+  private paintInlineReading(host: HTMLElement, model: TileModel): void {
+    const status = readStatus(model.record, model.kind, model.isDocument);
+    const progress = readProgress(model.record, status);
+    const box = host.createDiv({ cls: "goko-row-reading" });
+    box.createDiv({ cls: "goko-row-reading-label", text: "Status" });
+
+    const trackWrap = box.createDiv({ cls: "goko-row-reading-track-wrap" });
+    const pillRow = trackWrap.createDiv({ cls: "goko-row-pills" });
+    const choices: Array<{ id: ReadingStatus; label: string }> = [
+      { id: "unread", label: "Unread" },
+      { id: "reading", label: "Reading" },
+      { id: "seen", label: "Seen" },
+      { id: "done", label: "Done" },
+      { id: "reference", label: "Reference" },
+    ];
+    for (const c of choices) {
+      const active = status === c.id;
+      const btn = pillRow.createEl("button", {
+        cls: `goko-row-status-pill${active ? " is-active" : ""}`,
+        text: c.label,
+        attr: {
+          type: "button",
+          "aria-pressed": String(active),
+          title: c.label,
+          "data-status": c.id,
+        },
+      });
+      btn.onclick = () => {
+        if (active) {
+          this.handlers.onSetReading?.(model.id, "none", 0);
+          return;
+        }
+        const nextPct =
+          c.id === "done"
+            ? 100
+            : c.id === "reading"
+              ? Math.max(progress, 10)
+              : 0;
+        this.handlers.onSetReading?.(model.id, c.id, nextPct);
+      };
+    }
+
+    if (showsInlineReadingBar(status)) {
+      const pct = formatProgressBadge(status, progress).pct ?? 0;
+      const bar = trackWrap.createDiv({
+        cls: "goko-row-progress",
+        attr: {
+          role: "progressbar",
+          "aria-label": "Reading progress",
+          "aria-valuemin": "0",
+          "aria-valuemax": "100",
+          "aria-valuenow": String(pct),
+          title: `${pct}%`,
+        },
+      });
+      const fill = bar.createDiv({ cls: "goko-row-progress-fill" });
+      fill.style.width = `${pct}%`;
+    }
   }
 
   /** Optional Status pills (Unread / Reading / Seen / Done / Reference) + conditional progress slider. */

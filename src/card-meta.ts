@@ -2,6 +2,7 @@ import { Menu, Notice, setIcon } from "obsidian";
 import { formatAnnotationTime } from "./core/annotations";
 import { formatItemAnnotationsMarkdown } from "./core/export-annotations";
 import { facetLabel } from "./core/filter";
+import { sliceInlineQuotes } from "./core/inline-block";
 import type { NoteEntry } from "./core/notes";
 import { QUOTE_COLORS, quoteColorCssVar, quoteColorLabel } from "./core/quotes";
 import type { QuoteColor, QuoteEntry } from "./core/quotes";
@@ -71,6 +72,17 @@ export interface MetaSource {
   properties: () => string[];
   /** Whether this plugin may write that key on this note. */
   editable: (key: string) => boolean;
+}
+
+export interface CardMetaOptions {
+  /** Leave Notes and Quotes out of the metadata column when placed under the thumbnail. */
+  omitNotesAndQuotes?: boolean;
+  /** Class name for each quote card (defaults to "hub-quote-card"). */
+  quoteCardClass?: string;
+  /** Collapse quotes past the first card behind a "Show all N" button. */
+  truncateQuotes?: boolean;
+  quotesExpanded?: boolean;
+  onToggleQuotesExpanded?: (expanded: boolean) => void;
 }
 
 /** A label and a value, or nothing at all when there is no value. */
@@ -347,7 +359,8 @@ export function paintCardMeta(
   host: HTMLElement,
   model: TileModel,
   source: MetaSource,
-  writes: MetaWrites
+  writes: MetaWrites,
+  options?: CardMetaOptions
 ): void {
   titleField(host, model, writes);
   sourceField(host, model.record.source);
@@ -373,8 +386,20 @@ export function paintCardMeta(
   // hand-edited summary would be overwritten by the next run anyway.
   field(host, "Summary", (model.record.properties[SUMMARY_KEY] ?? []).join(" "));
 
+  if (!options?.omitNotesAndQuotes) {
+    paintCardAnnotations(host, model, writes, options);
+  }
+}
+
+/** Paints Notes and Quotes sections for a clipping into `host`. */
+export function paintCardAnnotations(
+  host: HTMLElement,
+  model: TileModel,
+  writes: MetaWrites,
+  options?: CardMetaOptions
+): void {
   itemNotesField(host, model, writes);
-  quotesField(host, model, writes);
+  quotesField(host, model, writes, options);
 }
 
 /**
@@ -528,7 +553,12 @@ function itemNotesField(host: HTMLElement, model: TileModel, writes: MetaWrites)
  * Saved quotes section right below Note in the Inspector (Decision 9, Option A).
  * Only renders when the item has 1+ saved quotes so untouched items stay clean.
  */
-function quotesField(host: HTMLElement, model: TileModel, writes: MetaWrites): void {
+function quotesField(
+  host: HTMLElement,
+  model: TileModel,
+  writes: MetaWrites,
+  options?: CardMetaOptions
+): void {
   const entries: QuoteEntry[] =
     model.record.quoteEntries ?? (model.record.quotes ?? []).map((text) => ({ text }));
   if (entries.length === 0) return;
@@ -600,8 +630,20 @@ function quotesField(host: HTMLElement, model: TileModel, writes: MetaWrites): v
   }
 
   const list = block.createDiv({ cls: "hub-quotes-list" });
-  entries.forEach((entry, idx) => {
-    const card = list.createDiv({ cls: "hub-quote-card" });
+  const cardCls = options?.quoteCardClass ?? "hub-quote-card";
+  const truncate = Boolean(options?.truncateQuotes);
+  let expanded = Boolean(options?.quotesExpanded);
+  let toggleBtn: HTMLButtonElement | null = null;
+
+  const paintList = (): void => {
+    list.empty();
+    const slice = truncate
+      ? sliceInlineQuotes(entries, expanded)
+      : { visible: entries, hiddenCount: 0, toggleLabel: "" };
+    if (toggleBtn) toggleBtn.setText(slice.toggleLabel);
+
+    slice.visible.forEach((entry, idx) => {
+      const card = list.createDiv({ cls: cardCls });
     card.style.setProperty("--hub-q-color", quoteColorCssVar(entry.color));
     card.createDiv({ cls: "hub-quote-text", text: entry.text });
 
@@ -743,5 +785,23 @@ function quotesField(host: HTMLElement, model: TileModel, writes: MetaWrites): v
         writes.onRemoveQuote?.(model.id, idx);
       };
     }
-  });
+    });
+  };
+
+  paintList();
+
+  if (truncate && entries.length > 1) {
+    const initial = sliceInlineQuotes(entries, expanded);
+    toggleBtn = block.createEl("button", {
+      cls: "goko-row-quotes-toggle",
+      text: initial.toggleLabel,
+      attr: { type: "button" },
+    });
+    toggleBtn.onclick = (e) => {
+      e.stopPropagation();
+      expanded = !expanded;
+      options?.onToggleQuotesExpanded?.(expanded);
+      paintList();
+    };
+  }
 }
