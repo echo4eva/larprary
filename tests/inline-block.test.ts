@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { pinsInlineBlock, showsInlineBlock } from "../src/core/inline-block";
+import {
+  TABLET_OPEN_ROW_HEIGHT,
+  pinsInlineBlock,
+  showsInlineBlock,
+  showsInlineReadingBar,
+  showsTabletRowBar,
+  sliceInlineQuotes,
+} from "../src/core/inline-block";
 
 const ONE_ROW = {
   tier: "tablet" as const,
@@ -59,5 +66,53 @@ describe("pinsInlineBlock", () => {
     for (const tier of ["phone", "tablet", "desktop"] as const) {
       if (showsInlineBlock({ ...ONE_ROW, tier })) expect(pinsInlineBlock(tier)).toBe(false);
     }
+  });
+});
+
+describe("showsTabletRowBar", () => {
+  it("matches the tablet inline expanded row and uses the 52pt selected height", () => {
+    expect(TABLET_OPEN_ROW_HEIGHT).toBe(52);
+    expect(showsTabletRowBar(ONE_ROW)).toBe(true);
+    expect(showsTabletRowBar({ ...ONE_ROW, tier: "desktop" })).toBe(false);
+    expect(showsTabletRowBar({ ...ONE_ROW, tier: "phone" })).toBe(false);
+    expect(showsTabletRowBar({ ...ONE_ROW, selectionCount: 2 })).toBe(false);
+    expect(showsTabletRowBar({ ...ONE_ROW, selectionMode: true })).toBe(false);
+    expect(showsTabletRowBar({ ...ONE_ROW, inspectorHidden: true })).toBe(false);
+  });
+});
+
+describe("showsInlineReadingBar", () => {
+  it("shows the bar only when status is reading", () => {
+    expect(showsInlineReadingBar("reading")).toBe(true);
+    for (const status of ["none", "unread", "seen", "done", "reference"] as const) {
+      expect(showsInlineReadingBar(status)).toBe(false);
+    }
+  });
+});
+
+describe("sliceInlineQuotes", () => {
+  it("returns all entries without a toggle when 0 or 1 quote exists", () => {
+    expect(sliceInlineQuotes([], false)).toEqual({ visible: [], hiddenCount: 0, toggleLabel: "" });
+    expect(sliceInlineQuotes(["q1"], false)).toEqual({
+      visible: ["q1"],
+      hiddenCount: 0,
+      toggleLabel: "",
+    });
+  });
+
+  it("shows only the first quote and a Show all N label when collapsed", () => {
+    expect(sliceInlineQuotes(["q1", "q2", "q3"], false)).toEqual({
+      visible: ["q1"],
+      hiddenCount: 2,
+      toggleLabel: "Show all 3",
+    });
+  });
+
+  it("shows all quotes and a Show less label when expanded", () => {
+    expect(sliceInlineQuotes(["q1", "q2", "q3"], true)).toEqual({
+      visible: ["q1", "q2", "q3"],
+      hiddenCount: 0,
+      toggleLabel: "Show less",
+    });
   });
 });

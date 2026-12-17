@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { nativeAppFor, planDetailActions } from "../src/core/detail-actions";
+import { nativeAppFor, planDetailActions, planInlineRowActions } from "../src/core/detail-actions";
 import type { ActionFacts } from "../src/core/detail-actions";
 
 function facts(over: Partial<ActionFacts> = {}): ActionFacts {
@@ -154,5 +154,44 @@ describe("planDetailActions: the More menu", () => {
       );
     expect(row(false)).toMatchObject({ label: "Always use Reader Mode for example.com", checked: false, host: "example.com" });
     expect(row(true)?.checked).toBe(true);
+  });
+});
+
+describe("planInlineRowActions", () => {
+  it("keeps the primary Open label from planDetailActions and always uses the globe icon", () => {
+    const browserPlan = planInlineRowActions(facts({ tier: "tablet" }));
+    expect(browserPlan.primary).toEqual({ kind: "browser", label: "Open in browser", external: true });
+    expect(browserPlan.primaryIcon).toBe("globe");
+
+    const xPlan = planInlineRowActions(facts({ tier: "tablet", source: "https://x.com/user/status/1" }));
+    expect(xPlan.primary).toEqual({ kind: "app", app: { id: "x", label: "X" }, label: "Open in X" });
+    expect(xPlan.primaryIcon).toBe("globe");
+
+    const substackPlan = planInlineRowActions(
+      facts({ tier: "tablet", source: "https://example.substack.com/p/post" })
+    );
+    expect(substackPlan.primary).toEqual({
+      kind: "app",
+      app: { id: "substack", label: "Substack" },
+      label: "Open in Substack",
+    });
+    expect(substackPlan.primaryIcon).toBe("globe");
+  });
+
+  it("puts Delete at the end of the More menu as destructive with a separator above it", () => {
+    const plan = planInlineRowActions(facts({ tier: "tablet", canReveal: false }));
+    expect(plan.more.map((row) => row.id)).toEqual(["note", "offline", "file", "delete"]);
+    expect(plan.more[plan.more.length - 1]).toEqual({
+      id: "delete",
+      icon: "trash-2",
+      label: "Delete",
+      separatorBefore: true,
+      destructive: true,
+    });
+  });
+
+  it("keeps non-touch Reader Mode when invoked for desktop while still appending Delete", () => {
+    const plan = planInlineRowActions(facts({ tier: "desktop", canReveal: true }));
+    expect(plan.more.map((row) => row.id)).toEqual(["note", "offline", "file", "reader-mode", "delete"]);
   });
 });

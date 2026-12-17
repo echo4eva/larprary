@@ -37,11 +37,13 @@ export interface VirtualBlock {
    * nothing is hidden behind it.
    */
   pinTop: number;
+  /** Extra pixels the block's own row adds beyond `rowHeight` (e.g. a 52pt selected tablet row). */
+  rowExtra?: number;
 }
 
 /** The y the block's slot begins at, in content coordinates. */
-export function blockSlotTop(index: number, rowHeight: number): number {
-  return (index + 1) * Math.max(1, rowHeight);
+export function blockSlotTop(index: number, rowHeight: number, rowExtra = 0): number {
+  return (index + 1) * Math.max(1, rowHeight) + Math.max(0, rowExtra);
 }
 
 /**
@@ -57,7 +59,7 @@ export function rowOffsetOf(
 ): number {
   const above = index * Math.max(1, rowHeight);
   if (!block || block.height <= 0 || index <= block.index) return above;
-  return above + block.height;
+  return above + block.height + Math.max(0, block.rowExtra ?? 0);
 }
 
 /** How tall the whole list is, block included. What the scrollbar measures. */
@@ -67,7 +69,7 @@ export function contentRowsHeight(
   block?: VirtualBlock | null
 ): number {
   const rows = Math.max(0, total) * Math.max(1, rowHeight);
-  return block && block.height > 0 ? rows + block.height : rows;
+  return block && block.height > 0 ? rows + block.height + Math.max(0, block.rowExtra ?? 0) : rows;
 }
 
 /**
@@ -106,7 +108,8 @@ export function firstVisibleIndex(
   const plain = Math.min(last, Math.floor(scroll / rowH));
   if (!block || block.height <= 0) return plain;
 
-  const slotTop = blockSlotTop(block.index, rowH);
+  const extra = Math.max(0, block.rowExtra ?? 0);
+  const slotTop = blockSlotTop(block.index, rowH, extra);
   const pin = Math.max(0, block.pinTop);
   if (pin === 0) {
     // A block that does not pin covers no row, so every row is in the open.
@@ -114,7 +117,7 @@ export function firstVisibleIndex(
     // below it a block's height lower than their number says: the first one
     // anyone can see is the first that begins past that shift.
     if (scroll < slotTop) return Math.min(plain, block.index);
-    const below = Math.floor((scroll - block.height - rowH) / rowH) + 1;
+    const below = Math.floor((scroll - block.height - extra - rowH) / rowH) + 1;
     return Math.min(last, Math.max(block.index + 1, below));
   }
   // Above its slot: the rows above are still in view, and the block is below
@@ -123,7 +126,7 @@ export function firstVisibleIndex(
   // Pinned: it starts at `pin` in the viewport and covers the top of the list,
   // so the first row anyone can see is the one below its slot that has not
   // been scrolled past.
-  return Math.min(last, Math.max(block.index + 1, Math.ceil((scroll + pin) / rowH)));
+  return Math.min(last, Math.max(block.index + 1, Math.floor((scroll + pin - extra) / rowH)));
 }
 
 /**

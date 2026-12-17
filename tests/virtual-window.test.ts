@@ -156,6 +156,29 @@ describe("computeVirtualWindow with the inline inspector open", () => {
       computeVirtualWindow(1000, 3500, 700, ROW, 10)
     );
   });
+
+  it("accounts for a taller selected tablet row via rowExtra", () => {
+    const extra = 17; // 52pt selected row - 35pt normal rows
+    const tabletBlock = { index: 10, height: 386, pinTop: 0, rowExtra: extra };
+    expect(blockSlotTop(tabletBlock.index, ROW, extra)).toBe((tabletBlock.index + 1) * ROW + extra);
+    expect(rowOffsetOf(10, ROW, tabletBlock)).toBe(10 * ROW);
+    expect(rowOffsetOf(11, ROW, tabletBlock)).toBe(11 * ROW + tabletBlock.height + extra);
+    expect(contentRowsHeight(200, ROW, tabletBlock)).toBe(200 * ROW + tabletBlock.height + extra);
+
+    const total = 200;
+    const viewport = 700;
+    const end = contentRowsHeight(total, ROW, tabletBlock);
+    for (let scroll = 0; scroll <= end; scroll += 19) {
+      const win = computeVirtualWindow(total, scroll, viewport, ROW, 2, tabletBlock);
+      for (let index = 0; index < total; index++) {
+        const top = rowOffsetOf(index, ROW, tabletBlock);
+        const h = index === tabletBlock.index ? ROW + extra : ROW;
+        if (top + h <= scroll || top >= scroll + viewport) continue;
+        expect(index).toBeGreaterThanOrEqual(win.start);
+        expect(index).toBeLessThan(win.end);
+      }
+    }
+  });
 });
 
 describe("blockPinnedTop", () => {

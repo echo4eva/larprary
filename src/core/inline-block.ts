@@ -1,4 +1,8 @@
+import type { ReadingStatus } from "./reading";
 import type { LayoutTier } from "./tier";
+
+/** Selected row height in pixels on a tablet when expanded. */
+export const TABLET_OPEN_ROW_HEIGHT = 52;
 
 /**
  * Whether the table carries the inspector in the row it belongs to.
@@ -50,4 +54,49 @@ export function showsInlineBlock(facts: InlineBlockFacts): boolean {
  */
 export function pinsInlineBlock(tier: LayoutTier): boolean {
   return tier !== "tablet";
+}
+
+/**
+ * Whether the selected row carries the tablet Open pill and More button.
+ *
+ * Moves Open and More onto the selected row in the tablet table so the
+ * expanded block beneath it stays details-only.
+ */
+export function showsTabletRowBar(facts: InlineBlockFacts): boolean {
+  return showsInlineBlock(facts);
+}
+
+/**
+ * Whether the inline Status section displays the progress bar under the pills.
+ *
+ * Only shown while status is Reading; hidden for Unread, Seen, Done, Reference,
+ * and unset statuses.
+ */
+export function showsInlineReadingBar(status: ReadingStatus): boolean {
+  return status === "reading";
+}
+
+export interface QuoteSlice<T> {
+  visible: T[];
+  hiddenCount: number;
+  toggleLabel: string;
+}
+
+/**
+ * Limits inline quotes to the first card until expanded when more than one
+ * quote exists.
+ */
+export function sliceInlineQuotes<T>(entries: readonly T[], expanded: boolean): QuoteSlice<T> {
+  if (entries.length <= 1 || expanded) {
+    return {
+      visible: [...entries],
+      hiddenCount: 0,
+      toggleLabel: entries.length > 1 ? "Show less" : "",
+    };
+  }
+  return {
+    visible: [entries[0]],
+    hiddenCount: entries.length - 1,
+    toggleLabel: `Show all ${entries.length}`,
+  };
 }
