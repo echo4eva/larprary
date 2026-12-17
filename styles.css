@@ -6708,7 +6708,10 @@ tr.hub-inline-slot td {
   visibility: hidden;
 }
 
-.goko-view .hub-row.goko-tablet-open-row .hub-row-more-btn {
+/* The row bar carries its own Open pill and More button, so the title cell's
+   small Open would be a second Open on the same row. */
+.goko-view .hub-row.goko-tablet-open-row .hub-row-more-btn,
+.goko-view .hub-row.goko-tablet-open-row .hub-open-btn {
   display: none;
 }
 
@@ -6835,7 +6838,10 @@ tr.hub-inline-slot td {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
+  /* When the pills wrap, a 20 pt row gap lets each pill's 44 pt tap area
+     (10 pt above and below the pill) stop where its neighbour's begins,
+     instead of covering the bottom of the pill above. */
+  gap: 20px 6px;
 }
 
 .goko-view button.goko-row-status-pill {

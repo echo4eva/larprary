@@ -796,9 +796,7 @@ export class Inspector {
       menu.addItem((item) => {
         item.setTitle(row.label).setIcon(row.icon);
         if (row.checked !== undefined) item.setChecked(row.checked);
-        if (row.destructive) {
-          (item as unknown as { dom?: HTMLElement }).dom?.addClass("is-warning");
-        }
+        if (row.destructive) item.setWarning(true);
         item.onClick(() => {
           if (row.id === "reader-mode" && row.host) {
             this.handlers.onToggleReaderMode?.(row.host);
