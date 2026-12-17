@@ -35,7 +35,13 @@ import type {
   TableSortDirection,
 } from "./core/table";
 import type { TileModel } from "./core/tile";
-import { pinsInlineBlock, showsInlineBlock } from "./core/inline-block";
+import { planInlineRowActions } from "./core/detail-actions";
+import {
+  TABLET_OPEN_ROW_HEIGHT,
+  pinsInlineBlock,
+  showsInlineBlock,
+  showsTabletRowBar,
+} from "./core/inline-block";
 import { inlineBlockWidth } from "./core/inline-layout";
 import {
   SEARCH_PLACEHOLDER_FULL,
@@ -48,6 +54,7 @@ import {
   blockSlotTop,
   computeVirtualWindow,
   contentRowsHeight,
+  rowOffsetOf,
 } from "./core/virtual-window";
 import type { VirtualBlock } from "./core/virtual-window";
 import { InlineInspector } from "./inline-inspector";
@@ -147,6 +154,8 @@ export interface TableViewHandlers {
   getInspectorHidden?: () => boolean;
   /** The block is gone, so whatever drew into it should forget it. */
   onInlineRelease?: () => void;
+  /** Opens the More menu anchored to the selected tablet row's More button. */
+  onInlineMore?: (model: TileModel, x: number, y: number) => void;
 }
 
 /**
@@ -232,6 +241,10 @@ export class HubTableView {
   private inlineBlock: VirtualBlock | null = null;
   /** The sticky header's height, which every scroll-box top is measured under. */
   private inlineHead = 0;
+  /** The Open pill and More button pinned to the right edge of the selected tablet row. */
+  private rowBar: HTMLElement | null = null;
+  private rowBarModelId = "";
+  private rowBarPrimaryLabel = "";
 
   constructor(
     container: HTMLElement,
@@ -435,6 +448,7 @@ export class HubTableView {
     this.inline?.destroy();
     this.inline = null;
     this.inlineBlock = null;
+    this.syncRowBar(null);
     this.closeFilterPopover();
     this.closeColumnsPopover();
     this.root.remove();
@@ -577,6 +591,17 @@ export class HubTableView {
     this.syncInline();
   }
 
+  /** Whether the selected row carries the tablet Open pill and More button. */
+  private tabletRowBarActive(): boolean {
+    return showsTabletRowBar({
+      tier: this.handlers.getLayoutTier(),
+      tableShowing: this.shown && this.layoutMode === "table" && this.mode === "clippings",
+      selectionCount: this.selectedIds.size,
+      selectionMode: this.selectionMode,
+      inspectorHidden: this.handlers.getInspectorHidden?.() ?? false,
+    });
+  }
+
   /** The row the block describes, if this pane and this selection have one. */
   private inlineModel(): TileModel | null {
     if (!this.inline || !this.inlinePaint || this.selectedIds.size !== 1) return null;
@@ -625,6 +650,9 @@ export class HubTableView {
     }
     const header = this.headerHeight();
     this.inlineHead = header;
+    const tabletOpen = this.tabletRowBarActive();
+    const rowHeight = this.virtualState?.rowHeight ?? this.estimatedRowHeight();
+    const rowExtra = tabletOpen ? Math.max(0, TABLET_OPEN_ROW_HEIGHT - rowHeight) : 0;
     const next: VirtualBlock = {
       index,
       height: Math.max(0, Math.round(this.inline.measure())),
@@ -632,18 +660,86 @@ export class HubTableView {
       // does not pin reports nothing to rest under, and the block stays in its
       // slot in the flow.
       pinTop: pinned ? header : 0,
+      rowExtra,
     };
     const prev = this.inlineBlock;
     this.inlineBlock = next;
+    this.syncRowBar(tabletOpen ? model : null);
     const changed =
       !prev ||
       prev.index !== next.index ||
       prev.pinTop !== next.pinTop ||
+      (prev.rowExtra ?? 0) !== (next.rowExtra ?? 0) ||
       Math.abs(prev.height - next.height) >= 2;
     // The list is a fixed row height, so a block of another height is a hole
     // the offsets have to be told about before the rows around it can land.
     if (changed) this.syncVirtualSlice(true);
     this.pinInline();
+  }
+
+  /**
+   * Keeps the Open pill and More button mounted at the right edge of the
+   * selected tablet row, outside the virtual tbody so horizontal scroll keeps
+   * More flush with the pane's right edge.
+   */
+  private syncRowBar(model: TileModel | null): void {
+    if (!model) {
+      this.rowBar?.remove();
+      this.rowBar = null;
+      this.rowBarModelId = "";
+      this.rowBarPrimaryLabel = "";
+      return;
+    }
+    const rec = model.record;
+    const plan = planInlineRowActions({
+      tier: this.handlers.getLayoutTier(),
+      source: rec.source ?? "",
+      inVault: Boolean(model.isDocument),
+      hasOffline: (rec.properties.offline ?? []).includes("true") || rec.excerpt.length >= 400,
+      readerModeOptedIn: false,
+      hasFile: Boolean(model.filePath) && !model.remote,
+      canReveal: false,
+    });
+    if (
+      this.rowBar?.isConnected &&
+      this.rowBarModelId === model.id &&
+      this.rowBarPrimaryLabel === plan.primary.label
+    ) {
+      return;
+    }
+    this.rowBar?.remove();
+    const bar = this.scroller.createDiv({ cls: "goko-row-bar" });
+    const actions = bar.createDiv({ cls: "goko-row-bar-actions" });
+
+    const openBtn = actions.createEl("button", {
+      cls: "goko-row-open-pill",
+      attr: { type: "button", title: plan.primary.label, "aria-label": plan.primary.label },
+    });
+    setIcon(openBtn.createSpan({ cls: "goko-row-open-glyph" }), plan.primaryIcon);
+    openBtn.createSpan({ cls: "goko-row-open-label", text: plan.primary.label });
+    openBtn.onclick = (e) => {
+      e.stopPropagation();
+      this.handlers.onOpen(model, this.openChoiceFor(e, model));
+    };
+
+    const moreBtn = actions.createEl("button", {
+      cls: "goko-row-more-pill",
+      attr: { type: "button", title: "More", "aria-label": "More actions" },
+    });
+    setIcon(moreBtn, "more-horizontal");
+    moreBtn.onclick = (e) => {
+      e.stopPropagation();
+      const rect = moreBtn.getBoundingClientRect();
+      if (this.handlers.onInlineMore) {
+        this.handlers.onInlineMore(model, rect.right, rect.bottom + 4);
+      } else {
+        this.handlers.onContextMenu([model.id], rect.right, rect.bottom + 4);
+      }
+    };
+
+    this.rowBar = bar;
+    this.rowBarModelId = model.id;
+    this.rowBarPrimaryLabel = plan.primary.label;
   }
 
   /**
@@ -662,6 +758,7 @@ export class HubTableView {
 
   /** Closes the block and gives the list back the height it was holding. */
   private dropInlineBlock(): void {
+    this.syncRowBar(null);
     if (!this.inlineBlock) return;
     this.inlineBlock = null;
     this.inlineHead = 0;
@@ -676,11 +773,18 @@ export class HubTableView {
     // header; the block's transform is measured from the scroll box's top,
     // which includes that header. Without this the block covers the bottom of
     // the row it describes.
-    const slotTop = blockSlotTop(this.inlineBlock.index, rowHeight) + this.inlineHead;
+    const slotTop =
+      blockSlotTop(this.inlineBlock.index, rowHeight, this.inlineBlock.rowExtra) + this.inlineHead;
     this.inline.place(
       blockPinnedTop(this.scroller.scrollTop, slotTop, this.inlineBlock.pinTop),
       this.scroller.scrollLeft
     );
+    if (this.rowBar?.isConnected) {
+      const rowTop =
+        rowOffsetOf(this.inlineBlock.index, rowHeight, this.inlineBlock) + this.inlineHead;
+      this.rowBar.style.width = `${Math.max(0, Math.round(this.paneWidth()))}px`;
+      this.rowBar.style.transform = `translate(${Math.round(this.scroller.scrollLeft)}px, ${Math.round(rowTop)}px)`;
+    }
   }
 
   /**
@@ -1858,11 +1962,19 @@ export class HubTableView {
     window.requestAnimationFrame(() => {
       const state = this.virtualState;
       if (!state || !state.tbody.isConnected) return;
-      const firstRow = state.tbody.querySelector<HTMLElement>("tr.hub-row");
+      const firstRow = state.tbody.querySelector<HTMLElement>(
+        "tr.hub-row:not(.goko-tablet-open-row)"
+      );
       if (firstRow) {
         const measured = Math.round(firstRow.getBoundingClientRect().height);
         if (measured >= 24 && measured <= 96 && Math.abs(measured - state.rowHeight) >= 2) {
           state.rowHeight = measured;
+          if (this.inlineBlock && this.tabletRowBarActive()) {
+            this.inlineBlock = {
+              ...this.inlineBlock,
+              rowExtra: Math.max(0, TABLET_OPEN_ROW_HEIGHT - measured),
+            };
+          }
           this.syncVirtualSlice(true);
           this.pinInline();
           return;
@@ -2333,6 +2445,8 @@ export class HubTableView {
     const tr = tbody.createEl("tr", { cls: "hub-row" });
     const isSelected = this.selectedIds.has(row.id);
     if (isSelected) tr.addClass("is-selected");
+    const tabletOpen = isSelected && this.tabletRowBarActive();
+    if (tabletOpen) tr.addClass("goko-tablet-open-row");
 
     // Read back by the lift, which finds the row under the finger rather than
     // being attached to one: the table's rows are painted into a virtual list
@@ -2526,20 +2640,22 @@ export class HubTableView {
             this.handlers.onOpen(row.model, this.openChoiceFor(e, row.model));
           };
 
-          const rowMoreBtn = titleWrap.createEl("button", {
-            cls: "hub-row-more-btn",
-            attr: { type: "button", title: "Item actions" },
-          });
-          setIcon(rowMoreBtn, "more-horizontal");
-          rowMoreBtn.onclick = (e) => {
-            e.stopPropagation();
-            const rect = rowMoreBtn.getBoundingClientRect();
-            const targets =
-              this.selectedIds.has(row.id) && this.selectedIds.size > 1
-                ? [...this.selectedIds]
-                : [row.id];
-            this.handlers.onContextMenu(targets, rect.right, rect.bottom + 4);
-          };
+          if (!tabletOpen) {
+            const rowMoreBtn = titleWrap.createEl("button", {
+              cls: "hub-row-more-btn",
+              attr: { type: "button", title: "Item actions" },
+            });
+            setIcon(rowMoreBtn, "more-horizontal");
+            rowMoreBtn.onclick = (e) => {
+              e.stopPropagation();
+              const rect = rowMoreBtn.getBoundingClientRect();
+              const targets =
+                this.selectedIds.has(row.id) && this.selectedIds.size > 1
+                  ? [...this.selectedIds]
+                  : [row.id];
+              this.handlers.onContextMenu(targets, rect.right, rect.bottom + 4);
+            };
+          }
           break;
         }
         case "source": {

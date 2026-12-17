@@ -890,6 +890,7 @@ export class GokoView extends ItemView {
       // questions the same way: a hidden Inspector is no block either.
       getInspectorHidden: () => this.inspector?.isHidden ?? false,
       onInlineRelease: () => this.inspector?.releaseInline(),
+      onInlineMore: (model, x, y) => this.inspector?.showInlineMore(model, x, y),
       onOpenQuotes: (id) => {
         this.tableSelectedIds = [id];
         const found = this.findModel(id);
@@ -4164,7 +4165,9 @@ export class GokoView extends ItemView {
    * of that block is the touch scale a tablet wants as well.
    */
   private applyTier(paneWidth: number): void {
-    this.contentEl.toggleClass("is-tier-phone", paneTier(paneWidth) === "phone");
+    const tier = paneTier(paneWidth);
+    this.contentEl.toggleClass("is-tier-phone", tier === "phone");
+    this.contentEl.toggleClass("is-tier-tablet", tier === "tablet");
     // A rotation or a split changes the tier mid-session, and the block is
     // what the tier decides: the panel moves between the row and the column
     // without anything else being asked.
