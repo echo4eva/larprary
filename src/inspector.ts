@@ -1,6 +1,7 @@
 import { Menu, Notice, Platform, setIcon } from "obsidian";
-import { paintCardAnnotations, paintCardMeta } from "./card-meta";
+import { chipsField, paintCardAnnotations, paintCardMeta, paintTitleField } from "./card-meta";
 import type { CardMetaOptions } from "./card-meta";
+import { facetLabel } from "./core/filter";
 import {
   INSPECTOR_MAX,
   INSPECTOR_MIN,
@@ -14,8 +15,9 @@ import { standsAside } from "./core/tier";
 import { paneTier } from "./tier";
 import { segmentIndex, stepIndex } from "./core/carousel";
 import { setGlyph } from "./glyph";
-import { planDetailActions, planInlineRowMore } from "./core/detail-actions";
+import { inlineRowOpenLabel, planDetailActions, planInlineRowMore } from "./core/detail-actions";
 import type { ActionFacts, ActionPlan, MoreRow } from "./core/detail-actions";
+import type { WallInspectorPaintMeta } from "./wall-inline-inspector";
 import {
   READING_HANDLE,
   progressFromPointer,
@@ -491,6 +493,103 @@ export class Inspector {
         else this.unfolded.delete("quotes");
       },
     });
+  }
+
+  /**
+   * Tablet wall inline joined-blob inspector (D4b): no "1 selected" header,
+   * Open in browser (flex: 1) + More (44x44) flush with Notes/Quotes on even
+   * rows (or across the full pocket width with Title on uneven rows), Status
+   * card (364px, 10px inset) with Reading handle, Tags beside Category.
+   */
+  paintInlineWall(
+    pocketHost: HTMLElement | null,
+    bodyHost: HTMLElement,
+    model: TileModel,
+    meta: WallInspectorPaintMeta
+  ): void {
+    this.inlineHost = bodyHost;
+    if (this.inlineModelId !== model.id) {
+      this.inlineModelId = model.id;
+      this.unfolded.delete("quotes");
+    }
+    this.pillObserver?.disconnect();
+    this.pillObserver = null;
+    bodyHost.empty();
+    if (pocketHost) pocketHost.empty();
+
+    const makeActions = (parent: HTMLElement): HTMLElement => {
+      const actions = parent.createDiv({ cls: "goko-wall-actions" });
+      const label = inlineRowOpenLabel({
+        tier: "tablet",
+        source: model.record.source ?? "",
+        inVault: Boolean(model.isDocument),
+      });
+      const openBtn = actions.createEl("button", {
+        cls: "goko-row-open-button goko-wall-open-button",
+        attr: { type: "button", title: label, "aria-label": label },
+      });
+      setIcon(openBtn.createSpan({ cls: "goko-row-open-glyph" }), "globe");
+      openBtn.createSpan({ cls: "goko-row-open-label", text: label });
+      openBtn.onclick = (e) => {
+        e.stopPropagation();
+        const hasUrl = Boolean(model.record.source);
+        if (hasUrl && this.handlers.onOpenBrowser) {
+          this.handlers.onOpenBrowser(model.id, true);
+        } else {
+          this.handlers.onOpen(model.id);
+        }
+      };
+
+      const moreBtn = actions.createEl("button", {
+        cls: "goko-row-more-button goko-wall-more-button",
+        attr: { type: "button", title: "More", "aria-label": "More actions" },
+      });
+      setIcon(moreBtn, "more-horizontal");
+      moreBtn.onclick = (e) => {
+        e.stopPropagation();
+        const rect = moreBtn.getBoundingClientRect();
+        this.showInlineMore(model, rect.right, rect.bottom + 4);
+      };
+      return actions;
+    };
+
+    const grid = bodyHost.createDiv({ cls: "goko-wall-grid" });
+    grid.dataset.side = meta.side;
+    grid.dataset.pocketMode = meta.pocketMode;
+
+    const notesCol = grid.createDiv({ cls: "goko-wall-col-notes" });
+    const statusCol = grid.createDiv({ cls: "goko-wall-col-status" });
+
+    if (meta.pocketMode === "actions-and-title" && pocketHost) {
+      const pocketInner = pocketHost.createDiv({ cls: "goko-wall-pocket-inner" });
+      makeActions(pocketInner);
+      paintTitleField(pocketInner, model, this.metaWrites());
+    } else {
+      makeActions(notesCol);
+    }
+
+    this.paintAnnotations(notesCol, model);
+
+    if (this.handlers.onSetReading) this.paintInlineReading(statusCol, model);
+    this.paintMeta(statusCol, model, {
+      omitTitle: meta.pocketMode === "actions-and-title" && Boolean(pocketHost),
+      omitNotesAndQuotes: true,
+      omitKeys: ["tags"],
+    });
+
+    const pair = statusCol.createDiv({ cls: "goko-wall-meta-pair" });
+    chipsField(
+      pair,
+      model.id,
+      "tags",
+      facetLabel("tags"),
+      model.record.properties.tags ?? [],
+      this.handlers.editable("tags"),
+      this.metaWrites()
+    );
+    this.paintPlace(pair, [model]);
+
+    this.paintFacts(statusCol, model);
   }
 
   /** Forgets the table's block, which the table is about to remove. */

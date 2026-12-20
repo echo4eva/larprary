@@ -9,6 +9,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- On a tablet, tapping a card on the wall now opens a joined-blob inspector
+  beneath it across two columns (shifting only the two covered columns down
+  while keeping the untouched column still) instead of opening the 320 pt side
+  panel. `Open in browser` stretches to share the exact edges of Notes and
+  Quotes beside a 44 pt `More` button, with no "1 selected" header, and a
+  taller neighbor moves `Open`, `More` and the title up into the pocket under
+  the card. Tapping the open card again closes it.
 - On a tablet, selecting a row in the table now places the labelled Open
   button and More button, both rounded rectangles like the toolbar's Clip URL,
   at the right edge of the selected row, moves Delete into the More menu

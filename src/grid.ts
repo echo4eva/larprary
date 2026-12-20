@@ -47,6 +47,11 @@ import {
 } from "./core/selection";
 import type { Rect } from "./core/selection";
 import { setGlyph } from "./glyph";
+import { retapClosesRow } from "./core/inline-block";
+import { planWallInspector } from "./core/wall-inspector";
+import type { WallInspectorPlan } from "./core/wall-inspector";
+import { WallInlineInspector } from "./wall-inline-inspector";
+import type { WallInspectorPaintMeta } from "./wall-inline-inspector";
 import type { PlaceChip } from "./core/places";
 import type { TileModel } from "./core/tile";
 import { mediaCount, noteText, noteTileHeight, previewOf, showsPlayMark } from "./core/tile";
@@ -295,6 +300,22 @@ export class GridRenderer {
   private spotlightId: string | null = null;
   private spotlightTimer = 0;
   private layout: LayoutResult = { positions: [], totalHeight: 0 };
+  private baseLayout: LayoutResult = { positions: [], totalHeight: 0 };
+  private wallInlinePaint:
+    | ((
+        pocketHost: HTMLElement | null,
+        bodyHost: HTMLElement,
+        model: TileModel,
+        meta: WallInspectorPaintMeta
+      ) => void)
+    | null = null;
+  private wallInspector: WallInlineInspector | null = null;
+  private wallInspectorPlan: WallInspectorPlan | null = null;
+  private wallInspectorHeight: number | null = null;
+  private wallInspectorModelId = "";
+  private wallInspectorOpenedAt = 0;
+  private wallInspectorHidden: () => boolean = () => false;
+  private onWallInspectorRelease: (() => void) | null = null;
   private mounted = new Map<string, TileElement>();
   /** Fires as a drag off the wall begins, with what it carries. */
   onDragStarted: ((ids: string[]) => void) | null = null;
@@ -1332,6 +1353,8 @@ export class GridRenderer {
     for (const position of this.layout.positions) {
       this.positionById.set(position.id, position);
     }
+    this.baseLayout = this.layout;
+    this.applyWallInspectorLayout(false);
 
     if (!this.placed && this.tiles.length > 0) {
       this.placed = true;
@@ -2113,6 +2136,138 @@ export class GridRenderer {
     return current === null || current === kind ? this.selection : new Set<string>();
   }
 
+  setWallInlineInspector(
+    paint:
+      | ((
+          pocketHost: HTMLElement | null,
+          bodyHost: HTMLElement,
+          model: TileModel,
+          meta: WallInspectorPaintMeta
+        ) => void)
+      | null,
+    options?: { isHidden?: () => boolean; onRelease?: () => void }
+  ): void {
+    const changed = this.wallInlinePaint !== paint;
+    this.wallInlinePaint = paint;
+    this.wallInspectorHidden = options?.isHidden ?? (() => false);
+    this.onWallInspectorRelease = options?.onRelease ?? null;
+    if (!paint && this.wallInspector) {
+      this.wallInspector.close();
+      this.wallInspector = null;
+      this.wallInspectorPlan = null;
+      this.wallInspectorHeight = null;
+      this.wallInspectorModelId = "";
+      this.applyBaseLayout();
+      this.render();
+      this.applyCamera();
+      return;
+    }
+    if (changed && this.baseLayout.positions.length > 0) {
+      this.applyWallInspectorLayout(true);
+      this.render();
+      this.applyCamera();
+    }
+  }
+
+  refreshWallInspector(): void {
+    if (!this.wallInlinePaint || this.baseLayout.positions.length === 0) return;
+    this.applyWallInspectorLayout(true);
+    this.render();
+    this.applyCamera();
+  }
+
+  private applyBaseLayout(): void {
+    this.layout = this.baseLayout;
+    this.positionById.clear();
+    for (const p of this.layout.positions) this.positionById.set(p.id, p);
+  }
+
+  private applyWallInspectorLayout(forceRepaint: boolean): void {
+    if (this.baseLayout.positions.length === 0) return;
+    const singleId =
+      this.wallInlinePaint &&
+      !this.clickSelectionMode &&
+      !this.touchSelecting &&
+      !this.board &&
+      !this.islands &&
+      !this.wallInspectorHidden() &&
+      this.selection.size === 1
+        ? [...this.selection][0]
+        : null;
+    const model = singleId ? this.byId.get(singleId) : undefined;
+    if (!model || !this.wallInlinePaint) {
+      this.wallInspectorPlan = null;
+      this.wallInspectorHeight = null;
+      this.wallInspectorModelId = "";
+      this.wallInspector?.close();
+      this.applyBaseLayout();
+      return;
+    }
+
+    if (this.wallInspectorModelId !== model.id) {
+      this.wallInspectorModelId = model.id;
+      this.wallInspectorHeight = null;
+      this.wallInspectorOpenedAt = Date.now();
+    }
+
+    const plan = planWallInspector(
+      this.baseLayout.positions,
+      model.id,
+      this.columns,
+      this.columnWidth,
+      GAP,
+      this.wallInspectorHeight
+    );
+    if (!plan) {
+      this.wallInspectorPlan = null;
+      this.wallInspector?.close();
+      this.applyBaseLayout();
+      return;
+    }
+
+    this.wallInspectorPlan = plan;
+    this.layout = { positions: plan.positions, totalHeight: plan.totalHeight };
+    this.positionById.clear();
+    for (const p of this.layout.positions) this.positionById.set(p.id, p);
+
+    if (!this.wallInspector) {
+      this.wallInspector = new WallInlineInspector(this.canvas, {
+        paint: (pocket, body, m, meta) => this.wallInlinePaint?.(pocket, body, m, meta),
+        resize: (height) => {
+          if (Math.abs((this.wallInspectorHeight ?? 0) - height) < 2) return;
+          this.wallInspectorHeight = height;
+          this.applyWallInspectorLayout(false);
+          this.render();
+          this.applyCamera();
+        },
+        release: () => this.onWallInspectorRelease?.(),
+      });
+    }
+    this.wallInspector.show(model, plan, forceRepaint);
+    if (!forceRepaint) {
+      // Keep the SVG shell synced to the freshly measured body height on first paint.
+      const h = this.wallInspector.measureBody();
+      if (h > 0 && Math.abs((this.wallInspectorHeight ?? 0) - h) >= 2) {
+        this.wallInspectorHeight = h;
+        const resized = planWallInspector(
+          this.baseLayout.positions,
+          model.id,
+          this.columns,
+          this.columnWidth,
+          GAP,
+          h
+        );
+        if (resized) {
+          this.wallInspectorPlan = resized;
+          this.layout = { positions: resized.positions, totalHeight: resized.totalHeight };
+          this.positionById.clear();
+          for (const p of this.layout.positions) this.positionById.set(p.id, p);
+          this.wallInspector.updateGeometry(resized);
+        }
+      }
+    }
+  }
+
   private applySelection(next: Set<string>): void {
     const changed =
       next.size !== this.selection.size || [...next].some((id) => !this.selection.has(id));
@@ -2120,13 +2275,21 @@ export class GridRenderer {
     // Nothing selected is the way out of touch selection mode, so a tap on
     // the last selected card leaves taps opening cards again.
     if (next.size === 0) this.touchSelecting = false;
-    this.paintSelection();
+    if (changed && this.wallInlinePaint && this.baseLayout.positions.length > 0) {
+      this.applyWallInspectorLayout(false);
+      this.render();
+      this.applyCamera();
+    } else {
+      this.paintSelection();
+    }
     if (changed) this.onSelectionChanged([...next]);
   }
 
   private paintSelection(): void {
+    const blobId = this.wallInspectorPlan?.tappedId ?? null;
     for (const [id, element] of this.mounted) {
       element.root.toggleClass("is-selected", this.selection.has(id));
+      element.root.toggleClass("has-wall-inspector", id === blobId);
     }
     // Folder cards are not pooled and so live in their own map, but they
     // wear the same ring. Painted on every render pass, which is what
@@ -2176,6 +2339,11 @@ export class GridRenderer {
     this.clickSelectionMode = enabled;
     this.viewport.toggleClass("is-select-mode", enabled);
     if (!enabled) this.clearSelection();
+    else if (this.wallInlinePaint) {
+      this.applyWallInspectorLayout(false);
+      this.render();
+      this.applyCamera();
+    }
     this.onSelectionModeChanged(enabled);
   }
 
@@ -3654,6 +3822,17 @@ export class GridRenderer {
         this.openDetail(model, { x: 0.5, y: 0.5 });
         return;
       }
+      if (
+        retapClosesRow({
+          rowOpen: this.wallInspectorPlan !== null,
+          tappedOpenRow: this.wallInspectorPlan?.tappedId === model.id,
+          modified: false,
+          sinceOpened: Date.now() - this.wallInspectorOpenedAt,
+        })
+      ) {
+        this.clearSelection();
+        return;
+      }
       this.selectOnly(model.id, new Set([model.id]));
     };
   }
@@ -4026,6 +4205,9 @@ export class GridRenderer {
     if (this.frame) window.cancelAnimationFrame(this.frame);
     if (this.relayoutFrame) window.cancelAnimationFrame(this.relayoutFrame);
     window.clearTimeout(this.spotlightTimer);
+    this.wallInspector?.destroy();
+    this.wallInspector = null;
+    this.wallInspectorPlan = null;
     this.mounted.clear();
     this.mountedFolders.clear();
     this.measured.clear();

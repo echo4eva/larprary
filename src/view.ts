@@ -45,6 +45,7 @@ import {
 import { CategoryModal } from "./category-modal";
 import { DetailView } from "./detail";
 import { Inspector } from "./inspector";
+import type { WallInspectorPaintMeta } from "./wall-inline-inspector";
 import { archiveNoteLinkKeys, unarchiveNoteLinkKeys } from "./core/note-links";
 import type { NoteLinkEntry } from "./core/note-links";
 import { HubTableView } from "./table-view";
@@ -2979,6 +2980,7 @@ export class GokoView extends ItemView {
     } else {
       this.tableView?.showWallHeader(heading, combined);
       this.inspector?.show(this.grid?.isSelectionMode ? [] : (this.grid?.selectedTiles() ?? []));
+      this.grid?.refreshWallInspector();
     }
     // The same list, so a filter narrows both and neither can drift.
   }
@@ -4173,28 +4175,42 @@ export class GokoView extends ItemView {
   }
 
   /**
-   * Who draws the inspector on this pane: the table's own block under the row,
-   * or the column beside the wall.
-   *
-   * D1 "Picture left, controls right": on a tablet the 320pt column costs the
-   * table a third of its width to describe a row that is on screen anyway, so
-   * in table mode the block is the inspector and the column stands aside. The
-   * wall on a tablet still has no rows to open, so it keeps the column; a
-   * desktop and a phone never take this road at all.
+   * Who draws the inspector on this pane: the table's row block, the wall's
+   * joined-blob inline inspector (on a tablet), or the side column.
    */
   private syncInlineInspector(paneWidth?: number): void {
     const width = paneWidth ?? this.contentEl.getBoundingClientRect().width;
+    const isTablet = paneTier(width) === "tablet";
     const inTable =
       !this.showingFromNotes &&
       this.plugin.settings.viewMode === "table" &&
-      paneTier(width) === "tablet";
-    this.inspector?.setInline(inTable);
+      isTablet;
+    const inWall =
+      !this.showingFromNotes &&
+      this.plugin.settings.viewMode === "wall" &&
+      isTablet &&
+      !this.sheetMode();
+    this.inspector?.setInline(inTable || inWall);
     this.tableView?.setInlineInspector(inTable ? this.paintInlineInspector : null);
+    this.grid?.setWallInlineInspector(inWall ? this.paintInlineWallInspector : null, {
+      isHidden: () => this.inspector?.isHidden ?? false,
+      onRelease: () => this.inspector?.releaseInline(),
+    });
   }
 
   /** The table's block, drawn by the panel the column is drawn by. */
   private paintInlineInspector = (host: HTMLElement, model: TileModel): void => {
     this.inspector?.paintInline(host, model);
+  };
+
+  /** The tablet wall's joined-blob block, drawn by the same Inspector. */
+  private paintInlineWallInspector = (
+    pocketHost: HTMLElement | null,
+    bodyHost: HTMLElement,
+    model: TileModel,
+    meta: WallInspectorPaintMeta
+  ): void => {
+    this.inspector?.paintInlineWall(pocketHost, bodyHost, model, meta);
   };
 
   /**
@@ -5968,6 +5984,7 @@ export class GokoView extends ItemView {
     const hidden = !this.inspector.isHidden;
     this.inspector.setHidden(hidden);
     this.plugin.settings.inspectorHidden = hidden;
+    this.grid?.refreshWallInspector();
     void this.plugin.saveSettings();
     // Hidden is hidden in the table as well: the block is the same panel.
     this.syncInlineInspector();

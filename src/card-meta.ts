@@ -77,6 +77,10 @@ export interface MetaSource {
 export interface CardMetaOptions {
   /** Leave Notes and Quotes out of the metadata column when placed under the thumbnail. */
   omitNotesAndQuotes?: boolean;
+  /** Leave Title out when the host renders it elsewhere (e.g. uneven wall pocket). */
+  omitTitle?: boolean;
+  /** Omit specific frontmatter keys when the host renders them in a custom row. */
+  omitKeys?: readonly string[];
   /** Class name for each quote card (defaults to "hub-quote-card"). */
   quoteCardClass?: string;
   /** Collapse quotes past the first card behind a "Show all N" button. */
@@ -361,6 +365,14 @@ function titleField(host: HTMLElement, model: TileModel, writes: MetaWrites): vo
   };
 }
 
+export function paintTitleField(
+  host: HTMLElement,
+  model: TileModel,
+  writes: MetaWrites
+): void {
+  titleField(host, model, writes);
+}
+
 export function paintCardMeta(
   host: HTMLElement,
   model: TileModel,
@@ -368,10 +380,10 @@ export function paintCardMeta(
   writes: MetaWrites,
   options?: CardMetaOptions
 ): void {
-  titleField(host, model, writes);
+  if (!options?.omitTitle) titleField(host, model, writes);
   sourceField(host, model.record.source);
 
-  const shownKeys = new Set<string>();
+  const shownKeys = new Set<string>(options?.omitKeys ?? []);
   const propKeys = ["tags", ...source.properties()];
   for (const rawKey of propKeys) {
     const key = rawKey === "categories" ? "tags" : rawKey;

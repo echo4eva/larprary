@@ -11437,3 +11437,149 @@ body.is-tablet .hub-col-resizer.is-resizing::after {
   bottom: 0;
   background: var(--interactive-accent);
 }
+
+/* ── Tablet wall inline joined-blob inspector (D4b) ───────────────────────── */
+.goko-tile.has-wall-inspector {
+  z-index: 2;
+}
+
+.goko-tile.has-wall-inspector .goko-frame {
+  border-bottom-left-radius: 0;
+  border-bottom-right-radius: 0;
+}
+
+/* The joined blob SVG stroke replaces the card's own 3px selection ring. */
+.goko-tile.has-wall-inspector .goko-frame::after {
+  display: none;
+}
+
+.goko-wall-blob-fill {
+  position: absolute;
+  z-index: 0;
+  pointer-events: none;
+  overflow: visible;
+}
+
+.goko-wall-blob-fill-path {
+  fill: color-mix(in srgb, var(--goko-accent, var(--interactive-accent)) 12%, var(--background-primary));
+}
+
+.goko-wall-blob-stroke {
+  position: absolute;
+  z-index: 4;
+  pointer-events: none;
+  overflow: visible;
+}
+
+.goko-wall-blob-stroke-path {
+  fill: none;
+  stroke: var(--goko-accent, var(--interactive-accent));
+  stroke-width: 6;
+  stroke-linejoin: round;
+}
+
+.goko-wall-pocket {
+  position: absolute;
+  z-index: 3;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-start;
+  overflow: hidden;
+  touch-action: pan-y;
+}
+
+.goko-wall-pocket.is-hidden {
+  display: none;
+}
+
+.goko-wall-pocket-inner {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 14px 8px;
+}
+
+.goko-wall-inspector {
+  position: absolute;
+  z-index: 3;
+  box-sizing: border-box;
+  color: var(--text-normal);
+  touch-action: pan-y;
+}
+
+.goko-wall-grid {
+  display: grid;
+  grid-template-columns: 226px minmax(0, 1fr);
+  column-gap: 12px;
+  align-items: start;
+  padding: 12px 14px 14px;
+}
+
+.goko-wall-grid[data-side="right"] {
+  grid-template-columns: minmax(0, 1fr) 226px;
+}
+
+.goko-wall-grid[data-side="right"] .goko-wall-col-status {
+  order: 1;
+}
+
+.goko-wall-grid[data-side="right"] .goko-wall-col-notes {
+  order: 2;
+}
+
+.goko-wall-inspector[data-narrow="true"] .goko-wall-grid {
+  grid-template-columns: minmax(190px, 1fr) minmax(0, 1.3fr);
+}
+
+.goko-wall-inspector[data-side="full"] .goko-wall-grid {
+  grid-template-columns: minmax(0, 1fr);
+  row-gap: 12px;
+}
+
+.goko-wall-col-notes,
+.goko-wall-col-status {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+
+.goko-wall-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+}
+
+.goko-view button.goko-wall-open-button {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 0 12px;
+}
+
+.goko-view button.goko-wall-more-button {
+  flex: 0 0 var(--touch-size-m, 44px);
+}
+
+.goko-wall-col-status .goko-row-reading {
+  margin: 0;
+}
+
+.goko-wall-col-notes .goko-detail-field,
+.goko-wall-col-status .goko-detail-field {
+  margin: 0;
+}
+
+.goko-wall-meta-pair {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  column-gap: 12px;
+  align-items: start;
+}
+
+.goko-wall-col-status .goko-inspector-fold {
+  margin: 0;
+  border-top: 0;
+  padding-top: 0;
+}
