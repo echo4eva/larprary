@@ -241,7 +241,7 @@ export class HubTableView {
   private inlineBlock: VirtualBlock | null = null;
   /** The sticky header's height, which every scroll-box top is measured under. */
   private inlineHead = 0;
-  /** The Open pill and More button pinned to the right edge of the selected tablet row. */
+  /** The Open button and More button pinned to the right edge of the selected tablet row. */
   private rowBar: HTMLElement | null = null;
   private rowBarModelId = "";
   private rowBarPrimaryLabel = "";
@@ -591,7 +591,7 @@ export class HubTableView {
     this.syncInline();
   }
 
-  /** Whether the selected row carries the tablet Open pill and More button. */
+  /** Whether the selected row carries the tablet Open button and More button. */
   private tabletRowBarActive(): boolean {
     return (
       this.inlinePaint !== null &&
@@ -681,7 +681,7 @@ export class HubTableView {
   }
 
   /**
-   * Keeps the Open pill and More button mounted at the right edge of the
+   * Keeps the Open button and More button mounted at the right edge of the
    * selected tablet row, outside the virtual tbody so horizontal scroll keeps
    * More flush with the pane's right edge.
    */
@@ -711,7 +711,7 @@ export class HubTableView {
     const actions = bar.createDiv({ cls: "goko-row-bar-actions" });
 
     const openBtn = actions.createEl("button", {
-      cls: "goko-row-open-pill",
+      cls: "goko-row-open-button",
       attr: { type: "button", title: label, "aria-label": label },
     });
     setIcon(openBtn.createSpan({ cls: "goko-row-open-glyph" }), "globe");
@@ -722,7 +722,7 @@ export class HubTableView {
     };
 
     const moreBtn = actions.createEl("button", {
-      cls: "goko-row-more-pill",
+      cls: "goko-row-more-button",
       attr: { type: "button", title: "More", "aria-label": "More actions" },
     });
     setIcon(moreBtn, "more-horizontal");

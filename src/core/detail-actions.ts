@@ -153,7 +153,7 @@ export function planDetailActions(facts: ActionFacts): ActionPlan {
 }
 
 /**
- * The label on the selected tablet row's Open pill.
+ * The label on the selected tablet row's Open button.
  *
  * The row names the destination the same way the panel's big button does
  * ("Open in browser", "Open in X", "Open in Substack"), and the globe icon is

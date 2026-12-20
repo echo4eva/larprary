@@ -83,6 +83,12 @@ export interface CardMetaOptions {
   truncateQuotes?: boolean;
   quotesExpanded?: boolean;
   onToggleQuotesExpanded?: (expanded: boolean) => void;
+  /**
+   * Whether a quote card offers its edit-note and highlight-colour buttons
+   * (default true). The tablet's expanded row is for reading, so it leaves
+   * them out and keeps copy and remove.
+   */
+  quoteEditControls?: boolean;
 }
 
 /** A label and a value, or nothing at all when there is no value. */
@@ -701,7 +707,14 @@ function quotesField(
         if (autoFocus) area.focus();
       };
 
-      if (entry.note) mountInlineNote(false);
+      if (entry.note) {
+        // Without the edit controls the note is read, not typed into.
+        if (options?.quoteEditControls === false) {
+          noteHost.createDiv({ cls: "goko-row-quote-note", text: entry.note });
+        } else {
+          mountInlineNote(false);
+        }
+      }
 
       const foot = card.createDiv({ cls: "hub-card-foot" });
       const ts = formatAnnotationTime(entry.createdAt);
@@ -710,7 +723,7 @@ function quotesField(
       }
       const actions = foot.createDiv({ cls: "hub-card-icon-actions" });
 
-      if (writes.onUpdateQuote) {
+      if (writes.onUpdateQuote && options?.quoteEditControls !== false) {
         const noteBtn = actions.createEl("button", {
           cls: "hub-card-icon-btn",
           attr: {

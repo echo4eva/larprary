@@ -57,7 +57,7 @@ export function pinsInlineBlock(tier: LayoutTier): boolean {
 }
 
 /**
- * Whether the selected row carries the tablet Open pill and More button.
+ * Whether the selected row carries the tablet Open button and More button.
  *
  * Moves Open and More onto the selected row in the tablet table so the
  * expanded block beneath it stays details-only.

@@ -9,12 +9,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- On a tablet, selecting a row in the table now places the labelled Open pill
-  and More button at the right edge of the selected row, moves Delete into
-  the More menu behind a rule, and makes the expanded block a two-column
-  details view with Notes and the first quote under the thumbnail (with
-  "Show all" when there are more), uniform 64×24 status pills with 44 pt tap
-  areas, and a Reading-only progress bar beneath them.
+- On a tablet, selecting a row in the table now places the labelled Open button
+  and More button, both rounded rectangles like the toolbar's Clip URL, at the
+  right edge of the selected row, moves Delete into the More menu behind a
+  rule, and makes the expanded block a two-column details view with Notes and
+  the first quote under the thumbnail (with "Show all" when there are more),
+  uniform 64×24 status pills with 44 pt tap areas, and a Reading-only progress
+  bar beneath them. Quotes in that block keep copy and remove; the edit-note
+  and highlight-colour buttons are gone, and a quote's note reads as text.
 
 
 ## [1.2.5] - 2026-12-15

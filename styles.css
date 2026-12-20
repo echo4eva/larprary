@@ -6743,7 +6743,7 @@ tr.hub-inline-slot td {
   pointer-events: none;
 }
 
-.goko-view button.goko-row-open-pill {
+.goko-view button.goko-row-open-button {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -6753,7 +6753,9 @@ tr.hub-inline-slot td {
   margin: 0;
   padding: 0 16px;
   border: none;
-  border-radius: 22px;
+  /* A rounded rectangle like the toolbar's Clip URL: that shape means "press
+     this", so the row's Open and More share it and the status pills do not. */
+  border-radius: 6px;
   background: var(--interactive-accent);
   background-image: none;
   box-shadow: none;
@@ -6767,7 +6769,7 @@ tr.hub-inline-slot td {
   pointer-events: auto;
 }
 
-.goko-view button.goko-row-open-pill:hover {
+.goko-view button.goko-row-open-button:hover {
   background: color-mix(in srgb, var(--interactive-accent) 88%, var(--background-primary));
 }
 
@@ -6781,7 +6783,7 @@ tr.hub-inline-slot td {
   height: 16px;
 }
 
-.goko-view button.goko-row-more-pill {
+.goko-view button.goko-row-more-button {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -6792,7 +6794,7 @@ tr.hub-inline-slot td {
   margin: 0;
   padding: 0;
   border: 1px solid var(--background-modifier-border);
-  border-radius: 999px;
+  border-radius: 6px;
   background: var(--background-primary);
   background-image: none;
   box-shadow: none;
@@ -6801,11 +6803,11 @@ tr.hub-inline-slot td {
   pointer-events: auto;
 }
 
-.goko-view button.goko-row-more-pill:hover {
+.goko-view button.goko-row-more-button:hover {
   background: var(--background-modifier-hover);
 }
 
-.goko-view button.goko-row-more-pill .svg-icon {
+.goko-view button.goko-row-more-button .svg-icon {
   width: 18px;
   height: 18px;
 }
@@ -8973,6 +8975,17 @@ textarea.hub-quote-note-input {
   resize: none;
   overflow: hidden;
   outline: none;
+}
+
+/* A quote's note in the tablet's expanded row: the same look as the text box
+   it replaces, but plain text. */
+.goko-row-quote-note {
+  color: var(--text-muted);
+  font-family: var(--font-interface);
+  font-size: 12px;
+  line-height: 1.4;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 
 textarea.hub-quote-note-input::placeholder {

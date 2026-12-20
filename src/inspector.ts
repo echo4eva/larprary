@@ -479,6 +479,7 @@ export class Inspector {
     paintCardAnnotations(host, model, this.metaWrites(), {
       quoteCardClass: "goko-row-quote",
       truncateQuotes: true,
+      quoteEditControls: false,
       quotesExpanded: this.unfolded.has("quotes"),
       onToggleQuotesExpanded: (expanded) => {
         if (expanded) this.unfolded.add("quotes");
