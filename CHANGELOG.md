@@ -20,6 +20,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   highlight-colour buttons are gone, and a quote's note reads as text.
   Whatever columns the Open and More buttons sit on show nothing, so the
   selected row reads clean.
+- On a tablet, only the selected row in the table carries a three-dot button,
+  and tapping the open row again closes it. A quick second tap still opens the
+  item, as a double-tap does. The Library rail has its own button at the foot
+  to fold it to icons only and back, since a finger has no handle to
+  double-click.
 
 
 ## [1.2.5] - 2026-12-15

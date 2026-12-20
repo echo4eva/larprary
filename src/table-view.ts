@@ -41,6 +41,8 @@ import {
   coveredCells,
   pinsInlineBlock,
   showsInlineBlock,
+  retapClosesRow,
+  showsRowMore,
   showsTabletRowBar,
 } from "./core/inline-block";
 import { inlineBlockWidth } from "./core/inline-layout";
@@ -246,6 +248,8 @@ export class HubTableView {
   private rowBar: HTMLElement | null = null;
   /** What the hidden-cell pass last measured, so a vertical scroll step skips it. */
   private coveredKey = "";
+  /** The row a tap opened on the tablet, and when: see retapClosesRow. */
+  private tabletOpenedRow: { id: string; at: number } | null = null;
   private rowBarModelId = "";
   private rowBarPrimaryLabel = "";
 
@@ -2544,6 +2548,24 @@ export class HubTableView {
     };
 
     tr.onclick = (e) => {
+      if (
+        !this.selectionMode &&
+        retapClosesRow({
+          rowOpen: tabletOpen,
+          tappedOpenRow: isSelected,
+          modified: e.shiftKey || e.metaKey || e.ctrlKey || e.altKey,
+          sinceOpened:
+            this.tabletOpenedRow?.id === row.id ? Date.now() - this.tabletOpenedRow.at : Infinity,
+        })
+      ) {
+        // Tapping the open row again shuts it: nothing is picked afterwards.
+        this.tabletOpenedRow = null;
+        this.selectedIds.clear();
+        this.handlers.onSelect([]);
+        this.renderStatusBar();
+        this.renderBody();
+        return;
+      }
       if (!this.selectionMode && (e.metaKey || e.ctrlKey || e.altKey)) {
         e.preventDefault();
         this.handlers.onOpen(row.model, {
@@ -2553,6 +2575,7 @@ export class HubTableView {
         return;
       }
       toggleRow(e.shiftKey, false);
+      this.tabletOpenedRow = this.tabletRowBarActive() ? { id: row.id, at: Date.now() } : null;
     };
 
     tr.ondblclick = (e) => {
@@ -2676,7 +2699,7 @@ export class HubTableView {
             this.handlers.onOpen(row.model, this.openChoiceFor(e, row.model));
           };
 
-          if (!tabletOpen) {
+          if (!tabletOpen && showsRowMore(this.handlers.getLayoutTier(), isSelected)) {
             const rowMoreBtn = titleWrap.createEl("button", {
               cls: "hub-row-more-btn",
               attr: { type: "button", title: "Item actions" },

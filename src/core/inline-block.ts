@@ -67,6 +67,47 @@ export function showsTabletRowBar(facts: InlineBlockFacts): boolean {
 }
 
 /**
+ * Whether a row carries its own More button.
+ *
+ * On a tablet only the picked row does: a three-dot button on every row was
+ * noise the finger had to read past, and the picked row is the one the menu
+ * is about. Elsewhere every row keeps it.
+ */
+export function showsRowMore(tier: LayoutTier, selected: boolean): boolean {
+  return tier !== "tablet" || selected;
+}
+
+/** A second tap this soon after the one that opened a row is half of a double-tap. */
+export const RETAP_GUARD_MS = 450;
+
+export interface RetapFacts {
+  /** The row's block and bar are open: the tablet's picked row. */
+  rowOpen: boolean;
+  /** The tapped row is the open one. */
+  tappedOpenRow: boolean;
+  /** A shift, command, control or alt key rode the tap. */
+  modified: boolean;
+  /** Milliseconds since this row was opened by a tap. */
+  sinceOpened: number;
+}
+
+/**
+ * Whether tapping the open row shuts it again.
+ *
+ * Not within a double-tap's reach of the tap that opened it: a double-tap
+ * opens the item, and its first half must not close what its second half
+ * is about to use.
+ */
+export function retapClosesRow(facts: RetapFacts): boolean {
+  return (
+    facts.rowOpen &&
+    facts.tappedOpenRow &&
+    !facts.modified &&
+    facts.sinceOpened >= RETAP_GUARD_MS
+  );
+}
+
+/**
  * Whether the inline Status section displays the progress bar under the pills.
  *
  * Only shown while status is Reading; hidden for Unread, Seen, Done, Reference,

@@ -11356,3 +11356,47 @@ body.is-mobile .hub-status-pill {
     -webkit-overflow-scrolling: touch;
   }
 }
+
+/* The tablet's fold button: the rail's own way to icons only, since a finger
+   has no edge to double-click. Tablet tier only; see Sidebar.apply. */
+.goko-sidebar-foot {
+  display: none;
+  flex: 0 0 auto;
+  padding: 6px;
+  border-top: 1px solid var(--background-modifier-border);
+}
+
+.goko-sidebar.is-tablet .goko-sidebar-foot {
+  display: flex;
+}
+
+.goko-sidebar button.goko-sidebar-fold {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 44px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  box-shadow: none;
+  color: var(--text-muted);
+  font-size: var(--font-ui-small);
+}
+
+.goko-sidebar button.goko-sidebar-fold:hover {
+  background: var(--background-modifier-hover);
+  color: var(--text-normal);
+}
+
+.goko-sidebar button.goko-sidebar-fold svg {
+  width: 16px;
+  height: 16px;
+  flex: 0 0 auto;
+}
+
+.goko-sidebar.is-compact button.goko-sidebar-fold {
+  justify-content: center;
+  padding: 0;
+}

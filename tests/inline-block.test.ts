@@ -2,10 +2,13 @@ import { describe, expect, it } from "vitest";
 import {
   TABLET_OPEN_ROW_HEIGHT,
   coveredCells,
+  RETAP_GUARD_MS,
   pinsInlineBlock,
   progressFromPointer,
   showsInlineBlock,
+  retapClosesRow,
   showsInlineReadingBar,
+  showsRowMore,
   showsTabletRowBar,
   sliceInlineQuotes,
   statusForProgress,
@@ -179,5 +182,38 @@ describe("statusForProgress", () => {
     expect(statusForProgress(5)).toBe("reading");
     expect(statusForProgress(95)).toBe("reading");
     expect(statusForProgress(100)).toBe("done");
+  });
+});
+
+describe("showsRowMore", () => {
+  it("gives a tablet's picked row the button and no other row", () => {
+    expect(showsRowMore("tablet", true)).toBe(true);
+    expect(showsRowMore("tablet", false)).toBe(false);
+  });
+
+  it("leaves a phone's and a desktop's rows as they were", () => {
+    expect(showsRowMore("phone", false)).toBe(true);
+    expect(showsRowMore("desktop", false)).toBe(true);
+  });
+});
+
+describe("retapClosesRow", () => {
+  const TAP = { rowOpen: true, tappedOpenRow: true, modified: false, sinceOpened: RETAP_GUARD_MS };
+
+  it("closes the open row when it is tapped again", () => {
+    expect(retapClosesRow(TAP)).toBe(true);
+  });
+
+  it("waits out a double-tap, which opens the item instead", () => {
+    expect(retapClosesRow({ ...TAP, sinceOpened: RETAP_GUARD_MS - 1 })).toBe(false);
+  });
+
+  it("does nothing when no row is open or another row is tapped", () => {
+    expect(retapClosesRow({ ...TAP, rowOpen: false })).toBe(false);
+    expect(retapClosesRow({ ...TAP, tappedOpenRow: false })).toBe(false);
+  });
+
+  it("leaves a modified tap to range and open handling", () => {
+    expect(retapClosesRow({ ...TAP, modified: true })).toBe(false);
   });
 });

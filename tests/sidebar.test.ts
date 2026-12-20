@@ -4,6 +4,7 @@ import {
   SIDEBAR_MAX,
   SIDEBAR_MIN,
   clampSidebarWidth,
+  foldedRailMode,
   nextSidebarMode,
   resolveSidebarMode,
   sidebarModeVisible,
@@ -200,5 +201,13 @@ describe("3-state sidebar mode", () => {
     expect(sidebarModeVisible(560, "icons")).toBe(true);
     expect(sidebarModeVisible(560, "collapsed")).toBe(false);
     expect(sidebarModeVisible(320, "icons")).toBe(false);
+  });
+});
+
+describe("foldedRailMode", () => {
+  it("folds the full rail to icons and opens anything else back to the full rail", () => {
+    expect(foldedRailMode("expanded")).toBe("icons");
+    expect(foldedRailMode("icons")).toBe("expanded");
+    expect(foldedRailMode("collapsed")).toBe("expanded");
   });
 });
