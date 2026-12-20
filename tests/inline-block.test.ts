@@ -3,10 +3,12 @@ import {
   TABLET_OPEN_ROW_HEIGHT,
   coveredCells,
   pinsInlineBlock,
+  progressFromPointer,
   showsInlineBlock,
   showsInlineReadingBar,
   showsTabletRowBar,
   sliceInlineQuotes,
+  statusForProgress,
 } from "../src/core/inline-block";
 
 const ONE_ROW = {
@@ -145,5 +147,37 @@ describe("coveredCells", () => {
       "hub-col-progress",
       "hub-col-added",
     ]);
+  });
+});
+
+describe("progressFromPointer", () => {
+  // A 300 px bar whose handle is 20 px wide runs 280 px, starting 10 px in.
+  it("maps the ends of the bar to 0 and 100", () => {
+    expect(progressFromPointer(100 + 10, 100, 300, 20)).toBe(0);
+    expect(progressFromPointer(100 + 290, 100, 300, 20)).toBe(100);
+  });
+
+  it("clamps a finger that slides past either end", () => {
+    expect(progressFromPointer(0, 100, 300, 20)).toBe(0);
+    expect(progressFromPointer(900, 100, 300, 20)).toBe(100);
+  });
+
+  it("snaps to steps of five", () => {
+    expect(progressFromPointer(100 + 10 + 140, 100, 300, 20)).toBe(50);
+    expect(progressFromPointer(100 + 10 + 143, 100, 300, 20)).toBe(50);
+    expect(progressFromPointer(100 + 10 + 150, 100, 300, 20)).toBe(55);
+  });
+
+  it("reads 0 when the bar is no wider than its handle", () => {
+    expect(progressFromPointer(50, 0, 20, 20)).toBe(0);
+  });
+});
+
+describe("statusForProgress", () => {
+  it("settles 0 as unread, 100 as done and anything between as reading", () => {
+    expect(statusForProgress(0)).toBe("unread");
+    expect(statusForProgress(5)).toBe("reading");
+    expect(statusForProgress(95)).toBe("reading");
+    expect(statusForProgress(100)).toBe("done");
   });
 });

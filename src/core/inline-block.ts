@@ -123,3 +123,32 @@ export function coveredCells(cells: readonly RowCell[], buttonsLeft: number): st
     .filter((cell) => !NEVER_COVERED.has(cell.key) && cell.right > buttonsLeft)
     .map((cell) => cell.key);
 }
+
+/** Width of the handle on the Reading bar, in pixels. */
+export const READING_HANDLE = 20;
+
+/** Progress moves in steps of five, as the panel's slider does. */
+const PROGRESS_STEP = 5;
+
+/**
+ * The percentage a finger at `clientX` means on the Reading bar.
+ *
+ * The handle's centre follows the finger, so the bar's usable run is its
+ * width less one handle: its left edge is 0% and its right edge is 100%.
+ */
+export function progressFromPointer(
+  clientX: number,
+  left: number,
+  width: number,
+  handle: number = READING_HANDLE
+): number {
+  if (width <= handle) return 0;
+  const raw = ((clientX - left - handle / 2) / (width - handle)) * 100;
+  return Math.max(0, Math.min(100, Math.round(raw / PROGRESS_STEP) * PROGRESS_STEP));
+}
+
+/** The status a dragged-to percentage settles on: 0 is unread, 100 is done. */
+export function statusForProgress(pct: number): ReadingStatus {
+  if (pct >= 100) return "done";
+  return pct > 0 ? "reading" : "unread";
+}

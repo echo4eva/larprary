@@ -6746,11 +6746,14 @@ tr.hub-inline-slot td {
   align-items: center;
   justify-content: center;
   gap: 8px;
+  /* Border box and a border of its own colour: Open and More sit side by side
+     and must be exactly as tall, with or without a visible border. */
+  box-sizing: border-box;
   height: var(--touch-size-m, 44px);
   min-height: var(--touch-size-m, 44px);
   margin: 0;
   padding: 0 16px;
-  border: none;
+  border: 1px solid var(--interactive-accent);
   /* A rounded rectangle like the toolbar's Clip URL: that shape means "press
      this", so the row's Open and More share it and the status pills do not. */
   border-radius: 6px;
@@ -6785,6 +6788,7 @@ tr.hub-inline-slot td {
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  box-sizing: border-box;
   width: var(--touch-size-m, 44px);
   min-width: var(--touch-size-m, 44px);
   height: var(--touch-size-m, 44px);
@@ -6884,14 +6888,57 @@ tr.hub-inline-slot td {
   font-weight: 600;
 }
 
-.goko-row-progress {
+/* The Reading bar's touch strip: 32 pt tall, with 6 pt more above and below
+   from ::after, so a finger has 44 pt to land on while the bar stays 4 pt. The
+   strip starts 16 pt under the pills so its reach stops where theirs ends. */
+.goko-row-slider {
+  position: relative;
   width: 100%;
+  height: 32px;
+  margin-top: 16px;
+  cursor: pointer;
+  user-select: none;
+  touch-action: none;
+  box-sizing: border-box;
+}
+
+.goko-row-slider::after {
+  content: "";
+  position: absolute;
+  inset: -6px 0;
+}
+
+.goko-row-slider:focus-visible {
+  outline: 2px solid var(--hub-st-reading-fill, var(--color-orange));
+  outline-offset: 2px;
+}
+
+.goko-row-progress {
+  position: absolute;
+  top: 14px;
+  left: 0;
+  right: 0;
   height: 4px;
-  margin-top: 8px;
   border-radius: 2px;
   background: var(--background-modifier-border);
   overflow: hidden;
   pointer-events: none;
+}
+
+.goko-row-slider-handle {
+  position: absolute;
+  top: 6px;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  border: 2px solid var(--hub-st-reading-fill, var(--color-orange));
+  background: var(--background-primary);
+  box-sizing: border-box;
+  pointer-events: none;
+}
+
+.goko-row-slider.is-dragging .goko-row-slider-handle {
+  background: var(--hub-st-reading-fill, var(--color-orange));
 }
 
 .goko-row-progress-fill {

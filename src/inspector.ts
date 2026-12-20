@@ -16,7 +16,12 @@ import { segmentIndex, stepIndex } from "./core/carousel";
 import { setGlyph } from "./glyph";
 import { planDetailActions, planInlineRowMore } from "./core/detail-actions";
 import type { ActionFacts, ActionPlan, MoreRow } from "./core/detail-actions";
-import { showsInlineReadingBar } from "./core/inline-block";
+import {
+  READING_HANDLE,
+  progressFromPointer,
+  showsInlineReadingBar,
+  statusForProgress,
+} from "./core/inline-block";
 import { systemAvailable } from "./core/system";
 import { domainOf } from "./core/scan";
 import { pictureOf } from "./core/tile";
@@ -864,21 +869,79 @@ export class Inspector {
     }
 
     if (showsInlineReadingBar(status)) {
-      const pct = formatProgressBadge(status, progress).pct ?? 0;
-      const bar = trackWrap.createDiv({
-        cls: "goko-row-progress",
-        attr: {
-          role: "progressbar",
-          "aria-label": "Reading progress",
-          "aria-valuemin": "0",
-          "aria-valuemax": "100",
-          "aria-valuenow": String(pct),
-          title: `${pct}%`,
-        },
-      });
-      const fill = bar.createDiv({ cls: "goko-row-progress-fill" });
-      fill.style.width = `${pct}%`;
+      this.paintInlineSlider(trackWrap, model, formatProgressBadge(status, progress).pct ?? 0);
     }
+  }
+
+  /**
+   * The Reading bar with a handle to drag, for a tablet that has no side panel.
+   *
+   * Dragging sets how far through the item the person is; letting go saves it.
+   * The same rules as the panel's slider: steps of five, 0 is unread and 100
+   * is done. The bar stays 4 pt; the handle and a 44 pt tap area are what a
+   * finger grabs.
+   */
+  private paintInlineSlider(host: HTMLElement, model: TileModel, progress: number): void {
+    const slider = host.createDiv({
+      cls: "goko-row-slider",
+      attr: {
+        role: "slider",
+        tabindex: "0",
+        "aria-label": "Reading progress",
+        "aria-valuemin": "0",
+        "aria-valuemax": "100",
+      },
+    });
+    const bar = slider.createDiv({ cls: "goko-row-progress" });
+    const fill = bar.createDiv({ cls: "goko-row-progress-fill" });
+    const handle = slider.createDiv({ cls: "goko-row-slider-handle" });
+
+    let current = progress;
+    const paint = (value: number): void => {
+      current = value;
+      const run = `(100% - ${READING_HANDLE}px)`;
+      slider.setAttribute("aria-valuenow", String(value));
+      slider.setAttribute("title", `${value}%`);
+      handle.style.left = `calc(${value / 100} * ${run})`;
+      fill.style.width = value === 0 ? "0px" : `calc(${value / 100} * ${run} + ${READING_HANDLE / 2}px)`;
+    };
+    paint(progress);
+
+    const commit = (value: number): void => {
+      this.handlers.onSetReading?.(model.id, statusForProgress(value), value);
+    };
+
+    slider.onpointerdown = (e: PointerEvent) => {
+      if (e.button !== 0) return;
+      e.preventDefault();
+      e.stopPropagation();
+      const doc = slider.doc;
+      const at = (clientX: number): number => {
+        const rect = slider.getBoundingClientRect();
+        return progressFromPointer(clientX, rect.left, rect.width);
+      };
+      slider.addClass("is-dragging");
+      paint(at(e.clientX));
+      const onMove = (ev: PointerEvent): void => paint(at(ev.clientX));
+      const onUp = (): void => {
+        doc.removeEventListener("pointermove", onMove, true);
+        doc.removeEventListener("pointerup", onUp, true);
+        doc.removeEventListener("pointercancel", onUp, true);
+        slider.removeClass("is-dragging");
+        commit(current);
+      };
+      doc.addEventListener("pointermove", onMove, true);
+      doc.addEventListener("pointerup", onUp, true);
+      doc.addEventListener("pointercancel", onUp, true);
+    };
+
+    slider.onkeydown = (e: KeyboardEvent) => {
+      const step = e.key === "ArrowRight" || e.key === "ArrowUp" ? 5 : e.key === "ArrowLeft" || e.key === "ArrowDown" ? -5 : 0;
+      if (step === 0) return;
+      e.preventDefault();
+      paint(Math.max(0, Math.min(100, current + step)));
+      commit(current);
+    };
   }
 
   /** Optional Status pills (Unread / Reading / Seen / Done / Reference) + conditional progress slider. */
