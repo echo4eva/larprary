@@ -244,6 +244,8 @@ export class HubTableView {
   private inlineHead = 0;
   /** The Open button and More button pinned to the right edge of the selected tablet row. */
   private rowBar: HTMLElement | null = null;
+  /** What the hidden-cell pass last measured, so a vertical scroll step skips it. */
+  private coveredKey = "";
   private rowBarModelId = "";
   private rowBarPrimaryLabel = "";
 
@@ -782,9 +784,13 @@ export class HubTableView {
     if (this.rowBar?.isConnected) {
       const rowTop =
         rowOffsetOf(this.inlineBlock.index, rowHeight, this.inlineBlock) + this.inlineHead;
-      this.rowBar.style.width = `${Math.max(0, Math.round(this.paneWidth()))}px`;
-      this.rowBar.style.transform = `translate(${Math.round(this.scroller.scrollLeft)}px, ${Math.round(rowTop)}px)`;
-      this.hideCoveredCells();
+      const pane = Math.max(0, Math.round(this.paneWidth()));
+      const left = Math.round(this.scroller.scrollLeft);
+      this.rowBar.style.width = `${pane}px`;
+      this.rowBar.style.transform = `translate(${left}px, ${Math.round(rowTop)}px)`;
+      // Only a sideways scroll, a pane resize or another row or label moves the
+      // buttons relative to the cells; a vertical step leaves the answer as it was.
+      this.hideCoveredCells(`${this.rowBarModelId}|${this.rowBarPrimaryLabel}|${left}|${pane}`);
     }
   }
 
@@ -794,7 +800,9 @@ export class HubTableView {
    * button. Measured rather than assumed: which columns are under the buttons
    * depends on the pane, the column widths and the horizontal scroll.
    */
-  private hideCoveredCells(): void {
+  private hideCoveredCells(key = ""): void {
+    if (key !== "" && key === this.coveredKey) return;
+    this.coveredKey = key;
     const row = this.scroller.querySelector<HTMLElement>("tr.goko-tablet-open-row");
     const openBtn = this.rowBar?.querySelector<HTMLElement>(".goko-row-open-button");
     if (!row || !openBtn) return;
@@ -2085,6 +2093,8 @@ export class HubTableView {
 
     state.tbody.replaceWith(nextBody);
     state.tbody = nextBody;
+    // The rows are new, so the open one has lost its hidden cells.
+    if (this.rowBar?.isConnected) this.hideCoveredCells();
   }
 
   private renderBody(): void {
@@ -2413,6 +2423,7 @@ export class HubTableView {
           latestW = Math.max(minW, Math.min(maxW, Math.round(startW + (ev.clientX - startX))));
           working[col.id] = latestW;
           applyTableWidth(working, false, col.id);
+          if (this.rowBar?.isConnected) this.hideCoveredCells();
         };
         const onUp = (): void => {
           doc.removeEventListener("pointermove", onMove, true);
@@ -2431,6 +2442,7 @@ export class HubTableView {
           }
           this.handlers.onSetTableColumnWidths(working);
           applyTableWidth(working, true);
+          if (this.rowBar?.isConnected) this.hideCoveredCells();
           this.refitTableWidth = () => applyTableWidth(this.handlers.getTableColumnWidths(), true);
         };
         doc.addEventListener("pointermove", onMove, true);

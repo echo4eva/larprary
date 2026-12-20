@@ -920,19 +920,32 @@ export class Inspector {
         const rect = slider.getBoundingClientRect();
         return progressFromPointer(clientX, rect.left, rect.width);
       };
+      const before = current;
       slider.addClass("is-dragging");
       paint(at(e.clientX));
-      const onMove = (ev: PointerEvent): void => paint(at(ev.clientX));
-      const onUp = (): void => {
+      // The block can be rebuilt under a finger (a refresh, a finished download);
+      // a slider that is gone measures as zero wide and would read as 0%.
+      const onMove = (ev: PointerEvent): void => {
+        if (slider.isConnected) paint(at(ev.clientX));
+      };
+      const stop = (): void => {
         doc.removeEventListener("pointermove", onMove, true);
         doc.removeEventListener("pointerup", onUp, true);
-        doc.removeEventListener("pointercancel", onUp, true);
+        doc.removeEventListener("pointercancel", onCancel, true);
         slider.removeClass("is-dragging");
-        commit(current);
+      };
+      const onUp = (): void => {
+        stop();
+        if (slider.isConnected) commit(current);
+      };
+      // The browser took the touch for a vertical scroll: nothing was meant.
+      const onCancel = (): void => {
+        stop();
+        if (slider.isConnected) paint(before);
       };
       doc.addEventListener("pointermove", onMove, true);
       doc.addEventListener("pointerup", onUp, true);
-      doc.addEventListener("pointercancel", onUp, true);
+      doc.addEventListener("pointercancel", onCancel, true);
     };
 
     slider.onkeydown = (e: KeyboardEvent) => {

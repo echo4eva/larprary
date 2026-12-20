@@ -6898,7 +6898,9 @@ tr.hub-inline-slot td {
   margin-top: 16px;
   cursor: pointer;
   user-select: none;
-  touch-action: none;
+  /* The bar sits inside the scrolling table: a vertical swipe that starts on it
+     still scrolls, and only a sideways drag sets the progress. */
+  touch-action: pan-y;
   box-sizing: border-box;
 }
 
