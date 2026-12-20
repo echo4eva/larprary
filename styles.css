@@ -6732,6 +6732,8 @@ tr.hub-inline-slot td {
   align-self: stretch;
   gap: 6px;
   padding-left: 18px;
+  /* Not quite flush: a button's border on the pane's last pixel is clipped. */
+  padding-right: 8px;
   background: linear-gradient(
     to right,
     transparent,
@@ -11399,4 +11401,39 @@ body.is-mobile .hub-status-pill {
 .goko-sidebar.is-compact button.goko-sidebar-fold {
   justify-content: center;
   padding: 0;
+}
+
+/* ── Tablet touch: the table pans one way at a time, and its columns resize ──
+   A finger swiping up never travels perfectly straight, and a table wider
+   than the pane then drifted sideways with it. The rows pan vertically only;
+   the header, which is not rows, still pans both ways, so a wide table is
+   moved by its header. */
+body.is-tablet .hub-table tbody,
+body.is-tablet .goko-inline-inspector,
+body.is-tablet .goko-row-bar {
+  touch-action: pan-y;
+}
+
+/* The resize handle was 7 px wide, and half of it lay under the next column's
+   header, which paints over it: a finger had about 4 px to find. It is now a
+   finger's width, wholly inside its own header, with a grip you can see. */
+body.is-tablet .hub-col-resizer {
+  right: 0;
+  width: 32px;
+}
+
+body.is-tablet .hub-col-resizer::after {
+  top: 8px;
+  bottom: 8px;
+  left: auto;
+  right: 10px;
+  width: 3px;
+  border-radius: 2px;
+  background: var(--background-modifier-border-hover);
+}
+
+body.is-tablet .hub-col-resizer.is-resizing::after {
+  top: 0;
+  bottom: 0;
+  background: var(--interactive-accent);
 }

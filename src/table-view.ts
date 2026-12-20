@@ -779,7 +779,14 @@ export class HubTableView {
     // header; the block's transform is measured from the scroll box's top,
     // which includes that header. Without this the block covers the bottom of
     // the row it describes.
+    // The tablet's block rides in the flow, so it must land exactly where the
+    // list put its slot. Counting rows (index times an assumed height) drifts
+    // by the difference between that height and the real one for every row
+    // above, and a row a point taller than assumed puts the block and the
+    // buttons a dozen points off by the tenth row. The tablet asks the DOM.
+    const real = pinsInlineBlock(this.handlers.getLayoutTier()) ? null : this.measureOpenRow();
     const slotTop =
+      real?.slotTop ??
       blockSlotTop(this.inlineBlock.index, rowHeight, this.inlineBlock.rowExtra) + this.inlineHead;
     this.inline.place(
       blockPinnedTop(this.scroller.scrollTop, slotTop, this.inlineBlock.pinTop),
@@ -787,6 +794,7 @@ export class HubTableView {
     );
     if (this.rowBar?.isConnected) {
       const rowTop =
+        real?.rowTop ??
         rowOffsetOf(this.inlineBlock.index, rowHeight, this.inlineBlock) + this.inlineHead;
       const pane = Math.max(0, Math.round(this.paneWidth()));
       const left = Math.round(this.scroller.scrollLeft);
@@ -796,6 +804,23 @@ export class HubTableView {
       // buttons relative to the cells; a vertical step leaves the answer as it was.
       this.hideCoveredCells(`${this.rowBarModelId}|${this.rowBarPrimaryLabel}|${left}|${pane}`);
     }
+  }
+
+  /**
+   * Where the open row and the block's slot really are, in the scroller's
+   * own coordinates, or null while either is not mounted (the list is
+   * between two slices, or the row has scrolled out of the window).
+   */
+  private measureOpenRow(): { rowTop: number; slotTop: number } | null {
+    const row = this.scroller.querySelector<HTMLElement>("tr.goko-tablet-open-row");
+    const slot = this.scroller.querySelector<HTMLElement>("tr.hub-inline-slot");
+    if (!row || !slot) return null;
+    const origin =
+      this.scroller.getBoundingClientRect().top - this.scroller.clientTop - this.scroller.scrollTop;
+    return {
+      rowTop: row.getBoundingClientRect().top - origin,
+      slotTop: slot.getBoundingClientRect().top - origin,
+    };
   }
 
   /**
