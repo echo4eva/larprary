@@ -313,9 +313,12 @@ export class GridRenderer {
   private wallInspectorPlan: WallInspectorPlan | null = null;
   private wallInspectorHeight: number | null = null;
   private wallInspectorModelId = "";
+  private wallInspectorSig = "";
   private wallInspectorOpenedAt = 0;
   private wallInspectorHidden: () => boolean = () => false;
-  private onWallInspectorRelease: (() => void) | null = null;
+  private wallInspectorSignature: ((model: TileModel) => string) | null = null;
+  private onWallInspectorRelease: ((host?: HTMLElement) => void) | null = null;
+  private onWallInspectorActiveChanged: ((active: boolean) => void) | null = null;
   private mounted = new Map<string, TileElement>();
   /** Fires as a drag off the wall begins, with what it carries. */
   onDragStarted: ((ids: string[]) => void) | null = null;
@@ -2145,18 +2148,26 @@ export class GridRenderer {
           meta: WallInspectorPaintMeta
         ) => void)
       | null,
-    options?: { isHidden?: () => boolean; onRelease?: () => void }
+    options?: {
+      isHidden?: () => boolean;
+      signature?: (model: TileModel) => string;
+      onRelease?: (host?: HTMLElement) => void;
+      onActiveChanged?: (active: boolean) => void;
+    }
   ): void {
     const changed = this.wallInlinePaint !== paint;
     this.wallInlinePaint = paint;
     this.wallInspectorHidden = options?.isHidden ?? (() => false);
+    this.wallInspectorSignature = options?.signature ?? null;
     this.onWallInspectorRelease = options?.onRelease ?? null;
+    this.onWallInspectorActiveChanged = options?.onActiveChanged ?? null;
     if (!paint && this.wallInspector) {
       this.wallInspector.close();
       this.wallInspector = null;
       this.wallInspectorPlan = null;
       this.wallInspectorHeight = null;
       this.wallInspectorModelId = "";
+      this.wallInspectorSig = "";
       this.applyBaseLayout();
       this.render();
       this.applyCamera();
@@ -2169,8 +2180,21 @@ export class GridRenderer {
     }
   }
 
+  /** Whether the wall inline inspector currently owns the selected tile. */
+  get hasWallInlineInspector(): boolean {
+    return this.wallInspectorPlan !== null;
+  }
+
   refreshWallInspector(): void {
     if (!this.wallInlinePaint || this.baseLayout.positions.length === 0) return;
+    if (this.selection.size === 1) {
+      const id = [...this.selection][0];
+      const model = this.byId.get(id);
+      if (model && this.wallInspectorSignature && id === this.wallInspectorModelId) {
+        const nextSig = this.wallInspectorSignature(model);
+        if (nextSig === this.wallInspectorSig) return;
+      }
+    }
     this.applyWallInspectorLayout(true);
     this.render();
     this.applyCamera();
@@ -2184,6 +2208,7 @@ export class GridRenderer {
 
   private applyWallInspectorLayout(forceRepaint: boolean): void {
     if (this.baseLayout.positions.length === 0) return;
+    const prevActive = this.wallInspectorPlan !== null;
     const singleId =
       this.wallInlinePaint &&
       !this.clickSelectionMode &&
@@ -2199,14 +2224,17 @@ export class GridRenderer {
       this.wallInspectorPlan = null;
       this.wallInspectorHeight = null;
       this.wallInspectorModelId = "";
+      this.wallInspectorSig = "";
       this.wallInspector?.close();
       this.applyBaseLayout();
+      if (prevActive) this.onWallInspectorActiveChanged?.(false);
       return;
     }
 
     if (this.wallInspectorModelId !== model.id) {
       this.wallInspectorModelId = model.id;
       this.wallInspectorHeight = null;
+      this.wallInspectorSig = "";
       this.wallInspectorOpenedAt = Date.now();
     }
 
@@ -2220,8 +2248,10 @@ export class GridRenderer {
     );
     if (!plan) {
       this.wallInspectorPlan = null;
+      this.wallInspectorSig = "";
       this.wallInspector?.close();
       this.applyBaseLayout();
+      if (prevActive) this.onWallInspectorActiveChanged?.(false);
       return;
     }
 
@@ -2240,32 +2270,36 @@ export class GridRenderer {
           this.render();
           this.applyCamera();
         },
-        release: () => this.onWallInspectorRelease?.(),
+        release: (host) => this.onWallInspectorRelease?.(host),
       });
     }
     this.wallInspector.show(model, plan, forceRepaint);
-    if (!forceRepaint) {
-      // Keep the SVG shell synced to the freshly measured body height on first paint.
-      const h = this.wallInspector.measureBody();
-      if (h > 0 && Math.abs((this.wallInspectorHeight ?? 0) - h) >= 2) {
-        this.wallInspectorHeight = h;
-        const resized = planWallInspector(
-          this.baseLayout.positions,
-          model.id,
-          this.columns,
-          this.columnWidth,
-          GAP,
-          h
-        );
-        if (resized) {
-          this.wallInspectorPlan = resized;
-          this.layout = { positions: resized.positions, totalHeight: resized.totalHeight };
-          this.positionById.clear();
-          for (const p of this.layout.positions) this.positionById.set(p.id, p);
-          this.wallInspector.updateGeometry(resized);
-        }
+    if (this.wallInspectorSignature) {
+      this.wallInspectorSig = this.wallInspectorSignature(model);
+    }
+    // Always sync measured body height right after paint (even on forced repaints)
+    // so adding a note, showing the Reading bar or folding quotes never leaves
+    // the blob shell or shifted cards stale.
+    const h = this.wallInspector.measureBody();
+    if (h > 0 && Math.abs((this.wallInspectorHeight ?? 0) - h) >= 2) {
+      this.wallInspectorHeight = h;
+      const resized = planWallInspector(
+        this.baseLayout.positions,
+        model.id,
+        this.columns,
+        this.columnWidth,
+        GAP,
+        h
+      );
+      if (resized) {
+        this.wallInspectorPlan = resized;
+        this.layout = { positions: resized.positions, totalHeight: resized.totalHeight };
+        this.positionById.clear();
+        for (const p of this.layout.positions) this.positionById.set(p.id, p);
+        this.wallInspector.updateGeometry(resized);
       }
     }
+    if (!prevActive) this.onWallInspectorActiveChanged?.(true);
   }
 
   private applySelection(next: Set<string>): void {

@@ -33,7 +33,7 @@ export interface WallInlineInspectorOptions {
     meta: WallInspectorPaintMeta
   ) => void;
   resize?: (height: number) => void;
-  release?: () => void;
+  release?: (host?: HTMLElement) => void;
 }
 
 const SVG_NS = "http://www.w3.org/2000/svg";
@@ -90,6 +90,14 @@ export class WallInlineInspector {
     );
   }
 
+  isDragging(): boolean {
+    return Boolean(this.bodyEl?.querySelector(".is-dragging"));
+  }
+
+  get body(): HTMLElement | null {
+    return this.bodyEl;
+  }
+
   show(model: TileModel, plan: WallInspectorPlan, forceRepaint = false): void {
     const sameModel = this.held?.id === model.id && this.isOpen;
     this.ensureDom();
@@ -97,7 +105,7 @@ export class WallInlineInspector {
 
     const sig = `${model.id}|${plan.pocketMode}|${plan.span.side}|${plan.inspectorFrame.w}|${plan.tappedFrame.w}`;
     const shouldPaint = forceRepaint || !sameModel || sig !== this.lastSig;
-    if (shouldPaint && !(sameModel && this.isEditing())) {
+    if (shouldPaint && !(sameModel && (this.isEditing() || this.isDragging()))) {
       this.held = model;
       this.lastSig = sig;
       const meta: WallInspectorPaintMeta = {
@@ -109,13 +117,12 @@ export class WallInlineInspector {
         pocketHeight: plan.pocketHeight,
       };
       if (this.bodyEl) {
-        const usePocket = plan.pocketMode === "actions-and-title" ? this.pocketEl : null;
+        const usePocket = plan.pocketMode !== "none" ? this.pocketEl : null;
         if (this.pocketEl) {
           if (!usePocket) this.pocketEl.empty();
           this.pocketEl.toggleClass("is-hidden", !usePocket);
         }
         this.options.paint(usePocket, this.bodyEl, model, meta);
-        this.measured = this.measureBody();
       }
     }
   }
@@ -131,8 +138,9 @@ export class WallInlineInspector {
 
   close(): void {
     if (!this.fillSvg && !this.bodyEl && !this.pocketEl && !this.strokeSvg) return;
+    const released = this.bodyEl ?? undefined;
     this.teardown();
-    this.options.release?.();
+    this.options.release?.(released);
   }
 
   destroy(): void {

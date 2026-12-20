@@ -14,6 +14,8 @@ import type { LayoutTier } from "./tier";
 export const WALL_TILE_INSET = 4;
 export const WALL_BLOB_RADIUS = 10;
 export const WALL_BLOB_STROKE = 3;
+/** Minimum vertical space beneath a short card to move Open/More up into the pocket. */
+export const WALL_POCKET_ACTIONS_MIN = 64;
 /** Minimum vertical space beneath a short card to move Title up beside Open/More. */
 export const WALL_POCKET_TITLE_MIN = 112;
 /** Default lower-box heights measured on D4b before the DOM ResizeObserver reports. */
@@ -35,7 +37,7 @@ export interface WallSpan {
   side: "left" | "right" | "full";
 }
 
-export type WallPocketMode = "actions-only" | "actions-and-title";
+export type WallPocketMode = "none" | "actions-only" | "actions-and-title";
 
 export interface WallInspectorFacts {
   tier: LayoutTier;
@@ -274,7 +276,9 @@ export function planWallInspector(
   const pocketMode: WallPocketMode =
     span.count >= 2 && pocketHeight >= WALL_POCKET_TITLE_MIN
       ? "actions-and-title"
-      : "actions-only";
+      : span.count >= 2 && pocketHeight >= WALL_POCKET_ACTIONS_MIN
+        ? "actions-only"
+        : "none";
 
   const lowerHeight =
     measuredLowerHeight !== null && measuredLowerHeight > 0
@@ -293,7 +297,9 @@ export function planWallInspector(
   const shiftedFirstVisualTop = inspectorFrame.y + inspectorFrame.h + gap;
 
   // Compute one shift delta per covered column from the earliest card that
-  // sits below the tapped/neighbor row in that column.
+  // sits below the tapped/neighbor row in that column. If a spanning card
+  // bridges into an outside column, carry its shift down that column too so
+  // it never overlaps cards below it.
   const firstBelowTopByCol = new Map<number, number>();
   for (const p of positions) {
     if (p.id === tappedId || fixedNeighborIds.has(p.id)) continue;
@@ -311,19 +317,35 @@ export function planWallInspector(
     shiftByCol.set(c, Math.max(0, shiftedFirstVisualTop - firstTop));
   }
 
-  let totalHeight = inspectorFrame.y + inspectorFrame.h + inset;
+  let propagated = true;
+  while (propagated) {
+    propagated = false;
+    for (const p of positions) {
+      if (p.id === tappedId || fixedNeighborIds.has(p.id)) continue;
+      const [pStart, pEnd] = columnRangeFor(p, columnWidth, gap, columns);
+      if (pStart === pEnd) continue;
+      let maxDelta = 0;
+      for (let c = pStart; c <= pEnd; c++) maxDelta = Math.max(maxDelta, shiftByCol.get(c) ?? 0);
+      if (maxDelta <= 0) continue;
+      for (let c = pStart; c <= pEnd; c++) {
+        if ((shiftByCol.get(c) ?? 0) < maxDelta) {
+          shiftByCol.set(c, maxDelta);
+          propagated = true;
+        }
+      }
+    }
+  }
+
+  const baseMax = positions.reduce((m, p) => Math.max(m, p.y + p.h), 0);
+  let totalHeight = Math.max(baseMax, inspectorFrame.y + inspectorFrame.h + inset);
   const shiftedPositions = positions.map((p) => {
     if (p.id === tappedId || fixedNeighborIds.has(p.id)) {
       totalHeight = Math.max(totalHeight, p.y + p.h);
       return p;
     }
     const [pStart, pEnd] = columnRangeFor(p, columnWidth, gap, columns);
-    if (pEnd < span.startCol || pStart > span.endCol) {
-      totalHeight = Math.max(totalHeight, p.y + p.h);
-      return p;
-    }
     let delta = 0;
-    for (let c = Math.max(pStart, span.startCol); c <= Math.min(pEnd, span.endCol); c++) {
+    for (let c = pStart; c <= pEnd; c++) {
       delta = Math.max(delta, shiftByCol.get(c) ?? 0);
     }
     const next: Position = delta > 0 ? { ...p, y: Math.round(p.y + delta) } : p;

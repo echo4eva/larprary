@@ -4190,12 +4190,19 @@ export class GokoView extends ItemView {
       this.plugin.settings.viewMode === "wall" &&
       isTablet &&
       !this.sheetMode();
-    this.inspector?.setInline(inTable || inWall);
     this.tableView?.setInlineInspector(inTable ? this.paintInlineInspector : null);
     this.grid?.setWallInlineInspector(inWall ? this.paintInlineWallInspector : null, {
       isHidden: () => this.inspector?.isHidden ?? false,
-      onRelease: () => this.inspector?.releaseInline(),
+      signature: (model) => this.inspector?.signatureFor(model) ?? "",
+      onRelease: (host) => this.inspector?.releaseInline(host),
+      onActiveChanged: (active) => {
+        if (this.plugin.settings.viewMode === "wall" && isTablet && !this.sheetMode()) {
+          this.inspector?.setInline(active);
+        }
+      },
     });
+    const wallOwns = inWall && (this.grid?.hasWallInlineInspector ?? false);
+    this.inspector?.setInline(inTable || wallOwns);
   }
 
   /** The table's block, drawn by the panel the column is drawn by. */

@@ -11446,6 +11446,9 @@ body.is-tablet .hub-col-resizer.is-resizing::after {
 .goko-tile.has-wall-inspector .goko-frame {
   border-bottom-left-radius: 0;
   border-bottom-right-radius: 0;
+  /* Keep the tapped card strictly flush with the 3px inward blob outline. */
+  transform: none;
+  box-shadow: none;
 }
 
 /* The joined blob SVG stroke replaces the card's own 3px selection ring. */

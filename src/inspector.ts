@@ -519,6 +519,7 @@ export class Inspector {
 
     const makeActions = (parent: HTMLElement): HTMLElement => {
       const actions = parent.createDiv({ cls: "goko-wall-actions" });
+      const { primary } = this.actionPlan(model);
       const label = inlineRowOpenLabel({
         tier: "tablet",
         source: model.record.source ?? "",
@@ -528,13 +529,21 @@ export class Inspector {
         cls: "goko-row-open-button goko-wall-open-button",
         attr: { type: "button", title: label, "aria-label": label },
       });
-      setIcon(openBtn.createSpan({ cls: "goko-row-open-glyph" }), "globe");
+      setIcon(
+        openBtn.createSpan({ cls: "goko-row-open-glyph" }),
+        primary.kind === "app" ? "external-link" : "globe"
+      );
       openBtn.createSpan({ cls: "goko-row-open-label", text: label });
       openBtn.onclick = (e) => {
         e.stopPropagation();
-        const hasUrl = Boolean(model.record.source);
-        if (hasUrl && this.handlers.onOpenBrowser) {
-          this.handlers.onOpenBrowser(model.id, true);
+        if (primary.kind === "app") {
+          this.handlers.onOpenBrowser?.(model.id, true);
+        } else if (primary.kind === "browser") {
+          const external = primary.external || e.metaKey || e.ctrlKey || e.altKey;
+          if (this.handlers.onOpenBrowser) this.handlers.onOpenBrowser(model.id, external);
+          else this.handlers.onOpen(model.id);
+        } else if (this.handlers.onReadInObsidian) {
+          this.handlers.onReadInObsidian(model.id);
         } else {
           this.handlers.onOpen(model.id);
         }
@@ -560,10 +569,13 @@ export class Inspector {
     const notesCol = grid.createDiv({ cls: "goko-wall-col-notes" });
     const statusCol = grid.createDiv({ cls: "goko-wall-col-status" });
 
-    if (meta.pocketMode === "actions-and-title" && pocketHost) {
+    const usePocket = meta.pocketMode !== "none" && Boolean(pocketHost);
+    if (usePocket && pocketHost) {
       const pocketInner = pocketHost.createDiv({ cls: "goko-wall-pocket-inner" });
       makeActions(pocketInner);
-      paintTitleField(pocketInner, model, this.metaWrites());
+      if (meta.pocketMode === "actions-and-title") {
+        paintTitleField(pocketInner, model, this.metaWrites());
+      }
     } else {
       makeActions(notesCol);
     }
@@ -592,8 +604,14 @@ export class Inspector {
     this.paintFacts(statusCol, model);
   }
 
-  /** Forgets the table's block, which the table is about to remove. */
-  releaseInline(): void {
+  /** Returns the current render signature for a model so callers can skip no-op repaints. */
+  signatureFor(model: TileModel): string {
+    return this.renderSignature(model);
+  }
+
+  /** Forgets the table's or wall's inline block, only when it owns the host. */
+  releaseInline(host?: HTMLElement): void {
+    if (host && this.inlineHost !== host) return;
     this.inlineHost = null;
     this.inlineModelId = "";
     this.unfolded.delete("quotes");

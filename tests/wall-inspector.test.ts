@@ -104,7 +104,7 @@ describe("planWallInspector", () => {
 
     expect(plan.span.startCol).toBe(1);
     expect(plan.span.endCol).toBe(2);
-    expect(plan.pocketMode).toBe("actions-only");
+    expect(plan.pocketMode).toBe("none");
     expect(plan.inspectorFrame.h).toBe(WALL_INSPECTOR_DEFAULT_EVEN_H);
 
     const byId = new Map(plan.positions.map((p) => [p.id, p]));
@@ -166,14 +166,42 @@ describe("planWallInspector", () => {
     expect(plan.inspectorFrame.y).toBe(positions[1].y + positions[1].h - WALL_TILE_INSET + 6);
   });
 
-  it("stays in actions-only mode when the neighbor is only slightly taller", () => {
-    const positions = threeColWall(167, 190, 167);
+  it("moves only Open and More into the pocket for medium neighbor height differences", () => {
+    const positions = threeColWall(167, 240, 167);
     const plan = planWallInspector(positions, "r1c0", 3, 312, 6, null);
     expect(plan).not.toBeNull();
     if (!plan) return;
 
     expect(plan.pocketMode).toBe("actions-only");
+    expect(plan.pocketHeight).toBe(79);
+  });
+
+  it("stays in none pocket mode when the neighbor is only slightly taller", () => {
+    const positions = threeColWall(167, 190, 167);
+    const plan = planWallInspector(positions, "r1c0", 3, 312, 6, null);
+    expect(plan).not.toBeNull();
+    if (!plan) return;
+
+    expect(plan.pocketMode).toBe("none");
     expect(plan.pocketHeight).toBe(29);
+  });
+
+  it("propagates shift to an outside column when a multi-column card bridges into it", () => {
+    const w = 312;
+    const g = 6;
+    const positions: Position[] = [
+      { id: "r1c0", x: 0, y: 0, w, h: 168 },
+      { id: "r1c1", x: w + g, y: 0, w, h: 168 },
+      { id: "r1c2", x: (w + g) * 2, y: 0, w, h: 168 },
+      // Multi-column card spanning cols 1 and 2 below row 1.
+      { id: "bridge", x: w + g, y: 174, w: w * 2 + g, h: 160 },
+      { id: "below_c2", x: (w + g) * 2, y: 340, w, h: 160 },
+    ];
+    const plan = planWallInspector(positions, "r1c0", 3, w, g, null);
+    expect(plan).not.toBeNull();
+    if (!plan) return;
+    const byId = new Map(plan.positions.map((p) => [p.id, p]));
+    expect(byId.get("below_c2")!.y).toBe(byId.get("bridge")!.y + 166);
   });
 
   it("honors a measured lower height from ResizeObserver", () => {
