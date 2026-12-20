@@ -38,6 +38,7 @@ import type { TileModel } from "./core/tile";
 import { inlineRowOpenLabel } from "./core/detail-actions";
 import {
   TABLET_OPEN_ROW_HEIGHT,
+  coveredCells,
   pinsInlineBlock,
   showsInlineBlock,
   showsTabletRowBar,
@@ -783,7 +784,31 @@ export class HubTableView {
         rowOffsetOf(this.inlineBlock.index, rowHeight, this.inlineBlock) + this.inlineHead;
       this.rowBar.style.width = `${Math.max(0, Math.round(this.paneWidth()))}px`;
       this.rowBar.style.transform = `translate(${Math.round(this.scroller.scrollLeft)}px, ${Math.round(rowTop)}px)`;
+      this.hideCoveredCells();
     }
+  }
+
+  /**
+   * Hides the contents of every column the Open and More buttons sit on, so
+   * the selected row reads clean instead of showing half a cell beside a
+   * button. Measured rather than assumed: which columns are under the buttons
+   * depends on the pane, the column widths and the horizontal scroll.
+   */
+  private hideCoveredCells(): void {
+    const row = this.scroller.querySelector<HTMLElement>("tr.goko-tablet-open-row");
+    const openBtn = this.rowBar?.querySelector<HTMLElement>(".goko-row-open-button");
+    if (!row || !openBtn) return;
+    const buttonsLeft = openBtn.getBoundingClientRect().left;
+    const columnOf = (td: HTMLElement): string =>
+      Array.from(td.classList).find((c) => c.startsWith("hub-col-")) ?? "";
+    const cells = Array.from(row.querySelectorAll<HTMLElement>(":scope > td"));
+    const covered = new Set(
+      coveredCells(
+        cells.map((td) => ({ key: columnOf(td), right: td.getBoundingClientRect().right })),
+        buttonsLeft
+      )
+    );
+    for (const td of cells) td.toggleClass("goko-cell-covered", covered.has(columnOf(td)));
   }
 
   /**

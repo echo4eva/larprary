@@ -6700,11 +6700,9 @@ tr.hub-inline-slot td {
   height: 52px;
 }
 
-.goko-view .hub-row.goko-tablet-open-row .hub-col-progress .hub-progress-track {
-  width: 26px;
-}
-
-.goko-view .hub-row.goko-tablet-open-row .hub-col-added .hub-added-text {
+/* A column the Open and More buttons sit on shows nothing, so the row reads
+   clean. The table marks which cells those are; see hideCoveredCells. */
+.goko-view .hub-row.goko-tablet-open-row .goko-cell-covered > * {
   visibility: hidden;
 }
 

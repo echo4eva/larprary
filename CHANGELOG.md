@@ -16,7 +16,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the first quote under the thumbnail (with "Show all" when there are more),
   uniform 64×24 status pills with 44 pt tap areas, and a Reading-only progress
   bar beneath them. Quotes in that block keep copy and remove; the edit-note
-  and highlight-colour buttons are gone, and a quote's note reads as text.
+  and highlight-colour buttons are gone, and a quote's note reads as text. Whatever columns the Open and More buttons
+  sit on show nothing, so the selected row reads clean.
 
 
 ## [1.2.5] - 2026-12-15

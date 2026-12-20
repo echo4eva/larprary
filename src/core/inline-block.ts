@@ -100,3 +100,26 @@ export function sliceInlineQuotes<T>(entries: readonly T[], expanded: boolean): 
     toggleLabel: `Show all ${entries.length}`,
   };
 }
+
+export interface RowCell {
+  /** The cell's column class, e.g. "hub-col-added". */
+  key: string;
+  /** Right edge of the cell, in the same coordinates as `buttonsLeft`. */
+  right: number;
+}
+
+/** Columns the row bar never hides: the checkbox and the title name the row. */
+const NEVER_COVERED = new Set(["hub-col-check", "hub-col-title"]);
+
+/**
+ * The columns whose contents the row bar's Open and More buttons sit on.
+ *
+ * The buttons run from `buttonsLeft` to the pane's right edge, so any cell
+ * that reaches past `buttonsLeft` is under them. Its contents are hidden
+ * whole rather than left half-visible beside a button.
+ */
+export function coveredCells(cells: readonly RowCell[], buttonsLeft: number): string[] {
+  return cells
+    .filter((cell) => !NEVER_COVERED.has(cell.key) && cell.right > buttonsLeft)
+    .map((cell) => cell.key);
+}

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   TABLET_OPEN_ROW_HEIGHT,
+  coveredCells,
   pinsInlineBlock,
   showsInlineBlock,
   showsInlineReadingBar,
@@ -114,5 +115,35 @@ describe("sliceInlineQuotes", () => {
       hiddenCount: 0,
       toggleLabel: "Show less",
     });
+  });
+});
+
+describe("coveredCells", () => {
+  const cells = [
+    { key: "hub-col-check", right: 40 },
+    { key: "hub-col-title", right: 500 },
+    { key: "hub-col-source", right: 640 },
+    { key: "hub-col-progress", right: 820 },
+    { key: "hub-col-added", right: 940 },
+  ];
+
+  it("hides every column that reaches under the buttons", () => {
+    expect(coveredCells(cells, 760)).toEqual(["hub-col-progress", "hub-col-added"]);
+  });
+
+  it("hides a column that is only partly under the buttons", () => {
+    expect(coveredCells(cells, 819)).toEqual(["hub-col-progress", "hub-col-added"]);
+  });
+
+  it("leaves a column that ends exactly where the buttons begin", () => {
+    expect(coveredCells(cells, 820)).toEqual(["hub-col-added"]);
+  });
+
+  it("never hides the checkbox or the title, even on a very narrow pane", () => {
+    expect(coveredCells(cells, 0)).toEqual([
+      "hub-col-source",
+      "hub-col-progress",
+      "hub-col-added",
+    ]);
   });
 });
