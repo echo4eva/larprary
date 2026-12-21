@@ -10,21 +10,31 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - On a tablet, tapping a card on the wall now opens a joined-blob inspector
-  beneath it across two columns (shifting only the two covered columns down
-  while keeping the untouched column still) instead of opening the 320 pt side
-  panel. `Open in browser` stretches to share the exact edges of Notes and
-  Quotes beside a 44 pt `More` button, with no "1 selected" header, and a
-  taller neighbor moves `Open`, `More` and the title up into the pocket under
-  the card. Tapping the open card again closes it.
+  beneath it instead of opening the 320 pt side panel. It is two lanes: the
+  details (`Open in browser` beside a 44 pt `More` button, title, source, tags
+  and category, Status, Details) hang under the tapped card, and Notes and
+  Quotes hang under the card beside it, in the last column's case the one on
+  its left. The shorter lane is stretched to the longer, and only the cards
+  under the lanes move down. A card with no notes or quotes gets just the
+  details lane, one column wide, and the neighbouring column stays put. On a
+  one-column wall the notes follow the details. Tapping the open card again
+  closes it.
+- Status is one row of three equal pills, `Seen`, a progress pill and
+  `Reference`, in the table's block on a tablet and in the wall inspector. The
+  middle pill reads `Unread`, `Reading 45%` or `Done` with the progress, and
+  the drag bar sits under the row whenever it is lit, not only while Reading.
+  Tapping it again from Seen or Reference returns to the progress left in the
+  note, or to Unread when there is none; tapping the lit pill clears the
+  status.
 - On a tablet, selecting a row in the table now places the labelled Open
   button and More button, both rounded rectangles like the toolbar's Clip URL,
   at the right edge of the selected row, moves Delete into the More menu
   behind a rule, and makes the expanded block a two-column details view with
   Notes and the first quote under the thumbnail (with "Show all" when there
-  are more), uniform 64×24 status pills with 44 pt tap areas, and a Reading-
-  only progress bar beneath them with a handle to drag it, since a tablet has
-  no side panel. Quotes in that block keep copy and remove; the edit-note and
-  highlight-colour buttons are gone, and a quote's note reads as text.
+  are more), status pills with 44 pt tap areas and a progress bar beneath
+  them with a handle to drag it, since a tablet has no side panel. Quotes in
+  that block keep copy and remove; the edit-note and highlight-colour buttons
+  are gone, and a quote's note reads as text.
   Whatever columns the Open and More buttons sit on show nothing, so the
   selected row reads clean.
 - On a tablet, only the selected row in the table carries a three-dot button,
