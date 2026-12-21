@@ -11620,6 +11620,25 @@ body.is-tablet .hub-col-resizer.is-resizing::after {
   white-space: nowrap;
 }
 
+/* Category is one value that opens the move menu, not a set of tags, so in the
+   tablet's inline blocks it is plain text: no pill, no outline, no padding. The
+   chip's own inner span still clips it with an ellipsis in its half-width column.
+   The desktop panel and the phone sheet are outside both selectors and keep the
+   chip. */
+.goko-wall-lane button.goko-detail-place,
+.goko-inline-meta button.goko-detail-place {
+  padding: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.goko-wall-lane button.goko-detail-place:hover,
+.goko-inline-meta button.goko-detail-place:hover {
+  background: transparent;
+  box-shadow: none;
+}
+
 .goko-wall-lane .goko-inspector-fold {
   margin: 0;
   border-top: 0;

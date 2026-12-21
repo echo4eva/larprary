@@ -1253,8 +1253,13 @@ export class Inspector {
     const chips = block.createDiv({ cls: "goko-detail-chips" });
     const fallback = "Inbox…";
     const text = places.size > 1 ? "Mixed" : [...places][0] || fallback;
+    // `goko-detail-place` lets the tablet's inline blocks draw the value as plain
+    // text while the desktop panel and the phone sheet keep their chip.
     const chip = chips.createEl("button", {
-      cls: text === fallback ? "goko-detail-chip is-empty" : "goko-detail-chip",
+      cls:
+        text === fallback
+          ? "goko-detail-chip goko-detail-place is-empty"
+          : "goko-detail-chip goko-detail-place",
     });
     chipLabel(chip, text);
     chip.onclick = () => {

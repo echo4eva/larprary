@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- On a tablet, the Category in the wall inspector and in the table's block is
+  plain text instead of a pill, cut with an ellipsis when it outgrows its half
+  of the row. Tapping it still opens the move menu. Tags stay pills.
 - The toolbar no longer has a Board button, and a category's default layout no
   longer offers Whiteboard unless it already has it: the whiteboard view is
   being retired. Existing whiteboard categories and notes are not touched.
