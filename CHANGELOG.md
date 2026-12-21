@@ -23,6 +23,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `Reference`, in the table's block on a tablet and in the wall inspector. The
   middle pill reads `Unread`, `Reading 45%` or `Done` with the progress, and
   the drag bar sits under the row whenever it is lit, not only while Reading.
+  The bar's handle is a small solid square, set further below the pills.
   Tapping it again from Seen or Reference returns to the progress left in the
   note, or to Unread when there is none; tapping the lit pill clears the
   status.

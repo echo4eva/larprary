@@ -6889,14 +6889,15 @@ tr.hub-inline-slot td {
   font-weight: 600;
 }
 
-/* The Reading bar's touch strip: 32 pt tall, with 6 pt more above and below
-   from ::after, so a finger has 44 pt to land on while the bar stays 4 pt. The
-   strip starts 16 pt under the pills so its reach stops where theirs ends. */
+/* The Reading bar's touch strip: 20 pt tall and 8 pt under the pills, so the
+   small square handle sits 12 pt below them. ::after adds 8 pt above (back to
+   the pills' edge) and 16 pt below, so a finger has 44 pt to land on while the
+   bar stays 4 pt. */
 .goko-row-slider {
   position: relative;
   width: 100%;
-  height: 32px;
-  margin-top: 16px;
+  height: 20px;
+  margin-top: 8px;
   cursor: pointer;
   user-select: none;
   /* The bar sits inside the scrolling table: a vertical swipe that starts on it
@@ -6908,7 +6909,7 @@ tr.hub-inline-slot td {
 .goko-row-slider::after {
   content: "";
   position: absolute;
-  inset: -6px 0;
+  inset: -8px 0 -16px;
 }
 
 .goko-row-slider:focus-visible {
@@ -6918,7 +6919,7 @@ tr.hub-inline-slot td {
 
 .goko-row-progress {
   position: absolute;
-  top: 14px;
+  top: 8px;
   left: 0;
   right: 0;
   height: 4px;
@@ -6928,20 +6929,21 @@ tr.hub-inline-slot td {
   pointer-events: none;
 }
 
+/* A small solid square, 12 pt, centred on the 4 pt bar. Its width is
+   READING_HANDLE in src/core/inline-block.ts: the two must change together. */
 .goko-row-slider-handle {
   position: absolute;
-  top: 6px;
-  width: 20px;
-  height: 20px;
-  border-radius: 50%;
-  border: 2px solid var(--hub-st-reading-fill, var(--color-orange));
-  background: var(--background-primary);
+  top: 4px;
+  width: 12px;
+  height: 12px;
+  border-radius: 2px;
+  background: var(--hub-st-reading-fill, var(--color-orange));
   box-sizing: border-box;
   pointer-events: none;
 }
 
 .goko-row-slider.is-dragging .goko-row-slider-handle {
-  background: var(--hub-st-reading-fill, var(--color-orange));
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--hub-st-reading-fill, var(--color-orange)) 25%, transparent);
 }
 
 .goko-row-progress-fill {

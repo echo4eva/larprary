@@ -214,8 +214,8 @@ export function coveredCells(cells: readonly RowCell[], buttonsLeft: number): st
     .map((cell) => cell.key);
 }
 
-/** Width of the handle on the Reading bar, in pixels. */
-export const READING_HANDLE = 20;
+/** Width of the square handle on the Reading bar, in pixels. */
+export const READING_HANDLE = 12;
 
 /** Progress moves in steps of five, as the panel's slider does. */
 const PROGRESS_STEP = 5;
