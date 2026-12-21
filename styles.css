@@ -11376,23 +11376,29 @@ body.is-mobile .hub-status-pill {
   border-top: 1px solid var(--background-modifier-border);
 }
 
+/* An icon on its own, at the rail's right edge; the compact rail is only as
+   wide as an icon, so there it sits in the middle. */
 .goko-sidebar.is-tablet .goko-sidebar-foot {
   display: flex;
+  justify-content: flex-end;
+}
+
+.goko-sidebar.is-compact.is-tablet .goko-sidebar-foot {
+  justify-content: center;
 }
 
 .goko-sidebar button.goko-sidebar-fold {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
-  width: 100%;
+  justify-content: center;
+  width: 44px;
   min-height: 44px;
-  padding: 0 10px;
+  padding: 0;
   border: 0;
   border-radius: 6px;
   background: transparent;
   box-shadow: none;
   color: var(--text-muted);
-  font-size: var(--font-ui-small);
 }
 
 .goko-sidebar button.goko-sidebar-fold:hover {
@@ -11401,14 +11407,9 @@ body.is-mobile .hub-status-pill {
 }
 
 .goko-sidebar button.goko-sidebar-fold svg {
-  width: 16px;
-  height: 16px;
+  width: 18px;
+  height: 18px;
   flex: 0 0 auto;
-}
-
-.goko-sidebar.is-compact button.goko-sidebar-fold {
-  justify-content: center;
-  padding: 0;
 }
 
 /* ── Tablet touch: the table pans one way at a time, and its columns resize ──

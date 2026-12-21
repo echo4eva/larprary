@@ -439,11 +439,13 @@ export class Sidebar {
   /** Names the fold button for what it will do next. */
   private paintFold(): void {
     const icons = this.mode === "icons";
-    const label = icons ? "Expand sidebar" : "Icons only";
+    const label = icons ? "Expand sidebar" : "Collapse sidebar to icons";
     this.foldBtn.empty();
+    // The icon alone says what the button does: the panel closing toward the
+    // left edge, or opening back out. The name lives in the label and tooltip.
     setIcon(this.foldBtn, icons ? "panel-left-open" : "panel-left-close");
-    if (!icons) this.foldBtn.createSpan({ cls: "goko-sidebar-fold-label", text: label });
     this.foldBtn.setAttribute("aria-label", label);
+    this.foldBtn.setAttribute("title", label);
   }
 
   private render(): void {
