@@ -442,6 +442,7 @@ export class Inspector {
    */
   paintInline(host: HTMLElement, model: TileModel): void {
     this.inlineHost = host;
+    this.inlineNotesHost = null;
     if (this.inlineModelId !== model.id) {
       this.inlineModelId = model.id;
       this.unfolded.delete("quotes");
@@ -623,7 +624,9 @@ export class Inspector {
       const host = this.inlineHost?.isConnected ? this.inlineHost : this.body;
       const el =
         host.querySelector<HTMLElement>(".goko-detail-quotes") ??
-        this.inlineNotesHost?.querySelector<HTMLElement>(".goko-detail-quotes");
+        (this.inlineNotesHost?.isConnected
+          ? this.inlineNotesHost.querySelector<HTMLElement>(".goko-detail-quotes")
+          : null);
       el?.scrollIntoView({ behavior: "smooth", block: "nearest" });
     };
     window.requestAnimationFrame(() => window.requestAnimationFrame(attempt));
