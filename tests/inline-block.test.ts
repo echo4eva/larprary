@@ -119,6 +119,30 @@ describe("progressPillLabel", () => {
     expect(progressPillLabel(44.6)).toBe("Reading 45%");
     expect(progressPillLabel(0.2)).toBe("Unread");
   });
+
+  it("drops the word Reading in a lane narrower than 280 and keeps it from 280", () => {
+    expect(progressPillLabel(45, 279)).toBe("45%");
+    expect(progressPillLabel(45, 280)).toBe("Reading 45%");
+    expect(progressPillLabel(45, 298)).toBe("Reading 45%");
+    expect(progressPillLabel(45, 223)).toBe("45%");
+    expect(progressPillLabel(45, 91)).toBe("45%");
+    expect(progressPillLabel(1, 223)).toBe("1%");
+    expect(progressPillLabel(99, 223)).toBe("99%");
+  });
+
+  it("leaves Unread and Done as they are at any width", () => {
+    for (const width of [91, 223, 279, 280, 298]) {
+      expect(progressPillLabel(0, width)).toBe("Unread");
+      expect(progressPillLabel(100, width)).toBe("Done");
+    }
+  });
+
+  it("keeps the long form when the width is not known", () => {
+    expect(progressPillLabel(45, undefined)).toBe("Reading 45%");
+    expect(progressPillLabel(45, null)).toBe("Reading 45%");
+    expect(progressPillLabel(45, 0)).toBe("Reading 45%");
+    expect(progressPillLabel(45, Number.NaN)).toBe("Reading 45%");
+  });
 });
 
 describe("statusPillWords", () => {

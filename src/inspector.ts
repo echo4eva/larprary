@@ -955,8 +955,8 @@ export class Inspector {
    * lit one clears the status. What each tap saves is `statusPillTap`.
    *
    * `laneWidth` is the width of the lane the box sits in. A narrow lane writes
-   * `Ref.` for `Reference`; the pill's tooltip and its spoken name keep the
-   * word.
+   * `Ref.` for `Reference` and `45%` for `Reading 45%`; the pill's tooltip and
+   * its spoken name keep the long words.
    */
   private paintInlineReading(host: HTMLElement, model: TileModel, laneWidth?: number): void {
     const status = readStatus(model.record, model.kind, model.isDocument);
@@ -972,7 +972,7 @@ export class Inspector {
       { id: "seen", label: words.seen, full: "Seen", active: status === "seen" },
       {
         id: "progress",
-        label: progressPillLabel(progress),
+        label: progressPillLabel(progress, laneWidth),
         full: progressPillLabel(progress),
         active: showsInlineReadingBar(status),
       },

@@ -12,6 +12,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - On a tablet, the Category in the wall inspector and in the table's block is
   plain text instead of a pill, cut with an ellipsis when it outgrows its half
   of the row. Tapping it still opens the move menu. Tags stay pills.
+- In a Status row narrower than 280 pt, the middle pill reads `45%` instead of
+  `Reading 45%`, as `Reference` already reads `Ref.` there. `Unread` and `Done`
+  are unchanged, and the pill's tooltip and spoken name keep the long form.
 - The toolbar no longer has a Board button, and a category's default layout no
   longer offers Whiteboard unless it already has it: the whiteboard view is
   being retired. Existing whiteboard categories and notes are not touched.

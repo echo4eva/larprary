@@ -126,14 +126,18 @@ export function showsInlineReadingBar(status: ReadingStatus): boolean {
  * percentage. A status with no progress (Seen, Reference, unset) rests on
  * `Unread`, which is what tapping the pill would set.
  */
-export function progressPillLabel(progress: number): string {
+export function progressPillLabel(progress: number, laneWidth?: number | null): string {
   const pct = Math.max(0, Math.min(100, Math.round(progress)));
   if (pct >= 100) return "Done";
-  return pct > 0 ? `Reading ${pct}%` : "Unread";
+  if (pct <= 0) return "Unread";
+  // In a narrow lane the pill is too small for the word, and the number says as
+  // much: it sits on the Reading scale between Unread and Done.
+  return isNarrowLane(laneWidth) ? `${pct}%` : `Reading ${pct}%`;
 }
 
 /**
- * A lane narrower than this (in pt) writes `Ref.` for `Reference`.
+ * A lane narrower than this (in pt) writes `Ref.` for `Reference` and a bare
+ * percentage for `Reading 45%`.
  *
  * Three pills share the lane's width after its padding and the Status box's
  * own: at 280 each pill is about 73 pt, which is what `Reference` needs at
@@ -143,20 +147,26 @@ export function progressPillLabel(progress: number): string {
 export const NARROW_LANE_WIDTH = 280;
 
 /**
+ * Whether a lane `laneWidth` pt wide is too narrow for the long pill words. A
+ * width that is not known (not measured yet, or zero because the block is
+ * hidden) is not narrow: the long form is what a pill then clips with an
+ * ellipsis, rather than guessing short.
+ */
+function isNarrowLane(laneWidth?: number | null): boolean {
+  return typeof laneWidth === "number" && Number.isFinite(laneWidth) && laneWidth > 0
+    ? laneWidth < NARROW_LANE_WIDTH
+    : false;
+}
+
+/**
  * The words of the two pills whose label does not follow the progress, for a
  * lane `laneWidth` pt wide.
  *
  * `laneWidth` is the lane the Status box sits in: the wall's detail lane, or
- * the table block's metadata column. A width that is not known (not measured
- * yet, or zero because the block is hidden) gets the full word, which a pill
- * then clips with an ellipsis rather than guessing short.
+ * the table block's metadata column.
  */
 export function statusPillWords(laneWidth?: number | null): { seen: string; reference: string } {
-  const narrow =
-    typeof laneWidth === "number" && Number.isFinite(laneWidth) && laneWidth > 0
-      ? laneWidth < NARROW_LANE_WIDTH
-      : false;
-  return { seen: "Seen", reference: narrow ? "Ref." : "Reference" };
+  return { seen: "Seen", reference: isNarrowLane(laneWidth) ? "Ref." : "Reference" };
 }
 
 /** The three pills of the Status row, in the order they are drawn. */
