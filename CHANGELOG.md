@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- The toolbar no longer has a Board button, and a category's default layout no
+  longer offers Whiteboard unless it already has it: the whiteboard view is
+  being retired. Existing whiteboard categories and notes are not touched.
 - On a tablet, tapping a card on the wall now opens a joined-blob inspector
   beneath it instead of opening the 320 pt side panel. It is two lanes: the
   details (`Open in browser` beside a 44 pt `More` button, title, source, tags

@@ -253,11 +253,11 @@ export class CategoryModal extends Modal {
       .setClass("hub-cat-toggle-row")
       .setName("Default layout")
       .addDropdown((dd) => {
-        dd.addOption("", "Inherit")
-          .addOption("table", "Table")
-          .addOption("wall", "Wall")
-          .addOption("board", "Whiteboard")
-          .setValue(this.defaultViewMode)
+        dd.addOption("", "Inherit").addOption("table", "Table").addOption("wall", "Wall");
+        // The whiteboard is being retired, so it is no longer offered. A
+        // category that already has it keeps its choice until someone changes it.
+        if (this.defaultViewMode === "board") dd.addOption("board", "Whiteboard");
+        dd.setValue(this.defaultViewMode)
           .onChange((val) => {
             this.defaultViewMode = isViewMode(val) ? val : "";
           });

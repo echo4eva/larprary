@@ -176,7 +176,6 @@ export class HubTableView {
   private searchInput: HTMLInputElement;
   private tableSegBtn: HTMLButtonElement;
   private wallSegBtn: HTMLButtonElement;
-  private boardSegBtn: HTMLButtonElement;
   private scroller: HTMLElement;
   private navObserver: ResizeObserver | null = null;
   private layoutMode: "table" | "wall" = "table";
@@ -310,10 +309,8 @@ export class HubTableView {
     const seg = right.createDiv({ cls: "hub-seg" });
     this.tableSegBtn = seg.createEl("button", { cls: "hub-seg-btn is-active", text: "Table" });
     this.wallSegBtn = seg.createEl("button", { cls: "hub-seg-btn", text: "Wall" });
-    this.boardSegBtn = seg.createEl("button", { cls: "hub-seg-btn", text: "Board" });
     this.tableSegBtn.onclick = () => this.handlers.onSwitchMode("table");
     this.wallSegBtn.onclick = () => this.handlers.onSwitchMode("wall");
-    this.boardSegBtn.onclick = () => this.handlers.onSwitchMode("board");
 
     if (this.handlers.onOpenMoreMenu) {
       const moreBtn = right.createEl("button", {
@@ -481,7 +478,6 @@ export class HubTableView {
     this.root.toggleClass("is-wall-mode", isWall);
     this.tableSegBtn.toggleClass("is-active", mode === "table");
     this.wallSegBtn.toggleClass("is-active", mode === "wall");
-    this.boardSegBtn.toggleClass("is-active", mode === "board");
     this.closeFilterPopover();
     this.closeColumnsPopover();
     if (!isWall) {
