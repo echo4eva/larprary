@@ -503,7 +503,11 @@ describe("planWallInspector foot", () => {
 
   function narrowWall(heights: number[] = COLUMN_HEIGHTS): Position[] {
     const row1 = heights.map((h, c) => ({ id: `r1c${c}`, x: c * NSTEP, y: 0, w: NW, h }));
-    const row2 = heights.map((h, c) => ({ id: `r2c${c}`, x: c * NSTEP, y: h + G, w: NW, h: 100 }));
+    // The second row starts below every first-row card. Right under each
+    // column it would start inside a taller neighbour's span, and a card that
+    // starts above the tapped card's bottom edge is where the foot hangs from,
+    // which would muddy which neighbour the tests mean to compare.
+    const row2 = heights.map((_h, c) => ({ id: `r2c${c}`, x: c * NSTEP, y: 400, w: NW, h: 100 }));
     return [...row1, ...row2];
   }
   const plan = (id: string, lanes = withNotes(300, 100), heights?: number[], columns = 6) =>
