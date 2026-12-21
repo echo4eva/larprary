@@ -494,3 +494,185 @@ describe("plan outline", () => {
     }
   });
 });
+
+describe("planWallInspector foot", () => {
+  // Extra small: 127 pt tiles give 119 pt frames, six to a row.
+  const NW = 127;
+  const NSTEP = NW + G;
+  const COLUMN_HEIGHTS = [200, 180, 150, 170, 190, 210];
+
+  function narrowWall(heights: number[] = COLUMN_HEIGHTS): Position[] {
+    const row1 = heights.map((h, c) => ({ id: `r1c${c}`, x: c * NSTEP, y: 0, w: NW, h }));
+    const row2 = heights.map((h, c) => ({ id: `r2c${c}`, x: c * NSTEP, y: h + G, w: NW, h: 100 }));
+    return [...row1, ...row2];
+  }
+  const plan = (id: string, lanes = withNotes(300, 100), heights?: number[], columns = 6) =>
+    planWallInspector(narrowWall(heights), id, columns, NW, G, lanes);
+  /** A tile's frame bottom: the edge a lane's gap is measured from. */
+  const frameBottom = (h: number): number => h - WALL_TILE_INSET;
+
+  it("plans one wide foot across the tapped column and its neighbour", () => {
+    const p = plan("r1c2");
+    expect(p).not.toBeNull();
+    if (!p) return;
+    expect(p.foot).toBe(true);
+    expect(p.tappedFrame.w).toBe(119);
+    expect(p.notesFrame).toBeNull();
+    // The foot spans both frames and the 14 pt between them: the gutter and both insets.
+    expect(p.detailFrame.x).toBe(p.tappedFrame.x);
+    expect(p.detailFrame.w).toBe(NSTEP + 119);
+    // Notes are painted inside the same lane.
+    expect(p.notesPlacement).toBe("below");
+    expect(p.detailFrame.y + p.detailFrame.h).toBe(p.blobBottom);
+    expect(p.blobBottom).toBe(p.detailFrame.y + 300);
+  });
+
+  it("has no notes in the foot when the card has none", () => {
+    const p = plan("r1c2", noNotes(300));
+    expect(p?.foot).toBe(true);
+    expect(p?.notesPlacement).toBe("none");
+    expect(p?.notesFrame).toBeNull();
+    // Still one foot across two columns: the neighbour does not collapse away.
+    expect(p?.detailFrame.w).toBe(NSTEP + 119);
+  });
+
+  it("takes the neighbour whose card ends higher: the shorter stem", () => {
+    // Column 3 (170) is between column 2 (150) and column 4 (190): left ends higher.
+    const left = plan("r1c3");
+    expect(left?.span.startCol).toBe(2);
+    expect(left?.span.endCol).toBe(3);
+    expect(left?.span.side).toBe("right");
+    expect(left?.detailFrame.x).toBe(2 * NSTEP + WALL_TILE_INSET);
+
+    // Column 2 (150) is between column 1 (180) and column 3 (170): right ends higher.
+    const right = plan("r1c2");
+    expect(right?.span.startCol).toBe(2);
+    expect(right?.span.endCol).toBe(3);
+    expect(right?.span.side).toBe("left");
+    expect(right?.detailFrame.x).toBe(2 * NSTEP + WALL_TILE_INSET);
+  });
+
+  it("takes the right neighbour on a tie, and the only one at either edge", () => {
+    const flat = [150, 150, 150, 150, 150, 150];
+    expect(plan("r1c2", withNotes(300, 100), flat)?.span.side).toBe("left");
+    expect(plan("r1c2", withNotes(300, 100), flat)?.span.endCol).toBe(3);
+    // The first column has no left neighbour, the last no right one.
+    expect(plan("r1c0")?.span.endCol).toBe(1);
+    expect(plan("r1c0")?.span.side).toBe("left");
+    const last = plan("r1c5");
+    expect(last?.span.startCol).toBe(4);
+    expect(last?.span.side).toBe("right");
+    expect(last?.detailFrame.x).toBe(4 * NSTEP + WALL_TILE_INSET);
+  });
+
+  it("starts the foot under the tapped card when the neighbour card ends above it", () => {
+    // Tapped column 3 (170) beside column 2 (150): the neighbour ends 20 higher.
+    const p = plan("r1c3");
+    expect(p?.detailFrame.y).toBe(frameBottom(170));
+  });
+
+  it("starts the foot a gap below a taller neighbour and leaves a stem", () => {
+    // Tapped column 2 (150) beside column 3 (170): the foot hangs under the
+    // neighbour card, below the tapped card's own bottom edge.
+    const p = plan("r1c2");
+    expect(p).not.toBeNull();
+    if (!p) return;
+    expect(p.detailFrame.y).toBe(frameBottom(170) + G);
+    expect(p.detailFrame.y).toBeGreaterThan(p.tappedFrame.y + p.tappedFrame.h);
+    // The outline still runs from the tapped card's top to the foot's bottom.
+    const b = pathBounds(p.blobPath);
+    expect(b.minY).toBe(p.tappedFrame.y);
+    expect(b.maxY).toBe(p.blobBottom);
+  });
+
+  it("moves only the two spanned columns, to one gap under the foot", () => {
+    const wall = narrowWall();
+    const p = plan("r1c2");
+    expect(p).not.toBeNull();
+    if (!p) return;
+    const byId = new Map(p.positions.map((q) => [q.id, q]));
+    expect(visualTop(byId.get("r2c2")!)).toBe(p.blobBottom + G);
+    expect(visualTop(byId.get("r2c3")!)).toBe(p.blobBottom + G);
+    for (const c of [0, 1, 4, 5]) {
+      expect(byId.get(`r2c${c}`)).toEqual(wall.find((q) => q.id === `r2c${c}`));
+    }
+    for (let c = 0; c < 6; c++) {
+      expect(byId.get(`r1c${c}`)).toEqual(wall.find((q) => q.id === `r1c${c}`));
+    }
+  });
+
+  it("moves the cards under the foot even when no notes lane would have", () => {
+    // The neighbour column holds the foot whether or not the card has notes.
+    const p = plan("r1c2", noNotes(300));
+    const byId = new Map(p!.positions.map((q) => [q.id, q]));
+    expect(visualTop(byId.get("r2c3")!)).toBe(p!.blobBottom + G);
+  });
+
+  it("falls back to the default height until the DOM reports", () => {
+    const p = plan("r1c2", withNotes(null, null));
+    expect(p?.blobBottom).toBe((p?.detailFrame.y ?? 0) + WALL_DETAIL_DEFAULT_H);
+  });
+
+  it("uses both columns of a two-column wall and none on a one-column wall", () => {
+    const two = planWallInspector(narrowWall([200, 180]), "r1c0", 2, NW, G, withNotes(300, 100));
+    expect(two?.foot).toBe(true);
+    expect(two?.span.endCol).toBe(1);
+    expect(two?.detailFrame.w).toBe(NSTEP + 119);
+
+    const rightmost = planWallInspector(narrowWall([200, 180]), "r1c1", 2, NW, G, withNotes(300, 100));
+    expect(rightmost?.span.startCol).toBe(0);
+    expect(rightmost?.span.side).toBe("right");
+
+    const one = planWallInspector(
+      [{ id: "r1", x: 0, y: 0, w: NW, h: 150 }],
+      "r1",
+      1,
+      NW,
+      G,
+      withNotes(300, 100)
+    );
+    expect(one?.foot).toBe(false);
+    expect(one?.span.side).toBe("full");
+    expect(one?.notesPlacement).toBe("below");
+  });
+
+  it("leaves Medium and Small on two lanes", () => {
+    // Frame widths 298 and 251, as on an iPad in portrait.
+    for (const [tile, cols] of [
+      [306, 2],
+      [259, 3],
+    ] as const) {
+      const wall: Position[] = Array.from({ length: cols }, (_unused, c) => ({
+        id: `c${c}`,
+        x: c * (tile + G),
+        y: 0,
+        w: tile,
+        h: 160,
+      }));
+      const p = planWallInspector(wall, "c0", cols, tile, G, withNotes(300, 100));
+      expect(p?.foot).toBe(false);
+      expect(p?.tappedFrame.w).toBe(tile - WALL_TILE_INSET * 2);
+      expect(p?.detailFrame.w).toBe(p?.tappedFrame.w);
+      expect(p?.notesPlacement).toBe("lane");
+      expect(p?.notesFrame).not.toBeNull();
+    }
+  });
+
+  it("draws a closed outline bounded by the tapped card and the foot", () => {
+    for (const id of ["r1c0", "r1c2", "r1c3", "r1c5"]) {
+      const p = plan(id);
+      expect(p).not.toBeNull();
+      if (!p) continue;
+      expect(p.blobPath.startsWith("M ")).toBe(true);
+      expect(p.blobPath.endsWith(" Z")).toBe(true);
+      expect(p.blobPath.includes("NaN")).toBe(false);
+      const b = pathBounds(p.blobPath);
+      expect(b.minY).toBe(p.tappedFrame.y);
+      expect(b.maxY).toBe(p.blobBottom);
+      expect(b.minX).toBe(Math.min(p.tappedFrame.x, p.detailFrame.x));
+      expect(b.maxX).toBe(p.detailFrame.x + p.detailFrame.w);
+      expect(b.minX).toBe(p.viewBox.x);
+      expect(b.maxX).toBe(p.viewBox.x + p.viewBox.w);
+    }
+  });
+});

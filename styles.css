@@ -11513,6 +11513,14 @@ body.is-tablet .hub-col-resizer.is-resizing::after {
   justify-content: flex-start;
 }
 
+/* The foot of an Extra small card is one wide lane across the tapped column and
+   its neighbour. It starts where its content does and is as tall as the content
+   measured, so there is no slack to spread: until the first measurement lands
+   the sections stay at the top instead of floating apart. */
+.goko-wall-lane-foot {
+  justify-content: flex-start;
+}
+
 .goko-wall-lane.is-hidden {
   display: none;
 }

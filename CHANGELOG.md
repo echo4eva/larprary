@@ -15,6 +15,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - In a Status row narrower than 280 pt, the middle pill reads `45%` instead of
   `Reading 45%`, as `Reference` already reads `Ref.` there. `Unread` and `Done`
   are unchanged, and the pill's tooltip and spoken name keep the long form.
+- On a tablet wall of narrow cards (Extra small, about 119 pt), tapping a card
+  no longer squeezes the details into its own column. They sit in one wide foot
+  under the card and the card beside it, on whichever side leaves the shorter
+  stem, with Notes and Quotes at the end of the same flow. The outline is the
+  same joined shape as before, and only those two columns move down. Medium and
+  Small keep their two lanes.
 - The toolbar no longer has a Board button, and a category's default layout no
   longer offers Whiteboard unless it already has it: the whiteboard view is
   being retired. Existing whiteboard categories and notes are not touched.

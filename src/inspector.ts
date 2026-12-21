@@ -517,6 +517,11 @@ export class Inspector {
    * Quotes go in the notes lane under the neighbour card, or below Details
    * when the wall is one column wide. A card with neither has no notes lane
    * (`notesHost` is null and `meta.notesPlacement` is "none").
+   *
+   * A card too narrow for lanes gets one wide foot instead. It is the same
+   * content in the same order, in one flow with Notes and Quotes at the end
+   * (`meta.notesPlacement` is "below"), so only the lane's width and look
+   * differ, which the plan and the stylesheet carry.
    */
   paintInlineWall(
     detailHost: HTMLElement,

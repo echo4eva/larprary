@@ -8,7 +8,9 @@ import type { WallInspectorPlan, WallNotesPlacement, WallSpan } from "./core/wal
  *
  * Layered in these parts inside the canvas:
  *   1. `fillSvg` (below tiles): solid accent-tinted shell matching the card edges.
- *   2. `detailEl` (interactive): the lane under the tapped card.
+ *   2. `detailEl` (interactive): the lane under the tapped card, or the one
+ *      wide foot across the tapped column and its neighbour when the card is
+ *      too narrow for lanes (`goko-wall-lane-foot`, no notes lane then).
  *   3. `notesEl` (interactive, only while the card has notes or quotes): the
  *      lane under the neighbour card.
  *   4. `strokeSvg` (above the tapped tile, `pointer-events: none`): 3px accent
@@ -142,6 +144,7 @@ export class WallInlineInspector {
     const sig = [
       model.id,
       plan.notesPlacement,
+      plan.foot,
       plan.span.side,
       plan.detailFrame.w,
       plan.notesFrame?.w ?? 0,
@@ -271,6 +274,7 @@ export class WallInlineInspector {
       this.detailEl.style.width = `${f.w}px`;
       this.detailEl.style.height = `${f.h}px`;
       this.detailEl.dataset.side = plan.span.side;
+      this.detailEl.toggleClass("goko-wall-lane-foot", plan.foot);
     }
     if (this.notesEl) {
       const f = plan.notesFrame;

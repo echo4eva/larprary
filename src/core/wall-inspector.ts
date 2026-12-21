@@ -20,6 +20,11 @@ export const WALL_BLOB_STROKE = 3;
 /** Natural lane heights assumed until the DOM reports the real ones. */
 export const WALL_DETAIL_DEFAULT_H = 337;
 export const WALL_NOTES_DEFAULT_H = 160;
+/**
+ * A tapped card narrower than this (frame width, in pt) has no room for a lane
+ * of its own. Extra small's 119 pt cards are under it; Small's 251 pt are not.
+ */
+export const WALL_FOOT_MAX_W = 160;
 
 export interface WallRect {
   x: number;
@@ -38,8 +43,9 @@ export interface WallSpan {
 
 /**
  * Where Notes and Quotes are drawn: in their own lane under the neighbour
- * card, below the detail content when the wall is one column wide, or not at
- * all when the card has none (the blob then stays one column wide).
+ * card, below the detail content when the wall is one column wide or the tapped
+ * card gets a foot, or not at all when the card has none (the blob then stays
+ * one column wide, or just the foot).
  */
 export type WallNotesPlacement = "lane" | "below" | "none";
 
@@ -69,11 +75,20 @@ export interface WallInspectorPlan {
   tappedId: string;
   span: WallSpan;
   tappedFrame: WallRect;
-  /** Under the tapped card, from its bottom edge to `blobBottom`. */
+  /**
+   * Under the tapped card, from its bottom edge to `blobBottom`. In foot mode
+   * it is the one wide lane across the tapped column and its neighbour, from
+   * `footTop` to `blobBottom`.
+   */
   detailFrame: WallRect;
-  /** Under the neighbour card, from `notesTop` to `blobBottom`; null without a notes lane. */
+  /** Under the neighbour card, from `notesTop` to `blobBottom`; null without a notes lane or in foot mode. */
   notesFrame: WallRect | null;
   notesPlacement: WallNotesPlacement;
+  /**
+   * The tapped card is too narrow for lanes of its own: its details and its
+   * notes share one wide foot, and `span.side` says where the neighbour is.
+   */
+  foot: boolean;
   blobBottom: number;
   blobPath: string;
   viewBox: WallRect;
@@ -171,6 +186,10 @@ function roundedRectPath(r: WallRect, radius: number): string {
  * neighbour card, and the gutter between the lanes is filled below that point
  * so the lanes read as one piece. The shape is mirrored when the notes lane is
  * on the left.
+ *
+ * `notes` is the part of the outline under the neighbour column: the notes lane,
+ * or the foot's reach past the tapped column. Either way the outline is the
+ * same, and it ends on the same `blobBottom`.
  */
 export function buildWallBlobPath(
   tapped: WallRect,
@@ -263,6 +282,14 @@ function columnRangeFor(pos: Position, columnWidth: number, gap: number, columns
  * and the tapped card's own bottom edge; the blob ends at whichever lane runs
  * lower, and the shorter lane's box is stretched to meet it. The neighbour
  * column only moves when a notes lane exists.
+ *
+ * A tapped card under `WALL_FOOT_MAX_W` wide has no room for a lane of its own
+ * (Extra small). It gets one wide foot instead, across its own column and the
+ * neighbour on the side with the shorter stem: the neighbour whose anchor card
+ * ends higher, the right one on a tie. The foot starts where a notes lane
+ * would (`notesTop`) and ends at its measured height; the outline is the same
+ * shape as the two lanes', with the foot as the part under the neighbour. Only
+ * the two spanned columns move.
  */
 export function planWallInspector(
   positions: readonly Position[],
@@ -281,10 +308,7 @@ export function planWallInspector(
   // A tile that spans columns has no single column to hang a lane from.
   if (tappedEnd !== tappedStart) return null;
 
-  const span = wallInspectorSpan(columns, tappedStart);
   const step = columnWidth + gap;
-  const neighbourCol =
-    span.count === 2 ? (span.tappedCol === span.startCol ? span.endCol : span.startCol) : null;
 
   const tappedFrame: WallRect = {
     x: tapped.x + inset,
@@ -294,39 +318,77 @@ export function planWallInspector(
   };
   const tappedBottom = tappedFrame.y + tappedFrame.h;
 
+  // Cards that start above the tapped card's bottom edge stay where they are:
+  // what hangs below the tapped card hangs under them.
+  const fixed: Position[] = [];
+  for (const p of positions) {
+    if (p.id === tappedId) continue;
+    if (p.y + inset >= tappedBottom) continue;
+    fixed.push(p);
+  }
+  const fixedIds = new Set(fixed.map((p) => p.id));
+
+  // The card in `col` that the lane under it hangs from: of the fixed cards
+  // covering that column, the one that starts lowest.
+  const anchorIn = (col: number): { bottom: number; frame: { x: number; w: number } | null } => {
+    let top = Number.NEGATIVE_INFINITY;
+    let bottom = tappedBottom - gap;
+    // The anchor's own edges, when it sits in the column alone: the lane then
+    // lines up with the card above it to the pixel, which a width worked out
+    // from the column step would miss by the layout's rounding.
+    let frame: { x: number; w: number } | null = null;
+    for (const p of fixed) {
+      const [pStart, pEnd] = columnRangeFor(p, columnWidth, gap, columns);
+      if (col < pStart || col > pEnd) continue;
+      const frameTop = p.y + inset;
+      if (frameTop > top) {
+        top = frameTop;
+        bottom = p.y + p.h - inset;
+        frame =
+          pStart === pEnd && pStart === col
+            ? { x: p.x + inset, w: Math.max(0, p.w - inset * 2) }
+            : null;
+      }
+    }
+    return { bottom, frame };
+  };
+
+  // A tapped card too narrow for a lane of its own gets one foot across itself
+  // and a neighbour, on whichever side leaves the shorter stem.
+  const foot = columns >= 2 && tappedFrame.w < WALL_FOOT_MAX_W;
+  let span = wallInspectorSpan(columns, tappedStart);
+  if (foot) {
+    const right = tappedStart + 1 < columns ? tappedStart + 1 : null;
+    const left = tappedStart > 0 ? tappedStart - 1 : null;
+    const pick =
+      right === null
+        ? (left as number)
+        : left === null
+          ? right
+          : anchorIn(left).bottom < anchorIn(right).bottom
+            ? left
+            : right;
+    span = {
+      startCol: Math.min(tappedStart, pick),
+      endCol: Math.max(tappedStart, pick),
+      count: 2,
+      tappedCol: tappedStart,
+      side: pick > tappedStart ? "left" : "right",
+    };
+  }
+  const neighbourCol =
+    span.count === 2 ? (span.tappedCol === span.startCol ? span.endCol : span.startCol) : null;
+
   const notesPlacement: WallNotesPlacement = !lanes.hasNotes
     ? "none"
-    : neighbourCol === null
+    : neighbourCol === null || foot
       ? "below"
       : "lane";
 
-  // Cards that start above the tapped card's bottom edge stay where they are:
-  // the lanes hang below them.
-  const fixedIds = new Set<string>();
-  let anchorTop = Number.NEGATIVE_INFINITY;
-  let anchorBottom = tappedBottom - gap;
-  // The anchor's own edges, when it sits in the neighbour column alone: the
-  // lane then lines up with the card above it to the pixel, which a width
-  // worked out from the column step would miss by the layout's rounding.
-  let anchorFrame: { x: number; w: number } | null = null;
-  for (const p of positions) {
-    if (p.id === tappedId) continue;
-    const frameTop = p.y + inset;
-    if (frameTop >= tappedBottom) continue;
-    fixedIds.add(p.id);
-    if (neighbourCol === null) continue;
-    const [pStart, pEnd] = columnRangeFor(p, columnWidth, gap, columns);
-    if (neighbourCol < pStart || neighbourCol > pEnd) continue;
-    if (frameTop > anchorTop) {
-      anchorTop = frameTop;
-      anchorBottom = p.y + p.h - inset;
-      anchorFrame =
-        pStart === pEnd && pStart === neighbourCol
-          ? { x: p.x + inset, w: Math.max(0, p.w - inset * 2) }
-          : null;
-    }
-  }
-  const notesTop = Math.round(Math.max(anchorBottom + gap, tappedBottom));
+  const anchor = neighbourCol === null ? null : anchorIn(neighbourCol);
+  // Where the lane under the neighbour column starts, which is where the foot
+  // starts too.
+  const notesTop = Math.round(Math.max((anchor?.bottom ?? tappedBottom - gap) + gap, tappedBottom));
 
   const detailH = Math.max(
     0,
@@ -339,33 +401,45 @@ export function planWallInspector(
           Math.round(lanes.notesH !== null && lanes.notesH > 0 ? lanes.notesH : WALL_NOTES_DEFAULT_H)
         )
       : 0;
+  // The foot's content is one flow starting at `notesTop`; the lanes' detail
+  // content starts at the tapped card's bottom edge.
   const blobBottom = Math.round(
-    Math.max(tappedBottom + detailH, notesPlacement === "lane" ? notesTop + notesH : 0)
+    foot
+      ? notesTop + detailH
+      : Math.max(tappedBottom + detailH, notesPlacement === "lane" ? notesTop + notesH : 0)
   );
 
-  const detailFrame: WallRect = {
+  // The part of the outline under the neighbour column: its notes lane, or the
+  // foot's reach beyond the tapped column.
+  const neighbourPart: WallRect | null =
+    (notesPlacement === "lane" || foot) && neighbourCol !== null
+      ? {
+          x: anchor?.frame?.x ?? Math.round(neighbourCol * step) + inset,
+          y: notesTop,
+          // computeLayout floors a one-column card's width, so the fallback does too.
+          w: anchor?.frame?.w ?? Math.max(0, Math.floor(columnWidth) - inset * 2),
+          h: blobBottom - notesTop,
+        }
+      : null;
+  const notesFrame: WallRect | null = foot ? null : neighbourPart;
+  let detailFrame: WallRect = {
     x: tappedFrame.x,
     y: tappedBottom,
     w: tappedFrame.w,
     h: blobBottom - tappedBottom,
   };
-  const notesFrame: WallRect | null =
-    notesPlacement === "lane" && neighbourCol !== null
-      ? {
-          x: anchorFrame?.x ?? Math.round(neighbourCol * step) + inset,
-          y: notesTop,
-          // computeLayout floors a one-column card's width, so the fallback does too.
-          w: anchorFrame?.w ?? Math.max(0, Math.floor(columnWidth) - inset * 2),
-          h: blobBottom - notesTop,
-        }
-      : null;
+  if (foot && neighbourPart) {
+    const footLeft = Math.min(tappedFrame.x, neighbourPart.x);
+    const footRight = Math.max(tappedFrame.x + tappedFrame.w, neighbourPart.x + neighbourPart.w);
+    detailFrame = { x: footLeft, y: notesTop, w: footRight - footLeft, h: blobBottom - notesTop };
+  }
 
   // Seed the columns the lanes cover: the first card below them lands one gap
   // under the blob. A card that spans columns carries its shift into every
   // column it covers, so nothing it sits above is overlapped.
   const seedY = blobBottom + gap - inset;
   const seeded = new Set<number>([span.tappedCol]);
-  if (notesFrame && neighbourCol !== null) seeded.add(neighbourCol);
+  if (neighbourPart && neighbourCol !== null) seeded.add(neighbourCol);
 
   const below = positions
     .filter((p) => p.id !== tappedId && !fixedIds.has(p.id))
@@ -394,9 +468,9 @@ export function planWallInspector(
     return next;
   });
 
-  const left = notesFrame ? Math.min(tappedFrame.x, notesFrame.x) : tappedFrame.x;
-  const right = notesFrame
-    ? Math.max(tappedFrame.x + tappedFrame.w, notesFrame.x + notesFrame.w)
+  const left = neighbourPart ? Math.min(tappedFrame.x, neighbourPart.x) : tappedFrame.x;
+  const right = neighbourPart
+    ? Math.max(tappedFrame.x + tappedFrame.w, neighbourPart.x + neighbourPart.w)
     : tappedFrame.x + tappedFrame.w;
   const viewBox: WallRect = {
     x: left,
@@ -412,8 +486,9 @@ export function planWallInspector(
     detailFrame,
     notesFrame,
     notesPlacement,
+    foot,
     blobBottom,
-    blobPath: buildWallBlobPath(tappedFrame, notesFrame, blobBottom, span.side),
+    blobPath: buildWallBlobPath(tappedFrame, neighbourPart, blobBottom, span.side),
     viewBox,
     positions: shiftedPositions,
     totalHeight,
