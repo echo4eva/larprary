@@ -11548,19 +11548,76 @@ body.is-tablet .hub-col-resizer.is-resizing::after {
   flex: 0 0 var(--touch-size-m, 44px);
 }
 
-.goko-wall-lane .goko-row-reading {
-  margin: 0;
-}
-
 .goko-wall-lane .goko-detail-field {
   margin: 0;
 }
 
-.goko-wall-meta-pair {
+/* One row per field. Every row but Title leads with an 18 pt icon in a column of
+   its own (18 pt and a 10 pt gap, 28 pt in all, `WALL_ICON_COLUMN` in
+   src/core/inline-block.ts), so the values line up whatever the icon. A row is a
+   direct child of the lane, which is what the lane's height is measured from: a
+   Tags row that wraps onto a third line makes the lane taller. */
+.goko-detail-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  min-width: 0;
+}
+
+/* The box is as tall as the first line of its value, so the icon sits level
+   with it whether the value is a line of text, a row of chips or a pill. */
+.goko-detail-row-icon {
+  flex: 0 0 18px;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  column-gap: 12px;
-  align-items: start;
+  place-items: center;
+  width: 18px;
+  height: 22px;
+  color: var(--text-faint);
+  line-height: 0;
+}
+
+.goko-detail-row-icon .svg-icon {
+  width: 18px;
+  height: 18px;
+}
+
+.goko-detail-row-status .goko-detail-row-icon {
+  height: 24px;
+}
+
+.goko-detail-row-value {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.goko-detail-row-value .goko-detail-chips {
+  margin-top: 0;
+}
+
+.goko-detail-row-category .goko-detail-chips {
+  min-height: 22px;
+  align-items: center;
+}
+
+.goko-detail-row-source .goko-detail-source {
+  min-height: 22px;
+}
+
+/* Title has no icon and is the one row that can run to three lines. */
+.goko-wall-lane .goko-detail-field.is-title .goko-detail-value {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
+  overflow: hidden;
+}
+
+/* Status in the wall has no card around it: the pills fill the value column and
+   the bar under them starts where they do. The progress pill takes a larger
+   share (`WALL_PROGRESS_PILL_GROW`) because `Reading 45%` is the longest word,
+   and the pill's own padding is the table's. */
+.goko-wall-lane .goko-detail-row-status .goko-row-status-pill[data-status="progress"] {
+  flex-grow: 1.25;
 }
 
 /* The tablet's two inline blocks, the wall's lanes and the table's block, are

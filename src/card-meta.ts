@@ -93,14 +93,37 @@ export interface CardMetaOptions {
    * them out and keeps copy and remove.
    */
   quoteEditControls?: boolean;
+  /**
+   * Draw Title without its label and put Source in a row that leads with an
+   * icon instead of one. Only the tablet wall's inspector asks for this; the
+   * desktop panel, the phone sheet and the table's block keep their labels.
+   */
+  iconRows?: boolean;
 }
 
 /** A label and a value, or nothing at all when there is no value. */
-function field(host: HTMLElement, label: string, value: string): void {
+function field(host: HTMLElement, label: string, value: string, bare = false): void {
   if (!value) return;
   const block = host.createDiv({ cls: "goko-detail-field" });
-  block.createDiv({ cls: "goko-detail-label", text: label });
+  if (!bare) block.createDiv({ cls: "goko-detail-label", text: label });
   block.createDiv({ cls: "goko-detail-value", text: value });
+}
+
+/**
+ * One row of the wall inspector's detail lane: an icon in a column every row
+ * shares, then the value beside it. The row says what it is through `name`
+ * instead of a visible label, so it is a named group and the icon, which only
+ * repeats that, is hidden from a screen reader.
+ *
+ * Returns the value's box for the caller to paint the field into.
+ */
+export function detailRow(host: HTMLElement, icon: string, name: string): HTMLElement {
+  const row = host.createDiv({
+    cls: `goko-detail-row goko-detail-row-${name.toLowerCase()}`,
+    attr: { role: "group", "aria-label": name },
+  });
+  setIcon(row.createSpan({ cls: "goko-detail-row-icon", attr: { "aria-hidden": "true" } }), icon);
+  return row.createDiv({ cls: "goko-detail-row-value" });
 }
 
 /**
@@ -135,13 +158,14 @@ export function chipsField(
   label: string,
   values: string[],
   editable: boolean,
-  writes: MetaWrites
+  writes: MetaWrites,
+  bare = false
 ): void {
   if (!editable && values.length === 0) return;
   const block = host.createDiv({
     cls: editable ? "goko-detail-field is-editable" : "goko-detail-field",
   });
-  block.createDiv({ cls: "goko-detail-label", text: label });
+  if (!bare) block.createDiv({ cls: "goko-detail-label", text: label });
   const chips = block.createDiv({ cls: "goko-detail-chips" });
 
   const pick = (anchor: HTMLElement): void => {
@@ -176,14 +200,14 @@ export function chipsField(
  * rather than being clipped. The button is for not having to select it by
  * hand: a URL that wraps over three lines is a poor drag target.
  */
-export function sourceField(host: HTMLElement, source: string): void {
+export function sourceField(host: HTMLElement, source: string, bare = false): void {
   if (!isHttpUrl(source)) {
-    field(host, "Source", source);
+    field(host, "Source", source, bare);
     return;
   }
 
   const block = host.createDiv({ cls: "goko-detail-field" });
-  block.createDiv({ cls: "goko-detail-label", text: "Source" });
+  if (!bare) block.createDiv({ cls: "goko-detail-label", text: "Source" });
   // `goko-detail-source` is what the tablet's inline blocks style as one row.
   const value = block.createDiv({ cls: "goko-detail-value goko-detail-source" });
   // The title carries the whole address for the blocks that cut it short.
@@ -323,15 +347,15 @@ export function noteField(
  * invitation.
  */
 /** Editable single-line title field: click to edit, Enter/blur saves, Escape cancels. */
-function titleField(host: HTMLElement, model: TileModel, writes: MetaWrites): void {
+function titleField(host: HTMLElement, model: TileModel, writes: MetaWrites, bare = false): void {
   const held = model.record.title || "";
   if (!writes.onEditTitle) {
-    field(host, "Title", held);
+    field(host, "Title", held, bare);
     return;
   }
 
   const block = host.createDiv({ cls: "goko-detail-field is-editable is-title" });
-  block.createDiv({ cls: "goko-detail-label", text: "Title" });
+  if (!bare) block.createDiv({ cls: "goko-detail-label", text: "Title" });
 
   const show = block.createEl("button", {
     cls: "goko-detail-value goko-detail-edit",
@@ -399,8 +423,12 @@ export function paintCardMeta(
   writes: MetaWrites,
   options?: CardMetaOptions
 ): void {
-  if (!options?.omitTitle) titleField(host, model, writes);
-  sourceField(host, model.record.source);
+  const iconRows = Boolean(options?.iconRows);
+  if (!options?.omitTitle) titleField(host, model, writes, iconRows);
+  if (!iconRows) sourceField(host, model.record.source);
+  else if (model.record.source) {
+    sourceField(detailRow(host, "link", "Source"), model.record.source, true);
+  }
 
   const shownKeys = new Set<string>(options?.omitKeys ?? []);
   const propKeys = ["tags", ...source.properties()];

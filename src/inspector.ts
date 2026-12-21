@@ -1,5 +1,5 @@
 import { Menu, Notice, Platform, setIcon } from "obsidian";
-import { chipLabel, chipsField, paintCardAnnotations, paintCardMeta } from "./card-meta";
+import { chipLabel, chipsField, detailRow, paintCardAnnotations, paintCardMeta } from "./card-meta";
 import type { CardMetaOptions } from "./card-meta";
 import { facetLabel } from "./core/filter";
 import {
@@ -19,7 +19,9 @@ import { inlineRowOpenLabel, planDetailActions, planInlineRowMore } from "./core
 import type { ActionFacts, ActionPlan, MoreRow } from "./core/detail-actions";
 import type { WallInspectorPaintMeta } from "./wall-inline-inspector";
 import {
+  NARROW_LANE_WIDTH,
   READING_HANDLE,
+  WALL_NARROW_LANE_WIDTH,
   progressFromPointer,
   progressPillLabel,
   statusPillWords,
@@ -590,24 +592,36 @@ export class Inspector {
     };
 
     makeActions(detailHost);
+    // One row per field, each leading with an icon in a column of its own. Each
+    // row is a direct child of the lane, which is what `measureLanes` adds up
+    // and the resize observer watches, so a Tags row that wraps onto another
+    // line makes the lane taller and the blob follows.
     this.paintMeta(detailHost, model, {
       omitNotesAndQuotes: true,
       omitKeys: ["tags"],
+      iconRows: true,
     });
 
-    const pair = detailHost.createDiv({ cls: "goko-wall-meta-pair" });
-    chipsField(
-      pair,
-      model.id,
-      "tags",
-      facetLabel("tags"),
-      model.record.properties.tags ?? [],
-      this.handlers.editable("tags"),
-      this.metaWrites()
-    );
-    this.paintPlace(pair, [model]);
+    const tagsEditable = this.handlers.editable("tags");
+    const tags = model.record.properties.tags ?? [];
+    // A row with nothing to show and nothing to add would be an icon alone.
+    if (tagsEditable || tags.length > 0) {
+      chipsField(
+        detailRow(detailHost, "tags", "Tags"),
+        model.id,
+        "tags",
+        facetLabel("tags"),
+        tags,
+        tagsEditable,
+        this.metaWrites(),
+        true
+      );
+    }
+    this.paintPlace(detailRow(detailHost, "folder", "Category"), [model], true);
 
-    if (this.handlers.onSetReading) this.paintInlineReading(detailHost, model, meta.laneWidth);
+    if (this.handlers.onSetReading) {
+      this.paintInlineReading(detailHost, model, meta.laneWidth, true);
+    }
     this.paintFacts(detailHost, model);
 
     if (meta.notesPlacement === "lane" && notesHost) this.paintAnnotations(notesHost, model);
@@ -966,22 +980,38 @@ export class Inspector {
    * `laneWidth` is the width of the lane the box sits in. A narrow lane writes
    * `Ref.` for `Reference` and `45%` for `Reading 45%`; the pill's tooltip and
    * its spoken name keep the long words.
+   *
+   * `iconRow` is the wall's form: an icon row with no card and no label.
    */
-  private paintInlineReading(host: HTMLElement, model: TileModel, laneWidth?: number): void {
+  private paintInlineReading(
+    host: HTMLElement,
+    model: TileModel,
+    laneWidth?: number,
+    iconRow = false
+  ): void {
     const status = readStatus(model.record, model.kind, model.isDocument);
     const progress = readProgress(model.record, status);
     const saved = savedProgress(model.record);
-    const box = host.createDiv({ cls: "goko-row-reading" });
-    box.createDiv({ cls: "goko-row-reading-label", text: "Status" });
+    // The wall's row has no card around it and no label: the icon says what it
+    // is, and the bar under the pills lines up with them in the value column.
+    // The table's block keeps its bordered card and its label.
+    let box: HTMLElement;
+    if (iconRow) {
+      box = detailRow(host, "circle-check", "Status");
+    } else {
+      box = host.createDiv({ cls: "goko-row-reading" });
+      box.createDiv({ cls: "goko-row-reading-label", text: "Status" });
+    }
 
     const trackWrap = box.createDiv({ cls: "goko-row-reading-track-wrap" });
     const pillRow = trackWrap.createDiv({ cls: "goko-row-pills" });
-    const words = statusPillWords(laneWidth);
+    const narrowBelow = iconRow ? WALL_NARROW_LANE_WIDTH : NARROW_LANE_WIDTH;
+    const words = statusPillWords(laneWidth, narrowBelow);
     const choices: Array<{ id: StatusPill; label: string; full: string; active: boolean }> = [
       { id: "seen", label: words.seen, full: "Seen", active: status === "seen" },
       {
         id: "progress",
-        label: progressPillLabel(progress, laneWidth),
+        label: progressPillLabel(progress, laneWidth, narrowBelow),
         full: progressPillLabel(progress),
         active: showsInlineReadingBar(status),
       },
@@ -1246,7 +1276,7 @@ export class Inspector {
    * A grid and a folder are one value each and a move, not a set and a tick,
    * so the picker they open is the wall's move menu rather than a property's.
    */
-  private paintPlace(host: HTMLElement, models: TileModel[]): void {
+  private paintPlace(host: HTMLElement, models: TileModel[], bare = false): void {
     const ids = models.map((model) => model.id);
     const places = new Set(
       models.map((model) => {
@@ -1258,7 +1288,7 @@ export class Inspector {
     );
 
     const block = host.createDiv({ cls: "goko-detail-field is-editable" });
-    block.createDiv({ cls: "goko-detail-label", text: "Category" });
+    if (!bare) block.createDiv({ cls: "goko-detail-label", text: "Category" });
     const chips = block.createDiv({ cls: "goko-detail-chips" });
     const fallback = "Inbox…";
     const text = places.size > 1 ? "Mixed" : [...places][0] || fallback;
@@ -1271,6 +1301,8 @@ export class Inspector {
           : "goko-detail-chip goko-detail-place",
     });
     chipLabel(chip, text);
+    // With the label gone the button is all that names the field.
+    if (bare) chip.setAttribute("aria-label", `Category: ${text}`);
     chip.onclick = () => {
       const rect = chip.getBoundingClientRect();
       this.handlers.onMoveToGrid(ids, rect.left, rect.bottom + 4);

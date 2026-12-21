@@ -15,6 +15,8 @@ import {
   statusForProgress,
   statusPillTap,
   statusPillWords,
+  WALL_NARROW_LANE_WIDTH,
+  wallPillWidths,
 } from "../src/core/inline-block";
 
 const ONE_ROW = {
@@ -151,9 +153,16 @@ describe("statusPillWords", () => {
     expect(statusPillWords(280).reference).toBe("Reference");
   });
 
-  it("keeps the word in Medium's 298 lane and shortens it in Small's 257 and Extra small's 127", () => {
+  it("takes the wall's own cut when it is given one", () => {
+    expect(statusPillWords(295, WALL_NARROW_LANE_WIDTH).reference).toBe("Ref.");
+    expect(statusPillWords(296, WALL_NARROW_LANE_WIDTH).reference).toBe("Reference");
+    expect(progressPillLabel(45, 295, WALL_NARROW_LANE_WIDTH)).toBe("45%");
+    expect(progressPillLabel(45, 296, WALL_NARROW_LANE_WIDTH)).toBe("Reading 45%");
+  });
+
+  it("keeps the word in Medium's 298 lane and shortens it in Small's 251 and Extra small's 127", () => {
     expect(statusPillWords(298).reference).toBe("Reference");
-    expect(statusPillWords(257).reference).toBe("Ref.");
+    expect(statusPillWords(251).reference).toBe("Ref.");
     expect(statusPillWords(127).reference).toBe("Ref.");
   });
 
@@ -321,5 +330,41 @@ describe("retapClosesRow", () => {
 
   it("leaves a modified tap to range and open handling", () => {
     expect(retapClosesRow({ ...TAP, modified: true })).toBe(false);
+  });
+});
+
+// The widths of the pill words in pt at 11.5 pt type, weight 600 (the lit
+// pill's), measured with the system interface font. A pill's box adds 10 pt:
+// 1 pt of border and 4 pt of padding on each side.
+const PILL_CHROME = 10;
+const READING_99_WORD = 76;
+const REFERENCE_WORD = 58;
+
+describe("wallPillWidths", () => {
+  it("shares what the icon column and gaps leave over, 1 : 1.25 : 1", () => {
+    const w = wallPillWidths(298);
+    // 298 - 28 padding - 28 icon column - 12 gaps = 230.
+    expect(w.seen + w.progress + w.reference).toBeCloseTo(230, 5);
+    expect(w.progress / w.seen).toBeCloseTo(1.25, 5);
+  });
+
+  it("gives Medium's pills room for the long words", () => {
+    const w = wallPillWidths(298);
+    expect(w.progress).toBeGreaterThanOrEqual(READING_99_WORD + PILL_CHROME);
+    expect(w.reference).toBeGreaterThanOrEqual(REFERENCE_WORD + PILL_CHROME);
+  });
+
+  it("holds the same room at the narrow threshold, which is where the words stop being used", () => {
+    const w = wallPillWidths(WALL_NARROW_LANE_WIDTH);
+    expect(w.progress).toBeGreaterThanOrEqual(READING_99_WORD + PILL_CHROME);
+    expect(w.reference).toBeGreaterThanOrEqual(REFERENCE_WORD + PILL_CHROME);
+  });
+
+  it("is too tight for the word Reading in Small's 251 lane, which writes 45%", () => {
+    expect(wallPillWidths(251).progress).toBeLessThan(READING_99_WORD + PILL_CHROME);
+  });
+
+  it("never goes negative in a lane narrower than its own furniture", () => {
+    expect(wallPillWidths(40).progress).toBe(0);
   });
 });

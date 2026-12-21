@@ -9,6 +9,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- In the tablet wall inspector each field is its own row with an icon instead
+  of a label: Title (no icon), Source (link), Tags, Category (folder) and
+  Status, then Details. The values line up in a column 28 pt in. Tags wrap onto
+  as many lines as they need and the blob grows with them; Source and Category
+  stay on one line, cut with an ellipsis. Status is the icon and the three
+  pills with the drag bar under them, with no card around it, and the progress
+  pill takes a little more of the row so `Reading 45%` still fits in a 298 pt
+  lane. A lane narrower than 296 pt writes `45%` and `Ref.`. The table's block,
+  the desktop panel and the phone sheet are unchanged.
 - On a tablet, the Category in the wall inspector and in the table's block is
   plain text instead of a pill, cut with an ellipsis when it outgrows its half
   of the row. Tapping it still opens the move menu. Tags stay pills.
