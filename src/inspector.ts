@@ -519,7 +519,8 @@ export class Inspector {
    * Tablet wall inline joined-blob inspector: two lanes.
    *
    * The detail lane hangs under the tapped card: Open in browser and More,
-   * Title, Source, Tags beside Category, Status, then Details. Notes and
+   * Title, then Source, Tags, Category and Status as one icon row each, then
+   * Details. Notes and
    * Quotes go in the notes lane under the neighbour card, or below Details
    * when the wall is one column wide. A card with neither has no notes lane
    * (`notesHost` is null and `meta.notesPlacement` is "none").

@@ -153,11 +153,11 @@ export const NARROW_LANE_WIDTH = 280;
 
 /**
  * The same cut for the wall's icon rows, which take 28 pt of the row for the
- * icon column and give some of it back by dropping the Status card. It is the
- * narrowest lane whose pills have room for both long words, from
- * `wallPillWidths`: at 296 the progress pill is about 88 pt and `Reference`
- * 70 pt, where the words need about 86 and 68. Medium's 298 pt lane keeps the
- * words; Small's 251 pt does not.
+ * icon column and give some of it back by dropping the Status card. From
+ * `wallPillWidths` the long words first fit at about 292 pt (the progress pill
+ * needs about 86 pt and `Reference` about 68); 296 keeps four points of margin
+ * for a wider font. Medium's 298 pt lane keeps the words; Small's 251 pt does
+ * not.
  */
 export const WALL_NARROW_LANE_WIDTH = 296;
 

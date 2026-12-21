@@ -11604,12 +11604,20 @@ body.is-tablet .hub-col-resizer.is-resizing::after {
 }
 
 /* Title has no icon and is the one row that can run to three lines. */
-.goko-wall-lane .goko-detail-field.is-title .goko-detail-value {
+.goko-wall-lane .goko-detail-field.is-title .goko-detail-title-text {
   display: -webkit-box;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 3;
   line-clamp: 3;
   overflow: hidden;
+}
+
+/* Obsidian's focus ring is a box-shadow, which the buttons in a lane reset
+   (the title, the add chip, the status pills), so a hardware keyboard on an
+   iPad would lose track of where it is. An outline is not reset. */
+.goko-wall-lane button:focus-visible {
+  outline: 2px solid var(--interactive-accent);
+  outline-offset: 2px;
 }
 
 /* Status in the wall has no card around it: the pills fill the value column and
@@ -11704,13 +11712,15 @@ body.is-tablet .hub-col-resizer.is-resizing::after {
   color: var(--text-muted);
 }
 
-/* The text is about 12 pt high and is a button, so a finger gets 44 pt above
-   and below it. Vertical only: sideways it would reach the Tags chips beside it. */
+/* The text is about 12 pt high and is a button, so it gets a little more tap
+   area above and below. Vertical only, and no more than half the 12 pt gap
+   between rows: in the wall Category sits between the Tags and the Status pills,
+   whose own tap areas must not be covered. */
 .goko-wall-lane button.goko-detail-place::after,
 .goko-inline-meta button.goko-detail-place::after {
   content: "";
   position: absolute;
-  inset: -16px 0;
+  inset: -6px 0;
 }
 
 .goko-wall-lane button.goko-detail-place:hover,

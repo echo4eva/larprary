@@ -359,9 +359,12 @@ function titleField(host: HTMLElement, model: TileModel, writes: MetaWrites, bar
 
   const show = block.createEl("button", {
     cls: "goko-detail-value goko-detail-edit",
-    text: held || "Untitled…",
     attr: { title: "Click to edit title" },
   });
+  // The text sits in its own span so the wall can clamp it to three lines: a
+  // line clamp on the button itself clips at its padding box and does not take
+  // in WebKit, where a button is not a block container.
+  const text = show.createSpan({ cls: "goko-detail-title-text", text: held || "Untitled…" });
   if (!held) show.addClass("is-empty");
 
   show.onclick = () => {
@@ -388,7 +391,7 @@ function titleField(host: HTMLElement, model: TileModel, writes: MetaWrites, bar
       input.remove();
       show.show();
       if (!save || !next || next === held) return;
-      show.textContent = next;
+      text.textContent = next;
       show.removeClass("is-empty");
       writes.onEditTitle?.(model.id, next);
     };
