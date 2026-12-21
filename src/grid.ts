@@ -2187,7 +2187,12 @@ export class GridRenderer {
   }
 
   refreshWallInspector(): void {
-    if (!this.wallInlinePaint || this.baseLayout.positions.length === 0) return;
+    if (!this.wallInlinePaint) return;
+    if (this.baseLayout.positions.length === 0) {
+      // A filter that matches nothing leaves no card to hang the blob from.
+      if (this.wallInspectorPlan || this.wallInspector) this.applyWallInspectorLayout(true);
+      return;
+    }
     if (this.selection.size === 1) {
       const id = [...this.selection][0];
       const model = this.byId.get(id);
@@ -2208,8 +2213,19 @@ export class GridRenderer {
   }
 
   private applyWallInspectorLayout(forceRepaint: boolean): void {
-    if (this.baseLayout.positions.length === 0) return;
     const prevActive = this.wallInspectorPlan !== null;
+    if (this.baseLayout.positions.length === 0) {
+      if (prevActive || this.wallInspector) {
+        this.wallInspectorPlan = null;
+        this.wallLaneHeights = null;
+        this.wallInspectorModelId = "";
+        this.wallInspectorSig = "";
+        this.wallInspector?.close();
+        this.applyBaseLayout();
+        if (prevActive) this.onWallInspectorActiveChanged?.(false);
+      }
+      return;
+    }
     const singleId =
       this.wallInlinePaint &&
       !this.clickSelectionMode &&
@@ -2263,8 +2279,10 @@ export class GridRenderer {
         release: (host) => this.onWallInspectorRelease?.(host),
       });
     }
-    this.wallInspector.show(model, plan, forceRepaint);
-    if (this.wallInspectorSignature) {
+    const painted = this.wallInspector.show(model, plan, forceRepaint);
+    // Remember what was painted only when something was: a skipped repaint leaves
+    // the old content up, and the next refresh must see that it is out of date.
+    if (painted && this.wallInspectorSignature) {
       this.wallInspectorSig = this.wallInspectorSignature(model);
     }
     // Always sync the measured lane heights right after paint (even on forced

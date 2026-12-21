@@ -121,8 +121,19 @@ export class WallInlineInspector {
     );
   }
 
-  show(model: TileModel, plan: WallInspectorPlan, forceRepaint = false): void {
+  /**
+   * Places the blob and, when something changed, paints the lanes.
+   *
+   * Returns whether the lanes were painted. A caller that remembers what it
+   * last painted must only update that memory on `true`: a skipped repaint (the
+   * layout is the same, or a field is being edited or a handle dragged) leaves
+   * the old content on screen.
+   */
+  show(model: TileModel, plan: WallInspectorPlan, forceRepaint = false): boolean {
     const sameModel = this.held?.id === model.id && this.isOpen;
+    // Heights measured on another card say nothing about this one: a stale pair
+    // would make the first report from this card look like jitter and be dropped.
+    if (!sameModel) this.measured = { detail: 0, notes: 0 };
     this.ensureDom();
     this.placeLayers(plan);
 
@@ -146,7 +157,9 @@ export class WallInlineInspector {
         });
         this.observeChildren();
       }
+      return true;
     }
+    return false;
   }
 
   updateGeometry(plan: WallInspectorPlan): void {

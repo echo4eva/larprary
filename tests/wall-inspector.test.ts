@@ -189,6 +189,20 @@ describe("planWallInspector lanes", () => {
     expect(plan.detailFrame.h).toBe(300);
   });
 
+  it("lines the notes lane up with the neighbour card when the column width is fractional", () => {
+    // A 950 pt pane gives 312.67 pt columns, but computeLayout floors the cards
+    // to 312, so a lane worked out from the column width alone would overhang.
+    const positions = threeColWall();
+    const step = 312.67 + G;
+    const shifted = positions.map((p) => ({ ...p, x: Math.round(step * Math.round(p.x / STEP)) }));
+    const plan = planWallInspector(shifted, "r1c0", 3, 312.67, G, withNotes(300, 100));
+    const neighbour = shifted.find((p) => p.id === "r1c1");
+    expect(plan?.notesFrame).not.toBeNull();
+    if (!plan?.notesFrame || !neighbour) return;
+    expect(plan.notesFrame.x).toBe(neighbour.x + WALL_TILE_INSET);
+    expect(plan.notesFrame.w).toBe(neighbour.w - WALL_TILE_INSET * 2);
+  });
+
   it("stretches the shorter lane to the lower one", () => {
     const positions = threeColWall();
     const tallNotes = planWallInspector(positions, "r1c0", 3, W, G, withNotes(50, 400));
@@ -440,6 +454,20 @@ describe("buildWallBlobPath", () => {
     expectClosed(path);
     expect(path).not.toContain(" 0 0 0 ");
     expect(pathBounds(path)).toEqual({ minX: 4, maxX: 308, minY: 4, maxY: 600 });
+  });
+
+  it("rounds a short notes lane's bottom corner by the lane's own height, not the card's", () => {
+    // A 14 pt lane fits two 7 pt corners. Borrowing the tapped column's 10 pt
+    // radius would run the edge back up and cross the outline.
+    const short: WallRect = { x: 322, y: 450, w: 304, h: 14 };
+    const left = buildWallBlobPath(tapped, short, 464, "left");
+    expectClosed(left);
+    expect(left).toContain("L 626 457 A 7 7 0 0 1 619 464");
+
+    const shortLeft: WallRect = { x: 4, y: 450, w: 304, h: 14 };
+    const right = buildWallBlobPath(tappedRight, shortLeft, 464, "right");
+    expectClosed(right);
+    expect(right).toContain("L 11 464 A 7 7 0 0 1 4 457");
   });
 
   it("runs the tapped card's edge straight down to the fillet, enclosing the gutter", () => {

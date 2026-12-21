@@ -6865,8 +6865,6 @@ tr.hub-inline-slot td {
   font-weight: 500;
   line-height: 1;
   white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
   border-radius: 12px;
   border: 1px solid var(--background-modifier-border);
   background: var(--background-secondary);
@@ -6874,6 +6872,15 @@ tr.hub-inline-slot td {
   box-shadow: none;
   color: var(--text-muted);
   cursor: pointer;
+}
+
+/* Clips a label that is wider than a narrow lane's pill. It is the label that
+   clips: overflow on the button would cut its ::after tap area to 24 pt. */
+.goko-row-status-pill-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .goko-view button.goko-row-status-pill::after {

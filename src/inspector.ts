@@ -34,7 +34,6 @@ import { startsMuted } from "./core/video-sound";
 import type { TileModel } from "./core/tile";
 import { attachTip } from "./core/tip";
 import {
-  formatProgressBadge,
   hasProgressBar,
   readProgress,
   readStatus,
@@ -168,6 +167,8 @@ export class Inspector {
    * paints nothing, so the two never race for the same selection.
    */
   private inlineHost: HTMLElement | null = null;
+  /** The wall inspector's notes lane, where Quotes live when it has one. */
+  private inlineNotesHost: HTMLElement | null = null;
   private inlineModelId = "";
   /** The table is hosting the controls, so the column stands aside. */
   private inline = false;
@@ -520,6 +521,7 @@ export class Inspector {
     meta: WallInspectorPaintMeta
   ): void {
     this.inlineHost = detailHost;
+    this.inlineNotesHost = notesHost;
     if (this.inlineModelId !== model.id) {
       this.inlineModelId = model.id;
       this.unfolded.delete("quotes");
@@ -608,6 +610,7 @@ export class Inspector {
   releaseInline(host?: HTMLElement): void {
     if (host && this.inlineHost !== host) return;
     this.inlineHost = null;
+    this.inlineNotesHost = null;
     this.inlineModelId = "";
     this.unfolded.delete("quotes");
     this.pillObserver?.disconnect();
@@ -618,7 +621,9 @@ export class Inspector {
   scrollToQuotes(): void {
     const attempt = (): void => {
       const host = this.inlineHost?.isConnected ? this.inlineHost : this.body;
-      const el = host.querySelector<HTMLElement>(".goko-detail-quotes");
+      const el =
+        host.querySelector<HTMLElement>(".goko-detail-quotes") ??
+        this.inlineNotesHost?.querySelector<HTMLElement>(".goko-detail-quotes");
       el?.scrollIntoView({ behavior: "smooth", block: "nearest" });
     };
     window.requestAnimationFrame(() => window.requestAnimationFrame(attempt));
@@ -960,7 +965,6 @@ export class Inspector {
     for (const c of choices) {
       const btn = pillRow.createEl("button", {
         cls: `goko-row-status-pill${c.active ? " is-active" : ""}`,
-        text: c.label,
         attr: {
           type: "button",
           "aria-pressed": String(c.active),
@@ -968,6 +972,9 @@ export class Inspector {
           "data-status": c.id,
         },
       });
+      // The label clips, not the button: the button's ::after is its 44 pt tap
+      // area, and overflow on the button would cut that down to its 24 pt.
+      btn.createSpan({ cls: "goko-row-status-pill-label", text: c.label });
       btn.onclick = () => {
         const next = statusPillTap(status, c.id, saved);
         this.handlers.onSetReading?.(model.id, next.status, next.progress);
@@ -975,7 +982,9 @@ export class Inspector {
     }
 
     if (showsInlineReadingBar(status)) {
-      this.paintInlineSlider(trackWrap, model, formatProgressBadge(status, progress).pct ?? 0);
+      // The pill and the handle read the same number: a note that says
+      // `unread` with `progress: 45` shows "Reading 45%" and 45%, not 0%.
+      this.paintInlineSlider(trackWrap, model, progress);
     }
   }
 

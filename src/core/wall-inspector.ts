@@ -193,6 +193,9 @@ export function buildWallBlobPath(
   const nx2 = notes.x + notes.w;
   const r = Math.max(0, Math.min(radius, tapped.w / 2, (bottom - ty1) / 2));
   const nr0 = Math.max(0, Math.min(radius, (bottom - ny) / 2));
+  // The notes lane's own bottom corner: a short lane must fit its top and
+  // bottom corners, so it cannot borrow the tapped column's radius.
+  const nb = Math.max(0, Math.min(nr0, notes.w / 2));
 
   if (side === "left") {
     const ext = Math.max(0, nx2 - tx2);
@@ -208,8 +211,8 @@ export function buildWallBlobPath(
         : `L ${fmt(tx2)} ${fmt(ny)}`,
       `L ${fmt(nx2 - nr)} ${fmt(ny)}`,
       `A ${fmt(nr)} ${fmt(nr)} 0 0 1 ${fmt(nx2)} ${fmt(ny + nr)}`,
-      `L ${fmt(nx2)} ${fmt(bottom - r)}`,
-      `A ${fmt(r)} ${fmt(r)} 0 0 1 ${fmt(nx2 - r)} ${fmt(bottom)}`,
+      `L ${fmt(nx2)} ${fmt(bottom - nb)}`,
+      `A ${fmt(nb)} ${fmt(nb)} 0 0 1 ${fmt(nx2 - nb)} ${fmt(bottom)}`,
       `L ${fmt(tx1 + r)} ${fmt(bottom)}`,
       `A ${fmt(r)} ${fmt(r)} 0 0 1 ${fmt(tx1)} ${fmt(bottom - r)}`,
       `L ${fmt(tx1)} ${fmt(ty1 + r)}`,
@@ -234,8 +237,8 @@ export function buildWallBlobPath(
     `A ${fmt(r)} ${fmt(r)} 0 0 1 ${fmt(tx2)} ${fmt(ty1 + r)}`,
     `L ${fmt(tx2)} ${fmt(bottom - r)}`,
     `A ${fmt(r)} ${fmt(r)} 0 0 1 ${fmt(tx2 - r)} ${fmt(bottom)}`,
-    `L ${fmt(nx1 + r)} ${fmt(bottom)}`,
-    `A ${fmt(r)} ${fmt(r)} 0 0 1 ${fmt(nx1)} ${fmt(bottom - r)}`,
+    `L ${fmt(nx1 + nb)} ${fmt(bottom)}`,
+    `A ${fmt(nb)} ${fmt(nb)} 0 0 1 ${fmt(nx1)} ${fmt(bottom - nb)}`,
     `L ${fmt(nx1)} ${fmt(ny + nr)}`,
     `A ${fmt(nr)} ${fmt(nr)} 0 0 1 ${fmt(nx1 + nr)} ${fmt(ny)}`,
     "Z",
@@ -302,6 +305,10 @@ export function planWallInspector(
   const fixedIds = new Set<string>();
   let anchorTop = Number.NEGATIVE_INFINITY;
   let anchorBottom = tappedBottom - gap;
+  // The anchor's own edges, when it sits in the neighbour column alone: the
+  // lane then lines up with the card above it to the pixel, which a width
+  // worked out from the column step would miss by the layout's rounding.
+  let anchorFrame: { x: number; w: number } | null = null;
   for (const p of positions) {
     if (p.id === tappedId) continue;
     const frameTop = p.y + inset;
@@ -313,6 +320,10 @@ export function planWallInspector(
     if (frameTop > anchorTop) {
       anchorTop = frameTop;
       anchorBottom = p.y + p.h - inset;
+      anchorFrame =
+        pStart === pEnd && pStart === neighbourCol
+          ? { x: p.x + inset, w: Math.max(0, p.w - inset * 2) }
+          : null;
     }
   }
   const notesTop = Math.round(Math.max(anchorBottom + gap, tappedBottom));
@@ -341,9 +352,10 @@ export function planWallInspector(
   const notesFrame: WallRect | null =
     notesPlacement === "lane" && neighbourCol !== null
       ? {
-          x: Math.round(neighbourCol * step) + inset,
+          x: anchorFrame?.x ?? Math.round(neighbourCol * step) + inset,
           y: notesTop,
-          w: Math.max(0, columnWidth - inset * 2),
+          // computeLayout floors a one-column card's width, so the fallback does too.
+          w: anchorFrame?.w ?? Math.max(0, Math.floor(columnWidth) - inset * 2),
           h: blobBottom - notesTop,
         }
       : null;
