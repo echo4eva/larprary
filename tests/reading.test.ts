@@ -8,6 +8,7 @@ import {
   progressUpdate,
   readProgress,
   readStatus,
+  savedProgress,
   sourceLabel,
 } from "../src/core/reading";
 import type { ClippingRecord } from "../src/core/scan";
@@ -49,6 +50,18 @@ function makeTile(over: Partial<TileModel> = {}, recOver: Partial<ClippingRecord
     ...over,
   };
 }
+
+describe("savedProgress", () => {
+  it("reads the frontmatter percentage whatever the status says", () => {
+    expect(savedProgress(makeRecord())).toBe(0);
+    expect(savedProgress(makeRecord({ properties: { progress: ["45%"] } }))).toBe(45);
+    expect(
+      savedProgress(makeRecord({ properties: { status: ["seen"], progress: ["30"] } }))
+    ).toBe(30);
+    expect(savedProgress(makeRecord({ properties: { progress: ["nonsense"] } }))).toBe(0);
+    expect(savedProgress(makeRecord({ properties: { progress: ["240"] } }))).toBe(100);
+  });
+});
 
 describe("reading status and progress", () => {
   it("defaults items without explicit status or progress to none", () => {

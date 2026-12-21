@@ -1,3 +1,4 @@
+import { hasProgressBar } from "./reading";
 import type { ReadingStatus } from "./reading";
 import type { LayoutTier } from "./tier";
 
@@ -110,11 +111,59 @@ export function retapClosesRow(facts: RetapFacts): boolean {
 /**
  * Whether the inline Status section displays the progress bar under the pills.
  *
- * Only shown while status is Reading; hidden for Unread, Seen, Done, Reference,
- * and unset statuses.
+ * The bar belongs to the progress pill, so it shows whenever that pill is lit:
+ * Unread, Reading and Done. Seen, Reference and an unset status have no bar.
  */
 export function showsInlineReadingBar(status: ReadingStatus): boolean {
-  return status === "reading";
+  return hasProgressBar(status);
+}
+
+/**
+ * What the middle pill of the Status row says.
+ *
+ * It follows the progress and not the status: nothing read is `Unread`, a
+ * finished item is `Done`, and anything between is `Reading` with its
+ * percentage. A status with no progress (Seen, Reference, unset) rests on
+ * `Unread`, which is what tapping the pill would set.
+ */
+export function progressPillLabel(progress: number): string {
+  const pct = Math.max(0, Math.min(100, Math.round(progress)));
+  if (pct >= 100) return "Done";
+  return pct > 0 ? `Reading ${pct}%` : "Unread";
+}
+
+/** The three pills of the Status row, in the order they are drawn. */
+export type StatusPill = "seen" | "progress" | "reference";
+
+export interface StatusTap {
+  status: ReadingStatus;
+  progress: number;
+}
+
+/**
+ * What tapping a Status pill saves.
+ *
+ * Tapping the lit pill clears the status. Tapping Seen or Reference selects it
+ * with no progress. Tapping the progress pill from anywhere else returns to
+ * the scale at `saved`, the percentage still in the item's frontmatter, or at
+ * Unread 0 when there is none.
+ */
+export function statusPillTap(
+  current: ReadingStatus,
+  pill: StatusPill,
+  saved: number
+): StatusTap {
+  if (pill === "seen") {
+    return current === "seen" ? { status: "none", progress: 0 } : { status: "seen", progress: 0 };
+  }
+  if (pill === "reference") {
+    return current === "reference"
+      ? { status: "none", progress: 0 }
+      : { status: "reference", progress: 0 };
+  }
+  if (hasProgressBar(current)) return { status: "none", progress: 0 };
+  const pct = Number.isFinite(saved) ? Math.max(0, Math.min(100, Math.round(saved))) : 0;
+  return { status: statusForProgress(pct), progress: pct };
 }
 
 export interface QuoteSlice<T> {

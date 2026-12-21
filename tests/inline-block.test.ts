@@ -5,6 +5,7 @@ import {
   RETAP_GUARD_MS,
   pinsInlineBlock,
   progressFromPointer,
+  progressPillLabel,
   showsInlineBlock,
   retapClosesRow,
   showsInlineReadingBar,
@@ -12,6 +13,7 @@ import {
   showsTabletRowBar,
   sliceInlineQuotes,
   statusForProgress,
+  statusPillTap,
 } from "../src/core/inline-block";
 
 const ONE_ROW = {
@@ -88,11 +90,66 @@ describe("showsTabletRowBar", () => {
 });
 
 describe("showsInlineReadingBar", () => {
-  it("shows the bar only when status is reading", () => {
-    expect(showsInlineReadingBar("reading")).toBe(true);
-    for (const status of ["none", "unread", "seen", "done", "reference"] as const) {
+  it("shows the bar whenever the progress pill is lit", () => {
+    for (const status of ["unread", "reading", "done"] as const) {
+      expect(showsInlineReadingBar(status)).toBe(true);
+    }
+  });
+
+  it("hides the bar for Seen, Reference and an unset status", () => {
+    for (const status of ["none", "seen", "reference"] as const) {
       expect(showsInlineReadingBar(status)).toBe(false);
     }
+  });
+});
+
+describe("progressPillLabel", () => {
+  it("reads Unread at 0, Reading with the percentage from 1 to 99, and Done at 100", () => {
+    expect(progressPillLabel(0)).toBe("Unread");
+    expect(progressPillLabel(1)).toBe("Reading 1%");
+    expect(progressPillLabel(45)).toBe("Reading 45%");
+    expect(progressPillLabel(99)).toBe("Reading 99%");
+    expect(progressPillLabel(100)).toBe("Done");
+  });
+
+  it("clamps and rounds what it is given", () => {
+    expect(progressPillLabel(-10)).toBe("Unread");
+    expect(progressPillLabel(240)).toBe("Done");
+    expect(progressPillLabel(44.6)).toBe("Reading 45%");
+    expect(progressPillLabel(0.2)).toBe("Unread");
+  });
+});
+
+describe("statusPillTap", () => {
+  it("clears the status when the lit progress pill is tapped", () => {
+    for (const current of ["unread", "reading", "done"] as const) {
+      expect(statusPillTap(current, "progress", 45)).toEqual({ status: "none", progress: 0 });
+    }
+  });
+
+  it("returns to the progress scale at the saved percentage", () => {
+    for (const current of ["none", "seen", "reference"] as const) {
+      expect(statusPillTap(current, "progress", 45)).toEqual({ status: "reading", progress: 45 });
+      expect(statusPillTap(current, "progress", 100)).toEqual({ status: "done", progress: 100 });
+    }
+  });
+
+  it("returns to Unread 0 when nothing is saved", () => {
+    expect(statusPillTap("seen", "progress", 0)).toEqual({ status: "unread", progress: 0 });
+    expect(statusPillTap("none", "progress", 0)).toEqual({ status: "unread", progress: 0 });
+    expect(statusPillTap("reference", "progress", Number.NaN)).toEqual({
+      status: "unread",
+      progress: 0,
+    });
+  });
+
+  it("selects Seen and Reference with no progress, and clears them when lit", () => {
+    expect(statusPillTap("none", "seen", 45)).toEqual({ status: "seen", progress: 0 });
+    expect(statusPillTap("reading", "seen", 45)).toEqual({ status: "seen", progress: 0 });
+    expect(statusPillTap("seen", "seen", 0)).toEqual({ status: "none", progress: 0 });
+    expect(statusPillTap("done", "reference", 100)).toEqual({ status: "reference", progress: 0 });
+    expect(statusPillTap("reference", "reference", 0)).toEqual({ status: "none", progress: 0 });
+    expect(statusPillTap("seen", "reference", 0)).toEqual({ status: "reference", progress: 0 });
   });
 });
 

@@ -91,6 +91,16 @@ function rawProgress(record: ClippingRecord): number | null {
   return Math.max(0, Math.min(100, Math.round(parsed)));
 }
 
+/**
+ * The percentage still written in a clipping's frontmatter, whatever its
+ * status says, or 0 when there is none. Setting Seen, Reference or no status
+ * removes the line, so this is what a later return to the progress scale can
+ * pick up.
+ */
+export function savedProgress(record: ClippingRecord): number {
+  return rawProgress(record) ?? 0;
+}
+
 /** 0..100 completion percentage reconciled with status. */
 export function readProgress(record: ClippingRecord, status?: ReadingStatus): number {
   const st = status ?? readStatus(record);
