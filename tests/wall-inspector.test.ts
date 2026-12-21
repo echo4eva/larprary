@@ -2,25 +2,86 @@ import { describe, expect, it } from "vitest";
 import type { Position } from "../src/core/layout";
 import {
   buildWallBlobPath,
+  hasNotesOrQuotes,
   planWallInspector,
   showsWallInlineInspector,
-  WALL_INSPECTOR_DEFAULT_EVEN_H,
-  WALL_INSPECTOR_DEFAULT_UNEVEN_H,
+  WALL_DETAIL_DEFAULT_H,
+  WALL_NOTES_DEFAULT_H,
   WALL_TILE_INSET,
   wallInspectorSpan,
 } from "../src/core/wall-inspector";
+import type { WallLaneInput, WallRect } from "../src/core/wall-inspector";
+
+const W = 312;
+const G = 6;
+const STEP = W + G;
 
 function threeColWall(col1H = 168, col2H = 167, col3H = 170): Position[] {
-  const w = 312;
-  const g = 6;
   return [
-    { id: "r1c0", x: 0, y: 0, w, h: col1H },
-    { id: "r1c1", x: w + g, y: 0, w, h: col2H },
-    { id: "r1c2", x: (w + g) * 2, y: 0, w, h: col3H },
-    { id: "r2c0", x: 0, y: col1H + g, w, h: 180 },
-    { id: "r2c1", x: w + g, y: col2H + g, w, h: 180 },
-    { id: "r2c2", x: (w + g) * 2, y: col3H + g, w, h: 180 },
+    { id: "r1c0", x: 0, y: 0, w: W, h: col1H },
+    { id: "r1c1", x: STEP, y: 0, w: W, h: col2H },
+    { id: "r1c2", x: STEP * 2, y: 0, w: W, h: col3H },
+    { id: "r2c0", x: 0, y: col1H + G, w: W, h: 180 },
+    { id: "r2c1", x: STEP, y: col2H + G, w: W, h: 180 },
+    { id: "r2c2", x: STEP * 2, y: col3H + G, w: W, h: 180 },
   ];
+}
+
+function twoColWall(): Position[] {
+  return [
+    { id: "r1c0", x: 0, y: 0, w: W, h: 168 },
+    { id: "r1c1", x: STEP, y: 0, w: W, h: 167 },
+    { id: "r2c0", x: 0, y: 174, w: W, h: 180 },
+    { id: "r2c1", x: STEP, y: 173, w: W, h: 180 },
+  ];
+}
+
+function oneColWall(): Position[] {
+  return [
+    { id: "r1", x: 0, y: 0, w: W, h: 168 },
+    { id: "r2", x: 0, y: 174, w: W, h: 180 },
+    { id: "r3", x: 0, y: 360, w: W, h: 180 },
+  ];
+}
+
+const withNotes = (detailH: number | null = null, notesH: number | null = null): WallLaneInput => ({
+  hasNotes: true,
+  detailH,
+  notesH,
+});
+const noNotes = (detailH: number | null = null): WallLaneInput => ({
+  hasNotes: false,
+  detailH,
+  notesH: null,
+});
+
+/** The visual top of a card, the edge the blob's gap is measured to. */
+const visualTop = (p: Position): number => p.y + WALL_TILE_INSET;
+
+/** Every point a path visits, so a test can check where its outer edges sit. */
+function pathBounds(path: string): { minX: number; maxX: number; minY: number; maxY: number } {
+  const tokens = path.split(/\s+/);
+  const xs: number[] = [];
+  const ys: number[] = [];
+  let i = 0;
+  while (i < tokens.length) {
+    const cmd = tokens[i++];
+    if (cmd === "M" || cmd === "L") {
+      xs.push(Number(tokens[i]));
+      ys.push(Number(tokens[i + 1]));
+      i += 2;
+    } else if (cmd === "A") {
+      xs.push(Number(tokens[i + 5]));
+      ys.push(Number(tokens[i + 6]));
+      i += 7;
+    }
+  }
+  return {
+    minX: Math.min(...xs),
+    maxX: Math.max(...xs),
+    minY: Math.min(...ys),
+    maxY: Math.max(...ys),
+  };
 }
 
 describe("showsWallInlineInspector", () => {
@@ -45,6 +106,17 @@ describe("showsWallInlineInspector", () => {
     expect(showsWallInlineInspector({ ...base, inspectorHidden: true })).toBe(false);
     expect(showsWallInlineInspector({ ...base, board: true })).toBe(false);
     expect(showsWallInlineInspector({ ...base, islands: true })).toBe(false);
+  });
+});
+
+describe("hasNotesOrQuotes", () => {
+  it("is true for any note or quote, in entry or plain form", () => {
+    expect(hasNotesOrQuotes({})).toBe(false);
+    expect(hasNotesOrQuotes({ quoteEntries: [], quotes: [], itemNoteEntries: [], itemNotes: [] })).toBe(false);
+    expect(hasNotesOrQuotes({ quoteEntries: [{ text: "a line" }] })).toBe(true);
+    expect(hasNotesOrQuotes({ quotes: ["a line"] })).toBe(true);
+    expect(hasNotesOrQuotes({ itemNoteEntries: [{ text: "a thought" }] })).toBe(true);
+    expect(hasNotesOrQuotes({ itemNotes: ["a thought"] })).toBe(true);
   });
 });
 
@@ -95,137 +167,302 @@ describe("wallInspectorSpan", () => {
   });
 });
 
-describe("planWallInspector", () => {
-  it("shifts only columns 1 and 2 when tapping the middle card of a 3-col wall", () => {
+describe("planWallInspector lanes", () => {
+  it("hangs the detail lane from the tapped card and the notes lane from the neighbour", () => {
     const positions = threeColWall();
-    const plan = planWallInspector(positions, "r1c1", 3, 312, 6, null);
+    const plan = planWallInspector(positions, "r1c0", 3, W, G, withNotes(300, 100));
     expect(plan).not.toBeNull();
     if (!plan) return;
+
+    const tappedBottom = 4 + 168 - 8; // frame top 4, frame height 160
+    expect(plan.tappedFrame).toEqual({ x: 4, y: 4, w: 304, h: 160 });
+    expect(plan.notesPlacement).toBe("lane");
+    expect(plan.detailFrame.x).toBe(plan.tappedFrame.x);
+    expect(plan.detailFrame.w).toBe(plan.tappedFrame.w);
+    expect(plan.detailFrame.y).toBe(tappedBottom);
+
+    // The neighbour card (r1c1) ends at 163, so the notes lane starts one gap below it.
+    const notesTop = 167 - 4 + G;
+    expect(plan.notesFrame).toEqual({ x: STEP + 4, y: notesTop, w: 304, h: plan.blobBottom - notesTop });
+    // The detail lane runs lower, so it fixes the bottom of the blob.
+    expect(plan.blobBottom).toBe(tappedBottom + 300);
+    expect(plan.detailFrame.h).toBe(300);
+  });
+
+  it("stretches the shorter lane to the lower one", () => {
+    const positions = threeColWall();
+    const tallNotes = planWallInspector(positions, "r1c0", 3, W, G, withNotes(50, 400));
+    expect(tallNotes).not.toBeNull();
+    if (!tallNotes?.notesFrame) return;
+    expect(tallNotes.blobBottom).toBe(tallNotes.notesFrame.y + 400);
+    expect(tallNotes.detailFrame.y + tallNotes.detailFrame.h).toBe(tallNotes.blobBottom);
+
+    const tallDetail = planWallInspector(positions, "r1c0", 3, W, G, withNotes(400, 50));
+    expect(tallDetail?.notesFrame).not.toBeNull();
+    if (!tallDetail?.notesFrame) return;
+    expect(tallDetail.notesFrame.y + tallDetail.notesFrame.h).toBe(tallDetail.blobBottom);
+  });
+
+  it("starts the notes lane under a taller neighbour on an uneven row", () => {
+    // The neighbour (r1c1) runs 119 taller than the tapped card, as in the Penpot boards.
+    const positions = threeColWall(167, 286, 167);
+    const plan = planWallInspector(positions, "r1c0", 3, W, G, withNotes(200, 100));
+    expect(plan?.notesFrame).not.toBeNull();
+    if (!plan?.notesFrame) return;
+
+    expect(plan.notesFrame.y).toBe(286 - WALL_TILE_INSET + G);
+    // The notes lane sits lower than the detail content, so it sets the blob's bottom.
+    expect(plan.blobBottom).toBe(plan.notesFrame.y + 100);
+    expect(plan.detailFrame.h).toBe(plan.blobBottom - plan.detailFrame.y);
+    // The taller neighbour itself never moves.
+    const byId = new Map(plan.positions.map((p) => [p.id, p]));
+    expect(byId.get("r1c1")).toEqual(positions[1]);
+  });
+
+  it("never lets the notes lane start above the tapped card's bottom edge", () => {
+    // The tapped card is far taller than its neighbour.
+    const positions = threeColWall(400, 100, 167);
+    const plan = planWallInspector(positions, "r1c0", 3, W, G, withNotes(100, 50));
+    expect(plan?.notesFrame).not.toBeNull();
+    if (!plan?.notesFrame) return;
+    expect(plan.notesFrame.y).toBe(plan.detailFrame.y);
+  });
+
+  it("pushes the cards under both lanes one gap below the blob", () => {
+    const positions = threeColWall();
+    const plan = planWallInspector(positions, "r1c0", 3, W, G, withNotes(300, 100));
+    expect(plan).not.toBeNull();
+    if (!plan) return;
+
+    const byId = new Map(plan.positions.map((p) => [p.id, p]));
+    expect(visualTop(byId.get("r2c0")!)).toBe(plan.blobBottom + G);
+    expect(visualTop(byId.get("r2c1")!)).toBe(plan.blobBottom + G);
+    // The third column is outside the span and never moves.
+    expect(byId.get("r1c2")).toEqual(positions[2]);
+    expect(byId.get("r2c2")).toEqual(positions[5]);
+    expect(plan.totalHeight).toBeGreaterThanOrEqual(byId.get("r2c0")!.y + byId.get("r2c0")!.h);
+  });
+
+  it("mirrors to the left when the tapped card is in the last column", () => {
+    const positions = threeColWall();
+    const plan = planWallInspector(positions, "r1c2", 3, W, G, withNotes(300, 100));
+    expect(plan).not.toBeNull();
+    if (!plan?.notesFrame) return;
+
+    expect(plan.span.side).toBe("right");
+    expect(plan.detailFrame.x).toBe(plan.tappedFrame.x);
+    expect(plan.notesFrame.x).toBe(STEP + 4);
+    expect(plan.notesFrame.x + plan.notesFrame.w).toBeLessThan(plan.tappedFrame.x);
+    const byId = new Map(plan.positions.map((p) => [p.id, p]));
+    expect(byId.get("r1c0")).toEqual(positions[0]);
+    expect(byId.get("r2c0")).toEqual(positions[3]);
+    expect(visualTop(byId.get("r2c1")!)).toBe(plan.blobBottom + G);
+    expect(visualTop(byId.get("r2c2")!)).toBe(plan.blobBottom + G);
+  });
+
+  it("spans two columns for a middle card and never moves the third", () => {
+    const positions = threeColWall();
+    const plan = planWallInspector(positions, "r1c1", 3, W, G, withNotes(300, 100));
+    expect(plan).not.toBeNull();
+    if (!plan?.notesFrame) return;
 
     expect(plan.span.startCol).toBe(1);
     expect(plan.span.endCol).toBe(2);
-    expect(plan.pocketMode).toBe("none");
-    expect(plan.inspectorFrame.h).toBe(WALL_INSPECTOR_DEFAULT_EVEN_H);
-
-    const byId = new Map(plan.positions.map((p) => [p.id, p]));
-    // Column 0 stays completely untouched.
-    expect(byId.get("r1c0")).toEqual(positions[0]);
-    expect(byId.get("r2c0")).toEqual(positions[3]);
-    // Tapped card and row-1 neighbor stay put.
-    expect(byId.get("r1c1")).toEqual(positions[1]);
-    expect(byId.get("r1c2")).toEqual(positions[2]);
-    // Row-2 cards in covered columns clear the inspector by exactly 6px visually.
-    const expectedFirstVisualTop = plan.inspectorFrame.y + plan.inspectorFrame.h + 6;
-    expect(byId.get("r2c1")!.y + WALL_TILE_INSET).toBe(expectedFirstVisualTop);
-    expect(byId.get("r2c2")!.y + WALL_TILE_INSET).toBe(expectedFirstVisualTop);
-  });
-
-  it("shifts only columns 0 and 1 when tapping the left card", () => {
-    const positions = threeColWall();
-    const plan = planWallInspector(positions, "r1c0", 3, 312, 6, null);
-    expect(plan).not.toBeNull();
-    if (!plan) return;
-
-    const byId = new Map(plan.positions.map((p) => [p.id, p]));
-    expect(byId.get("r1c2")).toEqual(positions[2]);
-    expect(byId.get("r2c2")).toEqual(positions[5]);
-    expect(byId.get("r2c0")!.y).toBeGreaterThan(positions[3].y);
-    expect(byId.get("r2c1")!.y).toBeGreaterThan(positions[4].y);
-  });
-
-  it("mirrors to columns 1 and 2 when tapping the rightmost card", () => {
-    const positions = threeColWall();
-    const plan = planWallInspector(positions, "r1c2", 3, 312, 6, null);
-    expect(plan).not.toBeNull();
-    if (!plan) return;
-
-    expect(plan.span.side).toBe("right");
+    expect(plan.notesFrame.x).toBe(STEP * 2 + 4);
     const byId = new Map(plan.positions.map((p) => [p.id, p]));
     expect(byId.get("r1c0")).toEqual(positions[0]);
     expect(byId.get("r2c0")).toEqual(positions[3]);
-    expect(byId.get("r2c1")!.y).toBeGreaterThan(positions[4].y);
-    expect(byId.get("r2c2")!.y).toBeGreaterThan(positions[5].y);
-  });
-
-  it("switches to actions-and-title pocket when the neighbor card is much taller", () => {
-    // Neighbor (r1c1) is 119px taller than tapped card (r1c0), matching W9d.
-    const positions = threeColWall(167, 286, 167);
-    const plan = planWallInspector(positions, "r1c0", 3, 312, 6, null);
-    expect(plan).not.toBeNull();
-    if (!plan) return;
-
-    expect(plan.pocketMode).toBe("actions-and-title");
-    expect(plan.pocketHeight).toBe(125);
-    expect(plan.inspectorFrame.h).toBe(WALL_INSPECTOR_DEFAULT_UNEVEN_H);
-
-    const byId = new Map(plan.positions.map((p) => [p.id, p]));
-    // Anne (taller row-1 neighbor) stays fixed; col 2 stays untouched.
     expect(byId.get("r1c1")).toEqual(positions[1]);
-    expect(byId.get("r2c2")).toEqual(positions[5]);
-    // Inspector sits 6px below Anne's visual bottom edge.
-    expect(plan.inspectorFrame.y).toBe(positions[1].y + positions[1].h - WALL_TILE_INSET + 6);
+    expect(byId.get("r1c2")).toEqual(positions[2]);
+    expect(visualTop(byId.get("r2c1")!)).toBe(plan.blobBottom + G);
+    expect(visualTop(byId.get("r2c2")!)).toBe(plan.blobBottom + G);
   });
 
-  it("moves only Open and More into the pocket for medium neighbor height differences", () => {
-    const positions = threeColWall(167, 240, 167);
-    const plan = planWallInspector(positions, "r1c0", 3, 312, 6, null);
+  it("uses both columns of a two-column wall", () => {
+    const positions = twoColWall();
+    const left = planWallInspector(positions, "r1c0", 2, W, G, withNotes(300, 100));
+    expect(left?.span.side).toBe("left");
+    expect(left?.notesFrame?.x).toBe(STEP + 4);
+
+    const right = planWallInspector(positions, "r1c1", 2, W, G, withNotes(300, 100));
+    expect(right?.span.side).toBe("right");
+    expect(right?.notesFrame?.x).toBe(4);
+    const byId = new Map(right!.positions.map((p) => [p.id, p]));
+    expect(visualTop(byId.get("r2c0")!)).toBe(right!.blobBottom + G);
+    expect(visualTop(byId.get("r2c1")!)).toBe(right!.blobBottom + G);
+  });
+
+  it("keeps notes in the detail column on a one-column wall", () => {
+    const positions = oneColWall();
+    const plan = planWallInspector(positions, "r1", 1, W, G, withNotes(500, null));
     expect(plan).not.toBeNull();
     if (!plan) return;
 
-    expect(plan.pocketMode).toBe("actions-only");
-    expect(plan.pocketHeight).toBe(79);
+    expect(plan.span.side).toBe("full");
+    expect(plan.notesPlacement).toBe("below");
+    expect(plan.notesFrame).toBeNull();
+    expect(plan.blobBottom).toBe(plan.detailFrame.y + 500);
+    const byId = new Map(plan.positions.map((p) => [p.id, p]));
+    expect(visualTop(byId.get("r2")!)).toBe(plan.blobBottom + G);
+    expect(byId.get("r3")!.y - byId.get("r2")!.y).toBe(positions[2].y - positions[1].y);
+    // One rounded rectangle, one column wide.
+    expect(plan.blobPath).not.toContain(" 0 0 0 ");
   });
 
-  it("stays in none pocket mode when the neighbor is only slightly taller", () => {
-    const positions = threeColWall(167, 190, 167);
-    const plan = planWallInspector(positions, "r1c0", 3, 312, 6, null);
-    expect(plan).not.toBeNull();
-    if (!plan) return;
-
-    expect(plan.pocketMode).toBe("none");
-    expect(plan.pocketHeight).toBe(29);
+  it("falls back to default lane heights until the DOM reports", () => {
+    const plan = planWallInspector(threeColWall(), "r1c1", 3, W, G, withNotes(null, null));
+    expect(plan?.detailFrame.h).toBe(WALL_DETAIL_DEFAULT_H);
+    const notesTop = plan?.notesFrame?.y ?? 0;
+    expect(plan?.blobBottom).toBe(
+      Math.max(plan!.detailFrame.y + WALL_DETAIL_DEFAULT_H, notesTop + WALL_NOTES_DEFAULT_H)
+    );
   });
 
-  it("propagates shift to an outside column when a multi-column card bridges into it", () => {
-    const w = 312;
-    const g = 6;
+  it("propagates a shift to an outside column when a multi-column card bridges into it", () => {
     const positions: Position[] = [
-      { id: "r1c0", x: 0, y: 0, w, h: 168 },
-      { id: "r1c1", x: w + g, y: 0, w, h: 168 },
-      { id: "r1c2", x: (w + g) * 2, y: 0, w, h: 168 },
+      { id: "r1c0", x: 0, y: 0, w: W, h: 168 },
+      { id: "r1c1", x: STEP, y: 0, w: W, h: 168 },
+      { id: "r1c2", x: STEP * 2, y: 0, w: W, h: 168 },
       // Multi-column card spanning cols 1 and 2 below row 1.
-      { id: "bridge", x: w + g, y: 174, w: w * 2 + g, h: 160 },
-      { id: "below_c2", x: (w + g) * 2, y: 340, w, h: 160 },
+      { id: "bridge", x: STEP, y: 174, w: W * 2 + G, h: 160 },
+      { id: "below_c2", x: STEP * 2, y: 340, w: W, h: 160 },
     ];
-    const plan = planWallInspector(positions, "r1c0", 3, w, g, null);
+    const plan = planWallInspector(positions, "r1c0", 3, W, G, withNotes(300, 100));
     expect(plan).not.toBeNull();
     if (!plan) return;
     const byId = new Map(plan.positions.map((p) => [p.id, p]));
+    expect(byId.get("bridge")!.y).toBeGreaterThan(174);
     expect(byId.get("below_c2")!.y).toBe(byId.get("bridge")!.y + 166);
   });
 
-  it("honors a measured lower height from ResizeObserver", () => {
-    const plan = planWallInspector(threeColWall(), "r1c1", 3, 312, 6, 340);
-    expect(plan?.inspectorFrame.h).toBe(340);
+  it("refuses a tapped tile that spans columns", () => {
+    const positions: Position[] = [{ id: "wide", x: 0, y: 0, w: W * 2 + G, h: 168 }];
+    expect(planWallInspector(positions, "wide", 3, W, G, withNotes())).toBeNull();
+  });
+});
+
+describe("planWallInspector collapse", () => {
+  it("is one column wide with no notes lane when there are no notes or quotes", () => {
+    const positions = threeColWall();
+    const plan = planWallInspector(positions, "r1c0", 3, W, G, noNotes(300));
+    expect(plan).not.toBeNull();
+    if (!plan) return;
+
+    expect(plan.notesPlacement).toBe("none");
+    expect(plan.notesFrame).toBeNull();
+    expect(plan.blobBottom).toBe(plan.detailFrame.y + 300);
+    expect(plan.viewBox.x).toBe(plan.tappedFrame.x);
+    expect(plan.viewBox.w).toBe(plan.tappedFrame.w);
+    // A plain rounded rectangle: no concave fillet.
+    expect(plan.blobPath).not.toContain(" 0 0 0 ");
   });
 
-  it("builds closed SVG paths for left, right, and full-width shapes", () => {
-    const tapped = { x: 4, y: 4, w: 304, h: 159 };
-    const leftInspector = { x: 4, y: 170, w: 622, h: 295 };
-    const rightTapped = { x: 322, y: 4, w: 304, h: 159 };
-    const fullInspector = { x: 4, y: 170, w: 304, h: 295 };
+  it("leaves the neighbour column exactly where it was", () => {
+    const positions = threeColWall();
+    const plan = planWallInspector(positions, "r1c0", 3, W, G, noNotes(300));
+    expect(plan).not.toBeNull();
+    if (!plan) return;
 
-    const leftPath = buildWallBlobPath(tapped, leftInspector, "left");
-    const rightPath = buildWallBlobPath(rightTapped, leftInspector, "right");
-    const fullPath = buildWallBlobPath(tapped, fullInspector, "full");
+    const byId = new Map(plan.positions.map((p) => [p.id, p]));
+    expect(byId.get("r1c1")).toEqual(positions[1]);
+    expect(byId.get("r2c1")).toEqual(positions[4]);
+    expect(byId.get("r1c2")).toEqual(positions[2]);
+    expect(byId.get("r2c2")).toEqual(positions[5]);
+    expect(visualTop(byId.get("r2c0")!)).toBe(plan.blobBottom + G);
+  });
 
-    for (const p of [leftPath, rightPath, fullPath]) {
-      expect(p.startsWith("M ")).toBe(true);
-      expect(p.endsWith(" Z")).toBe(true);
-      expect(p.includes("NaN")).toBe(false);
+  it("does the same for the last column", () => {
+    const positions = threeColWall();
+    const plan = planWallInspector(positions, "r1c2", 3, W, G, noNotes(300));
+    expect(plan).not.toBeNull();
+    if (!plan) return;
+    const byId = new Map(plan.positions.map((p) => [p.id, p]));
+    expect(byId.get("r2c0")).toEqual(positions[3]);
+    expect(byId.get("r2c1")).toEqual(positions[4]);
+    expect(visualTop(byId.get("r2c2")!)).toBe(plan.blobBottom + G);
+  });
+
+  it("still moves a card that bridges the tapped column and the neighbour", () => {
+    const positions: Position[] = [
+      { id: "r1c0", x: 0, y: 0, w: W, h: 168 },
+      { id: "r1c1", x: STEP, y: 0, w: W, h: 168 },
+      { id: "mid_c1", x: STEP, y: 174, w: W, h: 100 },
+      { id: "bridge", x: 0, y: 280, w: W * 2 + G, h: 100 },
+      { id: "after_c1", x: STEP, y: 386, w: W, h: 100 },
+    ];
+    const plan = planWallInspector(positions, "r1c0", 2, W, G, noNotes(300));
+    expect(plan).not.toBeNull();
+    if (!plan) return;
+    const byId = new Map(plan.positions.map((p) => [p.id, p]));
+    // Above the bridge the neighbour column stays put; below it, it follows the bridge.
+    expect(byId.get("mid_c1")).toEqual(positions[2]);
+    const shift = byId.get("bridge")!.y - 280;
+    expect(shift).toBeGreaterThan(0);
+    expect(byId.get("after_c1")!.y).toBe(386 + shift);
+  });
+});
+
+describe("buildWallBlobPath", () => {
+  const tapped: WallRect = { x: 4, y: 4, w: 304, h: 160 };
+  const notesRight: WallRect = { x: 322, y: 169, w: 304, h: 300 };
+  const tappedRight: WallRect = { x: 322, y: 4, w: 304, h: 160 };
+  const notesLeft: WallRect = { x: 4, y: 169, w: 304, h: 300 };
+
+  function expectClosed(path: string): void {
+    expect(path.startsWith("M ")).toBe(true);
+    expect(path.endsWith(" Z")).toBe(true);
+    expect(path.includes("NaN")).toBe(false);
+  }
+
+  it("tapped left with notes: outer edges sit on the card and the lane, with a concave fillet", () => {
+    const path = buildWallBlobPath(tapped, notesRight, 469, "left");
+    expectClosed(path);
+    expect(path).toContain(" 0 0 0 ");
+    expect(pathBounds(path)).toEqual({ minX: 4, maxX: 626, minY: 4, maxY: 469 });
+  });
+
+  it("tapped right with notes: the mirror of the left shape", () => {
+    const path = buildWallBlobPath(tappedRight, notesLeft, 469, "right");
+    expectClosed(path);
+    expect(path).toContain(" 0 0 0 ");
+    expect(pathBounds(path)).toEqual({ minX: 4, maxX: 626, minY: 4, maxY: 469 });
+  });
+
+  it("collapsed: one rounded rectangle one column wide", () => {
+    const path = buildWallBlobPath(tapped, null, 464, "left");
+    expectClosed(path);
+    expect(path).not.toContain(" 0 0 0 ");
+    expect(pathBounds(path)).toEqual({ minX: 4, maxX: 308, minY: 4, maxY: 464 });
+  });
+
+  it("one column: a rounded rectangle even with a side of full", () => {
+    const path = buildWallBlobPath(tapped, null, 600, "full");
+    expectClosed(path);
+    expect(path).not.toContain(" 0 0 0 ");
+    expect(pathBounds(path)).toEqual({ minX: 4, maxX: 308, minY: 4, maxY: 600 });
+  });
+
+  it("runs the tapped card's edge straight down to the fillet, enclosing the gutter", () => {
+    // The outline leaves the card's right edge only at the fillet, one radius
+    // above the notes lane's top, so the gutter below that point is inside it.
+    const path = buildWallBlobPath(tapped, notesRight, 469, "left");
+    expect(path).toContain(`L 308 ${169 - 10}`);
+    expect(path).toContain(`A 10 10 0 0 0 318 169`);
+  });
+});
+
+describe("plan outline", () => {
+  it("is closed and bounded by the card and the lanes for every span", () => {
+    const positions = threeColWall();
+    for (const id of ["r1c0", "r1c1", "r1c2"]) {
+      const plan = planWallInspector(positions, id, 3, W, G, withNotes(300, 100));
+      expect(plan).not.toBeNull();
+      if (!plan) continue;
+      const b = pathBounds(plan.blobPath);
+      expect(b.minY).toBe(plan.tappedFrame.y);
+      expect(b.maxY).toBe(plan.blobBottom);
+      expect(b.minX).toBe(plan.viewBox.x);
+      expect(b.maxX).toBe(plan.viewBox.x + plan.viewBox.w);
     }
-    // Left and right shapes include a concave arc (sweep 0).
-    expect(leftPath).toContain(" 0 0 0 ");
-    expect(rightPath).toContain(" 0 0 0 ");
   });
 });

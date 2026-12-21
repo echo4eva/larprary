@@ -2,25 +2,24 @@
  * Pure geometry and rules for the tablet wall view's inline joined-blob
  * inspector.
  *
- * Unlike `computeLayout`, which packs shortest-column-first and would pull
- * unrelated cards sideways into the untouched column, `planWallInspector`
- * keeps every existing card in its assigned column and shifts only the cards
- * beneath the two spanned columns.
+ * The blob is two lanes under the picked card: the detail lane hangs from the
+ * card itself, and the notes lane hangs from the card beside it. Unlike
+ * `computeLayout`, which packs shortest-column-first and would pull unrelated
+ * cards sideways into an untouched column, `planWallInspector` keeps every
+ * existing card in its assigned column and only pushes the cards beneath the
+ * lanes down.
  */
 
 import type { Position } from "./layout";
+import type { ClippingRecord } from "./scan";
 import type { LayoutTier } from "./tier";
 
 export const WALL_TILE_INSET = 4;
 export const WALL_BLOB_RADIUS = 10;
 export const WALL_BLOB_STROKE = 3;
-/** Minimum vertical space beneath a short card to move Open/More up into the pocket. */
-export const WALL_POCKET_ACTIONS_MIN = 64;
-/** Minimum vertical space beneath a short card to move Title up beside Open/More. */
-export const WALL_POCKET_TITLE_MIN = 112;
-/** Default lower-box heights measured on D4b before the DOM ResizeObserver reports. */
-export const WALL_INSPECTOR_DEFAULT_EVEN_H = 295;
-export const WALL_INSPECTOR_DEFAULT_UNEVEN_H = 239;
+/** Natural lane heights assumed until the DOM reports the real ones. */
+export const WALL_DETAIL_DEFAULT_H = 337;
+export const WALL_NOTES_DEFAULT_H = 160;
 
 export interface WallRect {
   x: number;
@@ -37,7 +36,12 @@ export interface WallSpan {
   side: "left" | "right" | "full";
 }
 
-export type WallPocketMode = "none" | "actions-only" | "actions-and-title";
+/**
+ * Where Notes and Quotes are drawn: in their own lane under the neighbour
+ * card, below the detail content when the wall is one column wide, or not at
+ * all when the card has none (the blob then stays one column wide).
+ */
+export type WallNotesPlacement = "lane" | "below" | "none";
 
 export interface WallInspectorFacts {
   tier: LayoutTier;
@@ -51,13 +55,26 @@ export interface WallInspectorFacts {
   islands: boolean;
 }
 
+/** What the lanes hold, as the DOM measured it. A null height is not measured yet. */
+export interface WallLaneInput {
+  /** The card has notes or quotes, so the notes lane exists. */
+  hasNotes: boolean;
+  /** Natural height of the detail lane's content. */
+  detailH: number | null;
+  /** Natural height of the notes lane's content. */
+  notesH: number | null;
+}
+
 export interface WallInspectorPlan {
   tappedId: string;
   span: WallSpan;
   tappedFrame: WallRect;
-  inspectorFrame: WallRect;
-  pocketMode: WallPocketMode;
-  pocketHeight: number;
+  /** Under the tapped card, from its bottom edge to `blobBottom`. */
+  detailFrame: WallRect;
+  /** Under the neighbour card, from `notesTop` to `blobBottom`; null without a notes lane. */
+  notesFrame: WallRect | null;
+  notesPlacement: WallNotesPlacement;
+  blobBottom: number;
   blobPath: string;
   viewBox: WallRect;
   positions: Position[];
@@ -74,6 +91,15 @@ export function showsWallInlineInspector(facts: WallInspectorFacts): boolean {
     !facts.board &&
     !facts.islands
   );
+}
+
+/** Whether a clipping carries a note or a quote, which is what earns the notes lane. */
+export function hasNotesOrQuotes(
+  record: Pick<ClippingRecord, "quoteEntries" | "quotes" | "itemNoteEntries" | "itemNotes">
+): boolean {
+  const quotes = record.quoteEntries?.length ?? record.quotes?.length ?? 0;
+  const notes = record.itemNoteEntries?.length ?? record.itemNotes?.length ?? 0;
+  return quotes + notes > 0;
 }
 
 export function wallInspectorSpan(columns: number, tappedCol: number): WallSpan {
@@ -135,78 +161,83 @@ function roundedRectPath(r: WallRect, radius: number): string {
 }
 
 /**
- * Builds one closed SVG outline whose outer edges sit exactly on `tappedFrame`
- * and `inspectorFrame`, joined by a tangent-continuous concave inner fillet.
- * Callers clip a double-width stroke to this path so the 3px accent border
- * draws strictly inward with no seam or bleed outside the card bounds.
+ * Builds one closed SVG outline whose outer edges sit exactly on the tapped
+ * card and the lanes, so callers can clip a double-width stroke to it and get
+ * a 3px accent border drawn strictly inward.
+ *
+ * Without a notes lane (`notes` is null) the outline is one rounded rectangle
+ * from the tapped card's top to `blobBottom`. With one, the tapped column's
+ * edge runs straight down to a concave fillet that turns out under the
+ * neighbour card, and the gutter between the lanes is filled below that point
+ * so the lanes read as one piece. The shape is mirrored when the notes lane is
+ * on the left.
  */
 export function buildWallBlobPath(
   tapped: WallRect,
-  inspector: WallRect,
+  notes: WallRect | null,
+  blobBottom: number,
   side: WallSpan["side"],
   radius = WALL_BLOB_RADIUS
 ): string {
   const tx1 = tapped.x;
   const ty1 = tapped.y;
   const tx2 = tapped.x + tapped.w;
-  const ty2 = tapped.y + tapped.h;
-  const ix1 = inspector.x;
-  const iy = inspector.y;
-  const ix2 = inspector.x + inspector.w;
-  const iy2 = inspector.y + inspector.h;
+  const bottom = blobBottom;
 
-  if (side === "full" || Math.abs(inspector.w - tapped.w) < 0.5) {
-    return roundedRectPath({ x: ix1, y: ty1, w: ix2 - ix1, h: iy2 - ty1 }, radius);
+  if (!notes || side === "full") {
+    return roundedRectPath({ x: tx1, y: ty1, w: tapped.w, h: bottom - ty1 }, radius);
   }
 
-  const r = Math.max(0, Math.min(radius, tapped.w / 2, tapped.h / 2, inspector.h / 2));
+  const ny = notes.y;
+  const nx1 = notes.x;
+  const nx2 = notes.x + notes.w;
+  const r = Math.max(0, Math.min(radius, tapped.w / 2, (bottom - ty1) / 2));
+  const nr0 = Math.max(0, Math.min(radius, (bottom - ny) / 2));
 
   if (side === "left") {
-    const ext = Math.max(0, ix2 - tx2);
-    const gapY = Math.max(0, iy - ty2);
-    const fillet = Math.max(0, Math.min(r, ext / 2, gapY));
-    const topRightR = Math.max(0, Math.min(r, ext - fillet, inspector.h / 2));
+    const ext = Math.max(0, nx2 - tx2);
+    const fillet = Math.max(0, Math.min(r, ext / 2, ny - ty1 - r));
+    const nr = Math.max(0, Math.min(nr0, ext - fillet));
     return [
       `M ${fmt(tx1 + r)} ${fmt(ty1)}`,
       `L ${fmt(tx2 - r)} ${fmt(ty1)}`,
       `A ${fmt(r)} ${fmt(r)} 0 0 1 ${fmt(tx2)} ${fmt(ty1 + r)}`,
-      `L ${fmt(tx2)} ${fmt(iy - fillet)}`,
+      `L ${fmt(tx2)} ${fmt(ny - fillet)}`,
       fillet > 0
-        ? `A ${fmt(fillet)} ${fmt(fillet)} 0 0 0 ${fmt(tx2 + fillet)} ${fmt(iy)}`
-        : `L ${fmt(tx2)} ${fmt(iy)}`,
-      `L ${fmt(ix2 - topRightR)} ${fmt(iy)}`,
-      `A ${fmt(topRightR)} ${fmt(topRightR)} 0 0 1 ${fmt(ix2)} ${fmt(iy + topRightR)}`,
-      `L ${fmt(ix2)} ${fmt(iy2 - r)}`,
-      `A ${fmt(r)} ${fmt(r)} 0 0 1 ${fmt(ix2 - r)} ${fmt(iy2)}`,
-      `L ${fmt(ix1 + r)} ${fmt(iy2)}`,
-      `A ${fmt(r)} ${fmt(r)} 0 0 1 ${fmt(ix1)} ${fmt(iy2 - r)}`,
+        ? `A ${fmt(fillet)} ${fmt(fillet)} 0 0 0 ${fmt(tx2 + fillet)} ${fmt(ny)}`
+        : `L ${fmt(tx2)} ${fmt(ny)}`,
+      `L ${fmt(nx2 - nr)} ${fmt(ny)}`,
+      `A ${fmt(nr)} ${fmt(nr)} 0 0 1 ${fmt(nx2)} ${fmt(ny + nr)}`,
+      `L ${fmt(nx2)} ${fmt(bottom - r)}`,
+      `A ${fmt(r)} ${fmt(r)} 0 0 1 ${fmt(nx2 - r)} ${fmt(bottom)}`,
+      `L ${fmt(tx1 + r)} ${fmt(bottom)}`,
+      `A ${fmt(r)} ${fmt(r)} 0 0 1 ${fmt(tx1)} ${fmt(bottom - r)}`,
       `L ${fmt(tx1)} ${fmt(ty1 + r)}`,
       `A ${fmt(r)} ${fmt(r)} 0 0 1 ${fmt(tx1 + r)} ${fmt(ty1)}`,
       "Z",
     ].join(" ");
   }
 
-  // Rightmost card mirrored: straight shared right edge, concave fillet on the left.
-  const ext = Math.max(0, tx1 - ix1);
-  const gapY = Math.max(0, iy - ty2);
-  const fillet = Math.max(0, Math.min(r, ext / 2, gapY));
-  const topLeftR = Math.max(0, Math.min(r, ext - fillet, inspector.h / 2));
+  // Tapped card in the last column: the notes lane is on the left.
+  const ext = Math.max(0, tx1 - nx1);
+  const fillet = Math.max(0, Math.min(r, ext / 2, ny - ty1 - r));
+  const nr = Math.max(0, Math.min(nr0, ext - fillet));
   return [
-    `M ${fmt(tx1 + r)} ${fmt(ty1)}`,
-    `L ${fmt(tx2 - r)} ${fmt(ty1)}`,
-    `A ${fmt(r)} ${fmt(r)} 0 0 1 ${fmt(tx2)} ${fmt(ty1 + r)}`,
-    `L ${fmt(ix2)} ${fmt(iy2 - r)}`,
-    `A ${fmt(r)} ${fmt(r)} 0 0 1 ${fmt(ix2 - r)} ${fmt(iy2)}`,
-    `L ${fmt(ix1 + r)} ${fmt(iy2)}`,
-    `A ${fmt(r)} ${fmt(r)} 0 0 1 ${fmt(ix1)} ${fmt(iy2 - r)}`,
-    `L ${fmt(ix1)} ${fmt(iy + topLeftR)}`,
-    `A ${fmt(topLeftR)} ${fmt(topLeftR)} 0 0 1 ${fmt(ix1 + topLeftR)} ${fmt(iy)}`,
-    `L ${fmt(tx1 - fillet)} ${fmt(iy)}`,
+    `M ${fmt(nx1 + nr)} ${fmt(ny)}`,
+    `L ${fmt(tx1 - fillet)} ${fmt(ny)}`,
     fillet > 0
-      ? `A ${fmt(fillet)} ${fmt(fillet)} 0 0 0 ${fmt(tx1)} ${fmt(iy - fillet)}`
-      : `L ${fmt(tx1)} ${fmt(iy)}`,
+      ? `A ${fmt(fillet)} ${fmt(fillet)} 0 0 0 ${fmt(tx1)} ${fmt(ny - fillet)}`
+      : `L ${fmt(tx1)} ${fmt(ny)}`,
     `L ${fmt(tx1)} ${fmt(ty1 + r)}`,
     `A ${fmt(r)} ${fmt(r)} 0 0 1 ${fmt(tx1 + r)} ${fmt(ty1)}`,
+    `L ${fmt(tx1 + tapped.w - r)} ${fmt(ty1)}`,
+    `A ${fmt(r)} ${fmt(r)} 0 0 1 ${fmt(tx2)} ${fmt(ty1 + r)}`,
+    `L ${fmt(tx2)} ${fmt(bottom - r)}`,
+    `A ${fmt(r)} ${fmt(r)} 0 0 1 ${fmt(tx2 - r)} ${fmt(bottom)}`,
+    `L ${fmt(nx1 + r)} ${fmt(bottom)}`,
+    `A ${fmt(r)} ${fmt(r)} 0 0 1 ${fmt(nx1)} ${fmt(bottom - r)}`,
+    `L ${fmt(nx1)} ${fmt(ny + nr)}`,
+    `A ${fmt(nr)} ${fmt(nr)} 0 0 1 ${fmt(nx1 + nr)} ${fmt(ny)}`,
     "Z",
   ].join(" ");
 }
@@ -220,13 +251,23 @@ function columnRangeFor(pos: Position, columnWidth: number, gap: number, columns
   return [start, end];
 }
 
+/**
+ * Places the two lanes under the tapped card and pushes the cards beneath
+ * them down, leaving every other column where it was.
+ *
+ * All coordinates are frame coordinates, inside each tile's `inset`.
+ * `notesTop` is the lower of the neighbour card the notes lane hangs under
+ * and the tapped card's own bottom edge; the blob ends at whichever lane runs
+ * lower, and the shorter lane's box is stretched to meet it. The neighbour
+ * column only moves when a notes lane exists.
+ */
 export function planWallInspector(
   positions: readonly Position[],
   tappedId: string,
   columns: number,
   columnWidth: number,
   gap: number,
-  measuredLowerHeight: number | null,
+  lanes: WallLaneInput,
   inset = WALL_TILE_INSET
 ): WallInspectorPlan | null {
   if (columns < 1 || columnWidth <= 0) return null;
@@ -234,11 +275,13 @@ export function planWallInspector(
   if (!tapped) return null;
 
   const [tappedStart, tappedEnd] = columnRangeFor(tapped, columnWidth, gap, columns);
-  // Multi-column folder tiles cannot host the 2-column clipping inspector.
+  // A tile that spans columns has no single column to hang a lane from.
   if (tappedEnd !== tappedStart) return null;
 
   const span = wallInspectorSpan(columns, tappedStart);
   const step = columnWidth + gap;
+  const neighbourCol =
+    span.count === 2 ? (span.tappedCol === span.startCol ? span.endCol : span.startCol) : null;
 
   const tappedFrame: WallRect = {
     x: tapped.x + inset,
@@ -246,128 +289,119 @@ export function planWallInspector(
     w: Math.max(0, tapped.w - inset * 2),
     h: Math.max(0, tapped.h - inset * 2),
   };
-  const tappedFrameBottom = tappedFrame.y + tappedFrame.h;
+  const tappedBottom = tappedFrame.y + tappedFrame.h;
 
-  // Row-1 neighbor(s) overlapping the other spanned column whose top starts
-  // above the tapped card's bottom edge fix the floor above the inspector.
-  let neighborFrameBottom = tappedFrameBottom;
-  const fixedNeighborIds = new Set<string>();
+  const notesPlacement: WallNotesPlacement = !lanes.hasNotes
+    ? "none"
+    : neighbourCol === null
+      ? "below"
+      : "lane";
+
+  // Cards that start above the tapped card's bottom edge stay where they are:
+  // the lanes hang below them.
+  const fixedIds = new Set<string>();
+  let anchorTop = Number.NEGATIVE_INFINITY;
+  let anchorBottom = tappedBottom - gap;
   for (const p of positions) {
     if (p.id === tappedId) continue;
+    const frameTop = p.y + inset;
+    if (frameTop >= tappedBottom) continue;
+    fixedIds.add(p.id);
+    if (neighbourCol === null) continue;
     const [pStart, pEnd] = columnRangeFor(p, columnWidth, gap, columns);
-    const overlapsSpan = pEnd >= span.startCol && pStart <= span.endCol;
-    if (!overlapsSpan) continue;
-    // Skip cards already strictly below the tapped card in the tapped column.
-    if (pStart <= span.tappedCol && pEnd >= span.tappedCol && p.y >= tapped.y + tapped.h - 1) {
-      continue;
-    }
-    const pFrameTop = p.y + inset;
-    const pFrameBottom = p.y + p.h - inset;
-    if (pFrameTop < tappedFrameBottom) {
-      fixedNeighborIds.add(p.id);
-      if (pFrameBottom > neighborFrameBottom) neighborFrameBottom = pFrameBottom;
+    if (neighbourCol < pStart || neighbourCol > pEnd) continue;
+    if (frameTop > anchorTop) {
+      anchorTop = frameTop;
+      anchorBottom = p.y + p.h - inset;
     }
   }
+  const notesTop = Math.round(Math.max(anchorBottom + gap, tappedBottom));
 
-  const inspectorLeft = Math.round(span.startCol * step);
-  const inspectorOuterW = Math.round(columnWidth * span.count + gap * (span.count - 1));
-  const inspectorFrameTop = Math.round(neighborFrameBottom + gap);
-  const pocketHeight = Math.max(0, inspectorFrameTop - tappedFrameBottom);
-  const pocketMode: WallPocketMode =
-    span.count >= 2 && pocketHeight >= WALL_POCKET_TITLE_MIN
-      ? "actions-and-title"
-      : span.count >= 2 && pocketHeight >= WALL_POCKET_ACTIONS_MIN
-        ? "actions-only"
-        : "none";
+  const detailH = Math.max(
+    0,
+    Math.round(lanes.detailH !== null && lanes.detailH > 0 ? lanes.detailH : WALL_DETAIL_DEFAULT_H)
+  );
+  const notesH =
+    notesPlacement === "lane"
+      ? Math.max(
+          0,
+          Math.round(lanes.notesH !== null && lanes.notesH > 0 ? lanes.notesH : WALL_NOTES_DEFAULT_H)
+        )
+      : 0;
+  const blobBottom = Math.round(
+    Math.max(tappedBottom + detailH, notesPlacement === "lane" ? notesTop + notesH : 0)
+  );
 
-  const lowerHeight =
-    measuredLowerHeight !== null && measuredLowerHeight > 0
-      ? Math.round(measuredLowerHeight)
-      : pocketMode === "actions-and-title"
-        ? WALL_INSPECTOR_DEFAULT_UNEVEN_H
-        : WALL_INSPECTOR_DEFAULT_EVEN_H;
-
-  const inspectorFrame: WallRect = {
-    x: inspectorLeft + inset,
-    y: inspectorFrameTop,
-    w: Math.max(0, inspectorOuterW - inset * 2),
-    h: lowerHeight,
+  const detailFrame: WallRect = {
+    x: tappedFrame.x,
+    y: tappedBottom,
+    w: tappedFrame.w,
+    h: blobBottom - tappedBottom,
   };
-
-  const shiftedFirstVisualTop = inspectorFrame.y + inspectorFrame.h + gap;
-
-  // Compute one shift delta per covered column from the earliest card that
-  // sits below the tapped/neighbor row in that column. If a spanning card
-  // bridges into an outside column, carry its shift down that column too so
-  // it never overlaps cards below it.
-  const firstBelowTopByCol = new Map<number, number>();
-  for (const p of positions) {
-    if (p.id === tappedId || fixedNeighborIds.has(p.id)) continue;
-    const [pStart, pEnd] = columnRangeFor(p, columnWidth, gap, columns);
-    if (pEnd < span.startCol || pStart > span.endCol) continue;
-    const visualTop = p.y + inset;
-    for (let c = Math.max(pStart, span.startCol); c <= Math.min(pEnd, span.endCol); c++) {
-      const prev = firstBelowTopByCol.get(c);
-      if (prev === undefined || visualTop < prev) firstBelowTopByCol.set(c, visualTop);
-    }
-  }
-
-  const shiftByCol = new Map<number, number>();
-  for (const [c, firstTop] of firstBelowTopByCol) {
-    shiftByCol.set(c, Math.max(0, shiftedFirstVisualTop - firstTop));
-  }
-
-  let propagated = true;
-  while (propagated) {
-    propagated = false;
-    for (const p of positions) {
-      if (p.id === tappedId || fixedNeighborIds.has(p.id)) continue;
-      const [pStart, pEnd] = columnRangeFor(p, columnWidth, gap, columns);
-      if (pStart === pEnd) continue;
-      let maxDelta = 0;
-      for (let c = pStart; c <= pEnd; c++) maxDelta = Math.max(maxDelta, shiftByCol.get(c) ?? 0);
-      if (maxDelta <= 0) continue;
-      for (let c = pStart; c <= pEnd; c++) {
-        if ((shiftByCol.get(c) ?? 0) < maxDelta) {
-          shiftByCol.set(c, maxDelta);
-          propagated = true;
+  const notesFrame: WallRect | null =
+    notesPlacement === "lane" && neighbourCol !== null
+      ? {
+          x: Math.round(neighbourCol * step) + inset,
+          y: notesTop,
+          w: Math.max(0, columnWidth - inset * 2),
+          h: blobBottom - notesTop,
         }
-      }
+      : null;
+
+  // Seed the columns the lanes cover: the first card below them lands one gap
+  // under the blob. A card that spans columns carries its shift into every
+  // column it covers, so nothing it sits above is overlapped.
+  const seedY = blobBottom + gap - inset;
+  const seeded = new Set<number>([span.tappedCol]);
+  if (notesFrame && neighbourCol !== null) seeded.add(neighbourCol);
+
+  const below = positions
+    .filter((p) => p.id !== tappedId && !fixedIds.has(p.id))
+    .sort((a, b) => a.y - b.y || a.x - b.x);
+  const colDelta = new Map<number, number>();
+  const deltaById = new Map<string, number>();
+  for (const p of below) {
+    const [pStart, pEnd] = columnRangeFor(p, columnWidth, gap, columns);
+    let delta = 0;
+    for (let c = pStart; c <= pEnd; c++) {
+      if (!colDelta.has(c) && seeded.has(c)) colDelta.set(c, Math.max(0, seedY - p.y));
+      delta = Math.max(delta, colDelta.get(c) ?? 0);
+    }
+    if (delta > 0) {
+      for (let c = pStart; c <= pEnd; c++) colDelta.set(c, delta);
+      deltaById.set(p.id, delta);
     }
   }
 
   const baseMax = positions.reduce((m, p) => Math.max(m, p.y + p.h), 0);
-  let totalHeight = Math.max(baseMax, inspectorFrame.y + inspectorFrame.h + inset);
+  let totalHeight = Math.max(baseMax, blobBottom + inset);
   const shiftedPositions = positions.map((p) => {
-    if (p.id === tappedId || fixedNeighborIds.has(p.id)) {
-      totalHeight = Math.max(totalHeight, p.y + p.h);
-      return p;
-    }
-    const [pStart, pEnd] = columnRangeFor(p, columnWidth, gap, columns);
-    let delta = 0;
-    for (let c = pStart; c <= pEnd; c++) {
-      delta = Math.max(delta, shiftByCol.get(c) ?? 0);
-    }
+    const delta = deltaById.get(p.id) ?? 0;
     const next: Position = delta > 0 ? { ...p, y: Math.round(p.y + delta) } : p;
     totalHeight = Math.max(totalHeight, next.y + next.h);
     return next;
   });
 
+  const left = notesFrame ? Math.min(tappedFrame.x, notesFrame.x) : tappedFrame.x;
+  const right = notesFrame
+    ? Math.max(tappedFrame.x + tappedFrame.w, notesFrame.x + notesFrame.w)
+    : tappedFrame.x + tappedFrame.w;
   const viewBox: WallRect = {
-    x: Math.min(tappedFrame.x, inspectorFrame.x),
+    x: left,
     y: tappedFrame.y,
-    w: Math.max(tappedFrame.x + tappedFrame.w, inspectorFrame.x + inspectorFrame.w) - Math.min(tappedFrame.x, inspectorFrame.x),
-    h: inspectorFrame.y + inspectorFrame.h - tappedFrame.y,
+    w: right - left,
+    h: blobBottom - tappedFrame.y,
   };
 
   return {
     tappedId,
     span,
     tappedFrame,
-    inspectorFrame,
-    pocketMode,
-    pocketHeight,
-    blobPath: buildWallBlobPath(tappedFrame, inspectorFrame, span.side),
+    detailFrame,
+    notesFrame,
+    notesPlacement,
+    blobBottom,
+    blobPath: buildWallBlobPath(tappedFrame, notesFrame, blobBottom, span.side),
     viewBox,
     positions: shiftedPositions,
     totalHeight,
