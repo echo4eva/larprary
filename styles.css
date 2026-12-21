@@ -6816,8 +6816,10 @@ tr.hub-inline-slot td {
   height: 18px;
 }
 
-/* Tablet inline Status card: five equal 64x24 pills with 44pt tap areas and a
-   4pt Reading-only progress bar spanning first pill to last pill. */
+/* Tablet inline Status card, shared by the table block and the wall inspector:
+   one row of three equal pills (Seen, the progress pill, Reference), each 24 high
+   with a 44 pt tap area, and a 4 pt progress bar under the row while the
+   progress pill is lit. */
 .goko-row-reading {
   margin: 0 0 12px;
   padding: 10px;
@@ -6834,20 +6836,15 @@ tr.hub-inline-slot td {
 }
 
 .goko-row-reading-track-wrap {
-  display: inline-flex;
+  display: flex;
   flex-direction: column;
-  width: fit-content;
-  max-width: 100%;
+  width: 100%;
 }
 
 .goko-row-pills {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
-  /* When the pills wrap, a 20 pt row gap lets each pill's 44 pt tap area
-     (10 pt above and below the pill) stop where its neighbour's begins,
-     instead of covering the bottom of the pill above. */
-  gap: 20px 6px;
+  gap: 6px;
 }
 
 .goko-view button.goko-row-status-pill {
@@ -6856,18 +6853,20 @@ tr.hub-inline-slot td {
   align-items: center;
   justify-content: center;
   box-sizing: border-box;
-  flex: 0 0 64px;
-  width: 64px;
+  flex: 1 1 0;
+  min-width: 0;
   height: 24px;
   min-height: 24px;
   margin: 0;
-  /* "Reference" is nine characters at 11.5px; 2px sides leave it room at 64 wide. */
-  padding: 0 2px;
+  /* "Reading 45%" is eleven characters at 11.5px in a pill about 79 wide. */
+  padding: 0 4px;
   font-family: inherit;
   font-size: 11.5px;
   font-weight: 500;
   line-height: 1;
   white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
   border-radius: 12px;
   border: 1px solid var(--background-modifier-border);
   background: var(--background-secondary);
@@ -11481,70 +11480,36 @@ body.is-tablet .hub-col-resizer.is-resizing::after {
   stroke-linejoin: round;
 }
 
-.goko-wall-pocket {
+/* A lane is a box the plan sizes: the shorter lane is stretched to the lower
+   one. The detail lane spreads the slack evenly between its sections; the notes
+   lane keeps its content at the top. */
+.goko-wall-lane {
   position: absolute;
   z-index: 3;
   box-sizing: border-box;
   display: flex;
   flex-direction: column;
-  justify-content: flex-start;
-  overflow: hidden;
-  touch-action: pan-y;
-}
-
-.goko-wall-pocket.is-hidden {
-  display: none;
-}
-
-.goko-wall-pocket-inner {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  padding: 12px 14px 8px;
-}
-
-.goko-wall-inspector {
-  position: absolute;
-  z-index: 3;
-  box-sizing: border-box;
+  gap: 12px;
+  padding: 12px 14px 14px;
   color: var(--text-normal);
   touch-action: pan-y;
 }
 
-.goko-wall-grid {
-  display: grid;
-  grid-template-columns: 226px minmax(0, 1fr);
-  column-gap: 12px;
-  align-items: start;
-  padding: 12px 14px 14px;
+.goko-wall-lane-detail {
+  justify-content: space-between;
 }
 
-.goko-wall-grid[data-side="right"] {
-  grid-template-columns: minmax(0, 1fr) 226px;
+.goko-wall-lane-notes {
+  justify-content: flex-start;
 }
 
-.goko-wall-grid[data-side="right"] .goko-wall-col-status {
-  order: 1;
+.goko-wall-lane.is-hidden {
+  display: none;
 }
 
-.goko-wall-grid[data-side="right"] .goko-wall-col-notes {
-  order: 2;
-}
-
-.goko-wall-inspector[data-narrow="true"] .goko-wall-grid {
-  grid-template-columns: minmax(190px, 1fr) minmax(0, 1.3fr);
-}
-
-.goko-wall-inspector[data-side="full"] .goko-wall-grid {
-  grid-template-columns: minmax(0, 1fr);
-  row-gap: 12px;
-}
-
-.goko-wall-col-notes,
-.goko-wall-col-status {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
+/* Sections keep their height: the lane's measured height is the sum of them. */
+.goko-wall-lane > * {
+  flex: none;
   min-width: 0;
 }
 
@@ -11565,12 +11530,11 @@ body.is-tablet .hub-col-resizer.is-resizing::after {
   flex: 0 0 var(--touch-size-m, 44px);
 }
 
-.goko-wall-col-status .goko-row-reading {
+.goko-wall-lane .goko-row-reading {
   margin: 0;
 }
 
-.goko-wall-col-notes .goko-detail-field,
-.goko-wall-col-status .goko-detail-field {
+.goko-wall-lane .goko-detail-field {
   margin: 0;
 }
 
@@ -11581,7 +11545,7 @@ body.is-tablet .hub-col-resizer.is-resizing::after {
   align-items: start;
 }
 
-.goko-wall-col-status .goko-inspector-fold {
+.goko-wall-lane .goko-inspector-fold {
   margin: 0;
   border-top: 0;
   padding-top: 0;

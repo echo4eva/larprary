@@ -1,5 +1,5 @@
 import { Menu, Notice, Platform, setIcon } from "obsidian";
-import { chipsField, paintCardAnnotations, paintCardMeta, paintTitleField } from "./card-meta";
+import { chipsField, paintCardAnnotations, paintCardMeta } from "./card-meta";
 import type { CardMetaOptions } from "./card-meta";
 import { facetLabel } from "./core/filter";
 import {
@@ -21,16 +21,25 @@ import type { WallInspectorPaintMeta } from "./wall-inline-inspector";
 import {
   READING_HANDLE,
   progressFromPointer,
+  progressPillLabel,
   showsInlineReadingBar,
   statusForProgress,
+  statusPillTap,
 } from "./core/inline-block";
+import type { StatusPill } from "./core/inline-block";
 import { systemAvailable } from "./core/system";
 import { domainOf } from "./core/scan";
 import { pictureOf } from "./core/tile";
 import { startsMuted } from "./core/video-sound";
 import type { TileModel } from "./core/tile";
 import { attachTip } from "./core/tip";
-import { formatProgressBadge, hasProgressBar, readProgress, readStatus } from "./core/reading";
+import {
+  formatProgressBadge,
+  hasProgressBar,
+  readProgress,
+  readStatus,
+  savedProgress,
+} from "./core/reading";
 import type { QuoteColor, QuoteEntry } from "./core/quotes";
 import type { ReadingStatus } from "./core/reading";
 
@@ -496,26 +505,29 @@ export class Inspector {
   }
 
   /**
-   * Tablet wall inline joined-blob inspector (D4b): no "1 selected" header,
-   * Open in browser (flex: 1) + More (44x44) flush with Notes/Quotes on even
-   * rows (or across the full pocket width with Title on uneven rows), Status
-   * card (364px, 10px inset) with Reading handle, Tags beside Category.
+   * Tablet wall inline joined-blob inspector: two lanes.
+   *
+   * The detail lane hangs under the tapped card: Open in browser and More,
+   * Title, Source, Tags beside Category, Status, then Details. Notes and
+   * Quotes go in the notes lane under the neighbour card, or below Details
+   * when the wall is one column wide. A card with neither has no notes lane
+   * (`notesHost` is null and `meta.notesPlacement` is "none").
    */
   paintInlineWall(
-    pocketHost: HTMLElement | null,
-    bodyHost: HTMLElement,
+    detailHost: HTMLElement,
+    notesHost: HTMLElement | null,
     model: TileModel,
     meta: WallInspectorPaintMeta
   ): void {
-    this.inlineHost = bodyHost;
+    this.inlineHost = detailHost;
     if (this.inlineModelId !== model.id) {
       this.inlineModelId = model.id;
       this.unfolded.delete("quotes");
     }
     this.pillObserver?.disconnect();
     this.pillObserver = null;
-    bodyHost.empty();
-    if (pocketHost) pocketHost.empty();
+    detailHost.empty();
+    notesHost?.empty();
 
     const makeActions = (parent: HTMLElement): HTMLElement => {
       const actions = parent.createDiv({ cls: "goko-wall-actions" });
@@ -562,34 +574,13 @@ export class Inspector {
       return actions;
     };
 
-    const grid = bodyHost.createDiv({ cls: "goko-wall-grid" });
-    grid.dataset.side = meta.side;
-    grid.dataset.pocketMode = meta.pocketMode;
-
-    const notesCol = grid.createDiv({ cls: "goko-wall-col-notes" });
-    const statusCol = grid.createDiv({ cls: "goko-wall-col-status" });
-
-    const usePocket = meta.pocketMode !== "none" && Boolean(pocketHost);
-    if (usePocket && pocketHost) {
-      const pocketInner = pocketHost.createDiv({ cls: "goko-wall-pocket-inner" });
-      makeActions(pocketInner);
-      if (meta.pocketMode === "actions-and-title") {
-        paintTitleField(pocketInner, model, this.metaWrites());
-      }
-    } else {
-      makeActions(notesCol);
-    }
-
-    this.paintAnnotations(notesCol, model);
-
-    if (this.handlers.onSetReading) this.paintInlineReading(statusCol, model);
-    this.paintMeta(statusCol, model, {
-      omitTitle: meta.pocketMode === "actions-and-title" && Boolean(pocketHost),
+    makeActions(detailHost);
+    this.paintMeta(detailHost, model, {
       omitNotesAndQuotes: true,
       omitKeys: ["tags"],
     });
 
-    const pair = statusCol.createDiv({ cls: "goko-wall-meta-pair" });
+    const pair = detailHost.createDiv({ cls: "goko-wall-meta-pair" });
     chipsField(
       pair,
       model.id,
@@ -601,7 +592,11 @@ export class Inspector {
     );
     this.paintPlace(pair, [model]);
 
-    this.paintFacts(statusCol, model);
+    if (this.handlers.onSetReading) this.paintInlineReading(detailHost, model);
+    this.paintFacts(detailHost, model);
+
+    if (meta.notesPlacement === "lane" && notesHost) this.paintAnnotations(notesHost, model);
+    else if (meta.notesPlacement === "below") this.paintAnnotations(detailHost, model);
   }
 
   /** Returns the current render signature for a model so callers can skip no-op repaints. */
@@ -940,48 +935,42 @@ export class Inspector {
   }
 
   /**
-   * Tablet inline Status section: five equal 64x24 pills with 44pt tap areas
-   * and a 4pt progress bar under them shown only while status is Reading.
+   * The Status section of the tablet's table block and wall inspector: one row
+   * of three equal pills, `Seen`, the progress pill and `Reference`, with the
+   * 4 pt Reading bar under the row whenever the progress pill is lit.
+   *
+   * The middle pill says where the item is on the progress scale (Unread,
+   * Reading 45%, Done). Tapping a pill that is not lit selects it; tapping the
+   * lit one clears the status. What each tap saves is `statusPillTap`.
    */
   private paintInlineReading(host: HTMLElement, model: TileModel): void {
     const status = readStatus(model.record, model.kind, model.isDocument);
     const progress = readProgress(model.record, status);
+    const saved = savedProgress(model.record);
     const box = host.createDiv({ cls: "goko-row-reading" });
     box.createDiv({ cls: "goko-row-reading-label", text: "Status" });
 
     const trackWrap = box.createDiv({ cls: "goko-row-reading-track-wrap" });
     const pillRow = trackWrap.createDiv({ cls: "goko-row-pills" });
-    const choices: Array<{ id: ReadingStatus; label: string }> = [
-      { id: "unread", label: "Unread" },
-      { id: "reading", label: "Reading" },
-      { id: "seen", label: "Seen" },
-      { id: "done", label: "Done" },
-      { id: "reference", label: "Reference" },
+    const choices: Array<{ id: StatusPill; label: string; active: boolean }> = [
+      { id: "seen", label: "Seen", active: status === "seen" },
+      { id: "progress", label: progressPillLabel(progress), active: showsInlineReadingBar(status) },
+      { id: "reference", label: "Reference", active: status === "reference" },
     ];
     for (const c of choices) {
-      const active = status === c.id;
       const btn = pillRow.createEl("button", {
-        cls: `goko-row-status-pill${active ? " is-active" : ""}`,
+        cls: `goko-row-status-pill${c.active ? " is-active" : ""}`,
         text: c.label,
         attr: {
           type: "button",
-          "aria-pressed": String(active),
+          "aria-pressed": String(c.active),
           title: c.label,
           "data-status": c.id,
         },
       });
       btn.onclick = () => {
-        if (active) {
-          this.handlers.onSetReading?.(model.id, "none", 0);
-          return;
-        }
-        const nextPct =
-          c.id === "done"
-            ? 100
-            : c.id === "reading"
-              ? Math.max(progress, 10)
-              : 0;
-        this.handlers.onSetReading?.(model.id, c.id, nextPct);
+        const next = statusPillTap(status, c.id, saved);
+        this.handlers.onSetReading?.(model.id, next.status, next.progress);
       };
     }
 

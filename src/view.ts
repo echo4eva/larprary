@@ -4212,12 +4212,12 @@ export class GokoView extends ItemView {
 
   /** The tablet wall's joined-blob block, drawn by the same Inspector. */
   private paintInlineWallInspector = (
-    pocketHost: HTMLElement | null,
-    bodyHost: HTMLElement,
+    detailHost: HTMLElement,
+    notesHost: HTMLElement | null,
     model: TileModel,
     meta: WallInspectorPaintMeta
   ): void => {
-    this.inspector?.paintInlineWall(pocketHost, bodyHost, model, meta);
+    this.inspector?.paintInlineWall(detailHost, notesHost, model, meta);
   };
 
   /**

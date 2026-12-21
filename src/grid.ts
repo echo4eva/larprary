@@ -48,10 +48,10 @@ import {
 import type { Rect } from "./core/selection";
 import { setGlyph } from "./glyph";
 import { retapClosesRow } from "./core/inline-block";
-import { planWallInspector } from "./core/wall-inspector";
+import { hasNotesOrQuotes, planWallInspector } from "./core/wall-inspector";
 import type { WallInspectorPlan } from "./core/wall-inspector";
 import { WallInlineInspector } from "./wall-inline-inspector";
-import type { WallInspectorPaintMeta } from "./wall-inline-inspector";
+import type { WallInspectorPaintMeta, WallLaneHeights } from "./wall-inline-inspector";
 import type { PlaceChip } from "./core/places";
 import type { TileModel } from "./core/tile";
 import { mediaCount, noteText, noteTileHeight, previewOf, showsPlayMark } from "./core/tile";
@@ -303,15 +303,16 @@ export class GridRenderer {
   private baseLayout: LayoutResult = { positions: [], totalHeight: 0 };
   private wallInlinePaint:
     | ((
-        pocketHost: HTMLElement | null,
-        bodyHost: HTMLElement,
+        detailHost: HTMLElement,
+        notesHost: HTMLElement | null,
         model: TileModel,
         meta: WallInspectorPaintMeta
       ) => void)
     | null = null;
   private wallInspector: WallInlineInspector | null = null;
   private wallInspectorPlan: WallInspectorPlan | null = null;
-  private wallInspectorHeight: number | null = null;
+  /** Each lane's natural content height as the DOM last measured it. */
+  private wallLaneHeights: WallLaneHeights | null = null;
   private wallInspectorModelId = "";
   private wallInspectorSig = "";
   private wallInspectorOpenedAt = 0;
@@ -2142,8 +2143,8 @@ export class GridRenderer {
   setWallInlineInspector(
     paint:
       | ((
-          pocketHost: HTMLElement | null,
-          bodyHost: HTMLElement,
+          detailHost: HTMLElement,
+          notesHost: HTMLElement | null,
           model: TileModel,
           meta: WallInspectorPaintMeta
         ) => void)
@@ -2165,7 +2166,7 @@ export class GridRenderer {
       this.wallInspector.close();
       this.wallInspector = null;
       this.wallInspectorPlan = null;
-      this.wallInspectorHeight = null;
+      this.wallLaneHeights = null;
       this.wallInspectorModelId = "";
       this.wallInspectorSig = "";
       this.applyBaseLayout();
@@ -2222,7 +2223,7 @@ export class GridRenderer {
     const model = singleId ? this.byId.get(singleId) : undefined;
     if (!model || !this.wallInlinePaint) {
       this.wallInspectorPlan = null;
-      this.wallInspectorHeight = null;
+      this.wallLaneHeights = null;
       this.wallInspectorModelId = "";
       this.wallInspectorSig = "";
       this.wallInspector?.close();
@@ -2233,19 +2234,12 @@ export class GridRenderer {
 
     if (this.wallInspectorModelId !== model.id) {
       this.wallInspectorModelId = model.id;
-      this.wallInspectorHeight = null;
+      this.wallLaneHeights = null;
       this.wallInspectorSig = "";
       this.wallInspectorOpenedAt = Date.now();
     }
 
-    const plan = planWallInspector(
-      this.baseLayout.positions,
-      model.id,
-      this.columns,
-      this.columnWidth,
-      GAP,
-      this.wallInspectorHeight
-    );
+    const plan = this.planWallLanes(model);
     if (!plan) {
       this.wallInspectorPlan = null;
       this.wallInspectorSig = "";
@@ -2255,17 +2249,13 @@ export class GridRenderer {
       return;
     }
 
-    this.wallInspectorPlan = plan;
-    this.layout = { positions: plan.positions, totalHeight: plan.totalHeight };
-    this.positionById.clear();
-    for (const p of this.layout.positions) this.positionById.set(p.id, p);
+    this.adoptWallPlan(plan);
 
     if (!this.wallInspector) {
       this.wallInspector = new WallInlineInspector(this.canvas, {
-        paint: (pocket, body, m, meta) => this.wallInlinePaint?.(pocket, body, m, meta),
-        resize: (height) => {
-          if (Math.abs((this.wallInspectorHeight ?? 0) - height) < 2) return;
-          this.wallInspectorHeight = height;
+        paint: (detail, notes, m, meta) => this.wallInlinePaint?.(detail, notes, m, meta),
+        resize: (heights) => {
+          if (!this.takeWallLaneHeights(heights)) return;
           this.applyWallInspectorLayout(false);
           this.render();
           this.applyCamera();
@@ -2277,29 +2267,56 @@ export class GridRenderer {
     if (this.wallInspectorSignature) {
       this.wallInspectorSig = this.wallInspectorSignature(model);
     }
-    // Always sync measured body height right after paint (even on forced repaints)
-    // so adding a note, showing the Reading bar or folding quotes never leaves
-    // the blob shell or shifted cards stale.
-    const h = this.wallInspector.measureBody();
-    if (h > 0 && Math.abs((this.wallInspectorHeight ?? 0) - h) >= 2) {
-      this.wallInspectorHeight = h;
-      const resized = planWallInspector(
-        this.baseLayout.positions,
-        model.id,
-        this.columns,
-        this.columnWidth,
-        GAP,
-        h
-      );
+    // Always sync the measured lane heights right after paint (even on forced
+    // repaints) so adding a note, showing the Reading bar or folding quotes
+    // never leaves the blob shell or shifted cards stale.
+    const measured = this.wallInspector.measureLanes();
+    if (measured.detail > 0 && this.takeWallLaneHeights(measured)) {
+      const resized = this.planWallLanes(model);
       if (resized) {
-        this.wallInspectorPlan = resized;
-        this.layout = { positions: resized.positions, totalHeight: resized.totalHeight };
-        this.positionById.clear();
-        for (const p of this.layout.positions) this.positionById.set(p.id, p);
+        this.adoptWallPlan(resized);
         this.wallInspector.updateGeometry(resized);
       }
     }
     if (!prevActive) this.onWallInspectorActiveChanged?.(true);
+  }
+
+  /** The blob for `model` on the base layout, with the lane heights known so far. */
+  private planWallLanes(model: TileModel): WallInspectorPlan | null {
+    return planWallInspector(
+      this.baseLayout.positions,
+      model.id,
+      this.columns,
+      this.columnWidth,
+      GAP,
+      {
+        hasNotes: hasNotesOrQuotes(model.record),
+        detailH: this.wallLaneHeights?.detail || null,
+        notesH: this.wallLaneHeights?.notes || null,
+      }
+    );
+  }
+
+  /** Lays the wall out as the plan has it: the cards below the blob moved down. */
+  private adoptWallPlan(plan: WallInspectorPlan): void {
+    this.wallInspectorPlan = plan;
+    this.layout = { positions: plan.positions, totalHeight: plan.totalHeight };
+    this.positionById.clear();
+    for (const p of this.layout.positions) this.positionById.set(p.id, p);
+  }
+
+  /**
+   * Keeps a measured height pair, unless neither lane moved by 2 px or more,
+   * which is layout jitter and not a change worth re-laying the wall for.
+   */
+  private takeWallLaneHeights(next: WallLaneHeights): boolean {
+    const prev = this.wallLaneHeights;
+    const moved =
+      Math.abs((prev?.detail ?? 0) - next.detail) >= 2 ||
+      Math.abs((prev?.notes ?? 0) - next.notes) >= 2;
+    if (!moved) return false;
+    this.wallLaneHeights = next;
+    return true;
   }
 
   private applySelection(next: Set<string>): void {
