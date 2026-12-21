@@ -4214,10 +4214,25 @@ export class GokoView extends ItemView {
 
   /**
    * What the wall's selection gives the panel. Never anything in Select mode:
-   * clicking cards there is for picking, not inspecting.
+   * clicking cards there is for picking, not inspecting. On a tablet's wall a
+   * touch selection is for picking too, which is the test the wall's blob
+   * already uses to stay shut; without it the panel's column would open for
+   * the one card left selected while the blob stays closed.
    */
   private inspectorSelection(): TileModel[] {
-    return this.grid?.isSelectionMode ? [] : (this.grid?.selectedTiles() ?? []);
+    if (this.grid?.isSelectionMode) return [];
+    if (this.grid?.isPickingCards && this.wallBlobIsTheInspector()) return [];
+    return this.grid?.selectedTiles() ?? [];
+  }
+
+  /** Whether this pane is a tablet's wall, where the blob stands in for the panel. */
+  private wallBlobIsTheInspector(): boolean {
+    return (
+      !this.showingFromNotes &&
+      this.plugin.settings.viewMode === "wall" &&
+      paneTier(this.contentEl.getBoundingClientRect().width) === "tablet" &&
+      !this.sheetMode()
+    );
   }
 
   /** The table's block, drawn by the panel the column is drawn by. */

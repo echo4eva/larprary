@@ -2403,6 +2403,15 @@ export class GridRenderer {
     return this.clickSelectionMode;
   }
 
+  /**
+   * Whether clicks are picking cards rather than opening them: the toolbar's
+   * Select mode or a touch selection begun from a card's menu. Neither shows a
+   * card's details, so the wall's blob and the side panel both stand down.
+   */
+  get isPickingCards(): boolean {
+    return this.clickSelectionMode || this.touchSelecting;
+  }
+
   setSelectionMode(enabled: boolean): void {
     if (this.clickSelectionMode === enabled) return;
     this.clickSelectionMode = enabled;

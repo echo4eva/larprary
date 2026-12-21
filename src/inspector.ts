@@ -461,8 +461,12 @@ export class Inspector {
 
     const meta = row.createDiv({ cls: "goko-inline-meta" });
     // The column's own width, read now that it is in the block: a width that is
-    // not laid out yet reads 0 and gets the full word.
-    if (this.handlers.onSetReading) this.paintInlineReading(meta, model, meta.clientWidth);
+    // not laid out yet reads 0 and gets the full word. The wall hands over its
+    // lane's outer width, which includes 14 pt of padding on each side, and the
+    // narrow threshold is meant for that, so the column's content width is
+    // brought up to the same measure.
+    const laneWidth = meta.clientWidth > 0 ? meta.clientWidth + 28 : 0;
+    if (this.handlers.onSetReading) this.paintInlineReading(meta, model, laneWidth);
     this.paintMeta(meta, model, { omitNotesAndQuotes: true });
     this.paintPlace(meta, [model]);
     this.paintFacts(meta, model);
