@@ -11554,6 +11554,71 @@ body.is-tablet .hub-col-resizer.is-resizing::after {
   align-items: start;
 }
 
+/* The tablet's two inline blocks, the wall's lanes and the table's block, are
+   narrower than the side panel they borrow their rows from, so what is too long
+   for its box is cut with an ellipsis instead of wrapping or running out of it.
+   It is always the inner span that clips: an overflow on a button would also
+   cut off anything it draws outside its own box. */
+
+/* Source is one row: the address takes what is left and its copy button sits at
+   the far end, where it used to wrap under a five-line URL. The full address is
+   the link's title. */
+.goko-wall-lane .goko-detail-source,
+.goko-inline-meta .goko-detail-source {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.goko-wall-lane .goko-detail-source .goko-detail-link,
+.goko-inline-meta .goko-detail-source .goko-detail-link {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.goko-wall-lane .goko-detail-source .goko-detail-copy,
+.goko-inline-meta .goko-detail-source .goko-detail-copy {
+  flex: none;
+  margin-left: 0;
+  vertical-align: baseline;
+}
+
+/* A field in a lane never grows past its column, so the chips in it have a box
+   to be cut to. */
+.goko-wall-lane .goko-detail-field,
+.goko-inline-meta .goko-detail-field {
+  min-width: 0;
+}
+
+.goko-wall-lane .goko-detail-chips,
+.goko-inline-meta .goko-detail-chips {
+  min-width: 0;
+}
+
+.goko-wall-lane .goko-detail-chip,
+.goko-inline-meta .goko-detail-chip {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.goko-wall-lane .goko-detail-chip.is-add,
+.goko-inline-meta .goko-detail-chip.is-add {
+  flex: none;
+}
+
+.goko-wall-lane .goko-detail-chip-label,
+.goko-inline-meta .goko-detail-chip-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .goko-wall-lane .goko-inspector-fold {
   margin: 0;
   border-top: 0;

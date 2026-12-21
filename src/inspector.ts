@@ -1,5 +1,5 @@
 import { Menu, Notice, Platform, setIcon } from "obsidian";
-import { chipsField, paintCardAnnotations, paintCardMeta } from "./card-meta";
+import { chipLabel, chipsField, paintCardAnnotations, paintCardMeta } from "./card-meta";
 import type { CardMetaOptions } from "./card-meta";
 import { facetLabel } from "./core/filter";
 import {
@@ -22,6 +22,7 @@ import {
   READING_HANDLE,
   progressFromPointer,
   progressPillLabel,
+  statusPillWords,
   showsInlineReadingBar,
   statusForProgress,
   statusPillTap,
@@ -459,7 +460,9 @@ export class Inspector {
     this.paintAnnotations(coverCol, model);
 
     const meta = row.createDiv({ cls: "goko-inline-meta" });
-    if (this.handlers.onSetReading) this.paintInlineReading(meta, model);
+    // The column's own width, read now that it is in the block: a width that is
+    // not laid out yet reads 0 and gets the full word.
+    if (this.handlers.onSetReading) this.paintInlineReading(meta, model, meta.clientWidth);
     this.paintMeta(meta, model, { omitNotesAndQuotes: true });
     this.paintPlace(meta, [model]);
     this.paintFacts(meta, model);
@@ -595,7 +598,7 @@ export class Inspector {
     );
     this.paintPlace(pair, [model]);
 
-    if (this.handlers.onSetReading) this.paintInlineReading(detailHost, model);
+    if (this.handlers.onSetReading) this.paintInlineReading(detailHost, model, meta.laneWidth);
     this.paintFacts(detailHost, model);
 
     if (meta.notesPlacement === "lane" && notesHost) this.paintAnnotations(notesHost, model);
@@ -950,8 +953,12 @@ export class Inspector {
    * The middle pill says where the item is on the progress scale (Unread,
    * Reading 45%, Done). Tapping a pill that is not lit selects it; tapping the
    * lit one clears the status. What each tap saves is `statusPillTap`.
+   *
+   * `laneWidth` is the width of the lane the box sits in. A narrow lane writes
+   * `Ref.` for `Reference`; the pill's tooltip and its spoken name keep the
+   * word.
    */
-  private paintInlineReading(host: HTMLElement, model: TileModel): void {
+  private paintInlineReading(host: HTMLElement, model: TileModel, laneWidth?: number): void {
     const status = readStatus(model.record, model.kind, model.isDocument);
     const progress = readProgress(model.record, status);
     const saved = savedProgress(model.record);
@@ -960,10 +967,16 @@ export class Inspector {
 
     const trackWrap = box.createDiv({ cls: "goko-row-reading-track-wrap" });
     const pillRow = trackWrap.createDiv({ cls: "goko-row-pills" });
-    const choices: Array<{ id: StatusPill; label: string; active: boolean }> = [
-      { id: "seen", label: "Seen", active: status === "seen" },
-      { id: "progress", label: progressPillLabel(progress), active: showsInlineReadingBar(status) },
-      { id: "reference", label: "Reference", active: status === "reference" },
+    const words = statusPillWords(laneWidth);
+    const choices: Array<{ id: StatusPill; label: string; full: string; active: boolean }> = [
+      { id: "seen", label: words.seen, full: "Seen", active: status === "seen" },
+      {
+        id: "progress",
+        label: progressPillLabel(progress),
+        full: progressPillLabel(progress),
+        active: showsInlineReadingBar(status),
+      },
+      { id: "reference", label: words.reference, full: "Reference", active: status === "reference" },
     ];
     for (const c of choices) {
       const btn = pillRow.createEl("button", {
@@ -971,7 +984,8 @@ export class Inspector {
         attr: {
           type: "button",
           "aria-pressed": String(c.active),
-          title: c.label,
+          title: c.full,
+          "aria-label": c.full,
           "data-status": c.id,
         },
       });
@@ -1241,8 +1255,8 @@ export class Inspector {
     const text = places.size > 1 ? "Mixed" : [...places][0] || fallback;
     const chip = chips.createEl("button", {
       cls: text === fallback ? "goko-detail-chip is-empty" : "goko-detail-chip",
-      text,
     });
+    chipLabel(chip, text);
     chip.onclick = () => {
       const rect = chip.getBoundingClientRect();
       this.handlers.onMoveToGrid(ids, rect.left, rect.bottom + 4);

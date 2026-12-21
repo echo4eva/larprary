@@ -23,6 +23,8 @@ import type { WallInspectorPlan, WallNotesPlacement, WallSpan } from "./core/wal
 export interface WallInspectorPaintMeta {
   side: WallSpan["side"];
   notesPlacement: WallNotesPlacement;
+  /** The detail lane's width in pt, which decides how the Status pills are worded. */
+  laneWidth: number;
 }
 
 export interface WallLaneHeights {
@@ -154,6 +156,7 @@ export class WallInlineInspector {
         this.options.paint(this.detailEl, notesHost, model, {
           side: plan.span.side,
           notesPlacement: plan.notesPlacement,
+          laneWidth: plan.detailFrame.w,
         });
         this.observeChildren();
       }

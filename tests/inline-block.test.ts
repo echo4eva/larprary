@@ -14,6 +14,7 @@ import {
   sliceInlineQuotes,
   statusForProgress,
   statusPillTap,
+  statusPillWords,
 } from "../src/core/inline-block";
 
 const ONE_ROW = {
@@ -117,6 +118,30 @@ describe("progressPillLabel", () => {
     expect(progressPillLabel(240)).toBe("Done");
     expect(progressPillLabel(44.6)).toBe("Reading 45%");
     expect(progressPillLabel(0.2)).toBe("Unread");
+  });
+});
+
+describe("statusPillWords", () => {
+  it("writes Ref. in a lane narrower than 280 and the full word from 280", () => {
+    expect(statusPillWords(279).reference).toBe("Ref.");
+    expect(statusPillWords(280).reference).toBe("Reference");
+  });
+
+  it("keeps the word in Medium's 298 lane and shortens it in Small's 257 and Extra small's 127", () => {
+    expect(statusPillWords(298).reference).toBe("Reference");
+    expect(statusPillWords(257).reference).toBe("Ref.");
+    expect(statusPillWords(127).reference).toBe("Ref.");
+  });
+
+  it("keeps the full word when the width is not known", () => {
+    expect(statusPillWords().reference).toBe("Reference");
+    expect(statusPillWords(null).reference).toBe("Reference");
+    expect(statusPillWords(0).reference).toBe("Reference");
+    expect(statusPillWords(Number.NaN).reference).toBe("Reference");
+  });
+
+  it("leaves Seen alone", () => {
+    expect(statusPillWords(100).seen).toBe("Seen");
   });
 });
 

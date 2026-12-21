@@ -53,6 +53,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   swipe that wanders sideways no longer slides the list; a table wider than
   the pane is moved by dragging its header.
 
+### Fixed
+
+- On a tablet, closing the wall's open card by tapping it again no longer
+  makes the whole wall jump and the rail repaint: the side panel used to open
+  for a frame as the card closed, narrowing the wall, and shut again.
+- In the tablet's wall inspector and table block, Source is one line with the
+  address cut by an ellipsis and its copy button at the end of the row, and
+  tag and category chips are cut by an ellipsis instead of overlapping. In a
+  lane narrower than 280 pt the Status pill says `Ref.`.
+
 
 ## [1.2.5] - 2026-12-15
 

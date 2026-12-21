@@ -104,6 +104,17 @@ function field(host: HTMLElement, label: string, value: string): void {
 }
 
 /**
+ * A chip's text, in a span of its own.
+ *
+ * A narrow lane clips a long value with an ellipsis, and it is the label that
+ * clips: overflow on the chip itself would cut off anything the chip draws
+ * outside its box, as a tap area does.
+ */
+export function chipLabel(chip: HTMLElement, text: string): void {
+  chip.createSpan({ cls: "goko-detail-chip-label", text });
+}
+
+/**
  * A property's values as chips, one per value, wrapping.
  *
  * They were one joined string in one button, which the panel's edge clipped
@@ -140,18 +151,19 @@ export function chipsField(
 
   for (const value of values) {
     if (!editable) {
-      chips.createSpan({ cls: "goko-detail-chip", text: value });
+      chipLabel(chips.createSpan({ cls: "goko-detail-chip" }), value);
       continue;
     }
-    const chip = chips.createEl("button", { cls: "goko-detail-chip", text: value });
+    const chip = chips.createEl("button", { cls: "goko-detail-chip" });
+    chipLabel(chip, value);
     chip.onclick = () => pick(chip);
   }
   if (!editable) return;
 
   const add = chips.createEl("button", {
     cls: values.length ? "goko-detail-chip is-add" : "goko-detail-chip is-empty",
-    text: values.length ? "+" : "Add…",
   });
+  chipLabel(add, values.length ? "+" : "Add…");
   if (values.length) attachTip(add, `Add ${label.toLowerCase()}`);
   add.onclick = () => pick(add);
 }
@@ -172,8 +184,15 @@ export function sourceField(host: HTMLElement, source: string): void {
 
   const block = host.createDiv({ cls: "goko-detail-field" });
   block.createDiv({ cls: "goko-detail-label", text: "Source" });
-  const value = block.createDiv({ cls: "goko-detail-value" });
-  value.createEl("a", { cls: "goko-detail-link", text: source, href: source });
+  // `goko-detail-source` is what the tablet's inline blocks style as one row.
+  const value = block.createDiv({ cls: "goko-detail-value goko-detail-source" });
+  // The title carries the whole address for the blocks that cut it short.
+  value.createEl("a", {
+    cls: "goko-detail-link",
+    text: source,
+    href: source,
+    attr: { title: source },
+  });
 
   const copy = value.createEl("button", { cls: "goko-detail-copy" });
   // The glyph lives in a holder of its own. setIcon appends rather than

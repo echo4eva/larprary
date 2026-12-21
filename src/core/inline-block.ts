@@ -132,6 +132,33 @@ export function progressPillLabel(progress: number): string {
   return pct > 0 ? `Reading ${pct}%` : "Unread";
 }
 
+/**
+ * A lane narrower than this (in pt) writes `Ref.` for `Reference`.
+ *
+ * Three pills share the lane's width after its padding and the Status box's
+ * own: at 280 each pill is about 73 pt, which is what `Reference` needs at
+ * 11.5 pt type. Medium's 298 pt lane has room for the word; Small's 257 pt does
+ * not.
+ */
+export const NARROW_LANE_WIDTH = 280;
+
+/**
+ * The words of the two pills whose label does not follow the progress, for a
+ * lane `laneWidth` pt wide.
+ *
+ * `laneWidth` is the lane the Status box sits in: the wall's detail lane, or
+ * the table block's metadata column. A width that is not known (not measured
+ * yet, or zero because the block is hidden) gets the full word, which a pill
+ * then clips with an ellipsis rather than guessing short.
+ */
+export function statusPillWords(laneWidth?: number | null): { seen: string; reference: string } {
+  const narrow =
+    typeof laneWidth === "number" && Number.isFinite(laneWidth) && laneWidth > 0
+      ? laneWidth < NARROW_LANE_WIDTH
+      : false;
+  return { seen: "Seen", reference: narrow ? "Ref." : "Reference" };
+}
+
 /** The three pills of the Status row, in the order they are drawn. */
 export type StatusPill = "seen" | "progress" | "reference";
 
