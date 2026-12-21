@@ -682,8 +682,7 @@ export class GokoView extends ItemView {
     };
 
     this.grid.onSelectionChanged = (ids: string[]) => {
-      // Never open the Inspector while in Select mode — clicking cards there is for picking, not inspecting.
-      this.inspector?.show(this.grid?.isSelectionMode ? [] : (this.grid?.selectedTiles() ?? []));
+      this.inspector?.show(this.inspectorSelection());
       this.tableView?.setWallSelection(
         ids.length,
         this.shownTiles.length,
@@ -2979,7 +2978,7 @@ export class GokoView extends ItemView {
       this.inspector?.show(selected ? [selected] : []);
     } else {
       this.tableView?.showWallHeader(heading, combined);
-      this.inspector?.show(this.grid?.isSelectionMode ? [] : (this.grid?.selectedTiles() ?? []));
+      this.inspector?.show(this.inspectorSelection());
       this.grid?.refreshWallInspector();
     }
     // The same list, so a filter narrows both and neither can drift.
@@ -4197,12 +4196,28 @@ export class GokoView extends ItemView {
       onRelease: (host) => this.inspector?.releaseInline(host),
       onActiveChanged: (active) => {
         if (this.plugin.settings.viewMode === "wall" && isTablet && !this.sheetMode()) {
+          // The grid says the blob is gone from inside `applySelection`, before
+          // `onSelectionChanged` has told the panel what is selected now. Left
+          // like that, a closing blob hands the panel back its side column while
+          // it still holds the one card that was open: the column opens, the
+          // wall shrinks to make room and relayouts, and a frame later the
+          // empty selection arrives and all of it is undone. The panel gets the
+          // selection first, so the column has nothing to show and never opens.
+          this.inspector?.show(this.inspectorSelection());
           this.inspector?.setInline(active);
         }
       },
     });
     const wallOwns = inWall && (this.grid?.hasWallInlineInspector ?? false);
     this.inspector?.setInline(inTable || wallOwns);
+  }
+
+  /**
+   * What the wall's selection gives the panel. Never anything in Select mode:
+   * clicking cards there is for picking, not inspecting.
+   */
+  private inspectorSelection(): TileModel[] {
+    return this.grid?.isSelectionMode ? [] : (this.grid?.selectedTiles() ?? []);
   }
 
   /** The table's block, drawn by the panel the column is drawn by. */
