@@ -12,7 +12,8 @@ import {
 } from "./core/inspector";
 import { standsAside } from "./core/tier";
 import { ignoreSwipe, paneTier } from "./tier";
-import { segmentIndex, stepIndex } from "./core/carousel";
+import { segmentIndex, stepIndex, swipeDirection } from "./core/carousel";
+import { dragAxis } from "./core/sideways";
 import { setGlyph } from "./glyph";
 import { planDetailActions, planInlineOpen, planInlineRowMore } from "./core/detail-actions";
 import type { ActionFacts, ActionPlan, MoreRow } from "./core/detail-actions";
@@ -931,8 +932,9 @@ export class Inspector {
    * sweep is the wall's own gesture, brought over unchanged so it is the
    * same thing being learnt once.
    *
-   * And a click steps one frame on, because a sweep needs a pointer and this
-   * panel is a sheet on a phone.
+   * A click steps one frame on, because a sweep needs a pointer and this
+   * panel is a sheet on a phone. There a finger can also swipe through them,
+   * either way, as it does in the full screen.
    */
   private paintReel(
     frame: HTMLElement,
@@ -949,7 +951,7 @@ export class Inspector {
       dots.createSpan({ cls: i === 0 ? "goko-dot-step is-on" : "goko-dot-step" })
     );
 
-    // Where the frame returns to when the pointer leaves: the cover, which is
+    // Where the frame returns to when the mouse leaves: the cover, which is
     // what the wall shows and so what this panel is understood to be about.
     let shown = 0;
     const show = (index: number): void => {
@@ -966,8 +968,76 @@ export class Inspector {
       const box = frame.getBoundingClientRect();
       show(segmentIndex(event.clientX - box.left, box.width, reel.length));
     });
-    frame.addEventListener("pointerleave", () => show(0));
+    // Only a mouse leaves. A finger is reported as leaving each time it lifts,
+    // and going back to the cover then kept every tap on the second picture.
+    frame.addEventListener("pointerleave", (event: PointerEvent) => {
+      if (event.pointerType === "mouse") show(0);
+    });
     frame.addEventListener("click", () => show(stepIndex(shown, reel.length, 1)));
+    this.installReelSwipe(frame, (direction) => show(stepIndex(shown, reel.length, direction)));
+  }
+
+  /**
+   * A sideways swipe over the picture, one step for each.
+   *
+   * Touch events for the reason SidewaysPan gives: WebKit cancels the pointer
+   * of a drag that is off level. A drag that starts up or down is let go of
+   * at once and scrolls the panel as it would anywhere else on it.
+   */
+  private installReelSwipe(frame: HTMLElement, step: (direction: -1 | 1) => void): void {
+    ignoreSwipe(frame);
+    let start: { x: number; y: number } | null = null;
+    let sideways = false;
+    const travel = (from: { x: number; y: number }, event: TouchEvent): [number, number] => {
+      const touch = event.changedTouches[0];
+      return [touch.clientX - from.x, touch.clientY - from.y];
+    };
+
+    frame.addEventListener(
+      "touchstart",
+      (event: TouchEvent) => {
+        // The table pans sideways under a finger too, and here the swipe is
+        // the picture's. The sheet on a phone still has to hear the touch,
+        // since a swipe down puts it away.
+        if (this.inline) event.stopPropagation();
+        const touch = event.touches[0];
+        start = event.touches.length === 1 ? { x: touch.clientX, y: touch.clientY } : null;
+        sideways = false;
+      },
+      { passive: true }
+    );
+    frame.addEventListener(
+      "touchmove",
+      (event: TouchEvent) => {
+        if (!start) return;
+        if (!sideways) {
+          const axis = dragAxis(...travel(start, event));
+          if (axis === null) return;
+          if (axis === "vertical" || !event.cancelable) {
+            start = null;
+            return;
+          }
+          sideways = true;
+        }
+        if (event.cancelable) event.preventDefault();
+      },
+      { passive: false }
+    );
+    frame.addEventListener(
+      "touchend",
+      (event: TouchEvent) => {
+        if (!start || !sideways) return;
+        // A drag is not also a tap, which would step a second time.
+        if (event.cancelable) event.preventDefault();
+        const direction = swipeDirection(...travel(start, event));
+        start = null;
+        if (direction !== null) step(direction);
+      },
+      { passive: false }
+    );
+    frame.addEventListener("touchcancel", () => {
+      start = null;
+    });
   }
 
   /**
