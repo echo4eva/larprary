@@ -12196,6 +12196,15 @@ body.is-mobile .is-bars-away .hub-table-scroller .hub-th {
   transition: transform 260ms ease;
 }
 
+/* While a finger moves the table sideways: see SidewaysPan. */
+.hub-table-scroller.is-panned {
+  scrollbar-width: none;
+}
+
+.hub-table-scroller.is-panned::-webkit-scrollbar {
+  display: none;
+}
+
 @media (prefers-reduced-motion: reduce) {
   body.is-mobile .hub-table-scroller .hub-th,
   body.is-mobile .hub-table-root .hub-toolbar,

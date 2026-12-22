@@ -36,16 +36,25 @@ export class SidewaysPan {
     // WebKit asks a page about a touch only where a listener that may prevent
     // it already stands when the finger lands.
     box.addEventListener("touchmove", SidewaysPan.ask, { passive: false });
+    box.addEventListener("wheel", this.showBar, { passive: true });
   }
 
   destroy(): void {
     this.box.removeEventListener("touchstart", this.onStart);
     this.box.removeEventListener("touchmove", SidewaysPan.ask);
+    this.box.removeEventListener("wheel", this.showBar);
     this.release();
     this.stopGlide();
   }
 
   private static ask(this: void): void {}
+
+  /**
+   * iPadOS moves its scroll bar only for a scroll of its own. One still fading
+   * from a scroll down would be carried off with the rows and stay among them,
+   * so it is away from the start of a pan until something else scrolls.
+   */
+  private showBar = (): void => this.box.removeClass("is-panned");
 
   private onStart = (event: TouchEvent): void => {
     this.stopping = this.stopGlide();
@@ -54,7 +63,10 @@ export class SidewaysPan {
     const target = event.target;
     // A second finger is not a pan.
     if (event.touches.length !== 1 || !touch || !(target instanceof Element)) return;
-    if (this.box.scrollWidth - this.box.clientWidth <= 1 || !this.rows(target)) return;
+    if (this.box.scrollWidth - this.box.clientWidth <= 1 || !this.rows(target)) {
+      this.showBar();
+      return;
+    }
 
     this.touch = touch.identifier;
     this.start = {
@@ -82,9 +94,11 @@ export class SidewaysPan {
       const held = moved.timeStamp - this.start.t >= LIFT_HOLD_MS;
       if (axis === "vertical" || held || !moved.cancelable) {
         this.release();
+        this.showBar();
         return;
       }
       this.panning = true;
+      this.box.addClass("is-panned");
       this.began();
     }
     if (moved.cancelable) moved.preventDefault();

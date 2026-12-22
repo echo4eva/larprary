@@ -61,6 +61,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   its column names, and not at all on an upright iPad with the sidebar open,
   where the columns were squeezed to fit instead. The swipe need not be level,
   and a swipe up or down still keeps the table from drifting sideways.
+- On a phone or a tablet `Clip URL` opens its window straight away. It used to
+  read the clipboard first, which made iPadOS ask for a tap on Paste. A copied
+  picture or video can be pasted into the window as well.
 - The handle of the progress bar in the tablet's inline details follows a finger
   that strays up or down. The page used to take that for a scroll and put the
   handle back.

@@ -2,16 +2,14 @@ import { Modal, Notice } from "obsidian";
 import type { App } from "obsidian";
 import { cleanUrl, isHttpUrl } from "./core/resolve";
 
-/**
- * Native Obsidian Modal prompting for a URL to clip when the clipboard
- * doesn't already hold a link.
- */
+/** Asks for the link to clip. A picture or a video pasted into it is clipped as itself. */
 export class ClipUrlModal extends Modal {
   private urlValue = "";
 
   constructor(
     app: App,
-    private onSubmit: (url: string) => void | Promise<void>
+    private onSubmit: (url: string) => void | Promise<void>,
+    private onMedia: (media: Blob) => void | Promise<void>
   ) {
     super(app);
   }
@@ -62,6 +60,16 @@ export class ClipUrlModal extends Modal {
       }
     };
 
+    inputEl.addEventListener("paste", (e) => {
+      const media = Array.from(e.clipboardData?.files ?? []).find((file) =>
+        /^(image|video)\//.test(file.type)
+      );
+      if (!media) return;
+      e.preventDefault();
+      this.close();
+      void this.onMedia(media);
+    });
+
     const footer = contentEl.createDiv({ cls: "hub-props-footer" });
     const cancelBtn = footer.createEl("button", { text: "Cancel", attr: { type: "button" } });
     cancelBtn.onclick = () => this.close();
@@ -72,7 +80,8 @@ export class ClipUrlModal extends Modal {
     });
     submitBtn.onclick = () => submit();
 
-    window.requestAnimationFrame(() => inputEl?.focus());
+    // Within the press that opened it, or iPadOS may keep the keyboard down.
+    inputEl.focus();
   }
 
   onClose(): void {

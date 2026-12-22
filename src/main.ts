@@ -1115,7 +1115,24 @@ export default class GokoPlugin extends Plugin {
     void this.archiver.archiveEverything().then((r) => this.archiver.notifyResult(r));
   }
 
-  /** Lifted out of its command so the grid's create menu can call it too. */
+  /**
+   * What a Clip button does. A phone or a tablet asks before a page may read
+   * the clipboard, with a Paste bubble of its own to tap, so there the window
+   * opens straight away and the link is pasted into it.
+   */
+  clip(): void {
+    if (Platform.isMobile) this.openClipWindow();
+    else void this.clipFromClipboard();
+  }
+
+  private openClipWindow(): void {
+    new ClipUrlModal(
+      this.app,
+      (entered) => this.capture.capture(entered),
+      (media) => this.capture.captureMedia(media)
+    ).open();
+  }
+
   /**
    * Clips whatever the clipboard holds, deciding as the paste handler does:
    * a picture or a video is saved as itself, anything else is read as text
@@ -1148,7 +1165,7 @@ export default class GokoPlugin extends Plugin {
       return;
     }
 
-    new ClipUrlModal(this.app, (entered) => this.capture.capture(entered)).open();
+    this.openClipWindow();
   }
 
   /**

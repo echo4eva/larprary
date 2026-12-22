@@ -577,7 +577,7 @@ export class GokoView extends ItemView {
     const add = actions.createEl("button", { cls: "mod-cta goko-wall-empty-add" });
     setIcon(add.createSpan({ cls: "goko-wall-empty-glyph" }), "plus");
     add.createSpan({ text: "Add clip" });
-    add.onclick = () => void this.plugin.clipFromClipboard();
+    add.onclick = () => this.plugin.clip();
     const guide = actions.createEl("button", { cls: "goko-wall-empty-guide", text: "Open guide" });
     guide.onclick = () => void this.plugin.openGuide();
 
@@ -941,7 +941,7 @@ export class GokoView extends ItemView {
       },
       onContextMenu: (ids, x, y) => this.openNativeRowMenu(ids, x, y),
       onSwitchMode: (mode) => this.setViewMode(mode),
-      onClipClipboard: () => void this.plugin.clipFromClipboard(),
+      onClipClipboard: () => this.plugin.clip(),
       onSearch: (query) => this.onQuery(query),
       onOpenNoteLinkUrl: (url, external) => {
         if (external || !this.plugin.settings.openWebInViewer) {
@@ -7250,7 +7250,7 @@ export class GokoView extends ItemView {
           label: "Clip",
           // Whatever is on the clipboard: a picture, a video, or a link.
           detail: "\u2318\u21e7V",
-          onSelect: () => void this.plugin.clipFromClipboard(),
+          onSelect: () => this.plugin.clip(),
         },
         {
           icon: "layers",
