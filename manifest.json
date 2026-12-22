@@ -1,7 +1,7 @@
 {
   "id": "content-hub",
   "name": "Library",
-  "version": "1.2.5",
+  "version": "1.2.6-beta.27",
   "minAppVersion": "1.13.0",
   "description": "Zotero-style compact content hub and unified reader (web links, articles, PDFs, EPUBs, images, videos) with reading progress tracking and a From Notes feed. Fork of Goko.",
   "author": "Jericho (fork of Goko by Artem Levchenko)",
