@@ -799,6 +799,11 @@ export class GokoView extends ItemView {
           void this.plugin.saveSettings();
         },
         onModeChange: (mode) => this.persistSidebarMode(mode),
+        foldedGrids: () => this.plugin.settings.foldedCategories,
+        onFoldChange: (folded) => {
+          this.plugin.settings.foldedCategories = folded;
+          void this.plugin.saveSettings();
+        },
         // The wall is inset by the rail, so its columns are recomputed from
         // the width that is left rather than from the whole pane.
         onLayout: () => this.grid?.relayout(),
@@ -848,6 +853,7 @@ export class GokoView extends ItemView {
         onToggleReaderMode: (host) => this.toggleReaderModeDomain(host),
         onSetReading: (id, status, progress) => void this.setReadingState(id, status, progress),
         showDetailedProgress: () => Boolean(this.plugin.settings.showDetailedProgress),
+        homeName: () => this.plugin.settings.homeGridName,
         onOpenNote: (id) => this.openNote(id),
         onReveal: (id) => this.revealFirstFile(id),
         onDelete: (ids) => this.confirmDelete(ids),

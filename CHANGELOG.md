@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- On a phone or a tablet, a category with subcategories has an arrow after its
+  name that folds them away. It was only there under a mouse pointer. What is
+  folded stays folded after a restart.
 - In the tablet wall inspector, `Show all` opens the rest of a card's notes and
   quotes in two columns below its details, and `Show less` puts them away.
 - The All, Unread, Reading, Seen, Done and Reference buttons above the table and
@@ -23,7 +26,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the newest note and the first quote, cut if it is long, or more of them when
   the details are tall enough.
 - The rail's New category button is a plus on its own, without the words, and
-  there is no line above the tablet's fold button.
+  there is no line above the tablet's fold button or above Categories.
+- A card with no category says `Inbox` in the details, as the rail does, instead
+  of `Inbox…`.
 - On a tablet, the Open button on a selected table row and in the wall inspector
   reads `Open` at every card size. `Open in browser` ran past the button on a
   Small card. Its icon says where it goes (a globe for the browser, an arrow for

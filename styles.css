@@ -464,6 +464,35 @@
   opacity: 0;
 }
 
+/* A finger cannot bring the arrow up by pointing, so on a touch screen it stands
+   after the name for good and the count keeps its place at the edge. The tap
+   area is the row's height and a finger's width. */
+body.is-mobile .goko-sidebar-row.is-foldable .goko-sidebar-name {
+  flex: 0 1 auto;
+}
+
+body.is-mobile .goko-sidebar-row.is-foldable .goko-sidebar-twist {
+  position: relative;
+  right: auto;
+  opacity: 1;
+}
+
+body.is-mobile .goko-sidebar-row.is-foldable .goko-sidebar-twist::after {
+  content: "";
+  position: absolute;
+  inset: -7px -14px;
+}
+
+body.is-mobile .goko-sidebar-row.is-foldable .goko-sidebar-count {
+  order: 1;
+  margin-left: auto;
+  opacity: 1;
+}
+
+body.is-mobile .goko-sidebar-row.is-foldable .goko-sidebar-more {
+  order: 2;
+}
+
 .goko-sidebar-row.is-smart .goko-sidebar-glyph {
   color: var(--text-faint);
 }
@@ -503,14 +532,6 @@
    than one edge, because the drop is onto the row, not beside it. */
 .goko-sidebar button.goko-sidebar-row.is-drop-into {
   box-shadow: inset 0 0 0 2px var(--interactive-accent);
-}
-
-/* The line under the two system rows. Not a border on a row: a rule is
-   between things rather than part of one. */
-.goko-sidebar-rule {
-  height: 1px;
-  margin: 8px var(--goko-rail-pad);
-  background: var(--background-modifier-border);
 }
 
 /* The row that makes another, at the icons' own indent. */
@@ -10550,7 +10571,6 @@ input.hub-bf-val-input:focus {
   padding: 10px 4px 16px;
 }
 
-.goko-sidebar.is-compact .goko-sidebar-caption,
 .goko-sidebar.is-compact .goko-sidebar-name,
 .goko-sidebar.is-compact .goko-sidebar-count,
 .goko-sidebar.is-compact .goko-sidebar-twist,
@@ -10558,9 +10578,12 @@ input.hub-bf-val-input:focus {
   display: none !important;
 }
 
-.goko-sidebar.is-compact .goko-sidebar-rule {
-  width: 20px;
-  margin: 6px auto;
+/* Too narrow for the words, so a caption is only the space between its group
+   and the one above. */
+.goko-sidebar.is-compact .goko-sidebar-caption {
+  height: 8px;
+  margin: 0;
+  visibility: hidden;
 }
 
 .goko-sidebar.is-compact button.goko-sidebar-row,

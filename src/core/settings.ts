@@ -223,6 +223,8 @@ export interface GokoSettings {
   sidebarHidden: boolean;
   /** Three-state left sidebar display mode: full text, icons-only rail, or fully collapsed. */
   sidebarMode?: SidebarMode;
+  /** Categories folded shut in the rail, by name. */
+  foldedCategories: string[];
   /**
    * The panel down the right of the wall: how wide, and whether it is
    * showing at all. A device's own, for the reason the rail's are.
@@ -360,6 +362,7 @@ export const DEFAULT_SETTINGS: GokoSettings = {
   sidebarWidth: SIDEBAR_DEFAULT,
   sidebarHidden: false,
   sidebarMode: "expanded",
+  foldedCategories: [],
   inspectorWidth: INSPECTOR_DEFAULT,
   inspectorHidden: false,
   webViewerSidebarWidth: 284,

@@ -72,6 +72,10 @@ export interface SidebarHandlers {
   onResize: (width: number) => void;
   /** Sidebar mode changed via drag-snap or double-click on the resize edge. */
   onModeChange?: (mode: SidebarMode) => void;
+  /** The categories folded shut last time, by name. */
+  foldedGrids?: () => readonly string[];
+  /** A category was folded or unfolded: every folded one, to be remembered. */
+  onFoldChange?: (folded: string[]) => void;
   /** The rail appearing or going, so the wall can be laid out again. */
   onLayout: () => void;
 }
@@ -109,7 +113,7 @@ export class Sidebar {
   /** Mobile / narrow slide-over drawer state (never shifts layout width). */
   private drawerMode = false;
   private drawerOpen = false;
-  /** Folders collapsed by grid name. Session state: a fold is not a setting. */
+  /** Categories folded shut, by name. Change it through setFolded, which remembers it. */
   private folded = new Set<string>();
   /** Spring-loaded drag-hover timer to auto-expand folded parent categories. */
   private springTimer = 0;
@@ -152,6 +156,7 @@ export class Sidebar {
     width: number
   ) {
     this.width = clampSidebarWidth(width);
+    for (const name of handlers.foldedGrids?.() ?? []) this.folded.add(name);
     this.backdrop = container.createDiv({ cls: "goko-sidebar-backdrop" });
     this.backdrop.onclick = (e) => {
       e.stopPropagation();
@@ -328,7 +333,7 @@ export class Sidebar {
    */
   rename(grid: string, folder: string | null, commit: (name: string) => Promise<boolean>): boolean {
     if (!this.shown) return false;
-    if (folder) this.folded.delete(grid);
+    if (folder) this.setFolded(grid, false);
     this.renaming = { grid, folder, value: folder ? folderLeafName(folder) : grid, commit };
     this.render();
     return this.list.querySelector(".goko-sidebar-rename") !== null;
@@ -336,7 +341,16 @@ export class Sidebar {
 
   /** Unfolds a category so newly created nested categories are immediately visible. */
   expand(grid: string): void {
-    if (this.folded.delete(grid)) this.render();
+    if (this.setFolded(grid, false)) this.render();
+  }
+
+  /** Folds a category or opens it, and has it remembered. Returns whether that changed anything. */
+  private setFolded(grid: string, folded: boolean): boolean {
+    if (this.folded.has(grid) === folded) return false;
+    if (folded) this.folded.add(grid);
+    else this.folded.delete(grid);
+    this.handlers.onFoldChange?.([...this.folded]);
+    return true;
   }
 
   /** Where a row is on screen, for a panel opened beside it. */
@@ -458,7 +472,7 @@ export class Sidebar {
     this.movableRows.clear();
 
     // The two rows that are not boards: everything there is, and what has
-    // not been filed yet. Above the rule, because neither can be renamed,
+    // not been filed yet. Above the caption, because neither can be renamed,
     // reordered, deleted or dropped into — they are the two ways of looking
     // at the library rather than places inside it.
     //
@@ -469,8 +483,6 @@ export class Sidebar {
     this.libraryRow(model.all.count);
     this.row(model.home, { home: true });
     if (this.handlers.onPickFromNotes) this.fromNotesRow(this.fromNotesCount);
-
-    this.list.createDiv({ cls: "goko-sidebar-rule" });
 
     if (model.grids.length > 0) this.caption("Categories");
     for (const grid of model.grids) this.row(grid, {});
@@ -711,17 +723,23 @@ export class Sidebar {
     // including the ones that never fold, and it pushed the whole rail in to
     // make room for two arrows. Only under the pointer, where the count
     // steps aside for it — a row is read for its name and its number, and
-    // the arrow is for when you have decided to act on it.
+    // the arrow is for when you have decided to act on it. A finger has no
+    // pointer to bring it up with, so on a touch screen it always shows, right
+    // after the name (see the stylesheet).
     const folders = entry.folders;
     if (folders.length > 0) {
+      const folded = this.folded.has(name);
       row.addClass("is-foldable");
-      if (this.folded.has(name)) row.addClass("is-folded");
-      const twist = row.createSpan({ cls: "goko-sidebar-twist" });
-      setIcon(twist, this.folded.has(name) ? "chevron-right" : "chevron-down");
+      if (folded) row.addClass("is-folded");
+      const label = `${folded ? "Expand" : "Collapse"} ${name}`;
+      const twist = row.createSpan({
+        cls: "goko-sidebar-twist",
+        attr: { role: "button", title: label, "aria-label": label },
+      });
+      setIcon(twist, folded ? "chevron-right" : "chevron-down");
       twist.onclick = (event) => {
         event.stopPropagation();
-        if (this.folded.has(name)) this.folded.delete(name);
-        else this.folded.add(name);
+        this.setFolded(name, !folded);
         this.render();
       };
     }
@@ -1106,7 +1124,7 @@ export class Sidebar {
         this.springTimer = window.setTimeout(() => {
           this.springTimer = 0;
           this.springGrid = "";
-          if (this.folded.delete(grid)) this.render();
+          if (this.setFolded(grid, false)) this.render();
         }, 450);
       }
     });

@@ -125,6 +125,8 @@ export interface InspectorHandlers {
   reelFor: (model: TileModel) => TileModel[];
   /** A frame grabbed off a playing video, to stand as the card's cover. */
   onSetCoverFrame: (id: string, frame: Blob) => void;
+  /** What the inbox is called, which is where a card with no category is. */
+  homeName: () => string;
   /** The card's own list of properties (Settings → Properties → Card). */
   properties: () => string[];
   /** Whether videos open without sound, read fresh for every video. */
@@ -1274,16 +1276,10 @@ export class Inspector {
     const block = host.createDiv({ cls: "goko-detail-field is-editable" });
     if (!bare) block.createDiv({ cls: "goko-detail-label", text: "Category" });
     const chips = block.createDiv({ cls: "goko-detail-chips" });
-    const fallback = "Inbox…";
-    const text = places.size > 1 ? "Mixed" : [...places][0] || fallback;
+    const text = places.size > 1 ? "Mixed" : [...places][0] || this.handlers.homeName();
     // `goko-detail-place` lets the tablet's inline blocks draw the value as plain
     // text while the desktop panel and the phone sheet keep their chip.
-    const chip = chips.createEl("button", {
-      cls:
-        text === fallback
-          ? "goko-detail-chip goko-detail-place is-empty"
-          : "goko-detail-chip goko-detail-place",
-    });
+    const chip = chips.createEl("button", { cls: "goko-detail-chip goko-detail-place" });
     chipLabel(chip, text);
     // With the label gone the button is all that names the field.
     if (bare) chip.setAttribute("aria-label", `Category: ${text}`);
