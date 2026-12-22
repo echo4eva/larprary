@@ -78,16 +78,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   in a column 28 pt in. Tags wrap onto as many lines as they need and the block
   grows with them; Source and Category stay on one line, cut with an ellipsis,
   and the copy symbol follows the end of the address. Status is the icon and
-  the three pills with the drag bar under them, with no card around it, and the
-  progress pill takes a little more of the row so `Reading 45%` still fits in a
-  298 pt lane. The bar is the accent colour, as the lit pill is, with a grey
+  the three pills with the drag bar under them, with no card around it. The bar is the accent colour, as the lit pill is, with a grey
   handle. The desktop panel and the phone sheet are unchanged.
 - On a tablet, the Category in the wall inspector and in the table's block is
   plain text instead of a pill, cut with an ellipsis when it outgrows its half
   of the row. Tapping it still opens the move menu. Tags stay pills.
-- In a Status row narrower than 296 pt, the middle pill reads `45%` instead of
-  `Reading 45%`, as `Reference` already reads `Ref.` there. `Unread` and `Done`
-  are unchanged, and the pill's tooltip and spoken name keep the long form.
+- The three Status pills are one width, the same on every wall card and table
+  row with room for them, instead of stretching to fill the space. Where they do
+  not fit they shrink together and `Reference` reads `Ref.`. A part-read item
+  reads `45%`; the pill's tooltip and spoken name say `Reading 45%`.
 - On a tablet wall of narrow cards (Extra small, about 119 pt), tapping a card
   no longer squeezes the details into its own column. They sit in one wide foot
   under the card and the card beside it, on whichever side leaves the shorter
@@ -107,7 +106,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   it.
 - Status is one row of three pills, `Seen`, a progress pill and
   `Reference`, in the table's block on a tablet and in the wall inspector. The
-  middle pill reads `Unread`, `Reading 45%` or `Done` with the progress, and
+  middle pill reads `Unread`, `45%` or `Done` with the progress, and
   the drag bar sits under the row whenever it is lit, not only while Reading.
   The bar's handle is a small solid square, set further below the pills.
   Tapping it again from Seen or Reference returns to the progress left in the

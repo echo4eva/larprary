@@ -122,27 +122,32 @@ export function showsInlineReadingBar(status: ReadingStatus): boolean {
  * What the middle pill of the Status row says.
  *
  * It follows the progress and not the status: nothing read is `Unread`, a
- * finished item is `Done`, and anything between is `Reading` with its
- * percentage. A status with no progress (Seen, Reference, unset) rests on
- * `Unread`, which is what tapping the pill would set.
+ * finished item is `Done`, and anything between is its percentage, which the
+ * bar under the pills explains. `Reading 45%` would be longer than `Reference`
+ * and make all three pills wider than a table row with a picture has room for.
+ * A status with no progress (Seen, Reference, unset) rests on `Unread`, which
+ * is what tapping the pill would set.
  */
-export function progressPillLabel(progress: number, laneWidth?: number | null): string {
+export function progressPillLabel(progress: number): string {
   const pct = Math.max(0, Math.min(100, Math.round(progress)));
   if (pct >= 100) return "Done";
   if (pct <= 0) return "Unread";
-  // In a narrow lane the pill is too small for the word, and the number says as
-  // much: it sits on the Reading scale between Unread and Done.
-  return isNarrowLane(laneWidth) ? `${pct}%` : `Reading ${pct}%`;
+  return `${pct}%`;
+}
+
+/** The progress pill's tooltip and spoken name, which has no bar to lean on. */
+export function progressPillName(progress: number): string {
+  const label = progressPillLabel(progress);
+  return label.endsWith("%") ? `Reading ${label}` : label;
 }
 
 /**
- * A lane narrower than this (in pt) writes `Ref.` for `Reference` and a bare
- * percentage for `Reading 45%`, in the wall's lanes and the table's block alike.
+ * A lane narrower than this (in pt) writes `Ref.` for `Reference` and packs the
+ * pills tighter, in the wall's lanes and the table's block alike.
  *
- * From `inlinePillWidths` the long words first fit at about 292 pt (the
- * progress pill needs about 86 pt and `Reference` about 68); 296 keeps four
- * points of margin for a wider font. The wall's 298 pt Medium lane keeps the
- * words; a Small lane does not.
+ * Three pills at their one width of 76 pt and two gaps of 6 take 240 pt, and
+ * the lane's padding and icon column 56 more. Below that the three shrink
+ * together. 240 has to match `goko-row-reading-track-wrap` in styles.css.
  */
 export const NARROW_LANE_WIDTH = 296;
 
@@ -150,39 +155,13 @@ export const NARROW_LANE_WIDTH = 296;
 export const INLINE_LANE_PAD = 14;
 /** Between two rows of the inline details, in pt. */
 export const INLINE_ROW_GAP = 12;
-/** The icon column: 18 pt of icon and a 10 pt gap, in pt. */
-export const INLINE_ICON_COLUMN = 28;
-/** The gap between the three Status pills, in pt. */
-export const STATUS_PILL_GAP = 6;
-/**
- * How much of the pills' width the progress pill takes against 1 for each of
- * the others. It has to match `flex-grow` on the progress
- * `goko-row-status-pill` in styles.css.
- */
-export const PROGRESS_PILL_GROW = 1.25;
-
-/**
- * The outer widths, in pt, of the Seen, progress and Reference pills in a lane
- * `laneWidth` pt wide: what is left of the lane after its padding, the icon
- * column and the two gaps, shared 1 : 1.25 : 1.
- */
-export function inlinePillWidths(laneWidth: number): {
-  seen: number;
-  progress: number;
-  reference: number;
-} {
-  const row = laneWidth - 2 * INLINE_LANE_PAD - INLINE_ICON_COLUMN - 2 * STATUS_PILL_GAP;
-  const unit = Math.max(0, row) / (2 + PROGRESS_PILL_GROW);
-  return { seen: unit, progress: unit * PROGRESS_PILL_GROW, reference: unit };
-}
-
 /**
  * Whether a lane `laneWidth` pt wide is too narrow for the long pill words. A
  * width that is not known (not measured yet, or zero because the block is
  * hidden) is not narrow: the long form is what a pill then clips with an
  * ellipsis, rather than guessing short.
  */
-function isNarrowLane(laneWidth: number | null | undefined): boolean {
+export function isNarrowLane(laneWidth: number | null | undefined): boolean {
   return typeof laneWidth === "number" && Number.isFinite(laneWidth) && laneWidth > 0
     ? laneWidth < NARROW_LANE_WIDTH
     : false;

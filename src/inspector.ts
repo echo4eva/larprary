@@ -33,7 +33,9 @@ import {
   INLINE_ROW_GAP,
   READING_HANDLE,
   progressFromPointer,
+  isNarrowLane,
   progressPillLabel,
+  progressPillName,
   statusPillWords,
   showsInlineReadingBar,
   statusForProgress,
@@ -1119,8 +1121,8 @@ export class Inspector {
    * lit one clears the status. What each tap saves is `statusPillTap`.
    *
    * `laneWidth` is the width of the lane the row sits in. A narrow lane writes
-   * `Ref.` for `Reference` and `45%` for `Reading 45%`; the pill's tooltip and
-   * its spoken name keep the long words.
+   * `Ref.` for `Reference`; the pill's tooltip and its spoken name keep the long
+   * words.
    */
   private paintInlineReading(host: HTMLElement, model: TileModel, laneWidth: number): void {
     const status = readStatus(model.record, model.kind, model.isDocument);
@@ -1129,14 +1131,16 @@ export class Inspector {
     // The bar goes in the value column with the pills, so the two line up.
     const box = detailRow(host, "circle-check", "Status");
     const trackWrap = box.createDiv({ cls: "goko-row-reading-track-wrap" });
-    const pillRow = trackWrap.createDiv({ cls: "goko-row-pills" });
+    const pillRow = trackWrap.createDiv({
+      cls: isNarrowLane(laneWidth) ? "goko-row-pills is-narrow" : "goko-row-pills",
+    });
     const words = statusPillWords(laneWidth);
     const choices: Array<{ id: StatusPill; label: string; full: string; active: boolean }> = [
       { id: "seen", label: words.seen, full: "Seen", active: status === "seen" },
       {
         id: "progress",
-        label: progressPillLabel(progress, laneWidth),
-        full: progressPillLabel(progress),
+        label: progressPillLabel(progress),
+        full: progressPillName(progress),
         active: showsInlineReadingBar(status),
       },
       { id: "reference", label: words.reference, full: "Reference", active: status === "reference" },

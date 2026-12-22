@@ -7000,7 +7000,10 @@ tr.hub-inline-slot td {
 .goko-row-reading-track-wrap {
   display: flex;
   flex-direction: column;
-  width: 100%;
+  /* Three pills of 76, which is what `Reference` needs, and two gaps of 6: one
+     size on every card and row. The bar under them ends where they do. */
+  width: 240px;
+  max-width: 100%;
 }
 
 .goko-row-pills {
@@ -7009,18 +7012,22 @@ tr.hub-inline-slot td {
   gap: 6px;
 }
 
+.goko-row-pills.is-narrow {
+  gap: 4px;
+}
+
 .goko-view button.goko-row-status-pill {
   position: relative;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   box-sizing: border-box;
+  /* Equal thirds, also where the row is narrower than its 240. */
   flex: 1 1 0;
   min-width: 0;
   height: 24px;
   min-height: 24px;
   margin: 0;
-  /* "Reading 45%" is eleven characters at 11.5px in a pill about 79 wide. */
   padding: 0 4px;
   font-family: inherit;
   font-size: 11.5px;
@@ -7034,6 +7041,12 @@ tr.hub-inline-slot td {
   box-shadow: none;
   color: var(--text-muted);
   cursor: pointer;
+}
+
+/* `Unread` in a Small card's pill, which is about 47 wide. */
+.goko-view .goko-row-pills.is-narrow button.goko-row-status-pill {
+  padding: 0 1px;
+  font-size: 11px;
 }
 
 /* Clips a label that is wider than a narrow lane's pill. It is the label that
@@ -11827,13 +11840,6 @@ body.is-tablet .hub-col-resizer.is-resizing::after {
 .goko-inline-meta button:focus-visible {
   outline: 2px solid var(--interactive-accent);
   outline-offset: 2px;
-}
-
-/* The pills fill the value column and the bar under them starts where they do.
-   The progress pill takes a larger share (`PROGRESS_PILL_GROW`) because
-   `Reading 45%` is the longest word. */
-.goko-detail-row-status button.goko-row-status-pill[data-status="progress"] {
-  flex-grow: 1.25;
 }
 
 /* The tablet's two inline blocks, the wall's lanes and the table's block, are

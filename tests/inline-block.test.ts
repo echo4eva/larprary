@@ -6,6 +6,7 @@ import {
   pinsInlineBlock,
   progressFromPointer,
   progressPillLabel,
+  progressPillName,
   showsInlineBlock,
   retapClosesRow,
   showsInlineReadingBar,
@@ -14,8 +15,6 @@ import {
   statusForProgress,
   statusPillTap,
   statusPillWords,
-  NARROW_LANE_WIDTH,
-  inlinePillWidths,
 } from "../src/core/inline-block";
 
 const ONE_ROW = {
@@ -106,43 +105,18 @@ describe("showsInlineReadingBar", () => {
 });
 
 describe("progressPillLabel", () => {
-  it("reads Unread at 0, Reading with the percentage from 1 to 99, and Done at 100", () => {
-    expect(progressPillLabel(0)).toBe("Unread");
-    expect(progressPillLabel(1)).toBe("Reading 1%");
-    expect(progressPillLabel(45)).toBe("Reading 45%");
-    expect(progressPillLabel(99)).toBe("Reading 99%");
-    expect(progressPillLabel(100)).toBe("Done");
+  it("reads Unread at 0, the percentage from 1 to 99, and Done at 100", () => {
+    expect([0, 1, 45, 99, 100].map(progressPillLabel)).toEqual(["Unread", "1%", "45%", "99%", "Done"]);
   });
 
   it("clamps and rounds what it is given", () => {
-    expect(progressPillLabel(-10)).toBe("Unread");
-    expect(progressPillLabel(240)).toBe("Done");
-    expect(progressPillLabel(44.6)).toBe("Reading 45%");
-    expect(progressPillLabel(0.2)).toBe("Unread");
+    expect([-10, 240, 44.6, 0.2].map(progressPillLabel)).toEqual(["Unread", "Done", "45%", "Unread"]);
   });
+});
 
-  it("drops the word Reading in a lane narrower than 296 and keeps it from 296", () => {
-    expect(progressPillLabel(45, 295)).toBe("45%");
-    expect(progressPillLabel(45, 296)).toBe("Reading 45%");
-    expect(progressPillLabel(45, 298)).toBe("Reading 45%");
-    expect(progressPillLabel(45, 223)).toBe("45%");
-    expect(progressPillLabel(45, 91)).toBe("45%");
-    expect(progressPillLabel(1, 223)).toBe("1%");
-    expect(progressPillLabel(99, 223)).toBe("99%");
-  });
-
-  it("leaves Unread and Done as they are at any width", () => {
-    for (const width of [91, 223, 295, 296, 298]) {
-      expect(progressPillLabel(0, width)).toBe("Unread");
-      expect(progressPillLabel(100, width)).toBe("Done");
-    }
-  });
-
-  it("keeps the long form when the width is not known", () => {
-    expect(progressPillLabel(45, undefined)).toBe("Reading 45%");
-    expect(progressPillLabel(45, null)).toBe("Reading 45%");
-    expect(progressPillLabel(45, 0)).toBe("Reading 45%");
-    expect(progressPillLabel(45, Number.NaN)).toBe("Reading 45%");
+describe("progressPillName", () => {
+  it("says what a bare percentage is of", () => {
+    expect([0, 45, 100].map(progressPillName)).toEqual(["Unread", "Reading 45%", "Done"]);
   });
 });
 
@@ -295,41 +269,5 @@ describe("retapClosesRow", () => {
 
   it("leaves a modified tap to range and open handling", () => {
     expect(retapClosesRow({ ...TAP, modified: true })).toBe(false);
-  });
-});
-
-// The widths of the pill words in pt at 11.5 pt type, weight 600 (the lit
-// pill's), measured with the system interface font. A pill's box adds 10 pt:
-// 1 pt of border and 4 pt of padding on each side.
-const PILL_CHROME = 10;
-const READING_99_WORD = 76;
-const REFERENCE_WORD = 58;
-
-describe("inlinePillWidths", () => {
-  it("shares what the icon column and gaps leave over, 1 : 1.25 : 1", () => {
-    const w = inlinePillWidths(298);
-    // 298 - 28 padding - 28 icon column - 12 gaps = 230.
-    expect(w.seen + w.progress + w.reference).toBeCloseTo(230, 5);
-    expect(w.progress / w.seen).toBeCloseTo(1.25, 5);
-  });
-
-  it("gives Medium's pills room for the long words", () => {
-    const w = inlinePillWidths(298);
-    expect(w.progress).toBeGreaterThanOrEqual(READING_99_WORD + PILL_CHROME);
-    expect(w.reference).toBeGreaterThanOrEqual(REFERENCE_WORD + PILL_CHROME);
-  });
-
-  it("holds the same room at the narrow threshold, which is where the words stop being used", () => {
-    const w = inlinePillWidths(NARROW_LANE_WIDTH);
-    expect(w.progress).toBeGreaterThanOrEqual(READING_99_WORD + PILL_CHROME);
-    expect(w.reference).toBeGreaterThanOrEqual(REFERENCE_WORD + PILL_CHROME);
-  });
-
-  it("is too tight for the word Reading in Small's 251 lane, which writes 45%", () => {
-    expect(inlinePillWidths(251).progress).toBeLessThan(READING_99_WORD + PILL_CHROME);
-  });
-
-  it("never goes negative in a lane narrower than its own furniture", () => {
-    expect(inlinePillWidths(40).progress).toBe(0);
   });
 });
