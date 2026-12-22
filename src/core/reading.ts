@@ -1,4 +1,5 @@
 import { extensionOf } from "./formats";
+import { pdfPathOf } from "./pdf";
 import { domainOf } from "./scan";
 import type { ClippingRecord } from "./scan";
 import type { TileModel } from "./tile";
@@ -48,6 +49,22 @@ export function epubPathOf(record: ClippingRecord): string | null {
     if (isEpubPath(val)) return val.trim();
   }
   return null;
+}
+
+/**
+ * Whether the clipping is a document to read in the vault, whatever link it
+ * also carries: a PDF or an EPUB that is saved here.
+ *
+ * Asked of the files rather than of the tile alone, whose picture says so only
+ * for a PDF, and only once its first page has been drawn.
+ *
+ * @param archived the file archived for a media key, or "" for none.
+ */
+export function readsInVault(model: TileModel, archived: (key: string) => string): boolean {
+  if (model.isDocument) return true;
+  const epub = epubPathOf(model.record);
+  if (epub && !/^https?:\/\//i.test(epub)) return true;
+  return pdfPathOf(model.record, archived) !== "";
 }
 
 /** Saved EPUB CFI location from frontmatter, or "". */
@@ -173,7 +190,12 @@ export function itemKindBadge(model: TileModel): ItemKindBadge {
   if (epubPathOf(model.record) || isEpubPath(model.filePath)) {
     return { code: "epub", icon: "book-open", short: "EPUB", label: "EPUB book" };
   }
-  if (model.isDocument || extensionOf(model.filePath) === "pdf" || model.record.media.some((m) => extensionOf(m.url) === "pdf")) {
+  if (
+    model.isDocument ||
+    [model.filePath, model.record.cover, ...model.record.media.map((m) => m.url)].some(
+      (path) => extensionOf(path) === "pdf"
+    )
+  ) {
     return { code: "pdf", icon: "file-text", short: "PDF", label: "PDF document" };
   }
   const host = domainOf(model.record.source);

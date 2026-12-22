@@ -9,6 +9,7 @@ import {
   noteTileHeight,
   pictureOf,
   previewOf,
+  savedPictures,
   tilesForRecord,
 } from "../src/core/tile";
 import { COMBOLANDS_BODY, COMBOLANDS_FM, NOOK_BODY, NOOK_FM } from "./fixtures/clippings";
@@ -41,6 +42,32 @@ function cacheWith(
 
 const combolands = scanClipping("Clippings/C.md", COMBOLANDS_FM, COMBOLANDS_BODY);
 const nook = scanClipping("Clippings/N.md", NOOK_FM, NOOK_BODY);
+
+describe("savedPictures", () => {
+  const count = (fm: Record<string, unknown>, body: string, cache = new MediaCache()): number => {
+    const record = scanClipping("Clippings/P.md", fm, body);
+    const [tile] = buildTiles([record], cache);
+    return savedPictures(tile, tilesForRecord(record, cache));
+  };
+  const source = "https://example.com/post";
+
+  it("counts the pictures of a clipping that also has a link", () => {
+    expect(count({ source }, "![[Files/a.jpg]]")).toBe(1);
+    expect(count({ source }, "![[Files/a.jpg]]\n![[Files/b.png]]")).toBe(2);
+  });
+
+  it("counts a picture given by hand, but not a page's own preview", () => {
+    expect(count({ source, cover: "Files/a.jpg" }, "")).toBe(1);
+    expect(count({ source, cover: "https://example.com/og.jpg" }, "")).toBe(0);
+  });
+
+  it("has none for words alone or for a video on YouTube", () => {
+    expect(count({ source }, "Only words")).toBe(0);
+    expect(
+      count({ source: "https://www.youtube.com/watch?v=abcdefghijk", cover: "Files/a.jpg" }, "")
+    ).toBe(0);
+  });
+});
 
 describe("buildTiles", () => {
   it("uses the first archived image as the cover", () => {

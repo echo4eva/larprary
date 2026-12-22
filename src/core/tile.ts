@@ -617,6 +617,21 @@ export function showsPlayMark(model: TileModel): boolean {
   return model.kind === "image" && watchedOnYoutube(model.record.source);
 }
 
+/**
+ * How many saved pictures the full viewer has to show for a clipping, or 0
+ * when what it saved is something else: a video, a document's first page, the
+ * thumbnail of a video on YouTube, or the preview its web page publishes.
+ *
+ * @param reel the clipping's media, as tilesForRecord gives them.
+ */
+export function savedPictures(model: TileModel, reel: readonly TileModel[]): number {
+  if (model.kind !== "image" || model.isDocument || showsPlayMark(model)) return 0;
+  const pictures = reel.filter((tile) => tile.kind === "image" && !tile.isDocument).length;
+  if (pictures > 0) return pictures;
+  // A picture given by hand is in no reel, and is as much saved as one.
+  return model.record.cover && !isRemote(model.record.cover) ? 1 : 0;
+}
+
 export interface Preview {
   path: string;
   /** True when the path is a url rather than a file in the vault. */

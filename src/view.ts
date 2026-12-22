@@ -52,7 +52,7 @@ import { archiveNoteLinkKeys, unarchiveNoteLinkKeys } from "./core/note-links";
 import type { NoteLinkEntry } from "./core/note-links";
 import { HubTableView } from "./table-view";
 import { openHubItem, openInWebViewer, openNoteAtLine } from "./reader-router";
-import { readProgress, readStatus } from "./core/reading";
+import { readProgress, readStatus, readsInVault } from "./core/reading";
 import type { ReadingStatus } from "./core/reading";
 import { placeToShow, placesFor } from "./core/places";
 import { classifyDrop, describeSkipped, titleForDropped, wantsDrop } from "./core/drop";
@@ -166,7 +166,8 @@ import {
   orderedGrids,
 } from "./core/spaces";
 import type { GridSpace, ViewMode } from "./core/spaces";
-import { buildTiles, previewOf, tilesForRecord } from "./core/tile";
+import { picturesLabel } from "./core/detail-actions";
+import { buildTiles, previewOf, savedPictures, tilesForRecord } from "./core/tile";
 import { shuffleRecords } from "./index-store";
 import { byTitle, byUpdated } from "./core/order";
 import type { WallOrder } from "./core/order";
@@ -627,7 +628,7 @@ export class GokoView extends ItemView {
     this.grid.onQuickOpen = (model) => {
       // A card opened from a phone or a tablet goes the same way a row does:
       // to its source in a browser, since a finger has no modifier to hold.
-      const choice = openChoice(this.currentTier(), NO_MODIFIERS, model.isDocument === true);
+      const choice = openChoice(this.currentTier(), NO_MODIFIERS, this.inVault(model));
       void openHubItem(this.app, model, this.plugin.archiver.cache, {
         preferWebViewer: !choice.externalBrowser && this.plugin.settings.openWebInViewer,
         readerModeDomains: this.plugin.settings.readerModeDomains ?? [],
@@ -845,10 +846,12 @@ export class GokoView extends ItemView {
         onOpenBrowser: (id, external) => {
           const model = this.findModel(id);
           if (model) {
+            const inViewer = !external && this.plugin.settings.openWebInViewer;
             void openHubItem(this.app, model, this.plugin.archiver.cache, {
-              preferWebViewer: !external && this.plugin.settings.openWebInViewer,
+              preferWebViewer: inViewer,
               readerModeDomains: this.plugin.settings.readerModeDomains ?? [],
-              externalBrowser: external,
+              externalBrowser: !inViewer,
+              openLink: true,
               openLightbox: (tid) => this.openLightbox(tid),
             });
           }
@@ -901,6 +904,7 @@ export class GokoView extends ItemView {
             this.grid?.relayout();
           }
         },
+        inVault: (model) => this.inVault(model),
         bytesOf: (model) => this.bytesOf(model),
         resource: (path) => resourceUrl(this.app.vault, path) || path,
         reelFor: (model) => tilesForRecord(model.record, this.plugin.archiver.cache),
@@ -2421,6 +2425,11 @@ export class GokoView extends ItemView {
   private pdfOf(record: ClippingRecord | null): string {
     if (!record) return "";
     return pdfPathOf(record, (key) => this.plugin.archiver.cache.get(key)?.file ?? "");
+  }
+
+  /** Whether this clipping is a document read in the vault, link or no link. */
+  private inVault(model: TileModel): boolean {
+    return readsInVault(model, (key) => this.plugin.archiver.cache.get(key)?.file ?? "");
   }
 
   /**
@@ -5451,6 +5460,18 @@ export class GokoView extends ItemView {
           .setIcon("file-text")
           .onClick(() => this.openNote(first.id))
       );
+
+      const pictures = this.inVault(first)
+        ? 0
+        : savedPictures(first, tilesForRecord(rec, this.plugin.archiver.cache));
+      if (pictures > 0) {
+        menu.addItem((item) =>
+          item
+            .setTitle(picturesLabel(pictures))
+            .setIcon("image")
+            .onClick(() => this.openLightbox(first.id))
+        );
+      }
 
       if (rec.source) {
         menu.addItem((item) =>

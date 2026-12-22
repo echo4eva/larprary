@@ -8,6 +8,7 @@ import {
   progressUpdate,
   readProgress,
   readStatus,
+  readsInVault,
   savedProgress,
   sourceLabel,
 } from "../src/core/reading";
@@ -50,6 +51,31 @@ function makeTile(over: Partial<TileModel> = {}, recOver: Partial<ClippingRecord
     ...over,
   };
 }
+
+describe("readsInVault", () => {
+  const ref = (url: string) => ({ url, kind: "image" as const, alt: "" });
+  const none = (): string => "";
+
+  it("knows a PDF or an EPUB with a link before any picture of it is drawn", () => {
+    for (const url of ["Files/paper.pdf", "Files/book.epub"]) {
+      expect(readsInVault(makeTile({}, { media: [ref(url)] }), none)).toBe(true);
+    }
+    expect(readsInVault(makeTile({ kind: "image" }, { cover: "Files/paper.pdf" }), none)).toBe(true);
+  });
+
+  it("knows a downloaded PDF whose address does not say so", () => {
+    const model = makeTile({}, { media: [ref("https://example.org/pdf/2301")] });
+    expect(readsInVault(model, () => "Files/abc.pdf")).toBe(true);
+    expect(readsInVault(model, none)).toBe(false);
+  });
+
+  it("leaves a page, a picture and a book still on the web to the link", () => {
+    const media = [ref("https://example.org/book.epub")];
+    expect(readsInVault(makeTile(), none)).toBe(false);
+    expect(readsInVault(makeTile({ kind: "image", filePath: "Files/a.jpg" }), none)).toBe(false);
+    expect(readsInVault(makeTile({}, { media }), none)).toBe(false);
+  });
+});
 
 describe("savedProgress", () => {
   it("reads the frontmatter percentage whatever the status says", () => {
@@ -133,6 +159,7 @@ describe("reading status and progress", () => {
     expect(itemKindBadge(makeTile({ isDocument: true, filePath: "a.pdf" }, { source: "" })).code).toBe("pdf");
     expect(itemKindBadge(makeTile({}, { source: "https://x.com/user/status/123" })).code).toBe("social");
     expect(itemKindBadge(makeTile({}, { source: "https://www.youtube.com/watch?v=abc" })).code).toBe("video");
+    expect(itemKindBadge(makeTile({}, { cover: "Files/paper.pdf" })).code).toBe("pdf");
     expect(itemKindBadge(makeTile({}, { source: "https://karl.blog/post" })).code).toBe("web");
     expect(sourceLabel(makeRecord({ source: "https://www.karl.blog/post" }), "web")).toBe("karl.blog");
   });

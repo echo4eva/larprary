@@ -45,7 +45,7 @@ import {
 import type { StatusPill } from "./core/inline-block";
 import { openInApp, systemAvailable } from "./core/system";
 import { domainOf } from "./core/scan";
-import { pictureOf } from "./core/tile";
+import { pictureOf, savedPictures } from "./core/tile";
 import { startsMuted } from "./core/video-sound";
 import type { TileModel } from "./core/tile";
 import { attachTip } from "./core/tip";
@@ -132,6 +132,8 @@ export interface InspectorHandlers {
   onResize: (width: number) => void;
   /** The inspector appearing, closing, or resizing so the wall can reflow beside it. */
   onLayout?: () => void;
+  /** Whether the clipping is a PDF or an EPUB, read here rather than on the web. */
+  inVault: (model: TileModel) => boolean;
   /** What the archived file weighs, for the folded facts. */
   bytesOf: (model: TileModel) => number;
   /** A vault path as something an <img> can load. */
@@ -722,7 +724,7 @@ export class Inspector {
     const open = planInlineOpen({
       tier: paneTier(this.container.getBoundingClientRect().width),
       source: model.record.source ?? "",
-      inVault: Boolean(model.isDocument),
+      inVault: this.handlers.inVault(model),
     });
     const openBtn = actions.createEl("button", {
       cls: "goko-row-open-button goko-wall-open-button",
@@ -1127,14 +1129,17 @@ export class Inspector {
   private actionFacts(model: TileModel): ActionFacts {
     const rec = model.record;
     const host = domainOf(rec.source ?? "");
+    const inVault = this.handlers.inVault(model);
     return {
       tier: paneTier(this.container.getBoundingClientRect().width),
       source: rec.source ?? "",
-      inVault: Boolean(model.isDocument),
+      inVault,
       hasOffline: (rec.properties.offline ?? []).includes("true") || rec.excerpt.length >= 400,
       readerModeOptedIn: host ? (this.handlers.isReaderModeForDomain?.(host) ?? false) : false,
       hasFile: Boolean(model.filePath) && !model.remote,
       canReveal: systemAvailable(),
+      // An EPUB's picture is its cover, and what there is to open is the book.
+      pictures: inVault ? 0 : savedPictures(model, this.handlers.reelFor(model)),
     };
   }
 
@@ -1177,6 +1182,8 @@ export class Inspector {
             this.render();
           } else if (row.id === "offline") {
             this.handlers.onSaveOfflineCopy?.(model.id);
+          } else if (row.id === "pictures") {
+            this.handlers.onOpen(model.id);
           } else if (row.id === "properties") {
             this.handlers.onEditProperty([model.id], null, x, y);
           } else if (row.id === "browser") {

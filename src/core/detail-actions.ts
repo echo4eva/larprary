@@ -55,6 +55,8 @@ export interface ActionFacts {
   hasFile: boolean;
   /** The platform has a file manager to show the file in. */
   canReveal: boolean;
+  /** How many saved pictures the full viewer can show. */
+  pictures: number;
 }
 
 export type PrimaryAction =
@@ -66,6 +68,7 @@ export type PrimaryAction =
   | { kind: "open"; label: string };
 
 export type MoreRowId =
+  | "pictures"
   | "properties"
   | "reader-mode"
   | "note"
@@ -98,6 +101,11 @@ export interface ActionPlan {
   more: MoreRow[];
 }
 
+/** The row that opens the full viewer, where Open goes to the link instead. */
+export function picturesLabel(count: number): string {
+  return count === 1 ? "View picture" : "View pictures";
+}
+
 /** The facts the big Open button is decided from. */
 export type PrimaryFacts = Pick<ActionFacts, "tier" | "source" | "inVault">;
 
@@ -126,6 +134,9 @@ export function planDetailActions(facts: ActionFacts): ActionPlan {
   const primary = planPrimaryAction(facts);
 
   const more: MoreRow[] = [];
+  if (facts.pictures > 0) {
+    more.push({ id: "pictures", icon: "image", label: picturesLabel(facts.pictures) });
+  }
   more.push({ id: "properties", icon: "pencil", label: "Edit properties" });
   more.push({ id: "note", icon: "file-text", label: "Open note" });
   if (linked) {

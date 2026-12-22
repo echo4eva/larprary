@@ -11,6 +11,7 @@ function facts(over: Partial<ActionFacts> = {}): ActionFacts {
     readerModeOptedIn: false,
     hasFile: true,
     canReveal: true,
+    pictures: 0,
     ...over,
   };
 }
@@ -130,6 +131,16 @@ describe("planDetailActions: the More menu", () => {
   it("offers three rows on a touch screen, with no reader mode", () => {
     for (const tier of ["phone", "tablet"] as const) {
       expect(ids({ tier, canReveal: false })).toEqual(["properties", "note", "offline", "file"]);
+    }
+  });
+
+  it("offers the full viewer for saved pictures on every tier, while Open keeps the link", () => {
+    for (const tier of ["phone", "tablet", "desktop"] as const) {
+      const one = planDetailActions(facts({ tier, pictures: 1 }));
+      expect(one.primary.kind).toBe("browser");
+      expect(one.more[0]).toMatchObject({ id: "pictures", label: "View picture" });
+      const row = planInlineRowMore(facts({ tier, pictures: 3 }))[0];
+      expect(row).toMatchObject({ id: "pictures", label: "View pictures" });
     }
   });
 
