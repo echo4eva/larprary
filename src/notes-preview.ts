@@ -206,6 +206,12 @@ export class NotesPreview {
       this.open = opens;
       this.onToggle(opens);
       this.apply();
+      // The button pressed is gone, so a keyboard goes on from the one that
+      // undoes it. A tap has no focus to keep.
+      if (e.detail === 0) {
+        const next = opens ? this.rest[this.rest.length - 1] : this.toggle;
+        next?.focus({ preventScroll: true });
+      }
     };
     return button;
   }

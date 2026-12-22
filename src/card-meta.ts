@@ -642,15 +642,20 @@ export function itemNoteCard(
     };
     text.onclick = edit;
     text.onkeydown = (e: KeyboardEvent) => {
-      if (e.key !== "Enter") return;
+      if (e.key !== "Enter" && e.key !== " ") return;
       e.preventDefault();
       e.stopPropagation();
       edit();
     };
+    // Not at once: the text is shorter than the box, and what was tapped to
+    // leave it would move away from under the finger before the tap landed.
     area.addEventListener("blur", () => {
-      text.setText(held);
-      area.hide();
-      text.show();
+      window.setTimeout(() => {
+        if (!area.isConnected || area.doc.activeElement === area) return;
+        text.setText(held);
+        area.hide();
+        text.show();
+      }, 300);
     });
   }
 

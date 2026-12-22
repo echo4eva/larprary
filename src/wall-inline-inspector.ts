@@ -29,6 +29,8 @@ export interface WallInspectorPaintMeta {
   notesPlacement: WallNotesPlacement;
   /** The detail lane's width in pt, which decides how the Status pills are worded. */
   laneWidth: number;
+  /** `Show less` took the rest of the notes away. */
+  onFolded: () => void;
 }
 
 export interface WallLaneHeights {
@@ -58,7 +60,7 @@ export type WallInspectorPaint = (
 export interface WallInlineInspectorOptions {
   paint: WallInspectorPaint;
   resize?: (heights: WallLaneHeights) => void;
-  /** `Show less` took the rest away, which may leave the view far below the card. */
+  /** The rest of the notes is gone and laid out, which may leave the view far below the card. */
   folded?: () => void;
   release?: (host?: HTMLElement) => void;
 }
@@ -184,6 +186,8 @@ export class WallInlineInspector {
           side: plan.span.side,
           notesPlacement: plan.notesPlacement,
           laneWidth: plan.detailFrame.w,
+          // A frame later, once the observers have given the wall its new height.
+          onFolded: () => this.canvas.win.requestAnimationFrame(() => this.options.folded?.()),
         });
         this.observeChildren();
       }
@@ -312,12 +316,15 @@ export class WallInlineInspector {
       this.detailEl.dataset.side = plan.span.side;
     }
     this.notesDrop = plan.notesFrame ? plan.notesFrame.y - plan.detailFrame.y : 0;
-    if (this.moreEl && plan.moreFrame) {
+    if (this.moreEl) {
       const f = plan.moreFrame;
-      this.moreEl.style.left = `${f.x}px`;
-      this.moreEl.style.top = `${f.y}px`;
-      this.moreEl.style.width = `${f.w}px`;
-      this.moreEl.style.height = `${f.h}px`;
+      this.moreEl.toggleClass("is-hidden", !f);
+      if (f) {
+        this.moreEl.style.left = `${f.x}px`;
+        this.moreEl.style.top = `${f.y}px`;
+        this.moreEl.style.width = `${f.w}px`;
+        this.moreEl.style.height = `${f.h}px`;
+      }
     }
     if (this.notesEl) {
       const f = plan.notesFrame;
@@ -372,10 +379,8 @@ export class WallInlineInspector {
       Math.abs(next.notes - this.measured.notes) >= MEASURE_JITTER ||
       Math.abs(next.more - this.measured.more) >= MEASURE_JITTER;
     if (!moved) return;
-    const folded = this.measured.more > 0 && next.more === 0;
     this.measured = next;
     this.options.resize?.(next);
-    if (folded) this.options.folded?.();
   }
 
   private teardown(): void {

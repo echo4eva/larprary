@@ -612,8 +612,12 @@ export class Inspector {
       this.metaWrites(),
       this.unfolded.has("quotes"),
       (open) => {
-        if (open) this.unfolded.add("quotes");
-        else this.unfolded.delete("quotes");
+        if (open) {
+          this.unfolded.add("quotes");
+          return;
+        }
+        this.unfolded.delete("quotes");
+        meta.onFolded();
       }
     );
     if (!notesHosts) {
