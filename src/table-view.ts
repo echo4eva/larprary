@@ -147,6 +147,7 @@ export interface TableViewHandlers {
   onOpenFilterMenu?: (x: number, y: number, anchor?: HTMLElement) => void;
   onClearAllFilters?: () => void;
   onOpenFromNotes?: () => void;
+  onOpenGuide?: () => void;
   getSidebarMode?: () => SidebarMode;
   onCycleSidebar?: () => void;
   /** The height of the bars that lie over the wall, on touch. */
@@ -1871,7 +1872,7 @@ export class HubTableView {
       { key: "title", label: "Title on hover", icon: "type" },
       { key: "tags", label: "Tags on hover", icon: "tag" },
       { key: "category", label: "Category badge", icon: "folder" },
-      { key: "groupSubfolders", label: "Group subfolders", icon: "folders" },
+      { key: "groupSubfolders", label: "Group subcategories", icon: "folders" },
       { key: "autoplayVideo", label: "Autoplay videos", icon: "play" },
     ];
 
@@ -2393,6 +2394,13 @@ export class HubTableView {
             attr: { type: "button" },
           });
           fromVaultBtn.onclick = () => this.handlers.onOpenFromNotes?.();
+        }
+        if (this.handlers.onOpenGuide) {
+          const guideBtn = actions.createEl("button", {
+            text: "Open guide",
+            attr: { type: "button" },
+          });
+          guideBtn.onclick = () => this.handlers.onOpenGuide?.();
         }
       } else {
         const showAllBtn = actions.createEl("button", {

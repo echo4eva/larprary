@@ -7837,8 +7837,13 @@ button.hub-note-filter-btn svg {
   margin-bottom: 6px;
 }
 
+.is-mobile .hub-empty-actions button {
+  min-height: 44px;
+  padding: 0 16px;
+}
+
 .hub-empty-hint {
-  font-size: calc(12 * var(--goko-px, 1px));
+  font-size: calc(13 * var(--goko-px, 1px));
   color: var(--text-muted);
 }
 

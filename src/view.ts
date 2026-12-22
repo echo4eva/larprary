@@ -1048,6 +1048,7 @@ export class GokoView extends ItemView {
         this.setFilter(emptyFilter());
       },
       onOpenFromNotes: () => this.showFromNotes(),
+      onOpenGuide: () => void this.plugin.openGuide(),
       getSidebarMode: () =>
         this.sidebar?.currentMode ??
         resolveSidebarMode(this.plugin.settings.sidebarMode, this.plugin.settings.sidebarHidden),

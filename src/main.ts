@@ -280,7 +280,7 @@ export default class GokoPlugin extends Plugin {
       this.app,
       this.index,
       () => this.settings,
-      this.manifest.dir ?? `${this.app.vault.configDir}/plugins/goko`
+      this.manifest.dir ?? `${this.app.vault.configDir}/plugins/${this.manifest.id}`
     );
     await this.archiver.loadCache();
     this.capture = new CaptureService(
