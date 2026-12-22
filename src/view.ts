@@ -5782,13 +5782,19 @@ export class GokoView extends ItemView {
     );
   }
 
-  private async setTitle(id: string, title: string): Promise<void> {
+  /**
+   * Renames one item. Recorded for Cmd-Z and not announced, the same as its
+   * status: the change is in front of whoever made it.
+   */
+  private async setTitle(id: string, title: string, record = true): Promise<void> {
     const clean = title.trim();
     if (!clean) return;
     const file = this.app.vault.getAbstractFileByPath(normalizePath(id));
     if (!(file instanceof TFile)) return;
+    const before: KeysBefore[] = [];
     try {
       await this.app.fileManager.processFrontMatter(file, (fm: Record<string, unknown>) => {
+        before.push({ path: file.path, values: { title: fm.title, updated: fm.updated } });
         fm.title = clean;
         fm.updated = todayISO();
       });
@@ -5796,7 +5802,14 @@ export class GokoView extends ItemView {
       this.refresh({ immediate: true });
     } catch {
       new Notice("Library: could not update title");
+      return;
     }
+    if (!record) return;
+    this.remember({
+      label: `Rename to ${clean}`,
+      undo: () => this.restoreKeys(before),
+      redo: () => this.setTitle(id, clean, false),
+    });
   }
 
   /** Deletes a note or a quote of a card; `remove` returns what puts it back. */
@@ -5868,14 +5881,34 @@ export class GokoView extends ItemView {
 
   private async applyPropertiesModalResult(
     models: TileModel[],
-    result: PropertiesModalResult
+    result: PropertiesModalResult,
+    record = true
   ): Promise<void> {
+    const touched = [
+      "title",
+      "source",
+      NOTE_KEY,
+      "updated",
+      ...Object.keys(result.replaced ?? {}),
+      ...Object.keys(result.delta ?? {}),
+    ];
+    const before: KeysBefore[] = [];
+    const keep = (path: string, fm: Record<string, unknown>): void => {
+      before.push({ path, values: Object.fromEntries(touched.map((key) => [key, fm[key]])) });
+    };
+    const entry: HistoryEntry = {
+      label: "Edit properties",
+      undo: () => this.restoreKeys(before),
+      redo: () => this.applyPropertiesModalResult(models, result, false),
+    };
+
     if (models.length === 1) {
       const id = models[0].id;
       const file = this.app.vault.getAbstractFileByPath(normalizePath(id));
       if (!(file instanceof TFile)) return;
       try {
         await this.app.fileManager.processFrontMatter(file, (fm: Record<string, unknown>) => {
+          keep(file.path, fm);
           if (result.title !== undefined) fm.title = result.title;
           if (result.source !== undefined) {
             if (result.source) fm.source = result.source;
@@ -5901,7 +5934,9 @@ export class GokoView extends ItemView {
         this.refresh({ immediate: true });
       } catch {
         new Notice("Library: could not save properties");
+        return;
       }
+      if (record) this.remember(entry);
       return;
     }
 
@@ -5912,6 +5947,7 @@ export class GokoView extends ItemView {
       if (!(file instanceof TFile)) continue;
       try {
         await this.app.fileManager.processFrontMatter(file, (fm: Record<string, unknown>) => {
+          keep(file.path, fm);
           for (const [key, change] of Object.entries(result.delta ?? {})) {
             const raw = fm[key];
             const current = new Set<string>(
@@ -5937,7 +5973,7 @@ export class GokoView extends ItemView {
     }
     if (updated > 0) {
       this.refresh({ immediate: true });
-      new Notice(`Updated properties on ${updated} items`);
+      if (record) this.remember(entry, `Library: updated properties on ${updated} items`);
     }
   }
 
