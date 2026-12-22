@@ -386,6 +386,7 @@ export class GridRenderer {
   /** What the carried card is over on the wall itself, for painting and drops. */
   private liftDrop: WallDrop | null = null;
   private readonly nativeScroll: boolean;
+  private topInset = 0;
   /** Sized to the scaled wall, so the browser has something to scroll over. */
   private scroller: HTMLElement | null = null;
   private onScroll: (() => void) | null = null;
@@ -920,11 +921,31 @@ export class GridRenderer {
     this.viewport.toggleClass("is-small", stage === "s");
   }
 
+  /** The wall's window: what is under the bars laid over its top is not in it. */
   private viewportSize(): { width: number; height: number } {
     return {
       width: this.viewport.clientWidth || 800,
-      height: this.viewport.clientHeight || 600,
+      height: (this.viewport.clientHeight || 600) - this.topInset,
     };
+  }
+
+  /**
+   * On touch the library's bars lie over the top of the wall, so that sliding
+   * them away moves no card. The wall starts this far down, which the
+   * stylesheet does with a margin, and the camera is measured from there.
+   */
+  setTopInset(px: number): void {
+    const inset = this.nativeScroll ? px : 0;
+    if (inset === this.topInset) return;
+    this.topInset = inset;
+    this.schedule();
+  }
+
+  /** The stretch of wall on screen, with what shows once the bars are away. */
+  private visibleBand(): { top: number; height: number } {
+    const band = visibleContentBand(this.camera, this.viewportSize());
+    const over = this.topInset / this.camera.zoom;
+    return { top: band.top - over, height: band.height + over };
   }
 
   private contentSize(): { width: number; height: number } {
@@ -2013,7 +2034,7 @@ export class GridRenderer {
     const rect = this.viewport.getBoundingClientRect();
     return {
       x: (clientX - rect.left - this.camera.x) / this.camera.zoom,
-      y: (clientY - rect.top - this.camera.y) / this.camera.zoom,
+      y: (clientY - rect.top - this.topInset - this.camera.y) / this.camera.zoom,
     };
   }
 
@@ -2105,7 +2126,7 @@ export class GridRenderer {
     // Drawn in screen space so its border stays 1px at any zoom.
     this.marquee.style.transform = `translate3d(${
       rect.x * this.camera.zoom + this.camera.x
-    }px, ${rect.y * this.camera.zoom + this.camera.y}px, 0)`;
+    }px, ${rect.y * this.camera.zoom + this.camera.y + this.topInset}px, 0)`;
     this.marquee.style.width = `${rect.w * this.camera.zoom}px`;
     this.marquee.style.height = `${rect.h * this.camera.zoom}px`;
   }
@@ -3545,7 +3566,7 @@ export class GridRenderer {
     const bounds = this.viewport.getBoundingClientRect();
     return {
       x: bounds.left + position.x * this.camera.zoom + this.camera.x,
-      y: bounds.top + position.y * this.camera.zoom + this.camera.y,
+      y: bounds.top + this.topInset + position.y * this.camera.zoom + this.camera.y,
       w: position.w * this.camera.zoom,
       h: position.h * this.camera.zoom,
     };
@@ -3924,7 +3945,7 @@ export class GridRenderer {
       return this.layout.positions;
     }
 
-    const band = visibleContentBand(this.camera, this.viewportSize());
+    const band = this.visibleBand();
     // Overscan is a screen-space budget, so it grows in content units as you
     // zoom out. Capped, or a far-out view would mount hundreds of tiles.
     const overscan = Math.min(OVERSCAN / this.camera.zoom, MAX_OVERSCAN);

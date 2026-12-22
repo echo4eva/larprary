@@ -555,6 +555,8 @@ export class GokoView extends ItemView {
       const parent = this.plugin.settings.grids.find((g) => g.name === folder.grid);
       return gridColorVar(parent?.color) || gridTint(parent ?? { name: folder.grid });
     };
+    const wall = this.grid.viewportEl;
+    this.registerDomEvent(wall, "scroll", () => this.tableView?.followScroll(wall), { passive: true });
     this.playback = new PlaybackController(this.grid.viewportEl, this.look().autoplayVideo);
 
     // Out of the pointer's way but for its buttons, so a drop, a pan or a
@@ -1041,6 +1043,7 @@ export class GokoView extends ItemView {
         this.sidebar?.currentMode ??
         resolveSidebarMode(this.plugin.settings.sidebarMode, this.plugin.settings.sidebarHidden),
       onCycleSidebar: () => this.cycleSidebarMode(),
+      onBarsHeight: (px) => this.grid?.setTopInset(px),
       onOpenMoreMenu: (x, y) => this.openMoreMenu(x, y),
       getActiveFilterCount: () =>
         activeCount(this.activeFilter()) + activeBasesRuleCount(this.basesFilter),

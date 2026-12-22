@@ -53,6 +53,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   not entered used to be lost on Save; it is kept. The Note box only shows on an
   item with something in it.
 - `Edit properties` is in the More menu beside Open.
+- A table wider than a tablet's pane moves sideways with a finger from anywhere
+  on its rows. It only did by its column names. A swipe up or down still keeps
+  it from drifting sideways.
+- The handle of the progress bar in the tablet's inline details follows a finger
+  that strays up or down. The page used to take that for a scroll and put the
+  handle back.
+- On a phone or a tablet, the bars at the top and the table's column names slide
+  away as the wall or the table scrolls down, and a small scroll up brings them
+  back. They stay while several items are picked or the search field is in use.
 - Library has its own icon, an L-shaped shelf with three books tipping over, in
   the sidebar, on its tab and in `View in Library`.
 - On an Extra small wall, a tapped card that ends above its neighbour comes down

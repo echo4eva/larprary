@@ -1214,18 +1214,34 @@ export class Inspector {
       this.handlers.onSetReading?.(model.id, statusForProgress(value), value);
     };
 
+    // A finger on the handle has the handle: whichever way it strays, the page
+    // under it stays put. The stylesheet says so too; this holds it on a
+    // WebKit that has already begun to ask.
+    handle.addEventListener(
+      "touchmove",
+      (e: TouchEvent) => {
+        if (e.cancelable) e.preventDefault();
+      },
+      { passive: false }
+    );
+
     slider.onpointerdown = (e: PointerEvent) => {
       if (e.button !== 0) return;
       e.preventDefault();
       e.stopPropagation();
       const doc = slider.doc;
+      // Taken by its handle it moves from where it is, not to the fingertip:
+      // the handle is small and a finger lands beside its middle.
+      const grabbed = e.target === handle;
+      const box = handle.getBoundingClientRect();
+      const off = grabbed ? e.clientX - (box.left + box.width / 2) : 0;
       const at = (clientX: number): number => {
         const rect = slider.getBoundingClientRect();
-        return progressFromPointer(clientX, rect.left, rect.width);
+        return progressFromPointer(clientX - off, rect.left, rect.width);
       };
       const before = current;
       slider.addClass("is-dragging");
-      paint(at(e.clientX));
+      if (!grabbed) paint(at(e.clientX));
       // The block can be rebuilt under a finger (a refresh, a finished download);
       // a slider that is gone measures as zero wide and would read as 0%.
       const onMove = (ev: PointerEvent): void => {
@@ -1239,7 +1255,7 @@ export class Inspector {
       };
       const onUp = (): void => {
         stop();
-        if (slider.isConnected) commit(current);
+        if (slider.isConnected && !(grabbed && current === before)) commit(current);
       };
       // The browser took the touch for a vertical scroll: nothing was meant.
       const onCancel = (): void => {

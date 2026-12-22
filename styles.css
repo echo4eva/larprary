@@ -7085,7 +7085,8 @@ tr.hub-inline-slot td {
   cursor: pointer;
   user-select: none;
   /* The bar sits inside the scrolling table: a vertical swipe that starts on it
-     still scrolls, and only a sideways drag sets the progress. */
+     still scrolls, and only a sideways drag sets the progress. Its handle is
+     different, see below. */
   touch-action: pan-y;
   box-sizing: border-box;
 }
@@ -7124,7 +7125,18 @@ tr.hub-inline-slot td {
   border-radius: 2px;
   background: var(--text-muted);
   box-sizing: border-box;
-  pointer-events: none;
+  /* Over the strip's own ::after, to be what the finger lands on. */
+  z-index: 1;
+  /* Nothing scrolls from here, in any direction: a thumb swinging sideways
+     also goes up or down, and the page used to take the drag for a scroll. */
+  touch-action: none;
+}
+
+/* 44 pt to land on, around 12 pt to look at: from the pills' edge down. */
+.goko-row-slider-handle::after {
+  content: "";
+  position: absolute;
+  inset: -12px -16px -20px;
 }
 
 .goko-row-slider.is-dragging .goko-row-slider-handle {
@@ -11736,9 +11748,9 @@ body.is-mobile .hub-status-pill {
 
 /* ── Tablet touch: the table pans one way at a time, and its columns resize ──
    A finger swiping up never travels perfectly straight, and a table wider
-   than the pane then drifted sideways with it. The rows pan vertically only;
-   the header, which is not rows, still pans both ways, so a wide table is
-   moved by its header. */
+   than the pane then drifted sideways with it. The browser pans the rows
+   vertically only, and a drag that starts sideways is src/sideways-pan.ts's;
+   the header, which is not rows, pans both ways by itself. */
 body.is-tablet .hub-table tbody,
 body.is-tablet .goko-inline-inspector,
 body.is-tablet .goko-row-bar {
@@ -12113,4 +12125,72 @@ body.is-tablet .hub-col-resizer.is-resizing::after {
   margin: 0;
   border-top: 0;
   padding-top: 0;
+}
+
+/* ── Touch: the bars slide away while the list scrolls down ──
+   They lie over the top of the wall and the table, whose first row starts
+   below them, so nothing in the list moves as they go or come back. */
+body.is-mobile .goko-view:not(.is-hub-table) .goko-viewport {
+  margin-top: 0;
+}
+
+body.is-mobile .goko-viewport.is-native-scroll .goko-scroll {
+  margin-top: var(--goko-bars-h, 76px);
+}
+
+body.is-mobile .hub-table-scroller {
+  z-index: 0;
+  margin-top: calc(-1 * var(--goko-bars-h, 0px));
+  padding-top: var(--goko-bars-h, 0px);
+}
+
+/* Sticky is measured inside the padding above, so the names rest under the bars. */
+body.is-mobile .hub-table-scroller .hub-th {
+  transition:
+    transform 220ms ease,
+    visibility 0s;
+}
+
+body.is-mobile .hub-table-root .hub-toolbar,
+body.is-mobile .hub-table-root .hub-status-bar {
+  position: relative;
+  z-index: 1;
+  transition:
+    transform 220ms ease,
+    visibility 0s;
+}
+
+/* The bars' box stays over the wall when they are away; only they take taps. */
+body.is-mobile .hub-table-root.is-wall-mode {
+  pointer-events: none;
+}
+
+body.is-mobile .hub-table-root.is-wall-mode .hub-toolbar,
+body.is-mobile .hub-table-root.is-wall-mode .hub-status-bar {
+  pointer-events: auto;
+}
+
+body.is-mobile .is-bars-away .hub-toolbar,
+body.is-mobile .is-bars-away .hub-status-bar {
+  transform: translateY(calc(-1 * var(--goko-bars-h, 0px)));
+  /* Hidden once out of sight: nothing in them can take the focus there. */
+  visibility: hidden;
+  transition:
+    transform 220ms ease,
+    visibility 0s 220ms;
+}
+
+/* The column names go with the bars, their own height further. */
+body.is-mobile .is-bars-away .hub-table-scroller .hub-th {
+  transform: translateY(calc(-100% - var(--goko-bars-h, 0px)));
+}
+
+@media (prefers-reduced-motion: reduce) {
+  body.is-mobile .hub-table-scroller .hub-th,
+  body.is-mobile .hub-table-root .hub-toolbar,
+  body.is-mobile .hub-table-root .hub-status-bar,
+  body.is-mobile .is-bars-away .hub-toolbar,
+  body.is-mobile .is-bars-away .hub-status-bar {
+    transition: none;
+  }
 }

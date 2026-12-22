@@ -1,5 +1,6 @@
 import { Platform, setIcon } from "obsidian";
 import { DRAG_TYPE, NOTE_LINK_DRAG_TYPE } from "./core/drag";
+import { barsAtRest, stepBarScroll } from "./core/bar-scroll";
 import type { LiftPoint } from "./core/lift";
 import { LiftGesture, LiftGhost, paintLiftPill, swallowLiftClicks } from "./lift-gesture";
 import type { DensityStage } from "./core/density";
@@ -63,6 +64,7 @@ import {
 import type { VirtualBlock } from "./core/virtual-window";
 import { InlineInspector } from "./inline-inspector";
 import { opensMenu } from "./menu-button";
+import { SidewaysPan } from "./sideways-pan";
 import { ignoreSwipe, paneTier } from "./tier";
 
 /** How narrow the table's own area must be before its rows carry a second line. */
@@ -141,6 +143,8 @@ export interface TableViewHandlers {
   onOpenFromNotes?: () => void;
   getSidebarMode?: () => SidebarMode;
   onCycleSidebar?: () => void;
+  /** The height of the bars that lie over the wall, on touch. */
+  onBarsHeight?: (px: number) => void;
   onOpenMoreMenu?: (x: number, y: number) => void;
   getActiveFilterCount?: () => number;
   onReadingFilterChanged?: (filter: ReadingFilter) => void;
@@ -183,6 +187,12 @@ export class HubTableView {
   private wallSegBtn: HTMLButtonElement;
   private scroller: HTMLElement;
   private navObserver: ResizeObserver | null = null;
+  /** On touch the bars lie over the list and slide away as it scrolls down. */
+  private readonly slidingBars = Platform.isMobile;
+  private barScroll = barsAtRest();
+  private sidewaysPan: SidewaysPan | null = null;
+  /** How far down the list starts, to clear the bars over it; 0 with a mouse. */
+  private barsInset = 0;
   private layoutMode: "table" | "wall" = "table";
   private viewMode: ViewMode = "table";
   private layoutInitialized = false;
@@ -337,6 +347,7 @@ export class HubTableView {
     this.scroller.addEventListener(
       "scroll",
       () => {
+        this.followScroll(this.scroller);
         if (!this.virtualState || this.virtualFrame) return;
         this.virtualFrame = window.requestAnimationFrame(() => {
           this.virtualFrame = 0;
@@ -348,6 +359,15 @@ export class HubTableView {
     );
 
     this.installLift();
+    if (Platform.isTablet) {
+      this.sidewaysPan = new SidewaysPan(
+        this.scroller,
+        (target) =>
+          target.closest("thead, input, textarea, [contenteditable='true'], .goko-row-slider") ===
+          null,
+        () => this.armClickSwallow()
+      );
+    }
 
     // Keep the parent view's --hub-nav-h in sync with the top nav bar height
     // so the Wall viewport always starts cleanly below it without overlap,
@@ -358,6 +378,7 @@ export class HubTableView {
           ? this.root.offsetHeight || this.toolbar.offsetHeight
           : this.toolbar.offsetHeight;
       if (h > 0) container.style.setProperty("--hub-nav-h", `${h}px`);
+      this.measureBars();
       if (this.virtualState && this.scroller.clientHeight > 0) {
         this.syncVirtualSlice(false);
       }
@@ -442,6 +463,50 @@ export class HubTableView {
     });
   }
 
+  private measureBars(): void {
+    if (!this.slidingBars) return;
+    const h = this.toolbar.offsetHeight + this.statusBar.offsetHeight;
+    // A tab in the background measures nothing, and the bars are still there.
+    if (this.toolbar.offsetHeight === 0 || h === this.barsInset) return;
+    this.barsInset = h;
+    this.root.parentElement?.style.setProperty("--goko-bars-h", `${h}px`);
+    this.handlers.onBarsHeight?.(h);
+  }
+
+  /** One scroll step of the table or the wall: slides the bars away or back. */
+  followScroll(list: HTMLElement): void {
+    if (!this.slidingBars) return;
+    this.barScroll = stepBarScroll(this.barScroll, {
+      scrollTop: list.scrollTop,
+      maxScroll: list.scrollHeight - list.clientHeight,
+      viewport: list.clientHeight,
+      bars: this.barsInset,
+    });
+    if (this.barScroll.hidden && this.barsInUse()) {
+      this.barScroll = { ...this.barScroll, hidden: false, travel: 0 };
+    }
+    this.root.parentElement?.toggleClass("is-bars-away", this.barScroll.hidden);
+  }
+
+  /** Picking several items keeps what to do with them in the bar, and so on. */
+  private barsInUse(): boolean {
+    const picking =
+      this.layoutMode === "wall"
+        ? this.wallSelectionMode || this.wallSelectedCount > 1
+        : this.selectionMode || this.selectedIds.size > 1 || this.selectedNoteUrls.size > 0;
+    return (
+      picking ||
+      this.colsPopover !== null ||
+      this.filterPopover !== null ||
+      this.searchInput.doc.activeElement === this.searchInput
+    );
+  }
+
+  private showBars(): void {
+    this.barScroll = barsAtRest();
+    this.root.parentElement?.removeClass("is-bars-away");
+  }
+
   /** The rows in the body right now, which is what a carried row can be one of. */
   private paintedRows(): HTMLElement[] {
     return Array.from(this.scroller.querySelectorAll<HTMLElement>("tr.hub-row"));
@@ -449,6 +514,7 @@ export class HubTableView {
 
   destroy(): void {
     this.liftGesture?.abort();
+    this.sidewaysPan?.destroy();
     if (this.virtualFrame) {
       window.cancelAnimationFrame(this.virtualFrame);
       this.virtualFrame = 0;
@@ -487,6 +553,8 @@ export class HubTableView {
     this.wallSegBtn.toggleClass("is-active", mode === "wall");
     this.closeFilterPopover();
     this.closeColumnsPopover();
+    // Another list is on screen now, at a place of its own.
+    this.showBars();
     if (!isWall) {
       this.bodyDirty = true;
     }
@@ -679,7 +747,7 @@ export class HubTableView {
       return;
     }
     const header = this.headerHeight();
-    this.inlineHead = header;
+    this.inlineHead = header + this.barsInset;
     const tabletOpen = this.tabletRowBarActive();
     const rowHeight = this.virtualState?.rowHeight ?? this.estimatedRowHeight();
     const rowExtra = tabletOpen ? Math.max(0, TABLET_OPEN_ROW_HEIGHT - rowHeight) : 0;
@@ -1022,7 +1090,7 @@ export class HubTableView {
 
   private scrollRowIntoView(index: number): void {
     const rowH = this.virtualState?.rowHeight ?? this.estimatedRowHeight();
-    const headerH = 32;
+    const headerH = 32 + this.barsInset;
     const top = index * rowH;
     const bottom = top + rowH;
     const viewTop = this.scroller.scrollTop;
@@ -1206,6 +1274,7 @@ export class HubTableView {
 
   private renderStatusBar(): void {
     this.statusBar.empty();
+    if (this.barScroll.hidden && this.barsInUse()) this.showBars();
     if (this.layoutMode === "wall") {
       const projected = this.models.map((m) => toTableRow(m));
       this.appendStatusPills(projected, () => {
@@ -2056,7 +2125,9 @@ export class HubTableView {
     };
     const maxScroll = Math.max(
       0,
-      contentRowsHeight(total, rowHeight, this.inlineBlock) - (this.scroller.clientHeight || 0)
+      contentRowsHeight(total, rowHeight, this.inlineBlock) +
+        this.barsInset -
+        (this.scroller.clientHeight || 0)
     );
     const targetScroll = Math.min(Math.max(0, preserveScrollTop), maxScroll);
     this.syncVirtualSlice(true, targetScroll);
@@ -2131,7 +2202,10 @@ export class HubTableView {
     const state = this.virtualState;
     if (!state || !state.tbody.isConnected) return;
 
-    const scrollTop = scrollTopOverride ?? this.scroller.scrollTop;
+    const scrollTop = Math.max(
+      0,
+      (scrollTopOverride ?? this.scroller.scrollTop) - this.barsInset
+    );
     const viewportH = this.scroller.clientHeight || this.root.clientHeight || 640;
     const block = this.inlineBlock;
     const win = computeVirtualWindow(
