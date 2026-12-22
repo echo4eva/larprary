@@ -69,11 +69,13 @@ import {
   folderLeafName,
   folderParentPath,
   folderTileId,
+  liesWithin,
   newFolderName,
   orderFoldersTree,
   partitionWall,
   planFolderMove,
   validateFolderName,
+  withNested,
 } from "./core/folders";
 import { resolveLook } from "./core/look";
 import { slotCandidates, surveyProperties } from "./core/facet-catalog";
@@ -177,7 +179,7 @@ import { validatePathName } from "./core/placement";
 import { openIconPopover, openTextPopover } from "./popover";
 import { GRID_ICONS } from "./core/icon-choices";
 import { RuleStrip } from "./rule-strip";
-import type { MoveResult } from "./placement-service";
+import type { MoveResult, NoteMove } from "./placement-service";
 import {
   LATER_DAYS,
   REMIND_KEY,
@@ -8265,9 +8267,12 @@ export class GokoView extends ItemView {
    * what everyone means by it, so the clippings inside are the question
    * rather than an assumption. Deleting goes through the same path a
    * clipping's own delete does, reference-counted media included.
+   *
+   * Folders nested in them go too, so what is in those is counted with them.
    */
   private confirmRemoveFolders(folders: FolderSpace[]): void {
-    const members = folders.flatMap((folder) => this.membersOfFolder(folder.grid, folder.name));
+    const going = withNested(folders, this.plugin.settings.folders);
+    const members = going.flatMap((folder) => this.membersOfFolder(folder.grid, folder.name));
     const media = members.length > 0 ? this.doomedMedia(members) : null;
     const name = folders.length === 1 ? folders[0].name : `${folders.length} subcategories`;
     new ConfirmRemovePlaceModal(
@@ -8277,19 +8282,12 @@ export class GokoView extends ItemView {
         name,
         smart: false,
         members: members.length,
+        nested: going.length - folders.length,
         returnsTo: this.gridNameFor(folders[0]?.grid ?? ""),
         media: media && media.paths.length > 0 ? describeFiles(media) : undefined,
       },
       (withClippings) => {
-        // In folder mode each folder is a directory to take away, which the
-        // one-at-a-time removal knows how to do and the batch does not.
-        const remove = async (): Promise<void> => {
-          if (this.byFolders) {
-            for (const folder of folders) await this.removeFolderDef(folder.name, true, folder.grid);
-          } else {
-            await this.removeFolderDefs(folders);
-          }
-        };
+        const remove = (): Promise<unknown> => this.removeFolderDefs(folders);
         if (withClippings && members.length > 0) {
           void this.deleteClippings(members, media?.paths ?? []).then(remove);
         } else {
@@ -8300,53 +8298,73 @@ export class GokoView extends ItemView {
   }
 
   /**
-   * Takes several folder definitions out at once, as one step of history.
+   * Takes folder definitions out, one or several, as one step of history,
+   * and every folder nested in them. What they held goes loose onto the grid.
    *
-   * Spliced back to front so the indices ahead of each one still hold, and
-   * put back front to back on the way in. Members are never rewritten, the
-   * same as removing one: they keep a key that reads as loose while the
-   * folder is gone and as the folder again the moment it is back.
+   * By frontmatter the members are not rewritten: they keep a key that reads
+   * as loose while the folder is gone and as the folder again the moment it
+   * is back. In folder mode the directories go and the notes come out of them
+   * first, so undo makes the directories again and puts the notes back in.
+   *
+   * Returns the notes that came out, for the undo of a redo.
    */
-  private async removeFolderDefs(folders: FolderSpace[], record = true): Promise<void> {
+  private async removeFolderDefs(folders: FolderSpace[], record = true): Promise<NoteMove[]> {
     const settings = this.plugin.settings;
-    const removed = folders
-      .map((folder) => ({
-        folder,
-        index: settings.folders.findIndex(
-          (f) => f.grid === folder.grid && f.name === folder.name
-        ),
-      }))
-      .filter((entry) => entry.index >= 0)
-      .sort((a, b) => b.index - a.index);
-    if (removed.length === 0) return;
+    let moved: NoteMove[] = [];
+    const removed = withNested(folders, settings.folders).map((folder) => ({
+      folder,
+      index: settings.folders.indexOf(folder),
+    }));
+    if (removed.length === 0) return moved;
 
-    for (const { index } of removed) settings.folders.splice(index, 1);
-    if (folders.some((folder) => folder.name === this.openFolder)) {
+    // Back to front, so the indices ahead of each one still hold.
+    for (const { index } of [...removed].reverse()) settings.folders.splice(index, 1);
+    if (this.byFolders) {
+      for (const { folder } of removed) {
+        // A nested directory goes with the one it is in.
+        if (removed.some((other) => liesWithin(folder, other.folder))) continue;
+        moved.push(
+          ...(await this.plugin.placement.removeGrid(this.gridNameFor(folder.grid), folder.name))
+        );
+      }
+    }
+    const key = this.gridKey();
+    if (removed.some(({ folder }) => folder.grid === key && folder.name === this.openFolder)) {
       this.openFolder = null;
       this.spaceBar?.setFolder(null);
     }
     await this.plugin.saveSettings();
     this.grid?.clearSelection();
+    // A plain refresh, so the members glide back out onto the wall and the
+    // camera holds on whatever it was anchored to.
     this.refresh();
-    if (!record) return;
+    if (!record) return moved;
 
+    const name = folders.length === 1 ? folders[0].name : `${folders.length} subcategories`;
+    const nested = removed.length - folders.length;
     this.remember(
       {
-        label:
-          removed.length === 1 ? `Remove ${removed[0].folder.name}` : `Remove ${removed.length} subcategories`,
+        label: `Remove ${name}`,
         undo: async () => {
-          for (const { folder, index } of [...removed].reverse()) {
+          for (const { folder, index } of removed) {
             settings.folders.splice(Math.min(index, settings.folders.length), 0, folder);
           }
           await this.plugin.saveSettings();
+          for (const { folder } of removed) {
+            await this.plugin.placement.createGrid(this.gridNameFor(folder.grid), folder.name);
+          }
+          await this.plugin.placement.putBack(moved);
           this.refresh();
         },
-        redo: () => this.removeFolderDefs(folders, false),
+        redo: async () => {
+          moved = await this.removeFolderDefs(folders, false);
+        },
       },
-      removed.length === 1
-        ? `Library: removed ${removed[0].folder.name}`
-        : `Library: removed ${removed.length} subcategories`
+      nested <= 0
+        ? `Library: removed ${name}`
+        : `Library: removed ${name} and ${nested} ${nested === 1 ? "subcategory" : "subcategories"}`
     );
+    return moved;
   }
 
   /** Opens the editor for a new folder; `seed` is moved in once it is made. */
@@ -8626,37 +8644,8 @@ export class GokoView extends ItemView {
 
   private async removeFolderDef(name: string, record = true, grid?: string): Promise<void> {
     const key = grid ?? this.folderGridKey();
-    const settings = this.plugin.settings;
-    const index = settings.folders.findIndex((f) => f.grid === key && f.name === name);
-    if (index === -1) return;
-    const [removed] = settings.folders.splice(index, 1);
-    // In folder mode the subdirectory goes and its clippings come out onto
-    // the grid it was on. Otherwise members keep a key that no longer
-    // resolves, which folders.ts reads as loose, and nothing is rewritten.
-    if (this.byFolders) {
-      await this.plugin.placement.removeGrid(this.gridNameFor(key), name);
-    }
-    if (this.openFolder === name) {
-      this.openFolder = null;
-      this.spaceBar?.setFolder(null);
-    }
-    await this.plugin.saveSettings();
-    // A plain refresh, so the members glide back out onto the wall and
-    // the camera holds on whatever it was anchored to.
-    this.refresh();
-    if (!record || !removed) return;
-    this.remember(
-      {
-        label: `Remove ${name}`,
-        undo: async () => {
-          settings.folders.splice(Math.min(index, settings.folders.length), 0, removed);
-          await this.plugin.saveSettings();
-          this.refresh();
-        },
-        redo: () => this.removeFolderDef(name, false, key),
-      },
-      `Library: removed ${name}`
-    );
+    const folder = this.plugin.settings.folders.find((f) => f.grid === key && f.name === name);
+    if (folder) await this.removeFolderDefs([folder], record);
   }
 
   private gridsController(): GridsController {

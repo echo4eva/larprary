@@ -9,6 +9,7 @@ import {
   folderParentPath,
   folderTileId,
   heightRatioFor,
+  liesWithin,
   orderFoldersTree,
   partitionWall,
   planFolderMove,
@@ -16,10 +17,37 @@ import {
   validateFolderName,
   widthForDrag,
   newFolderName,
+  withNested,
 } from "../src/core/folders";
 import type { FolderSpace } from "../src/core/folders";
 import type { ClippingRecord } from "../src/core/scan";
 import type { TileModel } from "../src/core/tile";
+
+describe("withNested", () => {
+  const at = (grid: string, name: string): FolderSpace => ({ name, icon: "folder", grid, width: 1 });
+  const all = [
+    at("Craft", "Papers"),
+    at("Craft", "Papers/AI/2026"),
+    at("Craft", "Papers old"),
+    at("Work", "Papers/AI"),
+    at("Craft", "Papers/AI"),
+  ];
+  const names = (folders: FolderSpace[]): string[] => withNested(folders, all).map((f) => f.name);
+
+  it("takes every depth below the folder, in stored order, and nothing beside it", () => {
+    expect(names([at("Craft", "Papers")])).toEqual(["Papers", "Papers/AI/2026", "Papers/AI"]);
+    expect(names([at("Craft", "Papers/AI")])).toEqual(["Papers/AI/2026", "Papers/AI"]);
+  });
+
+  it("lists a folder once when its parent was named as well", () => {
+    expect(names([at("Craft", "Papers"), at("Craft", "Papers/AI")])).toHaveLength(3);
+  });
+
+  it("does not count a folder as lying within itself or on another grid", () => {
+    expect(liesWithin(at("Craft", "Papers"), at("Craft", "Papers"))).toBe(false);
+    expect(liesWithin(at("Work", "Papers/AI"), at("Craft", "Papers"))).toBe(false);
+  });
+});
 
 function record(path: string, grid = "", folder = ""): ClippingRecord {
   return {

@@ -54,6 +54,31 @@ export function folderDepth(path: string): number {
   return Math.max(1, path.split("/").filter(Boolean).length);
 }
 
+/** Whether a folder is somewhere under another, at any depth, on the same grid. */
+export function liesWithin(
+  folder: Pick<FolderSpace, "grid" | "name">,
+  parent: Pick<FolderSpace, "grid" | "name">
+): boolean {
+  return folder.grid === parent.grid && folder.name.startsWith(`${parent.name}/`);
+}
+
+/**
+ * The folders named and every folder nested in one of them, each once and in
+ * stored order. What removing them has to take: a nested folder's name is a
+ * path through its parent, and without the parent it is a name nothing shows.
+ */
+export function withNested(
+  folders: readonly FolderSpace[],
+  all: readonly FolderSpace[]
+): FolderSpace[] {
+  return all.filter((entry) =>
+    folders.some(
+      (folder) =>
+        (folder.grid === entry.grid && folder.name === entry.name) || liesWithin(entry, folder)
+    )
+  );
+}
+
 /** Orders folders into a clean parent-before-children tree order while preserving sibling order. */
 export function orderFoldersTree<T extends { folder: FolderSpace }>(items: readonly T[]): T[] {
   const byParent = new Map<string, T[]>();

@@ -47,6 +47,12 @@ export interface MoveResult {
   paths: string[];
 }
 
+/** A file that was moved: where it was, and where it is. */
+export interface NoteMove {
+  from: string;
+  to: string;
+}
+
 export class PlacementService {
   constructor(
     private app: App,
@@ -319,9 +325,12 @@ export class PlacementService {
    * at clippings, and losing the clippings because the board they were on is
    * gone is not a trade anyone would make on purpose. What is left after the
    * notes have moved out — an empty folder, or a subfolder holding nothing —
-   * goes to the vault's trash, where Obsidian puts everything it removes.
+   * goes to the vault's trash, where Obsidian puts everything it removes. A
+   * note that could not be moved out keeps its folder: it would go with it.
+   *
+   * Returns where each note was and where it is now, for an undo to follow.
    */
-  async removeGrid(grid: string, folder = ""): Promise<string[]> {
+  async removeGrid(grid: string, folder = ""): Promise<NoteMove[]> {
     if (!this.byFolders) return [];
     const source = this.app.vault.getFolderByPath(this.folderFor(grid, folder));
     if (!source) return [];
@@ -338,16 +347,19 @@ export class PlacementService {
     // Back to where unfiled clippings live: the clippings folder itself when
     // a grid goes, and the grid's own folder when one of its folders goes.
     const home = folder ? this.folderFor(grid) : this.root();
-    const landed: string[] = [];
+    const landed: NoteMove[] = [];
     for (const note of notes) {
+      const from = note.path;
       const target = freePath(`${home}/${note.name}`, this.takenBeside(`${home}/${note.name}`));
       try {
         await this.app.fileManager.renameFile(note, target);
-        landed.push(target);
+        landed.push({ from, to: target });
       } catch (error) {
         new Notice(`Library: could not move ${note.name} out of ${grid} (${String(error)})`);
       }
     }
+
+    if (landed.length < notes.length) return landed;
 
     try {
       await this.app.fileManager.trashFile(source);
@@ -355,6 +367,23 @@ export class PlacementService {
       new Notice(`Library: could not remove the ${grid} folder (${String(error)})`);
     }
     return landed;
+  }
+
+  /**
+   * Takes back what removeGrid moved out: every file to the very path it had,
+   * whose folder is made again where it has gone.
+   */
+  async putBack(moves: readonly NoteMove[]): Promise<void> {
+    for (const { from, to } of moves) {
+      const file = this.app.vault.getAbstractFileByPath(to);
+      if (!(file instanceof TFile)) continue;
+      await this.ensureFolder(from.slice(0, from.lastIndexOf("/")));
+      try {
+        await this.app.fileManager.renameFile(file, freePath(from, this.takenBeside(from)));
+      } catch (error) {
+        new Notice(`Library: could not move ${file.name} back (${String(error)})`);
+      }
+    }
   }
 
   /**

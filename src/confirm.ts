@@ -150,6 +150,8 @@ export class ConfirmRemovePlaceModal extends Modal {
       members: number;
       /** Where the items go when they stay: Inbox, or the parent category. */
       returnsTo: string;
+      /** How many subcategories of its own go with it. */
+      nested?: number;
       smart: boolean;
       media?: string;
     },
@@ -160,17 +162,24 @@ export class ConfirmRemovePlaceModal extends Modal {
 
   onOpen(): void {
     const { contentEl } = this;
-    const { kind, name, members, returnsTo, smart } = this.place;
+    const { kind, name, members, returnsTo, smart, nested = 0 } = this.place;
     const kindLabel = "category";
     const verb = kind === "grid" ? "Delete" : "Remove";
     this.setTitle(smart ? `Delete the ${name} view?` : `${verb} ${name}?`);
 
     let ctaEl: HTMLButtonElement | null = null;
     const plain = smart ? "Delete view" : `${verb} ${kindLabel}`;
+    if (nested > 0) {
+      contentEl.createEl("p", {
+        text: `Its ${nested === 1 ? "subcategory is" : `${nested} subcategories are`} removed too.`,
+      });
+    }
     const note = contentEl.createEl("p");
     const say = (): void => {
       if (smart) {
         note.setText("Its rules are removed. No items are changed.");
+      } else if (members === 0 && nested > 0) {
+        note.setText("They hold no items, so nothing moves.");
       } else if (members === 0) {
         note.setText(`This ${kindLabel} is empty, so nothing moves.`);
       } else if (this.withClippings) {
