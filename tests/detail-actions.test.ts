@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { inlineRowOpenLabel, nativeAppFor, planDetailActions, planInlineRowMore } from "../src/core/detail-actions";
+import { nativeAppFor, planDetailActions, planInlineOpen, planInlineRowMore } from "../src/core/detail-actions";
 import type { ActionFacts } from "../src/core/detail-actions";
 
 function facts(over: Partial<ActionFacts> = {}): ActionFacts {
@@ -157,30 +157,30 @@ describe("planDetailActions: the More menu", () => {
   });
 });
 
-describe("inlineRowOpenLabel", () => {
-  it("names the same destination as the panel's big button on a tablet", () => {
-    expect(inlineRowOpenLabel({ tier: "tablet", source: "https://example.com/post", inVault: false })).toBe(
-      "Open in browser"
-    );
-    expect(inlineRowOpenLabel({ tier: "tablet", source: "https://x.com/user/status/1", inVault: false })).toBe(
-      "Open in X"
-    );
-    expect(
-      inlineRowOpenLabel({ tier: "tablet", source: "https://someone.substack.com/p/post", inVault: false })
-    ).toBe("Open in Substack");
-    expect(inlineRowOpenLabel({ tier: "tablet", source: "https://example.com/post", inVault: true })).toBe(
-      "Open"
-    );
-    expect(inlineRowOpenLabel({ tier: "tablet", source: "", inVault: false })).toBe("Open");
+describe("planInlineOpen", () => {
+  const plan = (source: string, inVault = false, tier: "tablet" | "desktop" = "tablet") =>
+    planInlineOpen({ tier, source, inVault });
+
+  it("reads Open whatever it opens, so the word fits the smallest card", () => {
+    for (const source of ["https://example.com/post", "https://youtu.be/abcdefghijk", "https://x.com/user/status/1", ""]) {
+      expect(plan(source).text).toBe("Open");
+    }
+  });
+
+  it("tells a browser, an app and the vault apart by icon and spoken name", () => {
+    expect(plan("https://example.com/post")).toMatchObject({ icon: "globe", name: "Open in browser" });
+    expect(plan("https://x.com/user/status/1")).toMatchObject({ icon: "external-link", name: "Open in X" });
+    expect(plan("https://someone.substack.com/p/post")).toMatchObject({
+      icon: "external-link",
+      name: "Open in Substack",
+    });
+    expect(plan("https://example.com/post", true)).toMatchObject({ icon: "book-open", name: "Open" });
+    expect(plan("")).toMatchObject({ icon: "book-open", name: "Open" });
   });
 
   it("keeps the desktop rule for the same facts", () => {
-    expect(inlineRowOpenLabel({ tier: "desktop", source: "https://x.com/user/status/1", inVault: false })).toBe(
-      "Open in browser"
-    );
-    expect(inlineRowOpenLabel({ tier: "desktop", source: "https://example.com/post", inVault: true })).toBe(
-      "Open in browser"
-    );
+    expect(plan("https://x.com/user/status/1", false, "desktop").name).toBe("Open in browser");
+    expect(plan("https://example.com/post", true, "desktop").name).toBe("Open in browser");
   });
 });
 

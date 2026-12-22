@@ -35,7 +35,7 @@ import type {
   TableSortDirection,
 } from "./core/table";
 import type { TileModel } from "./core/tile";
-import { inlineRowOpenLabel } from "./core/detail-actions";
+import { planInlineOpen } from "./core/detail-actions";
 import {
   TABLET_OPEN_ROW_HEIGHT,
   coveredCells,
@@ -250,7 +250,7 @@ export class HubTableView {
   /** The row a tap opened on the tablet, and when: see retapClosesRow. */
   private tabletOpenedRow: { id: string; at: number } | null = null;
   private rowBarModelId = "";
-  private rowBarPrimaryLabel = "";
+  private rowBarOpenName = "";
 
   constructor(
     container: HTMLElement,
@@ -700,11 +700,11 @@ export class HubTableView {
       this.rowBar?.remove();
       this.rowBar = null;
       this.rowBarModelId = "";
-      this.rowBarPrimaryLabel = "";
+      this.rowBarOpenName = "";
       return;
     }
     const rec = model.record;
-    const label = inlineRowOpenLabel({
+    const open = planInlineOpen({
       tier: this.handlers.getLayoutTier(),
       source: rec.source ?? "",
       inVault: Boolean(model.isDocument),
@@ -712,7 +712,7 @@ export class HubTableView {
     if (
       this.rowBar?.isConnected &&
       this.rowBarModelId === model.id &&
-      this.rowBarPrimaryLabel === label
+      this.rowBarOpenName === open.name
     ) {
       return;
     }
@@ -722,10 +722,10 @@ export class HubTableView {
 
     const openBtn = actions.createEl("button", {
       cls: "goko-row-open-button",
-      attr: { type: "button", title: label, "aria-label": label },
+      attr: { type: "button", title: open.name, "aria-label": open.name },
     });
-    setIcon(openBtn.createSpan({ cls: "goko-row-open-glyph" }), "globe");
-    openBtn.createSpan({ cls: "goko-row-open-label", text: label });
+    setIcon(openBtn.createSpan({ cls: "goko-row-open-glyph" }), open.icon);
+    openBtn.createSpan({ cls: "goko-row-open-label", text: open.text });
     openBtn.onclick = (e) => {
       e.stopPropagation();
       this.handlers.onOpen(model, this.openChoiceFor(e, model));
@@ -748,7 +748,7 @@ export class HubTableView {
 
     this.rowBar = bar;
     this.rowBarModelId = model.id;
-    this.rowBarPrimaryLabel = label;
+    this.rowBarOpenName = open.name;
   }
 
   /**
@@ -805,7 +805,7 @@ export class HubTableView {
       this.rowBar.style.transform = `translate(${left}px, ${Math.round(rowTop)}px)`;
       // Only a sideways scroll, a pane resize or another row or label moves the
       // buttons relative to the cells; a vertical step leaves the answer as it was.
-      this.hideCoveredCells(`${this.rowBarModelId}|${this.rowBarPrimaryLabel}|${left}|${pane}`);
+      this.hideCoveredCells(`${this.rowBarModelId}|${this.rowBarOpenName}|${left}|${pane}`);
     }
   }
 

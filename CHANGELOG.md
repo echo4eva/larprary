@@ -9,6 +9,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- On a tablet, the Open button on a selected table row and in the wall inspector
+  reads `Open` at every card size. `Open in browser` ran past the button on a
+  Small card. Its icon says where it goes (a globe for the browser, an arrow for
+  another app, a book for Obsidian's reader), and the tooltip and spoken name
+  still say it in words.
+- Links and tags in the tablet wall inspector use the interface font, as they do
+  in the table's block.
 - In From vault the Wall button is greyed out. From vault only has a table, and
   Wall, Table and the shortcut that switches between them used to leave it for
   the library.
@@ -42,7 +49,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   being retired. Existing whiteboard categories and notes are not touched.
 - On a tablet, tapping a card on the wall now opens a joined-blob inspector
   beneath it instead of opening the 320 pt side panel. It is two lanes: the
-  details (`Open in browser` beside a 44 pt `More` button, title, source, tags
+  details (`Open` beside a 44 pt `More` button, title, source, tags
   and category, Status, Details) hang under the tapped card, and Notes and
   Quotes hang under the card beside it, in the last column's case the one on
   its left. The shorter lane is stretched to the longer, and only the cards

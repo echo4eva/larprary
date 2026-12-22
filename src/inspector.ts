@@ -14,7 +14,7 @@ import { standsAside } from "./core/tier";
 import { paneTier } from "./tier";
 import { segmentIndex, stepIndex } from "./core/carousel";
 import { setGlyph } from "./glyph";
-import { inlineRowOpenLabel, planDetailActions, planInlineRowMore } from "./core/detail-actions";
+import { planDetailActions, planInlineOpen, planInlineRowMore } from "./core/detail-actions";
 import type { ActionFacts, ActionPlan, MoreRow } from "./core/detail-actions";
 import type { WallInspectorPaintMeta } from "./wall-inline-inspector";
 import {
@@ -527,7 +527,7 @@ export class Inspector {
   /**
    * Tablet wall inline joined-blob inspector: two lanes.
    *
-   * The detail lane hangs under the tapped card: Open in browser and More,
+   * The detail lane hangs under the tapped card: Open and More,
    * Title, then Source, Tags, Category and Status as one icon row each, then
    * Details. Notes and
    * Quotes go in the notes lane under the neighbour card, or below Details
@@ -559,20 +559,17 @@ export class Inspector {
     const makeActions = (parent: HTMLElement): HTMLElement => {
       const actions = parent.createDiv({ cls: "goko-wall-actions" });
       const { primary } = this.actionPlan(model);
-      const label = inlineRowOpenLabel({
+      const open = planInlineOpen({
         tier: "tablet",
         source: model.record.source ?? "",
         inVault: Boolean(model.isDocument),
       });
       const openBtn = actions.createEl("button", {
         cls: "goko-row-open-button goko-wall-open-button",
-        attr: { type: "button", title: label, "aria-label": label },
+        attr: { type: "button", title: open.name, "aria-label": open.name },
       });
-      setIcon(
-        openBtn.createSpan({ cls: "goko-row-open-glyph" }),
-        primary.kind === "app" ? "external-link" : "globe"
-      );
-      openBtn.createSpan({ cls: "goko-row-open-label", text: label });
+      setIcon(openBtn.createSpan({ cls: "goko-row-open-glyph" }), open.icon);
+      openBtn.createSpan({ cls: "goko-row-open-label", text: open.text });
       openBtn.onclick = (e) => {
         e.stopPropagation();
         if (primary.kind === "app") {

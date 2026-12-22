@@ -152,15 +152,29 @@ export function planDetailActions(facts: ActionFacts): ActionPlan {
   };
 }
 
+/** What the Open button of the tablet's inline details shows and is called. */
+export interface InlineOpen {
+  /** The one word on the button, whatever it opens. */
+  text: "Open";
+  /** Says where it goes: a browser, another app, or Obsidian's own reader. */
+  icon: "globe" | "external-link" | "book-open";
+  /** The tooltip and spoken name, which do name the destination. */
+  name: string;
+}
+
 /**
- * The label on the selected tablet row's Open button.
+ * The Open button on a selected tablet row and in the wall's inspector.
  *
- * The row names the destination the same way the panel's big button does
- * ("Open in browser", "Open in X", "Open in Substack"), and the globe icon is
- * the one every pill uses.
+ * It reads `Open` everywhere: `Open in browser` and `Open on YouTube` ran past
+ * the button on a Small card, and a word that changed with the card's size
+ * would make one button look like several. The icon and the name carry what the
+ * panel's big button puts in words.
  */
-export function inlineRowOpenLabel(facts: PrimaryFacts): string {
-  return planPrimaryAction(facts).label;
+export function planInlineOpen(facts: PrimaryFacts): InlineOpen {
+  const primary = planPrimaryAction(facts);
+  const icon =
+    primary.kind === "app" ? "external-link" : primary.kind === "browser" ? "globe" : "book-open";
+  return { text: "Open", icon, name: primary.label };
 }
 
 /**

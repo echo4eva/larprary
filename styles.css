@@ -6880,6 +6880,8 @@ tr.hub-inline-slot td {
    clips: overflow on the button would cut its ::after tap area to 24 pt. */
 .goko-row-status-pill-label {
   min-width: 0;
+  /* Taller than the pill's own line, or the clip cuts the tail off "g". */
+  line-height: 1.4;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -11667,6 +11669,22 @@ body.is-tablet .hub-col-resizer.is-resizing::after {
   vertical-align: baseline;
 }
 
+/* The wall's lanes sit outside the panel that sets the interface font and its
+   sizes, so they are set here to match the table's block. */
+.goko-wall-lane .goko-detail-value,
+.goko-wall-lane .goko-detail-link,
+.goko-wall-lane .goko-detail-note {
+  font-family: var(--font-interface);
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.goko-wall-lane .goko-detail-chip {
+  font-family: var(--font-interface);
+  font-size: 12px;
+  line-height: 1.35;
+}
+
 /* A field in a lane never grows past its column, so the chips in it have a box
    to be cut to. */
 .goko-wall-lane .goko-detail-field,
@@ -11711,10 +11729,6 @@ body.is-tablet .hub-col-resizer.is-resizing::after {
   border-radius: 4px;
   background: transparent;
   box-shadow: none;
-  /* The wall lane sits outside the panel that sets the interface font, so it
-     is set here to match the table's block. */
-  font-family: var(--font-interface);
-  font-size: 12px;
   color: var(--text-muted);
 }
 
