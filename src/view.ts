@@ -245,6 +245,12 @@ const REVEAL_WINDOW_MS = 20000;
 /** How long the pane has to hold still before the wall is laid out for it. */
 const RESIZE_SETTLE_MS = 120;
 
+/** Frontmatter of one note as it was before a change, for the keys it touches. */
+interface KeysBefore {
+  path: string;
+  values: Record<string, unknown>;
+}
+
 /** Where the wall is: the whole library, or a grid and a folder on it. */
 interface WallPlace {
   all: boolean;
@@ -4680,16 +4686,19 @@ export class GokoView extends ItemView {
   private async applyBulkTags(
     ids: string[],
     toAdd: string[],
-    toRemove: string[]
+    toRemove: string[],
+    record = true
   ): Promise<void> {
     if (toAdd.length === 0 && toRemove.length === 0) return;
     const removeSet = new Set(toRemove.map((t) => t.trim().replace(/^#+/, "").toLowerCase()));
+    const before: KeysBefore[] = [];
     let updated = 0;
     for (const id of ids) {
       const file = this.app.vault.getAbstractFileByPath(id);
       if (!(file instanceof TFile)) continue;
       try {
         await this.app.fileManager.processFrontMatter(file, (fm: Record<string, unknown>) => {
+          before.push({ path: id, values: { tags: fm.tags } });
           const cur: string[] = Array.isArray(fm.tags)
             ? fm.tags.map((v) => String(v).trim()).filter(Boolean)
             : typeof fm.tags === "string" && fm.tags.trim()
@@ -4713,13 +4722,33 @@ export class GokoView extends ItemView {
         // Ignore individual note write errors
       }
     }
-    if (updated > 0) {
-      new Notice(
-        updated === 1
-          ? "Library: updated tags on 1 item"
-          : `Library: updated tags on ${updated} items`
+    if (record && updated > 0) {
+      const items = `${updated} ${updated === 1 ? "item" : "items"}`;
+      this.remember(
+        {
+          label: `Tag ${items}`,
+          undo: () => this.restoreKeys(before),
+          redo: () => this.applyBulkTags(ids, toAdd, toRemove, false),
+        },
+        `Library: updated tags on ${items}`
       );
     }
+  }
+
+  /** Puts frontmatter back as it was read; a key that was not there goes. */
+  private async restoreKeys(before: readonly KeysBefore[]): Promise<void> {
+    for (const { path, values } of before) {
+      const file = this.app.vault.getAbstractFileByPath(path);
+      if (!(file instanceof TFile)) continue;
+      await this.app.fileManager.processFrontMatter(file, (fm: Record<string, unknown>) => {
+        for (const [key, value] of Object.entries(values)) {
+          if (value === undefined) delete fm[key];
+          else fm[key] = value;
+        }
+      });
+      await this.plugin.index.handleModify(file);
+    }
+    this.refresh({ immediate: true });
   }
 
   private collectAllLibraryTags(): Array<{ tag: string; count: number }> {
@@ -4772,7 +4801,7 @@ export class GokoView extends ItemView {
     const fromLower = fromTag.trim().replace(/^#+/, "").toLowerCase();
     const toClean = toTag ? toTag.trim().replace(/^#+/, "") : null;
     let changed = 0;
-    const before: Array<{ path: string; tags: unknown; categories: unknown }> = [];
+    const before: KeysBefore[] = [];
 
     for (const rec of this.plugin.index.records()) {
       const allTags = [...(rec.properties.tags ?? []), ...rec.categories];
@@ -4784,7 +4813,7 @@ export class GokoView extends ItemView {
       if (!(file instanceof TFile)) continue;
       try {
         await this.app.fileManager.processFrontMatter(file, (fm: Record<string, unknown>) => {
-          before.push({ path: rec.path, tags: fm.tags, categories: fm.categories });
+          before.push({ path: rec.path, values: { tags: fm.tags, categories: fm.categories } });
           const rewriteKey = (key: string): void => {
             const raw = fm[key];
             if (!raw) return;
@@ -4823,17 +4852,7 @@ export class GokoView extends ItemView {
         {
           label: toClean ? `Rename #${fromTag}` : `Remove #${fromTag}`,
           undo: async () => {
-            for (const was of before) {
-              const file = this.app.vault.getAbstractFileByPath(was.path);
-              if (!(file instanceof TFile)) continue;
-              await this.app.fileManager.processFrontMatter(file, (fm: Record<string, unknown>) => {
-                for (const key of ["tags", "categories"] as const) {
-                  if (was[key] === undefined) delete fm[key];
-                  else fm[key] = was[key];
-                }
-              });
-              await this.plugin.index.handleModify(file);
-            }
+            await this.restoreKeys(before);
             this.tagManager?.refresh();
           },
           redo: async () => void (await this.renameOrDeleteTagAcrossLibrary(fromTag, toTag, false)),
