@@ -1,5 +1,5 @@
 import { Menu, Notice, Platform, setIcon } from "obsidian";
-import { chipLabel, detailRow, paintCardAnnotations, paintCardMeta } from "./card-meta";
+import { chipLabel, detailRow, paintCardMeta, paintTitleField } from "./card-meta";
 import type { CardMetaOptions } from "./card-meta";
 import {
   INSPECTOR_MAX,
@@ -16,6 +16,9 @@ import { segmentIndex, stepIndex } from "./core/carousel";
 import { setGlyph } from "./glyph";
 import { planDetailActions, planInlineOpen, planInlineRowMore } from "./core/detail-actions";
 import type { ActionFacts, ActionPlan, MoreRow } from "./core/detail-actions";
+import { coverBox, inlineColumns, inlineHalf } from "./core/inline-layout";
+import { paintNotesPeek } from "./notes-peek";
+import type { PeekKind } from "./notes-peek";
 import { NotesPreview } from "./notes-preview";
 import type { WallInspectorPaintMeta, WallNotesHosts } from "./wall-inline-inspector";
 import {
@@ -174,6 +177,10 @@ export class Inspector {
   /** The wall inspector's notes lane, where Quotes live when it has one. */
   private inlineNotesHost: HTMLElement | null = null;
   private inlineModelId = "";
+  /** Which of Notes and Quotes is open below the table's block. */
+  private peek: PeekKind | null = null;
+  private openPeek: ((kind: PeekKind | null) => void) | null = null;
+  private coverObserver: ResizeObserver | null = null;
   /** The table is hosting the controls, so the column stands aside. */
   private inline = false;
 
@@ -441,9 +448,11 @@ export class Inspector {
   /**
    * The same controls, laid out for the table's own row.
    *
-   * On a tablet the expanded block is two columns and details-only: thumbnail,
-   * notes and quotes on the left, and the same icon rows as the wall's detail
-   * lane on the right. Open and More live on the selected row above it.
+   * On a tablet the block is the title, then the picture beside the same icon
+   * rows as the wall's detail lane, then a slim half each for Notes and Quotes
+   * (see notes-peek.ts). The picture keeps its own shape and is as tall as the
+   * details, so the block is one level rectangle whatever was saved. Open and
+   * More live on the selected row above it.
    */
   paintInline(host: HTMLElement, model: TileModel): void {
     this.inlineHost = host;
@@ -451,37 +460,98 @@ export class Inspector {
     if (this.inlineModelId !== model.id) {
       this.inlineModelId = model.id;
       this.unfolded.delete("quotes");
+      this.peek = null;
     }
     this.pillObserver?.disconnect();
     this.pillObserver = null;
+    this.coverObserver?.disconnect();
+    this.coverObserver = null;
     host.empty();
 
-    this.paintHead(host, [model]);
-    const row = host.createDiv({ cls: "goko-inline-row" });
+    const head = host.createDiv({ cls: "goko-inline-head" });
+    paintTitleField(head, model, this.metaWrites(), true);
+    this.clearButton(head);
 
-    const coverCol = row.createDiv({ cls: "goko-inline-cover" });
-    this.paintPreview(coverCol, model);
-    this.paintAnnotations(coverCol, model);
+    const band = host.createDiv({ cls: "goko-inline-row" });
+    const cover = band.createDiv({ cls: "goko-inline-cover" });
+    this.paintPreview(cover, model);
+    const meta = band.createDiv({ cls: "goko-inline-meta" });
+    // The least the details can get, whatever the picture leaves them: the pill
+    // words must not depend on a picture that has not loaded. A width that is
+    // not laid out yet reads 0 and gets the full words. The narrow threshold is
+    // meant for a lane's outer width, so the padding a lane has is added.
+    const width = band.clientWidth;
+    const least = inlineColumns(width) === "one" ? width : inlineHalf(width);
+    this.paintDetailRows(meta, model, width > 0 ? least + 2 * INLINE_LANE_PAD : 0, true);
+    this.fitCover(band, cover, meta, model);
 
-    const meta = row.createDiv({ cls: "goko-inline-meta" });
-    // The column's own width, read now that it is in the block: a width that is
-    // not laid out yet reads 0 and gets the full word. The wall hands over its
-    // lane's outer width, padding included, and the narrow threshold is meant
-    // for that, so the column's content width is brought up to the same measure.
-    const laneWidth = meta.clientWidth > 0 ? meta.clientWidth + 2 * INLINE_LANE_PAD : 0;
-    this.paintDetailRows(meta, model, laneWidth);
+    this.openPeek = paintNotesPeek(host, model, this.metaWrites(), this.peek, (kind) => {
+      this.peek = kind;
+    });
   }
 
   /**
-   * What a card is, as the tablet's two inline blocks both show it: Title, then
-   * Source, Tags, Category and Status as one icon row each, then Details.
+   * Sizes the picture to its own shape and the details' height, and keeps it so
+   * as the picture loads, a tag wraps onto another line or the pane is resized.
+   *
+   * A Details fold that is open does not count: the picture is about as tall as
+   * what is always there, and should not swell when the file's facts are read.
+   */
+  private fitCover(
+    band: HTMLElement,
+    cover: HTMLElement,
+    meta: HTMLElement,
+    model: TileModel
+  ): void {
+    const frame = cover.querySelector<HTMLElement>(".goko-inspector-frame");
+    const media = cover.querySelector<HTMLImageElement | HTMLVideoElement>(".goko-inspector-image");
+    if (!frame || !media) {
+      cover.remove();
+      return;
+    }
+    let ratio = model.width / model.height;
+    const fit = (): void => {
+      if (!band.isConnected || band.clientWidth === 0) return;
+      const fold = meta.querySelector("details");
+      const opened = fold?.open
+        ? fold.offsetHeight - (fold.querySelector("summary")?.offsetHeight ?? 0)
+        : 0;
+      const box = coverBox(ratio, band.clientWidth, meta.offsetHeight - opened);
+      frame.style.width = `${box.width}px`;
+      frame.style.height = `${box.height}px`;
+    };
+    const learn = (): void => {
+      const [w, h] =
+        "videoWidth" in media
+          ? [media.videoWidth, media.videoHeight]
+          : [media.naturalWidth, media.naturalHeight];
+      if (w > 0 && h > 0) ratio = w / h;
+      fit();
+    };
+    media.addEventListener("videoWidth" in media ? "loadedmetadata" : "load", learn);
+    learn();
+    if (typeof ResizeObserver === "undefined") return;
+    this.coverObserver = new ResizeObserver(fit);
+    this.coverObserver.observe(band);
+    this.coverObserver.observe(meta);
+  }
+
+  /**
+   * What a card is, as the tablet's two inline blocks both show it: Title (the
+   * table's block has it on a line of its own above), then Source, Tags,
+   * Category and Status as one icon row each, then Details.
    *
    * Each row is a direct child of `host`. In the wall that is what
    * `measureLanes` adds up and the resize observer watches, so a Tags row that
    * wraps onto another line makes the lane taller and the blob follows.
    */
-  private paintDetailRows(host: HTMLElement, model: TileModel, laneWidth: number): void {
-    this.paintMeta(host, model, { omitNotesAndQuotes: true, iconRows: true });
+  private paintDetailRows(
+    host: HTMLElement,
+    model: TileModel,
+    laneWidth: number,
+    omitTitle = false
+  ): void {
+    this.paintMeta(host, model, { omitNotesAndQuotes: true, iconRows: true, omitTitle });
     this.paintPlace(detailRow(host, "folder", "Category"), [model], true);
     if (this.handlers.onSetReading) this.paintInlineReading(host, model, laneWidth);
     this.paintFacts(host, model);
@@ -512,20 +582,6 @@ export class Inspector {
       this.metaWrites(),
       options
     );
-  }
-
-  /** Notes and truncated quotes placed under the thumbnail in the tablet inline block. */
-  private paintAnnotations(host: HTMLElement, model: TileModel): void {
-    paintCardAnnotations(host, model, this.metaWrites(), {
-      quoteCardClass: "goko-row-quote",
-      truncateQuotes: true,
-      quoteEditControls: false,
-      quotesExpanded: this.unfolded.has("quotes"),
-      onToggleQuotesExpanded: (expanded) => {
-        if (expanded) this.unfolded.add("quotes");
-        else this.unfolded.delete("quotes");
-      },
-    });
   }
 
   /**
@@ -641,14 +697,19 @@ export class Inspector {
     this.inlineNotesHost = null;
     this.inlineModelId = "";
     this.unfolded.delete("quotes");
+    this.peek = null;
+    this.openPeek = null;
     this.pillObserver?.disconnect();
     this.pillObserver = null;
+    this.coverObserver?.disconnect();
+    this.coverObserver = null;
   }
 
   /** Smoothly scrolls the Inspector body to the Quotes section once rendered. */
   scrollToQuotes(): void {
     const attempt = (): void => {
       const host = this.inlineHost?.isConnected ? this.inlineHost : this.body;
+      if (host === this.inlineHost && this.peek !== "quotes") this.openPeek?.("quotes");
       const el =
         host.querySelector<HTMLElement>(".goko-detail-quotes") ??
         (this.inlineNotesHost?.isConnected
@@ -666,7 +727,10 @@ export class Inspector {
       cls: "goko-inspector-count",
       text: selectionLabel(models.length),
     });
+    this.clearButton(head);
+  }
 
+  private clearButton(head: HTMLElement): void {
     const clear = head.createEl("button", { cls: "goko-inspector-icon" });
     setIcon(clear, "x");
     clear.setAttribute("title", "Clear selection");

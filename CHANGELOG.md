@@ -21,6 +21,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- The tablet table's open row is one level rectangle. The title takes the place
+  of `1 selected`; the picture stands beside the details at its own shape, never
+  cropped or stretched, and as tall as they are; and Notes and Quotes are a slim
+  half each underneath, with their symbol, how many there are and the first one
+  on a line. Tapping one opens that kind below in two columns. They used to
+  stand under the picture, which left most of the block empty. The first note or
+  quote can be added here too.
 - Notes and quotes in the tablet wall inspector no longer pull a card's details
   apart. The details keep their own spacing, and beside them stands what fits:
   the newest note and the first quote, cut if it is long, or more of them when
@@ -92,9 +99,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - On a tablet, selecting a row in the table now places the labelled Open
   button and More button, both rounded rectangles like the toolbar's Clip URL,
   at the right edge of the selected row, moves Delete into the More menu
-  behind a rule, and makes the expanded block a two-column details view with
-  Notes and the first quote under the thumbnail (with "Show all" when there
-  are more), status pills with 44 pt tap areas and a progress bar beneath
+  behind a rule, and makes the expanded block a details view with status
+  pills with 44 pt tap areas and a progress bar beneath
   them with a handle to drag it, since a tablet has no side panel. Quotes in
   that block keep copy and remove; the edit-note and highlight-colour buttons
   are gone, and a quote's note reads as text.

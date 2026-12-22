@@ -231,31 +231,6 @@ export function statusPillTap(
   return { status: statusForProgress(pct), progress: pct };
 }
 
-export interface QuoteSlice<T> {
-  visible: T[];
-  hiddenCount: number;
-  toggleLabel: string;
-}
-
-/**
- * Limits inline quotes to the first card until expanded when more than one
- * quote exists.
- */
-export function sliceInlineQuotes<T>(entries: readonly T[], expanded: boolean): QuoteSlice<T> {
-  if (entries.length <= 1 || expanded) {
-    return {
-      visible: [...entries],
-      hiddenCount: 0,
-      toggleLabel: entries.length > 1 ? "Show less" : "",
-    };
-  }
-  return {
-    visible: [entries[0]],
-    hiddenCount: entries.length - 1,
-    toggleLabel: `Show all ${entries.length}`,
-  };
-}
-
 export interface RowCell {
   /** The cell's column class, e.g. "hub-col-added". */
   key: string;

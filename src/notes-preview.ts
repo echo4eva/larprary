@@ -16,8 +16,36 @@ import {
 import type { PreviewCard, PreviewFit } from "./core/notes-preview";
 import type { TileModel } from "./core/tile";
 
-const QUOTE_LOOK: CardMetaOptions = { quoteCardClass: "goko-row-quote", quoteEditControls: false };
+/** A quote on a tablet is for reading: copy and remove, and no edit buttons. */
+export const QUOTE_LOOK: CardMetaOptions = {
+  quoteCardClass: "goko-row-quote",
+  quoteEditControls: false,
+};
 const TEXT = ".goko-note-preview-text, .hub-quote-text";
+/** Narrower than this, two columns of cards are too thin to read. */
+const TWO_COLUMNS_MIN = 340;
+
+/**
+ * Puts the columns for a set of cards into `host`, two where `width` has room,
+ * and returns the column each text's card goes in.
+ */
+export function cardColumns(host: HTMLElement, texts: string[], width: number): HTMLElement[] {
+  const row = host.createDiv({ cls: "goko-notes-columns" });
+  if (width < TWO_COLUMNS_MIN) {
+    const only = row.createDiv({ cls: "goko-notes-column" });
+    return texts.map(() => only);
+  }
+  // Seven points a character and a card's own padding are close enough to keep
+  // the two columns level.
+  const perLine = Math.max(8, (width / 2 - 50) / 7);
+  const dealt = dealColumns(texts.map((text) => 48 + Math.ceil(text.length / perLine) * 18));
+  const out: HTMLElement[] = [];
+  for (const indexes of dealt) {
+    const column = row.createDiv({ cls: "goko-notes-column" });
+    for (const index of indexes) out[index] = column;
+  }
+  return out;
+}
 
 /**
  * Notes and Quotes in the wall inspector: what fits beside the details, and a
@@ -178,21 +206,8 @@ export class NotesPreview {
     const section = host.createDiv({ cls: "goko-notes-rest" });
     made.push(section);
     section.createDiv({ cls: "goko-detail-label", text: label });
-    const row = section.createDiv({ cls: "goko-notes-columns" });
-    if (!this.below) {
-      const only = row.createDiv({ cls: "goko-notes-column" });
-      return texts.map(() => only);
-    }
-    // A column is about as wide as the lane. Seven points a character and a
-    // card's own padding are close enough to keep the two columns level.
-    const perLine = Math.max(8, (this.lane.clientWidth - 64) / 7);
-    const dealt = dealColumns(texts.map((text) => 48 + Math.ceil(text.length / perLine) * 18));
-    const out: HTMLElement[] = [];
-    for (const indexes of dealt) {
-      const column = row.createDiv({ cls: "goko-notes-column" });
-      for (const index of indexes) out[index] = column;
-    }
-    return out;
+    // Below both lanes there are about two lanes' width to fill.
+    return cardColumns(section, texts, this.below ? this.lane.clientWidth * 2 : 0);
   }
 
   private toggleButton(host: HTMLElement, opens: boolean): HTMLButtonElement {

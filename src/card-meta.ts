@@ -2,7 +2,6 @@ import { Menu, Notice, setIcon } from "obsidian";
 import { formatAnnotationTime } from "./core/annotations";
 import { formatItemAnnotationsMarkdown } from "./core/export-annotations";
 import { facetLabel } from "./core/filter";
-import { sliceInlineQuotes } from "./core/inline-block";
 import type { NoteEntry } from "./core/notes";
 import { QUOTE_COLORS, quoteColorCssVar, quoteColorLabel } from "./core/quotes";
 import type { QuoteColor, QuoteEntry } from "./core/quotes";
@@ -81,10 +80,6 @@ export interface CardMetaOptions {
   omitTitle?: boolean;
   /** Class name for each quote card (defaults to "hub-quote-card"). */
   quoteCardClass?: string;
-  /** Collapse quotes past the first card behind a "Show all N" button. */
-  truncateQuotes?: boolean;
-  quotesExpanded?: boolean;
-  onToggleQuotesExpanded?: (expanded: boolean) => void;
   /**
    * Whether a quote card offers its edit-note and highlight-colour buttons
    * (default true). The tablet's expanded row is for reading, so it leaves
@@ -422,9 +417,10 @@ function titleField(host: HTMLElement, model: TileModel, writes: MetaWrites, bar
 export function paintTitleField(
   host: HTMLElement,
   model: TileModel,
-  writes: MetaWrites
+  writes: MetaWrites,
+  bare = false
 ): void {
-  titleField(host, model, writes);
+  titleField(host, model, writes, bare);
 }
 
 export function paintCardMeta(
@@ -469,19 +465,9 @@ export function paintCardMeta(
   }
 
   if (!options?.omitNotesAndQuotes) {
-    paintCardAnnotations(host, model, writes, options);
+    itemNotesField(host, model, writes);
+    quotesField(host, model, writes, options);
   }
-}
-
-/** Paints Notes and Quotes sections for a clipping into `host`. */
-export function paintCardAnnotations(
-  host: HTMLElement,
-  model: TileModel,
-  writes: MetaWrites,
-  options?: CardMetaOptions
-): void {
-  itemNotesField(host, model, writes);
-  quotesField(host, model, writes, options);
 }
 
 /** The card's notes, newest first, each with its index in the note file. */
@@ -711,32 +697,7 @@ function quotesField(
   if (entries.length === 0) return;
 
   const list = quotesSection(host, model, writes);
-  const truncate = Boolean(options?.truncateQuotes) && entries.length > 1;
-  let expanded = Boolean(options?.quotesExpanded);
-  let toggleBtn: HTMLButtonElement | null = null;
-
-  const paintList = (): void => {
-    list.empty();
-    const slice = truncate ? sliceInlineQuotes(entries, expanded) : null;
-    toggleBtn?.setText(slice?.toggleLabel ?? "");
-    (slice?.visible ?? entries).forEach((entry, idx) =>
-      quoteCard(list, model, entry, idx, writes, options)
-    );
-  };
-
-  if (truncate) {
-    toggleBtn = (list.parentElement ?? host).createEl("button", {
-      cls: "goko-row-quotes-toggle",
-      attr: { type: "button" },
-    });
-    toggleBtn.onclick = (e) => {
-      e.stopPropagation();
-      expanded = !expanded;
-      options?.onToggleQuotesExpanded?.(expanded);
-      paintList();
-    };
-  }
-  paintList();
+  entries.forEach((entry, idx) => quoteCard(list, model, entry, idx, writes, options));
 }
 
 /** The Quotes heading with Copy all and Add; returns the box for the cards. */
@@ -748,27 +709,32 @@ export function quotesSection(
   const entries = quotesOf(model);
   const block = host.createDiv({ cls: "goko-detail-field goko-detail-quotes" });
   const head = block.createDiv({ cls: "hub-quotes-head" });
-  head.createDiv({ cls: "goko-detail-label", text: `Quotes (${entries.length})` });
+  head.createDiv({
+    cls: "goko-detail-label",
+    text: entries.length > 0 ? `Quotes (${entries.length})` : "Quotes",
+  });
 
   const headActions = head.createDiv({ cls: "hub-quotes-head-actions" });
-  const copyAllBtn = headActions.createEl("button", {
-    cls: "hub-quotes-add-btn",
-    text: "Copy all",
-    attr: { type: "button", title: "Copy all quotes & notes as Markdown" },
-  });
-  copyAllBtn.onclick = () => {
-    const notes: NoteEntry[] =
-      model.record.itemNoteEntries ?? (model.record.itemNotes ?? []).map((text) => ({ text }));
-    const md = formatItemAnnotationsMarkdown({
-      title: model.record.title || "Untitled",
-      source: model.record.source,
-      quotes: entries,
-      notes,
+  if (entries.length > 0) {
+    const copyAllBtn = headActions.createEl("button", {
+      cls: "hub-quotes-add-btn",
+      text: "Copy all",
+      attr: { type: "button", title: "Copy all quotes & notes as Markdown" },
     });
-    void navigator.clipboard.writeText(md).then(() => {
-      new Notice("Library: copied quotes & notes as Markdown");
-    });
-  };
+    copyAllBtn.onclick = () => {
+      const notes: NoteEntry[] =
+        model.record.itemNoteEntries ?? (model.record.itemNotes ?? []).map((text) => ({ text }));
+      const md = formatItemAnnotationsMarkdown({
+        title: model.record.title || "Untitled",
+        source: model.record.source,
+        quotes: entries,
+        notes,
+      });
+      void navigator.clipboard.writeText(md).then(() => {
+        new Notice("Library: copied quotes & notes as Markdown");
+      });
+    };
+  }
 
   if (writes.onAddQuote) {
     const addBtn = headActions.createEl("button", {

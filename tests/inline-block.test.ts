@@ -11,7 +11,6 @@ import {
   showsInlineReadingBar,
   showsRowMore,
   showsTabletRowBar,
-  sliceInlineQuotes,
   statusForProgress,
   statusPillTap,
   statusPillWords,
@@ -201,33 +200,6 @@ describe("statusPillTap", () => {
     expect(statusPillTap("done", "reference", 100)).toEqual({ status: "reference", progress: 0 });
     expect(statusPillTap("reference", "reference", 0)).toEqual({ status: "none", progress: 0 });
     expect(statusPillTap("seen", "reference", 0)).toEqual({ status: "reference", progress: 0 });
-  });
-});
-
-describe("sliceInlineQuotes", () => {
-  it("returns all entries without a toggle when 0 or 1 quote exists", () => {
-    expect(sliceInlineQuotes([], false)).toEqual({ visible: [], hiddenCount: 0, toggleLabel: "" });
-    expect(sliceInlineQuotes(["q1"], false)).toEqual({
-      visible: ["q1"],
-      hiddenCount: 0,
-      toggleLabel: "",
-    });
-  });
-
-  it("shows only the first quote and a Show all N label when collapsed", () => {
-    expect(sliceInlineQuotes(["q1", "q2", "q3"], false)).toEqual({
-      visible: ["q1"],
-      hiddenCount: 2,
-      toggleLabel: "Show all 3",
-    });
-  });
-
-  it("shows all quotes and a Show less label when expanded", () => {
-    expect(sliceInlineQuotes(["q1", "q2", "q3"], true)).toEqual({
-      visible: ["q1", "q2", "q3"],
-      hiddenCount: 0,
-      toggleLabel: "Show less",
-    });
   });
 });
 

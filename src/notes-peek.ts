@@ -1,0 +1,100 @@
+import { setIcon } from "obsidian";
+import {
+  itemNoteCard,
+  itemNotesSection,
+  newestNotes,
+  quoteCard,
+  quotesOf,
+  quotesSection,
+} from "./card-meta";
+import type { MetaWrites } from "./card-meta";
+import { QUOTE_LOOK, cardColumns } from "./notes-preview";
+import type { TileModel } from "./core/tile";
+
+export type PeekKind = "notes" | "quotes";
+
+/**
+ * Notes and Quotes in the table's open row: one slim half each, with the symbol
+ * its cards wear, how many there are, and the first of them on one line. A tap
+ * opens that kind below, across the whole block, and another tap shuts it.
+ *
+ * A card with none still has its half, so the first one can be added here.
+ */
+export function paintNotesPeek(
+  host: HTMLElement,
+  model: TileModel,
+  writes: MetaWrites,
+  open: PeekKind | null,
+  onOpen: (kind: PeekKind | null) => void
+): (kind: PeekKind | null) => void {
+  const notes = newestNotes(model);
+  const quotes = quotesOf(model);
+  const row = host.createDiv({ cls: "goko-peek-row" });
+  const below = host.createDiv({ cls: "goko-peek-open" });
+  const halves = new Map<PeekKind, { button: HTMLElement; chevron: HTMLElement }>();
+
+  const show = (kind: PeekKind | null): void => {
+    open = kind;
+    onOpen(kind);
+    paint();
+  };
+
+  const half = (kind: PeekKind, count: number, first: string, add: boolean): void => {
+    if (count === 0 && !add) return;
+    const name = kind === "notes" ? "Notes" : "Quotes";
+    const button = row.createEl("button", {
+      cls: `goko-peek is-${kind}`,
+      attr: {
+        type: "button",
+        "aria-label": count > 0 ? `${name}, ${count}` : `Add ${kind === "notes" ? "note" : "quote"}`,
+      },
+    });
+    const glyph = button.createSpan({ cls: "goko-peek-glyph", attr: { "aria-hidden": "true" } });
+    if (kind === "notes") setIcon(glyph, "sticky-note");
+    else glyph.setText("\u201C");
+    if (count > 0) button.createSpan({ cls: "goko-peek-count", text: String(count) });
+    button.createSpan({
+      cls: count > 0 ? "goko-peek-text" : "goko-peek-text is-add",
+      text: count > 0 ? first.replace(/\s+/g, " ").trim() : `+ Add ${kind === "notes" ? "note" : "quote"}`,
+    });
+    const chevron = button.createSpan({ cls: "goko-peek-chevron", attr: { "aria-hidden": "true" } });
+    halves.set(kind, { button, chevron });
+    button.onclick = (e) => {
+      e.stopPropagation();
+      show(open === kind ? null : kind);
+      // There is nothing to read yet, so what was asked for is the text box.
+      if (open === kind && count === 0) {
+        below.querySelector<HTMLElement>(".hub-quotes-add-btn")?.click();
+      }
+    };
+  };
+
+  const paint = (): void => {
+    for (const [kind, { button, chevron }] of halves) {
+      const on = open === kind;
+      button.toggleClass("is-open", on);
+      button.setAttribute("aria-expanded", String(on));
+      chevron.empty();
+      setIcon(chevron, on ? "chevron-down" : "chevron-right");
+    }
+    below.empty();
+    const width = below.clientWidth || row.clientWidth;
+    if (open === "notes") {
+      const list = itemNotesSection(below, model, writes);
+      if (!list) return;
+      const columns = cardColumns(list, notes.map(({ entry }) => entry.text), width);
+      notes.forEach(({ entry, idx }, i) =>
+        itemNoteCard(columns[i], model, entry, idx, writes, true)
+      );
+    } else if (open === "quotes") {
+      const list = quotesSection(below, model, writes);
+      const columns = cardColumns(list, quotes.map((entry) => entry.text), width);
+      quotes.forEach((entry, i) => quoteCard(columns[i], model, entry, i, writes, QUOTE_LOOK));
+    }
+  };
+
+  half("notes", notes.length, notes[0]?.entry.text ?? "", Boolean(writes.onAddItemNote));
+  half("quotes", quotes.length, quotes[0]?.text ?? "", Boolean(writes.onAddQuote));
+  paint();
+  return show;
+}
