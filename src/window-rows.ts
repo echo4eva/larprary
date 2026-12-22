@@ -45,6 +45,28 @@ export function keepsCaret(element: HTMLElement): void {
 }
 
 /**
+ * Scrolls a window so a list that opens in it is not behind its buttons: as
+ * the list grows, and as the keyboard comes up and leaves the window less.
+ * By hand, since scrollIntoView would move the page behind as well.
+ */
+export function keepInView(list: HTMLElement): void {
+  const row = list.parentElement;
+  const content = list.closest<HTMLElement>(".modal-content");
+  if (!row || !content) return;
+  const seen = new ResizeObserver(() => {
+    if (!list.isShown()) return;
+    const foot = content.querySelector(".hub-props-footer") ?? content;
+    const edge = foot === content ? content.getBoundingClientRect().bottom : foot.getBoundingClientRect().top;
+    const hidden = list.getBoundingClientRect().bottom + 8 - edge;
+    // Never so far that the row the list belongs to leaves at the top.
+    const room = row.getBoundingClientRect().top - content.getBoundingClientRect().top;
+    if (hidden > 0) content.scrollTop += Math.min(hidden, Math.max(0, room));
+  });
+  seen.observe(list);
+  seen.observe(content);
+}
+
+/**
  * One property: a pill per value, then a plus that turns into the place to
  * type. Entering a value leaves the caret there for the next one, so a run of
  * tags is typed or picked without going back to the plus.
@@ -59,6 +81,7 @@ export function valuesRow(host: HTMLElement, values: Values, openAtOnce = false)
   const chips = row.createDiv({ cls: "goko-edit-chips" });
   const list = row.createDiv({ cls: "goko-edit-list", attr: { role: "listbox" } });
   list.hide();
+  keepInView(list);
 
   const name = `Add ${spec.label.toLowerCase()}`;
   const plus = chips.createEl("button", {

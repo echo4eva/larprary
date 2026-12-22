@@ -7959,9 +7959,12 @@ body.is-phone .goko-edit-modal {
   --dialog-max-height: 100vh;
 }
 
-/* The name of what is being deleted can take a second line. */
+/* The name of what is being deleted can take a second line, clear of the
+   close button beside it. */
 body.is-phone .goko-edit-modal .modal-title {
+  max-width: calc(100% - 80px);
   white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 /* As big as a finger: on a tablet Obsidian's own is the size of its icon. */
@@ -7971,19 +7974,34 @@ body.is-tablet .goko-edit-modal > .modal-close-button::after {
   inset: -10px;
 }
 
-/* On a phone the rows scroll and the buttons stay, whatever the length. The
-   padding of the window is taken in, or rows would show below the buttons. */
-body.is-phone .goko-edit > .hub-props-footer {
+/* The rows scroll and the buttons stay, whatever the length. The padding of
+   the window is taken in, or rows would show below the buttons. */
+.goko-edit > .hub-props-footer {
   position: sticky;
   z-index: 1;
   bottom: calc(-1 * var(--size-4-4));
   margin: 0 calc(-1 * var(--size-4-4)) calc(-1 * var(--size-4-4));
-  padding: 10px var(--size-4-4) var(--size-4-4);
+  padding: 18px var(--size-4-4) var(--size-4-4);
   background: var(--modal-background);
 }
 
+body.is-phone .goko-edit > .hub-props-footer {
+  padding-top: 10px;
+}
+
+/* Only what is under the title scrolls, as Obsidian has it on a phone, so the
+   title and the close button stay. Out to the edges of the window, or the
+   ring around a focused field would be cut. */
+body:not(.is-phone) .goko-edit-modal > .goko-edit {
+  min-height: 0;
+  margin: 0 calc(-1 * var(--size-4-4)) calc(-1 * var(--size-4-4));
+  padding: 0 var(--size-4-4) var(--size-4-4);
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+
 /* The list of tags scrolls by itself; anything else keeps its height. */
-body.is-phone .goko-edit > :not(.goko-tags-list) {
+.goko-edit > :not(.goko-tags-list) {
   flex-shrink: 0;
 }
 
@@ -8386,16 +8404,16 @@ body.is-mobile .goko-edit button.goko-edit-x::after {
 
 /* What was chosen, as text with an arrow, but the system's own menu. */
 .goko-edit select.goko-edit-select {
-  --dropdown-background: transparent;
-  --dropdown-icon-background: transparent;
-  --dropdown-icon-inset: 0px;
+  /* Obsidian's arrow, at the edge and without the disc behind it. */
+  --dropdown-background-position: var(--inset-end, right) 0 top 50%, 0 0;
+  --dropdown-background-size: 16px auto, 0 0;
   box-sizing: border-box;
   width: auto;
   max-width: 100%;
   height: 32px;
   margin: 0;
   padding-block: 0;
-  padding-inline: 0 20px;
+  padding-inline: 0 22px;
   border: 0;
   border-radius: 6px;
   background-color: transparent;
@@ -8403,6 +8421,7 @@ body.is-mobile .goko-edit button.goko-edit-x::after {
   color: var(--text-normal);
   font-family: var(--font-interface);
   font-size: calc(15 * var(--goko-px, 1px));
+  font-weight: 400;
   text-overflow: ellipsis;
 }
 

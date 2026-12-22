@@ -24,7 +24,7 @@ import {
   type BasesFilterRule,
   type BasesOperator,
 } from "./core/bases-filter";
-import { keepsCaret } from "./window-rows";
+import { keepInView, keepsCaret } from "./window-rows";
 
 export interface FilterModalOptions {
   initial: BasesFilterGroup;
@@ -277,6 +277,7 @@ export class FilterModal extends Modal {
 
     const list = parts.createDiv({ cls: "goko-edit-list goko-filter-list", attr: { role: "listbox" } });
     list.hide();
+    keepInView(list);
     const known = SUGGESTED[rule.field] ? this.opts.getSuggestions(rule.field) : [];
     let shown: string[] = [];
     let active = -1;

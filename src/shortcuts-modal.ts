@@ -3,7 +3,7 @@
 import { App, Modal, Platform } from "obsidian";
 import { detailRow } from "./card-meta";
 
-const MOD = Platform.isMacOS || Platform.isIosApp ? "⌘" : "Ctrl";
+const MOD = Platform.isMacOS ? "⌘" : "Ctrl";
 
 const SHORTCUT_GROUPS: ReadonlyArray<{
   title: string;

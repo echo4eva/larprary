@@ -5589,102 +5589,83 @@ export class GokoView extends ItemView {
     });
 
     new EditPropertiesModal(this.app, models, specs, focusKey, (result) =>
-      this.applyPropertiesModalResult(models.map((model) => model.id), result)
+      this.applyPropertiesModalResult(models, result)
     ).open();
   }
 
   private async applyPropertiesModalResult(
-    paths: string[],
-    result: PropertiesModalResult,
-    record = true
+    models: TileModel[],
+    result: PropertiesModalResult
   ): Promise<void> {
-    const { title, source, note, replaced = {}, delta = {} } = result;
-    const touched = [
-      ...(title !== undefined ? ["title"] : []),
-      ...(source !== undefined ? ["source"] : []),
-      ...(note !== undefined ? [NOTE_KEY] : []),
-      ...Object.keys(replaced),
-      ...Object.keys(delta),
-    ];
-    if (touched.length === 0) return;
-
-    const before = await this.editFrontmatter(paths, (fm) => {
-      if (title !== undefined) fm.title = title;
-      if (source) fm.source = source;
-      else if (source !== undefined) delete fm.source;
-      if (note) fm[NOTE_KEY] = note;
-      else if (note !== undefined) delete fm[NOTE_KEY];
-      for (const [key, values] of Object.entries(replaced)) {
-        if (values.length === 0) delete fm[key];
-        else if (values.length === 1 && !Array.isArray(fm[key]) && key !== "categories" && key !== "tags") {
-          fm[key] = values[0];
-        } else {
-          fm[key] = values;
-        }
-      }
-      for (const [key, change] of Object.entries(delta)) {
-        const raw = fm[key];
-        const current = new Set<string>(
-          Array.isArray(raw)
-            ? raw.map((x) => String(x)).filter(Boolean)
-            : typeof raw === "string" && raw.trim()
-              ? [raw.trim()]
-              : []
-        );
-        for (const v of change.add) current.add(v);
-        for (const v of change.remove) current.delete(v);
-        const next = [...current];
-        if (next.length === 0) delete fm[key];
-        else fm[key] = next;
-      }
-    });
-    const updated = before.size;
-    if (updated < paths.length) {
-      new Notice(`Library: could not save ${paths.length - updated} of ${paths.length} items`);
-    }
-    if (!record || updated === 0) return;
-    this.remember(
-      {
-        label: "Edit properties",
-        undo: async () => {
-          await this.editFrontmatter([...before.keys()], (fm, path) => {
-            for (const key of touched) {
-              const was = before.get(path)?.[key];
-              if (was === undefined) delete fm[key];
-              else fm[key] = was;
-            }
-          });
-        },
-        redo: () => this.applyPropertiesModalResult(paths, result, false),
-      },
-      `Library: updated ${updated} ${updated === 1 ? "item" : "items"}`
-    );
-  }
-
-  /** Writes to the frontmatter of each note, and answers with what those it reached had before. */
-  private async editFrontmatter(
-    paths: string[],
-    edit: (fm: Record<string, unknown>, path: string) => void
-  ): Promise<Map<string, Record<string, unknown>>> {
-    const before = new Map<string, Record<string, unknown>>();
-    for (const path of paths) {
-      const file = this.app.vault.getAbstractFileByPath(normalizePath(path));
-      if (!(file instanceof TFile)) continue;
+    if (models.length === 1) {
+      const id = models[0].id;
+      const file = this.app.vault.getAbstractFileByPath(normalizePath(id));
+      if (!(file instanceof TFile)) return;
       try {
-        let was: Record<string, unknown> = {};
         await this.app.fileManager.processFrontMatter(file, (fm: Record<string, unknown>) => {
-          was = { ...fm };
-          edit(fm, path);
+          if (result.title !== undefined) fm.title = result.title;
+          if (result.source !== undefined) {
+            if (result.source) fm.source = result.source;
+            else delete fm.source;
+          }
+          if (result.note !== undefined) {
+            if (result.note) fm[NOTE_KEY] = result.note;
+            else delete fm[NOTE_KEY];
+          }
+          if (result.replaced) {
+            for (const [key, values] of Object.entries(result.replaced)) {
+              if (values.length === 0) delete fm[key];
+              else if (values.length === 1 && !Array.isArray(fm[key]) && key !== "categories" && key !== "tags") {
+                fm[key] = values[0];
+              } else {
+                fm[key] = values;
+              }
+            }
+          }
           fm.updated = todayISO();
         });
-        before.set(path, was);
         await this.plugin.index.handleModify(file);
+        this.refresh({ immediate: true });
       } catch {
-        // One note that cannot be written does not hold up the others.
+        new Notice("Library: could not save properties");
+      }
+      return;
+    }
+
+    if (!result.delta || Object.keys(result.delta).length === 0) return;
+    let updated = 0;
+    for (const model of models) {
+      const file = this.app.vault.getAbstractFileByPath(normalizePath(model.id));
+      if (!(file instanceof TFile)) continue;
+      try {
+        await this.app.fileManager.processFrontMatter(file, (fm: Record<string, unknown>) => {
+          for (const [key, change] of Object.entries(result.delta ?? {})) {
+            const raw = fm[key];
+            const current = new Set<string>(
+              Array.isArray(raw)
+                ? raw.map((x) => String(x)).filter(Boolean)
+                : typeof raw === "string" && raw.trim()
+                  ? [raw.trim()]
+                  : []
+            );
+            for (const v of change.add) current.add(v);
+            for (const v of change.remove) current.delete(v);
+            const next = [...current];
+            if (next.length === 0) delete fm[key];
+            else fm[key] = next;
+          }
+          fm.updated = todayISO();
+        });
+        await this.plugin.index.handleModify(file);
+        updated++;
+      } catch {
+        // continue with remaining items
       }
     }
-    if (before.size > 0) this.refresh({ immediate: true });
-    return before;
+    if (updated > 0) {
+      this.refresh({ immediate: true });
+      new Notice(`Updated properties on ${updated} items`);
+    }
   }
 
   private async setReadingState(

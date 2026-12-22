@@ -45,7 +45,7 @@ export class CategoryModal extends Modal {
 
   constructor(app: App, private opts: CategoryModalOptions) {
     super(app);
-    this.icon = opts.existing?.icon || GRID_ICONS[0];
+    this.icon = opts.existing?.icon || (opts.noun === "subcategory" ? "folder" : GRID_ICONS[0]);
     this.color = opts.existing?.color;
   }
 
