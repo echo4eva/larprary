@@ -57,7 +57,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   sidebar, not beside the title as well. Where the title still has one, with a
   mouse or with no sidebar on screen, it is grey and evenly spaced.
 - A table wider than a tablet's pane moves sideways with a finger from anywhere
-  on its rows. It only did by its column names. A swipe up or down still keeps
+  on its rows, and the swipe no longer opens Obsidian's sidebars. It only did by
+  its column names, and not at all on an upright iPad with the sidebar open,
+  where the columns were squeezed to fit instead. A swipe up or down still keeps
   it from drifting sideways.
 - The handle of the progress bar in the tablet's inline details follows a finger
   that strays up or down. The page used to take that for a scroll and put the

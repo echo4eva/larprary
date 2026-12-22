@@ -12138,7 +12138,8 @@ body.is-tablet .hub-col-resizer.is-resizing::after {
 
 /* ── Touch: the bars slide away while the list scrolls down ──
    They lie over the top of the wall and the table, whose first row starts
-   below them, so nothing in the list moves as they go or come back. */
+   below them, so nothing in the list moves as they go or come back. Back is
+   slower than away: it should feel pulled down by the finger, not dropped. */
 body.is-mobile .goko-view:not(.is-hub-table) .goko-viewport {
   margin-top: 0;
 }
@@ -12156,7 +12157,7 @@ body.is-mobile .hub-table-scroller {
 /* Sticky is measured inside the padding above, so the names rest under the bars. */
 body.is-mobile .hub-table-scroller .hub-th {
   transition:
-    transform 220ms ease,
+    transform 360ms cubic-bezier(0.33, 0, 0.2, 1),
     visibility 0s;
 }
 
@@ -12165,7 +12166,7 @@ body.is-mobile .hub-table-root .hub-status-bar {
   position: relative;
   z-index: 1;
   transition:
-    transform 220ms ease,
+    transform 360ms cubic-bezier(0.33, 0, 0.2, 1),
     visibility 0s;
 }
 
@@ -12185,13 +12186,14 @@ body.is-mobile .is-bars-away .hub-status-bar {
   /* Hidden once out of sight: nothing in them can take the focus there. */
   visibility: hidden;
   transition:
-    transform 220ms ease,
-    visibility 0s 220ms;
+    transform 260ms ease,
+    visibility 0s 260ms;
 }
 
 /* The column names go with the bars, their own height further. */
 body.is-mobile .is-bars-away .hub-table-scroller .hub-th {
   transform: translateY(calc(-100% - var(--goko-bars-h, 0px)));
+  transition: transform 260ms ease;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -12199,7 +12201,8 @@ body.is-mobile .is-bars-away .hub-table-scroller .hub-th {
   body.is-mobile .hub-table-root .hub-toolbar,
   body.is-mobile .hub-table-root .hub-status-bar,
   body.is-mobile .is-bars-away .hub-toolbar,
-  body.is-mobile .is-bars-away .hub-status-bar {
+  body.is-mobile .is-bars-away .hub-status-bar,
+  body.is-mobile .is-bars-away .hub-table-scroller .hub-th {
     transition: none;
   }
 }

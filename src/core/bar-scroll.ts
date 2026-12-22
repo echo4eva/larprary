@@ -7,8 +7,11 @@
 
 /** Scrolled down this far in one direction, in px, before the bars go. */
 export const BARS_HIDE_AFTER = 24;
-/** Scrolled back up this far before they return. */
-export const BARS_SHOW_AFTER = 10;
+/**
+ * Scrolled back up this far before they return: more than going back a line to
+ * reread it, less than a swipe made to fetch them.
+ */
+export const BARS_SHOW_AFTER = 48;
 
 export interface BarScroll {
   hidden: boolean;

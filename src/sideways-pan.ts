@@ -44,10 +44,6 @@ export class SidewaysPan {
       return;
     }
     const wide = this.box.scrollWidth - this.box.clientWidth > 1;
-    // Obsidian opens its sidebars on a sideways swipe unless the touch begins
-    // in something marked so. A table that fits has no use for the swipe.
-    if (wide) this.box.dataset.ignoreSwipe = "true";
-    else delete this.box.dataset.ignoreSwipe;
     const target = event.target;
     if (!wide || !(target instanceof Element) || !this.rows(target)) return;
 

@@ -21,16 +21,21 @@ describe("stepBarScroll", () => {
   it("brings them back after a small scroll up, however far down", () => {
     const down = scroll([0, 200, 400, 600, 800, 1000]);
     expect(down.hidden).toBe(true);
-    expect(scroll([996], down).hidden).toBe(true);
-    expect(scroll([996, 988], down).hidden).toBe(false);
+    expect(scroll([980, 960], down).hidden).toBe(true);
+    expect(scroll([980, 960, 950], down).hidden).toBe(false);
+  });
+
+  it("counts only the way up since the last turn", () => {
+    const down = scroll([0, 200, 400, 600, 800, 1000]);
+    expect(scroll([970, 1000, 970, 1000, 970], down).hidden).toBe(true);
   });
 
   it("does not flicker on a finger that wavers", () => {
     const down = scroll([0, 200, 400]);
     expect(scroll([396, 402, 397, 403], down).hidden).toBe(true);
-    const up = scroll([380], down);
+    const up = scroll([370, 340], down);
     expect(up.hidden).toBe(false);
-    expect(scroll([390, 382, 392], up).hidden).toBe(false);
+    expect(scroll([350, 342, 352], up).hidden).toBe(false);
   });
 
   it("always has them at the top", () => {

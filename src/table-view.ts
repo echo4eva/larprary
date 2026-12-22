@@ -360,6 +360,10 @@ export class HubTableView {
 
     this.installLift();
     if (Platform.isTablet) {
+      // Obsidian opens its sidebars on a sideways swipe unless the touch begins
+      // in something marked so. Here the swipe is the table's, at its ends and
+      // when it happens to fit as well, or one swipe would mean two things.
+      ignoreSwipe(this.scroller);
       this.sidewaysPan = new SidewaysPan(
         this.scroller,
         (target) =>
@@ -2098,11 +2102,22 @@ export class HubTableView {
     return raw.filter((id) => valid.has(id));
   }
 
+  /**
+   * Whether the columns share the table's width rather than keep their own and
+   * scroll. On a tablet they never share it: the pane is a tablet's by its
+   * whole width, and an upright iPad with the rail open leaves the table less
+   * than a phone's limit while a finger still has somewhere to scroll to.
+   */
+  private sharesWidth(avail: number, narrow: number): boolean {
+    if (this.handlers.getLayoutTier() === "tablet") return false;
+    return paneTier(avail) === "phone" || (avail > 0 && avail < narrow);
+  }
+
   private estimatedRowHeight(): number {
     const w = this.scroller.clientWidth || this.root.clientWidth;
     // 52 is a row with the second line under its title, which a phone always
     // shows and a wider pane shows only while it is too narrow for columns.
-    const twoLines = paneTier(w) === "phone" || (w > 0 && w <= NARROW_ROW_PANE);
+    const twoLines = this.sharesWidth(w, NARROW_ROW_PANE + 1);
     return twoLines ? 52 : 35;
   }
 
@@ -2414,6 +2429,19 @@ export class HubTableView {
     const colMinPx = (id: TableColumnId): number =>
       id === "title" ? 160 : id === "note" ? 110 : id === "added" ? 76 : 90;
     const totalWeight = cols.reduce((acc, c) => acc + colWeight(c.id), 0) || 100;
+    // Until the columns are given widths of their own. A tablet can scroll to
+    // the ones that do not fit, so there each is wide enough to be read.
+    const roomy = this.handlers.getLayoutTier() === "tablet";
+    const colStartPx = (id: TableColumnId): number =>
+      !roomy
+        ? colMinPx(id)
+        : id === "title"
+          ? 260
+          : id === "note"
+            ? 180
+            : id === "added"
+              ? 90
+              : 130;
 
     const applyAutoWidths = (): void => {
       table.removeClass("has-custom-widths");
@@ -2437,7 +2465,7 @@ export class HubTableView {
       // size them to 100% of the pane, with no horizontal scroll. A phone
       // does so even before its pane has been measured; a wider one only
       // while it really is that narrow.
-      if (paneTier(avail) === "phone" || (avail > 0 && avail < NARROW_TABLE_PANE)) {
+      if (this.sharesWidth(avail, NARROW_TABLE_PANE)) {
         table.setCssProps({ width: "100%" });
         if (this.scroller.scrollLeft !== 0) this.scroller.scrollLeft = 0;
         for (const c of cols) {
@@ -2453,12 +2481,19 @@ export class HubTableView {
       for (const c of cols) {
         const fallback =
           avail > 0
-            ? Math.max(colMinPx(c.id), Math.round((colWeight(c.id) / totalWeight) * avail))
-            : Math.max(colMinPx(c.id), colWeight(c.id) * 8);
+            ? Math.max(colStartPx(c.id), Math.round((colWeight(c.id) / totalWeight) * avail))
+            : Math.max(colStartPx(c.id), colWeight(c.id) * 8);
         const saved = widths[c.id];
         const w = typeof saved === "number" && saved >= colMinPx(c.id) ? saved : fallback;
         resolved.set(c.id, w);
         sum += w;
+      }
+      // A title nobody has sized gives up its share before the table scrolls.
+      const title = resolved.get("title") ?? 0;
+      if (roomy && avail > 0 && sum > avail && widths.title === undefined) {
+        const given = Math.max(0, Math.min(sum - avail, title - colStartPx("title")));
+        resolved.set("title", title - given);
+        sum -= given;
       }
 
       // When columns fit within the viewport (not actively dragging), use pure 100%
@@ -2598,7 +2633,7 @@ export class HubTableView {
       };
     }
 
-    if (hasCustomWidths) {
+    if (hasCustomWidths || roomy) {
       applyTableWidth(customWidths, true);
       this.refitTableWidth = () => applyTableWidth(this.handlers.getTableColumnWidths(), true);
     } else {
@@ -3156,7 +3191,7 @@ export class HubTableView {
 
     const applyNotesTableWidth = (fitToViewport = true, anchorCol?: NotesColId): void => {
       const avail = Math.max(0, (this.root.clientWidth || this.scroller.clientWidth) - checkColWidth);
-      if (paneTier(avail) === "phone" || (avail > 0 && avail < NARROW_TABLE_PANE)) {
+      if (this.sharesWidth(avail, NARROW_TABLE_PANE)) {
         table.setCssProps({ width: "100%" });
         if (this.scroller.scrollLeft !== 0) this.scroller.scrollLeft = 0;
         for (const c of noteCols) {
