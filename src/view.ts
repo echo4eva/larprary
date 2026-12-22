@@ -46,6 +46,8 @@ import {
 } from "./grid-sheets";
 import { CategoryModal } from "./category-modal";
 import { DetailView } from "./detail";
+import { offerUndo } from "./undo-notice";
+import { syncBottomInset } from "./bottom-inset";
 import { Inspector } from "./inspector";
 import type { WallInspectorPaint } from "./wall-inline-inspector";
 import { archiveNoteLinkKeys, unarchiveNoteLinkKeys } from "./core/note-links";
@@ -82,6 +84,7 @@ import { slotCandidates, surveyProperties } from "./core/facet-catalog";
 import type { GridLook, ResolvedLook } from "./core/look";
 import { History } from "./core/history";
 import type { HistoryEntry } from "./core/history";
+import type { QuoteColor } from "./core/quotes";
 import type { FolderSpace, FolderTileModel, FolderWidth } from "./core/folders";
 import { GridRenderer } from "./grid";
 import type { BoardMove } from "./grid";
@@ -267,9 +270,6 @@ interface PlacedClipping {
   folder: string;
   had: { status?: unknown; progress?: unknown; tags?: unknown };
 }
-
-/** How long a message with an Undo button stays: long enough to notice a slip. */
-const UNDO_OFFER_MS = 8000;
 
 /** A search narrowing the wall, and what it needs to give the wall back. */
 interface WallSearch {
@@ -867,15 +867,7 @@ export class GokoView extends ItemView {
           }
         },
         onSaveOfflineCopy: (id) => void this.plugin.saveOfflineCopy(id),
-        onEditTitle: (id, title) => void this.setTitle(id, title),
-        onAddQuote: (id, quote, color, note) => void this.plugin.addQuoteToItem(id, quote, false, color, note),
-        onUpdateQuote: (id, index, patch) => void this.plugin.updateQuoteOnItem(id, index, patch),
-        onRemoveQuote: (id, index) =>
-          void this.removeAnnotation("quote", () => this.plugin.removeQuoteFromItem(id, index)),
-        onAddItemNote: (id, note) => void this.plugin.addNoteToItem(id, note),
-        onUpdateItemNote: (id, index, note) => void this.plugin.updateNoteOnItem(id, index, note),
-        onRemoveItemNote: (id, index) =>
-          void this.removeAnnotation("note", () => this.plugin.removeNoteFromItem(id, index)),
+        ...this.cardWrites(),
         isReaderModeForDomain: (host) =>
           (this.plugin.settings.readerModeDomains ?? []).includes(host),
         onToggleReaderMode: (host) => this.toggleReaderModeDomain(host),
@@ -1537,20 +1529,19 @@ export class GokoView extends ItemView {
       onToggleSelect: (id) => this.grid?.toggleSelected(id),
       onCopyImage: (model) => void this.copyImage(model),
       onMediaMenu: (model, x, y) => this.openMediaMenu(model, x, y),
+      hasNeighbor: (id, direction) => Boolean(this.grid?.neighbor(id, direction)),
+      writes: this.cardWrites(),
       resumeVideo: (video, file) => this.plugin.videoPlaces.follow(video, file),
     }, () => this.plugin.settings.cardProperties,
       () => this.plugin.settings.openVideosMuted,
       (model) => tilesForRecord(model.record, this.plugin.archiver.cache),
       (key) => isEditable(key, this.editPolicy()));
-    this.detail.onClosed = () => {
-      this.grid?.focusTile(null);
-      this.playback?.setEnabled(this.look().autoplayVideo);
-    };
+    this.detail.onClosed = () => this.playback?.setEnabled(this.look().autoplayVideo);
     this.buildSheet();
     // The click opens the card in the sheet when that is how details are
     // shown; the side panel then has nothing to add and stays away.
     this.grid.openOnClick = () => this.sheetMode();
-    this.grid.onOpenDetail = (model, origin) => {
+    this.grid.onOpenDetail = (model) => {
       // A document opens as a document. The card is a picture of its first
       // page, which is what a wall needs; a lightbox around that picture is
       // not what anyone clicking a brand book wants, and Obsidian has a
@@ -1561,8 +1552,6 @@ export class GokoView extends ItemView {
         return;
       }
 
-      // Hidden when the stage appears, not on click: the media's true size
-      // is resolved first, and hiding early leaves a hole in the meantime.
       const detail = this.detail;
       if (!detail) return;
       if (this.sheetMode() && this.sheetPanel) {
@@ -1573,23 +1562,19 @@ export class GokoView extends ItemView {
         detail.present(this.contentEl, false);
         detail.beforeClose = null;
       }
-      detail.onStageReady = () => {
-        this.grid?.focusTile(model.id);
-        // Nothing behind the backdrop is worth decoding. This mattered less
-        // when only four tiles could play at once.
-        this.playback?.setEnabled(false);
-      };
-      void detail.open(model, origin, () => this.grid?.tileRect(model.id) ?? null);
+      // Nothing behind the backdrop is worth decoding. This mattered less
+      // when only four tiles could play at once.
+      detail.onStageReady = () => this.playback?.setEnabled(false);
+      void detail.open(model);
     };
 
     this.detail.onNavigate = (current, direction) => {
       const next = this.grid?.neighbor(current.id, direction);
       if (!next || !this.detail?.isOpen) return;
-      // The wall follows behind the overlay, so the tile is mounted and the
-      // eventual close flight has somewhere real to land.
-      this.grid?.focusTile(next.id);
+      // The wall follows behind the overlay, so closing it lands on the card
+      // that was being looked at.
       this.grid?.reveal(next.id, { fit: false, select: false });
-      void this.detail.show(next, () => this.grid?.tileRect(next.id) ?? null);
+      void this.detail.show(next);
     };
 
     this.grid.onDropIntoFolder = (ids, folder) =>
@@ -1996,47 +1981,13 @@ export class GokoView extends ItemView {
   }
 
   /**
-   * Keeps the wall's floating controls clear of Obsidian's mobile navbar.
-   *
-   * The navbar is a bar of its own laid over the view, not something the
-   * view is sized above, so the space bar and the action bar sit underneath
-   * it and the filter and create buttons cannot be reached.
-   *
-   * There is no height to read: Obsidian publishes --safe-area-inset-bottom
-   * and --mobile-toolbar-height, but the latter is the editor's toolbar and
-   * neither describes the navbar. So the overlap is measured, which is more
-   * honest than a constant anyway: it answers with nothing at all when the
-   * navbar is hidden, on a phone that has none, and on desktop.
-   */
-  private syncBottomInset(): void {
-    const navbar = this.contentEl.doc.body.querySelector<HTMLElement>(".mobile-navbar");
-    if (!navbar || !navbar.isShown()) {
-      this.contentEl.style.removeProperty("--goko-bottom-inset");
-      return;
-    }
-
-    const content = this.contentEl.getBoundingClientRect();
-    // A view in a background tab is display:none and measures as all
-    // zeros, which would pin the inset to 0px until the next resize.
-    // Skipped instead: onResize re-measures the moment the tab is shown.
-    if (content.width === 0 && content.height === 0) return;
-
-    const bar = navbar.getBoundingClientRect();
-    // How much of our own bottom edge the navbar covers, rather than how
-    // tall it is: the two differ whenever the view does not run to the
-    // bottom of the window.
-    const overlap = Math.max(0, content.bottom - bar.top);
-    this.contentEl.style.setProperty("--goko-bottom-inset", `${Math.round(overlap)}px`);
-  }
-
-  /**
    * Obsidian calls this when the leaf's size changes, which includes going
    * from a hidden background tab to the visible one. That transition fires
    * no workspace resize, so without this a wall opened behind another tab
    * kept a stale inset until it was closed and reopened.
    */
   onResize(): void {
-    if (Platform.isMobile) this.syncBottomInset();
+    if (Platform.isMobile) syncBottomInset(this.contentEl);
   }
 
   /**
@@ -2045,11 +1996,12 @@ export class GokoView extends ItemView {
    */
   private watchBottomInset(): void {
     if (!Platform.isMobile) return;
-    this.syncBottomInset();
-    this.registerEvent(this.app.workspace.on("resize", () => this.syncBottomInset()));
-    this.registerDomEvent(window, "orientationchange", () => this.syncBottomInset());
+    const sync = (): void => syncBottomInset(this.contentEl);
+    sync();
+    this.registerEvent(this.app.workspace.on("resize", sync));
+    this.registerDomEvent(window, "orientationchange", sync);
     // Layout settling after open can move the navbar under us a frame late.
-    this.app.workspace.onLayoutReady(() => this.syncBottomInset());
+    this.app.workspace.onLayoutReady(sync);
   }
 
   async onClose(): Promise<void> {
@@ -5142,11 +5094,25 @@ export class GokoView extends ItemView {
       this.openNote(model.id);
       return;
     }
-    const box = this.contentEl.getBoundingClientRect();
-    this.grid?.onOpenDetail(model, {
-      rect: { x: box.left, y: box.top, w: box.width, h: box.height },
-      at: { x: 0.5, y: 0.5 },
-    });
+    this.grid?.onOpenDetail(model);
+  }
+
+  /** Writing a card's title, quotes and notes, for the panel and the full screen alike. */
+  private cardWrites() {
+    return {
+      onEditTitle: (id: string, title: string) => void this.setTitle(id, title),
+      onAddQuote: (id: string, quote: string, color?: QuoteColor, note?: string) =>
+        void this.plugin.addQuoteToItem(id, quote, false, color, note),
+      onUpdateQuote: (id: string, index: number, patch: { color?: QuoteColor; note?: string }) =>
+        void this.plugin.updateQuoteOnItem(id, index, patch),
+      onRemoveQuote: (id: string, index: number) =>
+        void this.removeAnnotation("quote", () => this.plugin.removeQuoteFromItem(id, index)),
+      onAddItemNote: (id: string, note: string) => void this.plugin.addNoteToItem(id, note),
+      onUpdateItemNote: (id: string, index: number, note: string) =>
+        void this.plugin.updateNoteOnItem(id, index, note),
+      onRemoveItemNote: (id: string, index: number) =>
+        void this.removeAnnotation("note", () => this.plugin.removeNoteFromItem(id, index)),
+    };
   }
 
   /**
@@ -8600,18 +8566,7 @@ export class GokoView extends ItemView {
     this.dropUndoOffer();
     this.history.push(entry);
     if (!message) return;
-    const notice = new Notice(message, UNDO_OFFER_MS);
-    notice.messageEl.addClass("goko-notice-offer");
-    const button = notice.messageEl.createEl("button", {
-      cls: "goko-notice-action",
-      text: "Undo",
-      attr: { type: "button" },
-    });
-    this.undoOffer = button;
-    button.onclick = () => {
-      notice.hide();
-      void this.undo();
-    };
+    this.undoOffer = offerUndo(message, () => void this.undo());
   }
 
   private dropUndoOffer(): void {

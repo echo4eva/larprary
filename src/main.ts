@@ -18,17 +18,17 @@ import { todayISO } from "./core/dates";
 import { splitFrontmatter } from "./core/scan";
 import {
   appendNoteToMarkdown,
-  normalizeItemNote,
   extractNoteEntriesFromMarkdown,
   insertNoteInMarkdown,
+  normalizeItemNote,
   removeNoteFromMarkdown,
   updateNoteInMarkdown,
 } from "./core/notes";
 import {
   appendQuoteToMarkdown,
-  normalizeQuoteText,
   extractQuoteEntriesFromMarkdown,
   insertQuoteInMarkdown,
+  normalizeQuoteText,
   removeQuoteFromMarkdown,
   updateQuoteInMarkdown,
 } from "./core/quotes";
@@ -106,6 +106,7 @@ import { canonicalLinkKey } from "./core/note-links";
 import type { ProgressState } from "./core/progress";
 import { EpubReaderView, VIEW_TYPE_EPUB } from "./epub-view";
 import { settled } from "./core/settle";
+import { offerUndo } from "./undo-notice";
 import { PdfNotesDock } from "./reader-notes-dock";
 import type { ReaderAnnotationActions } from "./reader-notes-dock";
 
@@ -331,9 +332,7 @@ export default class GokoPlugin extends Plugin {
       onRemoveQuoteForUrl: async (url, index) => {
         await this.removeQuoteForUrl(url, index);
       },
-      onAddNoteForUrl: async (url, note) => {
-        await this.addNoteForUrl(url, note);
-      },
+      onAddNoteForUrl: (url, note) => this.addNoteForUrl(url, note),
       onUpdateNoteForUrl: async (url, index, note) => {
         await this.updateNoteForUrl(url, index, note);
       },
@@ -351,10 +350,10 @@ export default class GokoPlugin extends Plugin {
       getSettings: () => this.settings,
       onAddQuote: (path, quote, color, note) => this.addQuoteToItem(path, quote, false, color, note),
       onUpdateQuote: (path, idx, patch) => this.updateQuoteOnItem(path, idx, patch),
-      onRemoveQuote: (path, idx) => this.removeQuoteFromItem(path, idx),
+      onRemoveQuote: (path, idx) => this.deleteFromReader("quote", path, idx),
       onAddNote: (path, note) => this.addNoteToItem(path, note),
       onUpdateNote: (path, idx, note) => this.updateNoteOnItem(path, idx, note),
-      onRemoveNote: (path, idx) => this.removeNoteFromItem(path, idx),
+      onRemoveNote: (path, idx) => this.deleteFromReader("note", path, idx),
       onResizeSidebar: (width) => {
         this.settings.webViewerSidebarWidth = width;
         void this.saveSettings();
@@ -1738,6 +1737,23 @@ export default class GokoPlugin extends Plugin {
     return () => this.rewriteItem(id, (text) => (text === left ? was : insert(text, was)));
   }
 
+  /** Removes a quote or a note from beside a reader, which has no history of its own to undo it. */
+  private async deleteFromReader(kind: "quote" | "note", id: string, index: number): Promise<boolean> {
+    const putBack =
+      kind === "quote"
+        ? await this.removeQuoteFromItem(id, index)
+        : await this.removeNoteFromItem(id, index);
+    if (!putBack) return false;
+    offerUndo(`Library: deleted 1 ${kind}`, () => {
+      void putBack()
+        .catch(() => false)
+        .then((done) => {
+          if (!done) new Notice("Library: could not undo, the clipping has moved or is gone");
+        });
+    });
+    return true;
+  }
+
   /** Rewrites a clipping's text and repaints what shows it. False when nothing changed. */
   private async rewriteItem(id: string, edit: (text: string) => string): Promise<boolean> {
     const file = this.app.vault.getAbstractFileByPath(normalizePath(id));
@@ -1781,7 +1797,7 @@ export default class GokoPlugin extends Plugin {
   async removeQuoteForUrl(url: string, index: number): Promise<boolean> {
     const rec = this.findClippingByUrl(url);
     if (!rec) return false;
-    return (await this.removeQuoteFromItem(rec.path, index)) !== null;
+    return this.deleteFromReader("quote", rec.path, index);
   }
 
   /** Appends a standalone note card under `## Notes` in a clipping note by path. */
@@ -1830,7 +1846,7 @@ export default class GokoPlugin extends Plugin {
   async removeNoteForUrl(url: string, index: number): Promise<boolean> {
     const rec = this.findClippingByUrl(url);
     if (!rec) return false;
-    return (await this.removeNoteFromItem(rec.path, index)) !== null;
+    return this.deleteFromReader("note", rec.path, index);
   }
 
   /**

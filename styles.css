@@ -137,7 +137,6 @@ body.is-mobile {
   --goko-layer-chrome: 2;
   --goko-layer-badges: 3;
   --goko-peek-ring: rgba(255, 255, 255, 0.55);
-  --goko-stage-lift: 0 24px 70px rgba(0, 0, 0, 0.45);
   /* Stronger than a label, which is what makes a matched run read as one. */
   --goko-mark: #fff;
   /* Follow the user's native Obsidian accent color across Wall selection rings,
@@ -211,7 +210,6 @@ body.is-mobile {
   --goko-rule: color-mix(in srgb, var(--goko-ink) 13%, transparent);
   --goko-scrim: rgba(0, 0, 0, 0.25);
   --goko-peek-ring: rgba(28, 28, 32, 0.6);
-  --goko-stage-lift: 0 20px 56px rgba(0, 0, 0, 0.18);
   --goko-mark: rgba(10, 10, 12, 1);
   --goko-accent: var(--interactive-accent);
   --goko-on-accent: var(--text-on-accent);
@@ -1509,17 +1507,16 @@ body.goko-resizing {
   display: flex;
   align-items: stretch;
   max-width: calc(100% - 16px);
+  box-sizing: border-box;
   height: 24px;
+  border: 1px solid var(--background-modifier-border);
   border-radius: 12px;
   z-index: calc(var(--goko-layer-badges) + 2);
-  background: rgba(20, 20, 24, 0.72);
-  -webkit-backdrop-filter: blur(10px) saturate(1.3);
-  backdrop-filter: blur(10px) saturate(1.3);
-  box-shadow: inset 0 0 0 0.5px rgba(255, 255, 255, 0.18);
-  color: #fff;
+  background: var(--background-primary);
+  box-shadow: var(--shadow-xs);
+  color: var(--text-normal);
   font-size: calc(11 * var(--goko-px, 1px));
-  font-weight: 600;
-  letter-spacing: 0.02em;
+  font-weight: 500;
   white-space: nowrap;
   overflow: hidden;
   transition: background-color 120ms ease;
@@ -1528,8 +1525,9 @@ body.goko-resizing {
 /* A strong suggestion — a rule, a tag that is the grid's name — wears the
    accent: it can be accepted without a second look, and it says so. */
 .goko-suggest.is-strong {
-  background: color-mix(in srgb, var(--goko-accent) 82%, #000);
-  box-shadow: inset 0 0 0 0.5px rgba(255, 255, 255, 0.28);
+  border-color: var(--goko-accent);
+  background: var(--goko-accent);
+  color: var(--goko-on-accent);
 }
 
 .goko-suggest-yes,
@@ -1548,12 +1546,14 @@ body.goko-resizing {
   padding: 0 8px 0 7px;
 }
 
-.goko-suggest-yes:hover {
-  background: var(--goko-accent);
+.goko-suggest-yes:hover,
+.goko-suggest-no:hover {
+  background: var(--background-modifier-hover);
 }
 
-.goko-suggest.is-strong .goko-suggest-yes:hover {
-  background: rgba(255, 255, 255, 0.16);
+.goko-suggest.is-strong .goko-suggest-yes:hover,
+.goko-suggest.is-strong .goko-suggest-no:hover {
+  background: var(--interactive-accent-hover);
 }
 
 .goko-suggest-icon {
@@ -1567,7 +1567,7 @@ body.goko-resizing {
   text-overflow: ellipsis;
 }
 
-/* The no: a narrow segment past a hairline. On a pointer device it is
+/* The no: a narrow segment after the place. On a pointer device it is
    folded away until the card is hovered, so at rest the chip is the place
    alone and the wall is quieter; the answer given less often appears when
    the hand is already there. On a touch screen there is no hover, so it is
@@ -1576,7 +1576,6 @@ body.goko-resizing {
   flex: none;
   justify-content: center;
   width: 22px;
-  border-left: 1px solid rgba(255, 255, 255, 0.16);
   --icon-size: 12px;
   transition:
     width 140ms ease,
@@ -1584,15 +1583,10 @@ body.goko-resizing {
     background-color 120ms ease;
 }
 
-.goko-suggest-no:hover {
-  background: var(--text-error, #e5534b);
-}
-
 @media (hover: hover) {
   .goko-suggest-no {
     width: 0;
     opacity: 0;
-    border-left-width: 0;
     overflow: hidden;
   }
 
@@ -1600,14 +1594,52 @@ body.goko-resizing {
   .goko-suggest:hover .goko-suggest-no {
     width: 22px;
     opacity: 1;
-    border-left-width: 1px;
   }
+}
+
+/* Under a thumb both halves are 44 pt tall. The chip is drawn smaller, so it
+   covers less of the picture, and each half reaches past it by the difference. */
+body.is-mobile .goko-suggest {
+  height: 32px;
+  border-radius: 16px;
+  overflow: visible;
+  font-size: calc(13 * var(--goko-px, 1px));
+}
+
+body.is-mobile .goko-suggest-yes,
+body.is-mobile .goko-suggest-no {
+  position: relative;
+}
+
+body.is-mobile .goko-suggest-yes {
+  padding: 0 4px 0 11px;
+  border-radius: 16px 0 0 16px;
+}
+
+body.is-mobile .goko-suggest-no {
+  width: 44px;
+  /* Out even where a trackpad gives the tablet a pointer that hovers. */
+  opacity: 1;
+  overflow: visible;
+  border-radius: 0 16px 16px 0;
+  --icon-size: 15px;
+}
+
+body.is-mobile .goko-suggest-yes::after,
+body.is-mobile .goko-suggest-no::after {
+  content: "";
+  position: absolute;
+  inset: -7px 0;
 }
 
 /* The hover pills and the caption share the bottom of the card. With a chip
    there they stand above it, or the caption would print across the chip. */
 .goko-tile.has-suggestion .goko-meta {
   padding-bottom: 40px;
+}
+
+body.is-mobile .goko-tile.has-suggestion .goko-meta {
+  padding-bottom: 48px;
 }
 
 /* The rule question, at the bottom of the wall above the wall's own bar and
@@ -1620,23 +1652,23 @@ body.goko-resizing {
   display: flex;
   align-items: center;
   gap: 8px;
-  max-width: min(64ch, 80vw);
+  box-sizing: border-box;
+  /* Said outright: a box pinned at its middle is otherwise given only the half
+     of the wall to the right of it. */
+  width: max-content;
+  max-width: min(64ch, calc(100% - 16px));
   padding: var(--goko-bar-pad) calc(var(--goko-bar-pad) + 4px) var(--goko-bar-pad) calc(var(--goko-bar-pad) + 8px);
+  border: 1px solid var(--background-modifier-border);
   border-radius: var(--goko-bar-radius);
-  background-color: var(--goko-surface);
-  backdrop-filter: var(--goko-surface-blur);
-  -webkit-backdrop-filter: var(--goko-surface-blur);
-  box-shadow: var(--goko-surface-ring), var(--goko-surface-lift);
-  transform: translate(-50%, calc(100% + 30px));
+  background-color: var(--background-primary);
+  box-shadow: var(--shadow-s);
+  transform: translate(-50%, 0);
   opacity: 0;
   pointer-events: none;
-  transition:
-    transform 260ms cubic-bezier(0.22, 0.9, 0.28, 1),
-    opacity 180ms ease;
+  transition: opacity 120ms ease;
 }
 
 .goko-rule-strip.is-visible {
-  transform: translate(-50%, 0);
   opacity: 1;
   pointer-events: auto;
 }
@@ -1650,7 +1682,7 @@ body.goko-resizing {
 
 .goko-rule-strip-text {
   min-width: 0;
-  color: var(--goko-surface-text);
+  color: var(--text-normal);
   font-size: calc(12 * var(--goko-px, 1px));
   white-space: nowrap;
   overflow: hidden;
@@ -1664,10 +1696,10 @@ body.goko-resizing {
   padding: 0 11px;
   border: 0;
   border-radius: 13px;
-  background-color: var(--goko-inner-active);
+  background-color: var(--background-modifier-hover);
   background-image: none;
   box-shadow: none;
-  color: var(--goko-surface-text);
+  color: var(--text-normal);
   font-size: calc(12 * var(--goko-px, 1px));
   font-weight: 500;
   cursor: pointer;
@@ -1676,15 +1708,47 @@ body.goko-resizing {
 .goko-rule-strip button.goko-rule-strip-yes {
   background-color: var(--goko-accent);
   color: var(--goko-on-accent);
-  font-weight: 600;
 }
 
 .goko-rule-strip button.goko-rule-strip-yes:hover {
-  filter: brightness(1.08);
+  background-color: var(--interactive-accent-hover);
 }
 
 .goko-rule-strip button.goko-rule-strip-no:hover {
-  background-color: var(--goko-inner-hover);
+  background-color: var(--background-modifier-active-hover);
+}
+
+body.is-mobile .goko-rule-strip-text {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  font-size: calc(14 * var(--goko-px, 1px));
+  line-height: 1.35;
+  white-space: normal;
+}
+
+/* A phone's width goes to the question. */
+body.is-phone .goko-rule-strip-icon {
+  display: none;
+}
+
+body.is-phone .goko-rule-strip-text {
+  font-size: calc(13 * var(--goko-px, 1px));
+}
+
+body.is-mobile .goko-rule-strip button.goko-rule-strip-yes,
+body.is-mobile .goko-rule-strip button.goko-rule-strip-no {
+  height: 44px;
+  min-width: 52px;
+  border-radius: 22px;
+  font-size: calc(14 * var(--goko-px, 1px));
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .goko-rule-strip {
+    transition: none;
+  }
 }
 
 /* The band behind an island: its floor. Faint at rest, so the groups read as
@@ -2254,14 +2318,6 @@ body.is-mobile .goko-notice-offer button.goko-notice-action {
   opacity: 0.7;
 }
 
-/* The card currently open in the detail view. Hidden outright rather than
-   faded, so the returning flight lands on empty space instead of on a
-   duplicate of itself. */
-.goko-tile.is-focus-hidden {
-  visibility: hidden;
-  pointer-events: none;
-}
-
 /* Reflow: a tile that keeps its identity glides to its new spot. Applied
    only to continuing tiles, never to a pooled element reused for another
    clipping, which would otherwise fly across the canvas. */
@@ -2428,6 +2484,7 @@ body.is-mobile .goko-notice-offer button.goko-notice-action {
   .goko-actionbar-button:hover .goko-tip,
   .goko-detail-button:hover .goko-tip,
   .goko-detail-back:hover .goko-tip,
+  .goko-detail-step:hover .goko-tip,
   .goko-spacebar button:hover .goko-tip {
     opacity: 1;
     transform: translateX(-50%) translateY(0);
@@ -2727,11 +2784,35 @@ body.is-mobile .goko-notice-offer button.goko-notice-action {
   }
 }
 
-/* Detail view: a single clipping, flown out of the card that was clicked. */
+/* Detail view: a single clipping, over the whole wall. */
 .goko-detail {
   position: absolute;
   inset: 0;
   z-index: 50;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .goko-detail:not(.is-sheet) {
+    animation: goko-detail-in 120ms ease;
+  }
+}
+
+@keyframes goko-detail-in {
+  from {
+    opacity: 0;
+  }
+}
+
+/* Obsidian fades the foot of a phone's screen out, and the wall shows through
+   whatever lies over it there. */
+body.is-phone .goko-view:has(> .goko-detail:not(.is-sheet)) .goko-viewport {
+  visibility: hidden;
+}
+
+/* The bar is drawn bigger under a thumb: 44 pt buttons and the room round them. */
+body.is-mobile .goko-detail {
+  --goko-bar-h: 54px;
+  --goko-bar-btn: 44px;
 }
 
 /* The sheet a card opens in when details are set to open as one. The panel
@@ -2790,33 +2871,18 @@ body.is-mobile .goko-notice-offer button.goko-notice-action {
   position: absolute;
   inset: 0;
   background: var(--background-primary);
-  /* Opaque at rest. The fade in is animated from fly(), not declared here,
-     because the backdrop is created and given is-open inside one task; the
-     return is still a cut, since the card flying home needs the wall to land
-     on rather than a surface dissolving underneath it. */
-  opacity: 1;
-}
-
-.goko-detail:not(.is-open) .goko-detail-backdrop {
-  opacity: 0;
 }
 
 .goko-detail-stage {
   position: absolute;
   overflow: hidden;
-  /* The flight is transform-only, so this keeps it entirely on the
-     compositor instead of repainting the image each frame. */
-  will-change: transform;
   border-radius: 6px;
   /* No fill. The stage is sized to the media's own aspect, so any surface
      showing through would be letterboxing rather than design. */
   background: transparent;
-  box-shadow: var(--goko-stage-lift);
 }
 
-/* Carries the zoom transform. Kept off the stage on purpose: the stage's own
-   transform belongs to the flight animation, which fills forwards and would
-   override anything written to the stage inline. */
+/* Carries the zoom transform, so the stage around it can stay put and clip. */
 .goko-detail-zoom {
   position: absolute;
   inset: 0;
@@ -2850,41 +2916,91 @@ body.is-mobile .goko-notice-offer button.goko-notice-action {
   user-select: none;
 }
 
-.goko-detail button.goko-detail-back {
+/* Above the picture: the way back on the left, the previous and next item on
+   the right. All three clear the top of the picture, which starts 56 px down
+   beside its details and 72 px down over them. */
+.goko-detail button.goko-detail-back,
+.goko-detail-steps {
   position: absolute;
-  top: 20px;
-  left: 20px;
-  z-index: 2;
-  opacity: 0;
-  /* The leave, plus the shared button transitions repeated. `transition` is
-     one property, so a rule that touches it at all has to restate the legs it
-     is not changing or they are dropped. */
-  transition:
-    opacity 90ms ease,
-    background-color 120ms ease,
-    transform 180ms cubic-bezier(0.22, 0.9, 0.28, 1),
-    box-shadow 180ms ease;
+  top: 10px;
+  z-index: 3;
 }
 
-.goko-detail.is-open button.goko-detail-back {
-  opacity: 1;
-  /* Delays here are measured against FLIGHT_MS. The chrome layers in over the
-     last third of the flight and settles as the card lands, rather than
-     arriving while it is still travelling. Only the opacity leg differs from
-     the rule above; the rest repeat for the reason given there. */
-  transition:
-    opacity 320ms ease 250ms,
-    background-color 120ms ease,
-    transform 180ms cubic-bezier(0.22, 0.9, 0.28, 1),
-    box-shadow 180ms ease;
+.goko-detail button.goko-detail-back {
+  left: 12px;
 }
 
-/* The tip belongs under this one. Every other tip rises above its button,
-   which from the top left corner would place it off the top of the pane. */
-.goko-detail-back .goko-tip {
+.goko-detail-steps {
+  right: 12px;
+  display: flex;
+  gap: 6px;
+}
+
+.goko-detail button.goko-detail-back,
+.goko-detail button.goko-detail-step {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border: 1px solid var(--background-modifier-border);
+  border-radius: var(--goko-bar-radius);
+  background-color: var(--background-primary);
+  background-image: none;
+  box-shadow: none;
+  color: var(--text-normal);
+  cursor: pointer;
+}
+
+.goko-detail button.goko-detail-step {
+  position: relative;
+}
+
+body.is-mobile .goko-detail button.goko-detail-back,
+body.is-mobile .goko-detail button.goko-detail-step {
+  width: 44px;
+  height: 44px;
+}
+
+.goko-detail button.goko-detail-back:hover,
+.goko-detail button.goko-detail-step:not(:disabled):hover {
+  background-color: var(--background-modifier-hover);
+}
+
+/* At either end of the wall. Kept, so the other one does not move. */
+.goko-detail button.goko-detail-step:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.goko-detail-back .svg-icon,
+.goko-detail-step .svg-icon {
+  width: 18px;
+  height: 18px;
+}
+
+/* The tip belongs under these. Every other tip rises above its button,
+   which from the top of the pane would place it out of sight. */
+.goko-detail-back .goko-tip,
+.goko-detail-step .goko-tip {
   top: calc(100% + 14px);
   bottom: auto;
   transform: translateX(-50%) translateY(-6px);
+}
+
+/* Centred under the last one, it would run past the edge of the pane. */
+.goko-detail-step:last-child .goko-tip {
+  right: 0;
+  left: auto;
+  transform: translateY(-6px);
+}
+
+@media (hover: hover) {
+  .goko-detail-step:last-child:hover .goko-tip {
+    transform: translateY(0);
+  }
 }
 
 .goko-detail-meta {
@@ -2900,22 +3016,37 @@ body.is-mobile .goko-notice-offer button.goko-notice-action {
   padding: 0 40px calc(40px + var(--goko-bottom-inset, 0px)) 4px;
   overflow-y: auto;
   overscroll-behavior: contain;
-  opacity: 0;
-  transform: translateX(10px);
-  /* Cut, not faded. The panel is text pinned to the right edge, so any
-     lingering makes it read as debris the returning card flies underneath. */
-  transition: none;
 }
 
-.goko-detail.is-open .goko-detail-meta {
-  opacity: 1;
-  transform: translateX(0);
-  /* No transition. The entrance is played by detail.ts, because this panel is
-     built and given is-open inside one task and a transition between the two
-     needs a style flush to land in between, which never happens. These two
-     rules are only the resting states: hidden before it opens, and shown
-     while it is open so a close cuts it rather than letting it linger as
-     debris the returning card flies underneath. */
+/* The rows are the table block's; that block sets its sizes from the panel
+   round it, so here they are set to match. */
+.goko-detail-meta .goko-detail-value,
+.goko-detail-meta .goko-detail-link,
+.goko-detail-meta .goko-detail-note {
+  font-family: var(--font-interface);
+  font-size: calc(13 * var(--goko-px, 1px));
+  line-height: 1.45;
+}
+
+.goko-detail-meta .goko-detail-chip {
+  font-family: var(--font-interface);
+  font-size: calc(12 * var(--goko-px, 1px));
+  line-height: 1.35;
+}
+
+/* The plus beside Notes and Quotes: small to look at, 44 pt to press. */
+body.is-mobile .goko-detail-meta .goko-quotes-plus {
+  position: relative;
+}
+
+body.is-mobile .goko-detail-meta .goko-quotes-plus::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 44px;
+  height: 44px;
+  transform: translate(-50%, -50%);
 }
 
 /* Stacked (narrow pane): the details run under the picture, so they end
@@ -3026,35 +3157,19 @@ body.is-mobile .goko-notice-offer button.goko-notice-action {
   position: absolute;
   bottom: calc(22px + var(--goko-bottom-inset, 0px));
   left: 50%;
-  z-index: 2;
+  /* Over the details, which are painted again after it when they change. */
+  z-index: 3;
   display: flex;
   align-items: center;
   gap: var(--goko-bar-gap);
   box-sizing: border-box;
   height: var(--goko-bar-h);
   padding: var(--goko-bar-pad);
-  border: 1px solid var(--goko-surface-ring-line);
+  border: 1px solid var(--background-modifier-border);
   border-radius: var(--goko-bar-radius);
-  background-color: var(--goko-surface);
-  background-image: none;
-  backdrop-filter: var(--goko-surface-blur);
-  -webkit-backdrop-filter: var(--goko-surface-blur);
-  box-shadow: var(--goko-surface-lift);
-  transform: translate(-50%, 14px);
-  opacity: 0;
-  /* Exit: a quick drop away with no delay, short enough to be finished
-     while the card is still early in its return rather than trailing it. */
-  transition:
-    opacity 110ms ease,
-    transform 110ms ease;
-}
-
-.goko-detail.is-open .goko-detail-actions {
-  opacity: 1;
-  transform: translate(-50%, 0);
-  transition:
-    opacity 320ms ease 320ms,
-    transform 360ms cubic-bezier(0.19, 1, 0.26, 1) 320ms;
+  background-color: var(--background-primary);
+  box-shadow: var(--shadow-s);
+  transform: translateX(-50%);
 }
 
 .goko-detail button.goko-detail-button {
@@ -3071,17 +3186,12 @@ body.is-mobile .goko-notice-offer button.goko-notice-action {
   background-color: transparent;
   background-image: none;
   box-shadow: none;
-  color: var(--goko-surface-text);
+  color: var(--text-normal);
   cursor: pointer;
-  transition:
-    background-color 120ms ease,
-    color 120ms ease,
-    transform 180ms cubic-bezier(0.22, 0.9, 0.28, 1);
 }
 
 .goko-detail button.goko-detail-button:hover {
-  background-color: var(--goko-inner-hover);
-  color: var(--goko-mark);
+  background-color: var(--background-modifier-hover);
 }
 
 /* A button that is reporting rather than offering: this frame is already the
@@ -3094,14 +3204,6 @@ body.is-mobile .goko-notice-offer button.goko-notice-action {
 
 .goko-detail button.goko-detail-button.is-on:hover {
   background-color: transparent;
-}
-
-.goko-detail button.goko-detail-button.is-on:active {
-  transform: none;
-}
-
-.goko-detail button.goko-detail-button:active {
-  transform: scale(0.93);
 }
 
 /* A phone and a tablet have no hover, so a tip hanging above a button is a
@@ -3132,20 +3234,6 @@ body.is-mobile .goko-detail .goko-detail-button-label {
   white-space: nowrap;
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .goko-detail-backdrop,
-  .goko-detail-meta,
-  .goko-detail-actions,
-  .goko-detail.is-open .goko-detail-meta,
-  .goko-detail.is-open .goko-detail-actions,
-  /* Named with their element, to match the specificity of the rules that
-     set these transitions. A bare .goko-detail-back would lose to them and
-     the animation would survive the preference asking it to stop. */
-  .goko-detail button.goko-detail-back,
-  .goko-detail.is-open button.goko-detail-back {
-    transition: none;
-  }
-}
 
 
 
@@ -3219,18 +3307,13 @@ body.is-mobile .goko-detail .goko-detail-button-label {
 
 @media (prefers-reduced-motion: reduce) {
   .goko-spacebar button,
-  .goko-actionbar button.goko-actionbar-button,
-  .goko-detail button.goko-detail-button {
+  .goko-actionbar button.goko-actionbar-button {
     transition: none;
   }
 
-  /* Back shares the wall chrome's rules, so it shares their exemption. */
-
   /* The flex is motion, not decoration, so it goes entirely. */
   .goko-spacebar button:active,
-  .goko-actionbar button.goko-actionbar-button:active,
-  .goko-detail button.goko-detail-button:active,
-  .goko-detail button.goko-detail-back:active {
+  .goko-actionbar button.goko-actionbar-button:active {
     transform: none;
   }
 }
@@ -4303,22 +4386,19 @@ button.goko-setting-button {
   position: absolute;
   bottom: calc(84px + var(--goko-bottom-inset, 0px));
   left: 50%;
-  z-index: 2;
+  z-index: 3;
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: 6px;
   max-width: min(560px, calc(100% - 40px));
-  opacity: 0;
   transform: translateX(-50%);
-  transition: opacity 90ms ease;
 }
 
-.goko-detail.is-open .goko-reel-strip {
-  opacity: 1;
-  /* Settles over the last third of the flight, matching the rest of the
-     chrome, rather than arriving while the card is still travelling. */
-  transition: opacity 320ms ease 250ms;
+/* On its own line under a stacked picture, where the outlined thumbnail says
+   which one it is and a count would print over the picture. */
+.goko-detail.is-stacked .goko-reel-count {
+  display: none;
 }
 
 /* Above the strip, and only while it is open: shut, the dots already say
@@ -4367,14 +4447,23 @@ button.goko-setting-button {
   height: calc(var(--goko-reel-dot) + 4px + 2 * var(--goko-surface-pad));
   max-width: 100%;
   border-radius: var(--goko-surface-radius);
-  background-color: var(--goko-photo-surface);
-  backdrop-filter: var(--goko-surface-blur);
-  -webkit-backdrop-filter: var(--goko-surface-blur);
-  box-shadow: var(--goko-photo-ring), var(--goko-surface-lift);
+  background-color: var(--background-primary);
+  box-shadow: 0 0 0 1px var(--background-modifier-border), var(--shadow-s);
   cursor: pointer;
   transition:
-    width 260ms cubic-bezier(0.19, 1, 0.26, 1),
-    height 260ms cubic-bezier(0.19, 1, 0.26, 1);
+    width 160ms ease,
+    height 160ms ease;
+}
+
+body.is-mobile .goko-reel-strip:not(.is-expanded) .goko-reel-box {
+  height: 44px;
+  min-width: 64px;
+}
+
+/* There the thumbnails are part of the page rather than a bar over a picture. */
+.goko-detail.is-stacked .goko-reel-box {
+  background-color: transparent;
+  box-shadow: none;
 }
 
 .goko-reel-strip.is-expanded .goko-reel-box {
@@ -4480,28 +4569,7 @@ button.goko-setting-button {
   display: block;
 }
 
-/* Stacked on a narrow pane the action bar sits higher, and the strip has less
-   room, so the thumbnails shrink rather than the rail scrolling from the
-   first picture. */
-@media (max-width: 600px) {
-  .goko-reel-strip {
-    bottom: calc(74px + var(--goko-bottom-inset, 0px));
-    max-width: calc(100% - 16px);
-  }
-
-  .goko-reel-box {
-    --goko-reel-thumb: 38px;
-  }
-
-  .goko-detail button.goko-reel-thumb {
-    width: 38px;
-    height: 38px;
-  }
-}
-
 @media (prefers-reduced-motion: reduce) {
-  .goko-reel-strip,
-  .goko-detail.is-open .goko-reel-strip,
   .goko-reel-box,
   .goko-reel-dots,
   .goko-reel-rail,
@@ -5656,7 +5724,6 @@ textarea.goko-detail-note.is-inline:focus {
    round thing left on the wall. Square, at the bar's own height and radius,
    so each reads as one cell of the same toolbar that happens to be alone. */
 
-.goko-detail button.goko-detail-back,
 .goko-view button.goko-folder-back {
   display: flex;
   align-items: center;
@@ -5677,18 +5744,15 @@ textarea.goko-detail-note.is-inline:focus {
   pointer-events: auto;
 }
 
-.goko-detail button.goko-detail-back:hover,
 .goko-view button.goko-folder-back:hover {
   background-color: var(--goko-surface);
   box-shadow: var(--goko-surface-lift), inset 0 0 0 999px var(--goko-inner-hover);
 }
 
-.goko-detail button.goko-detail-back:active,
 .goko-view button.goko-folder-back:active {
   transform: scale(0.96);
 }
 
-.goko-detail-back .svg-icon,
 .goko-folder-back .svg-icon {
   width: var(--goko-bar-icon);
   height: var(--goko-bar-icon);
@@ -5828,17 +5892,15 @@ body.is-mobile .goko-actionbar button.goko-bar-button {
   width: 28px;
   height: 28px;
   padding: 0;
-  border: 0;
-  border-radius: 8px;
-  background-color: rgba(20, 20, 24, 0.72);
+  border: 1px solid var(--background-modifier-border);
+  border-radius: var(--button-radius);
+  background-color: var(--background-primary);
   background-image: none;
-  backdrop-filter: blur(10px) saturate(1.3);
-  -webkit-backdrop-filter: blur(10px) saturate(1.3);
-  box-shadow: inset 0 0 0 0.5px rgba(255, 255, 255, 0.18);
-  color: #fff;
+  box-shadow: none;
+  color: var(--text-normal);
   cursor: pointer;
   opacity: 0;
-  transition: opacity 120ms ease, background-color 120ms ease;
+  transition: opacity 120ms ease;
 }
 
 /* Shown once the pointer is in the frame, where there is a pointer. It is a
@@ -5856,7 +5918,14 @@ body.is-mobile .goko-actionbar button.goko-bar-button {
 }
 
 .goko-view button.goko-inspector-grab:hover {
-  background-color: rgba(20, 20, 24, 0.9);
+  background-color: var(--background-secondary);
+}
+
+/* Drawn at 28 and pressed at 44, so it does not hide the frame it takes. */
+body.is-mobile .goko-view button.goko-inspector-grab::after {
+  content: "";
+  position: absolute;
+  inset: -9px;
 }
 
 .goko-inspector-grab .svg-icon {
@@ -9008,6 +9077,8 @@ body:not(.is-phone) .goko-edit-modal {
   flex-direction: column;
   height: 100%;
   padding: 0 !important;
+  /* The page ends above Obsidian's navbar, or the home indicator without one. */
+  padding-bottom: var(--goko-bottom-inset, env(safe-area-inset-bottom, 0px)) !important;
   overflow: hidden;
   background: var(--background-primary);
 }
@@ -9067,6 +9138,41 @@ body:not(.is-phone) .goko-edit-modal {
   box-shadow: none;
 }
 
+.hub-epub-btn.is-active {
+  background: var(--background-modifier-hover);
+  color: var(--interactive-accent);
+}
+
+body.is-mobile .hub-epub-bar {
+  gap: 4px;
+  padding: 4px 8px;
+  border-bottom: 0;
+}
+
+body.is-mobile .hub-epub-bar-group {
+  gap: 2px;
+}
+
+body.is-mobile .hub-epub-btn {
+  height: 44px;
+  min-width: 44px;
+  border-color: transparent;
+  background: transparent;
+  box-shadow: none;
+  font-size: calc(15 * var(--goko-px, 1px));
+  --icon-size: 20px;
+}
+
+body.is-mobile .hub-epub-btn.is-active {
+  background: var(--background-modifier-hover);
+}
+
+/* Five buttons and a phone's width leave the title a letter or two, and
+   Obsidian's own header already names the book. */
+.hub-epub-view.is-narrow .hub-epub-meta {
+  display: none;
+}
+
 .hub-epub-pct {
   font-size: calc(12 * var(--goko-px, 1px));
   font-weight: 600;
@@ -9111,6 +9217,30 @@ body:not(.is-phone) .goko-edit-modal {
   display: block;
 }
 
+.is-toc-floating .hub-epub-toc {
+  position: absolute;
+  inset: 0 auto 0 0;
+  z-index: 25;
+  box-sizing: border-box;
+  width: min(320px, 82%);
+  border-right: 0;
+  background: var(--background-primary);
+  box-shadow: var(--shadow-l);
+  overscroll-behavior: contain;
+}
+
+.goko-epub-outside {
+  display: none;
+  position: absolute;
+  inset: 0;
+  z-index: 24;
+  background: var(--background-modifier-cover);
+}
+
+.is-toc-floating .hub-epub-toc.is-open + .goko-epub-outside {
+  display: block;
+}
+
 .hub-epub-toc-head {
   font-size: calc(12 * var(--goko-px, 1px));
   font-weight: 600;
@@ -9136,6 +9266,15 @@ body:not(.is-phone) .goko-edit-modal {
   background: var(--background-modifier-hover);
 }
 
+body.is-mobile .hub-epub-toc-item {
+  height: auto;
+  min-height: 44px;
+  background: transparent;
+  box-shadow: none;
+  font-size: calc(15 * var(--goko-px, 1px));
+  white-space: normal;
+}
+
 .hub-epub-stage {
   flex: 1;
   min-width: 0;
@@ -9155,8 +9294,7 @@ body:not(.is-phone) .goko-edit-modal {
   backdrop-filter: none !important;
 }
 
-.goko-sheet-backdrop,
-.goko-detail-backdrop {
+.goko-sheet-backdrop {
   background: var(--background-modifier-cover) !important;
   opacity: 0.85 !important;
   backdrop-filter: none !important;
@@ -11294,6 +11432,148 @@ kbd.hub-kbd {
   z-index: 35;
 }
 
+body.is-mobile .hub-reader-notes-sidebar {
+  padding-bottom: var(--goko-bottom-inset, env(safe-area-inset-bottom, 0px));
+}
+
+/* The EPUB reader already ends above both. */
+body.is-mobile .hub-epub-view .hub-reader-notes-sidebar {
+  padding-bottom: 0;
+}
+
+/* No room for the page beside the notes, so they take the pane. */
+.hub-reader-notes-sidebar.is-cover {
+  width: 100% !important;
+  min-width: 0;
+  max-width: none;
+  border-left: 0;
+  box-shadow: none;
+}
+
+/* There the page and its selection are out of sight, so there is nothing for
+   Highlight to save; a selection on the page brings its own button. */
+.hub-reader-notes-sidebar.is-cover .hub-wv-resize-handle,
+.hub-reader-notes-sidebar.is-cover .goko-quick-highlight {
+  display: none !important;
+}
+
+.hub-reader-notes-sidebar.is-cover .hub-wv-quick-actions {
+  grid-template-columns: 1fr;
+}
+
+.goko-save-quote {
+  position: absolute;
+  bottom: calc(16px + var(--goko-bottom-inset, 0px));
+  left: 50%;
+  z-index: 20;
+  gap: 6px;
+  height: 44px;
+  padding: 0 18px;
+  border-radius: 22px;
+  font-size: calc(15 * var(--goko-px, 1px));
+  transform: translateX(-50%);
+}
+
+.hub-epub-view .goko-save-quote {
+  bottom: 16px;
+}
+
+.goko-save-quote-icon {
+  display: inline-flex;
+  --icon-size: 18px;
+}
+
+/* The notes under a thumb: every button 44 pt, in the readers alone. */
+body.is-mobile .hub-reader-notes-sidebar .hub-wv-resize-handle {
+  left: 0;
+  width: 16px;
+  touch-action: none;
+}
+
+body.is-mobile .hub-reader-notes-sidebar .hub-wv-resize-handle::after {
+  left: 0;
+}
+
+body.is-mobile .hub-reader-notes-sidebar .hub-wv-sidebar-body {
+  padding: 8px 16px;
+}
+
+body.is-mobile .hub-reader-notes-sidebar .hub-wv-quotes-title {
+  font-size: calc(16 * var(--goko-px, 1px));
+}
+
+body.is-mobile .hub-reader-notes-sidebar .hub-wv-head-actions {
+  margin-right: -12px;
+}
+
+body.is-mobile .hub-reader-notes-sidebar button.hub-wv-quotes-close {
+  width: 44px !important;
+  height: 44px !important;
+}
+
+body.is-mobile .hub-reader-notes-sidebar button.hub-wv-quotes-close svg {
+  width: 20px;
+  height: 20px;
+}
+
+body.is-mobile .hub-reader-notes-sidebar button.hub-wv-quick-btn,
+body.is-mobile .hub-reader-notes-sidebar .hub-wv-composer-foot button,
+body.is-mobile .hub-reader-notes-sidebar input.hub-wv-quotes-search {
+  height: 44px !important;
+  font-size: calc(15 * var(--goko-px, 1px)) !important;
+}
+
+body.is-mobile .hub-reader-notes-sidebar button.hub-wv-filter-pill {
+  height: 44px !important;
+  padding: 0 14px !important;
+  border-radius: 22px !important;
+  font-size: calc(14 * var(--goko-px, 1px)) !important;
+}
+
+/* The colour dots stay dots; what a thumb can press reaches past them. */
+body.is-mobile .hub-reader-notes-sidebar button.hub-wv-filter-dot,
+body.is-mobile .hub-reader-notes-sidebar button.hub-wv-hl-dot {
+  position: relative;
+  width: 24px !important;
+  height: 24px !important;
+}
+
+body.is-mobile .hub-reader-notes-sidebar .hub-wv-filter-colors {
+  gap: 20px;
+  padding: 10px 0;
+}
+
+body.is-mobile .hub-reader-notes-sidebar button.hub-wv-filter-dot::after,
+body.is-mobile .hub-reader-notes-sidebar button.hub-wv-hl-dot::after {
+  content: "";
+  position: absolute;
+  inset: -10px;
+}
+
+/* The full screen's note and quote cards are the same cards. */
+body.is-mobile :is(.hub-reader-notes-sidebar, .goko-detail-meta) button.hub-card-icon-btn {
+  width: 44px !important;
+  height: 44px !important;
+}
+
+body.is-mobile :is(.hub-reader-notes-sidebar, .goko-detail-meta) button.hub-card-icon-btn svg {
+  width: 18px;
+  height: 18px;
+}
+
+body.is-mobile :is(.hub-reader-notes-sidebar, .goko-detail-meta) .hub-card-foot {
+  margin: 0 -8px -5px 0;
+}
+
+body.is-mobile .hub-reader-notes-sidebar .hub-wv-quote-card-text {
+  font-size: calc(15 * var(--goko-px, 1px));
+}
+
+body.is-mobile .hub-reader-notes-sidebar .hub-card-time,
+body.is-mobile .hub-reader-notes-sidebar .hub-wv-quotes-empty {
+  font-size: calc(13 * var(--goko-px, 1px));
+}
+
 /* ── Mobile UI/UX overhaul: slide-over sidebar drawer, touch controls, responsive toolbar/table/readers ── */
 
 .goko-sidebar-backdrop,
@@ -11504,8 +11784,10 @@ body.is-mobile .hub-bf-conj,
 body.is-mobile .hub-rename-input,
 body.is-mobile .hub-wv-quotes-search,
 body.is-mobile .hub-wv-note-draft,
-body.is-mobile .hub-wv-note-edit,
+body.is-mobile .hub-item-note-input,
 body.is-mobile .hub-quote-note-input,
+body.is-mobile .goko-detail input,
+body.is-mobile .goko-detail textarea,
 body.is-mobile .goko-inspector input,
 body.is-mobile .goko-inspector textarea {
   font-size: max(16px, calc(16 * var(--goko-px, 1px))) !important;
@@ -11888,36 +12170,6 @@ body.is-mobile .hub-status-pill {
 }
 
 @media (max-width: 680px) {
-  /* EPUB & PDF readers on narrow phones: overlay TOC and full-width Notes sidebar */
-  .hub-epub-bar {
-    padding: 6px 8px;
-    gap: 6px;
-  }
-
-  .hub-epub-chapter {
-    display: none;
-  }
-
-  .hub-epub-toc.is-open {
-    position: absolute;
-    inset: 0 auto 0 0;
-    z-index: 25;
-    width: min(270px, 82vw);
-    box-shadow: 8px 0 24px rgba(0, 0, 0, 0.22);
-  }
-
-  .hub-reader-notes-sidebar {
-    width: 100% !important;
-    max-width: 100vw !important;
-    min-width: 0 !important;
-    border-left: none;
-    padding-bottom: env(safe-area-inset-bottom, 12px);
-  }
-
-  .hub-reader-notes-sidebar .hub-wv-resize-handle {
-    display: none;
-  }
-
   .hub-bf-popover {
     overflow-y: auto;
     -webkit-overflow-scrolling: touch;

@@ -4,30 +4,35 @@
  * with the Web Viewer Notes & Quotes sidebar.
  */
 
-import { App, Menu, Notice, TFile, View, setIcon } from "obsidian";
+import { App, Menu, Notice, Platform, TFile, View, setIcon } from "obsidian";
 import {
   WEBVIEW_SIDEBAR_DEFAULT,
   buildAnnotationStream,
   clampWebViewerSidebarWidth,
   formatAnnotationTime,
+  locateEntry,
 } from "./core/annotations";
 import type { AnnotationFilter, AnnotationOrder } from "./core/annotations";
 import { formatItemAnnotationsMarkdown } from "./core/export-annotations";
+import { normalizeItemNote } from "./core/notes";
 import type { NoteEntry } from "./core/notes";
-import { QUOTE_COLORS, quoteColorCssVar, quoteColorLabel } from "./core/quotes";
+import { QUOTE_COLORS, normalizeQuoteText, quoteColorCssVar, quoteColorLabel } from "./core/quotes";
 import type { QuoteColor, QuoteEntry } from "./core/quotes";
 import type { GokoSettings } from "./core/settings";
+import { syncBottomInset } from "./bottom-inset";
+import { FieldGuard } from "./field-guard";
 import type { ClippingIndex } from "./index-store";
 import type { ProgressTracker } from "./progress-tracker";
 import { opensMenu } from "./menu-button";
-import { ignoreSwipe } from "./tier";
+import { ignoreSwipe, paneTier } from "./tier";
 
 export interface ReaderAnnotationActions {
   getSettings: () => GokoSettings;
   onAddQuote: (clippingPath: string, quote: string, color?: QuoteColor, note?: string) => Promise<unknown>;
   onUpdateQuote: (clippingPath: string, index: number, patch: { color?: QuoteColor; note?: string }) => Promise<unknown>;
   onRemoveQuote: (clippingPath: string, index: number) => Promise<unknown>;
-  onAddNote: (clippingPath: string, note: string) => Promise<unknown>;
+  /** Answers whether the note was written, so an unsaved one is kept. */
+  onAddNote: (clippingPath: string, note: string) => Promise<boolean>;
   onUpdateNote: (clippingPath: string, index: number, note: string) => Promise<unknown>;
   onRemoveNote: (clippingPath: string, index: number) => Promise<unknown>;
   onResizeSidebar?: (width: number) => void;
@@ -39,7 +44,8 @@ export interface ReaderNotesSidebarOptions {
   index: ClippingIndex;
   actions: ReaderAnnotationActions;
   getClippingPath: () => string | null;
-  getSelectionText: () => string;
+  /** What is selected in the page being read. */
+  getSelection: () => Selection | null;
   onClose?: () => void;
 }
 
@@ -59,6 +65,16 @@ export class ReaderNotesSidebar {
   private query = "";
   private colorFilter: QuoteColor | "all" = "all";
   private selectedColor: QuoteColor = "accent";
+  /** Notes being written, by the clipping they are for, until they are saved. */
+  private drafts = new Map<string, string>();
+  private guard: FieldGuard;
+  private observer: ResizeObserver;
+  /** Ends the listeners that sit on documents this does not own. */
+  private life = new AbortController();
+  /** The button a selection brings up on a touch screen, and what it would save. */
+  private quoteBtn: HTMLButtonElement | null = null;
+  private selected = "";
+  private selectionTimer = 0;
 
   constructor(private opts: ReaderNotesSidebarOptions) {
     this.sidebarWidth = clampWebViewerSidebarWidth(
@@ -79,8 +95,78 @@ export class ReaderNotesSidebar {
     this.bodyEl = doc.createElement("div");
     this.bodyEl.className = "hub-wv-sidebar-body";
     this.el.appendChild(this.bodyEl);
+    this.guard = new FieldGuard(this.bodyEl, () => this.paint(), {
+      kept: [".hub-wv-note-draft", ".hub-wv-quotes-search"],
+      scroller: ".hub-wv-quotes-list",
+    });
 
     opts.host.appendChild(this.el);
+    if (Platform.isMobile) this.addQuoteButton();
+    this.observer = new ResizeObserver(() => this.fitHost());
+    this.observer.observe(opts.host);
+  }
+
+  /** Whether the notes take the whole pane, with no room beside them for the page. */
+  get coversPage(): boolean {
+    return paneTier(this.opts.host.clientWidth) === "phone";
+  }
+
+  private fitHost(): void {
+    this.el.toggleClass("is-cover", this.coversPage);
+    syncBottomInset(this.opts.host, this.quoteBtn ? [this.el, this.quoteBtn] : [this.el]);
+  }
+
+  /**
+   * On a touch screen the selection's own menu is the system's, and the
+   * sidebar's Highlight is behind it or off the page. So a selection brings up
+   * a button of its own.
+   */
+  private addQuoteButton(): void {
+    const btn = this.opts.host.createEl("button", {
+      cls: "mod-cta goko-save-quote",
+      attr: { type: "button" },
+    });
+    setIcon(btn.createSpan({ cls: "goko-save-quote-icon" }), "highlighter");
+    btn.createSpan({ text: "Save quote" });
+    btn.hide();
+    // The press must not take the selection away before it is read.
+    btn.addEventListener("pointerdown", (event) => event.preventDefault());
+    btn.onclick = (event) => {
+      event.stopPropagation();
+      void this.saveQuote(this.selected);
+    };
+    this.quoteBtn = btn;
+  }
+
+  /** Follows the selection in a document that shows the page, such as a chapter's. */
+  watchSelection(doc: Document): void {
+    if (!this.quoteBtn) return;
+    doc.addEventListener("selectionchange", () => this.onSelection(doc), {
+      signal: this.life.signal,
+    });
+  }
+
+  private onSelection(doc: Document): void {
+    const { host } = this.opts;
+    const selection = doc.getSelection();
+    const anchor = selection?.anchorNode ?? null;
+    // The same document can hold the whole workspace, and this very sidebar.
+    const onPage =
+      anchor !== null &&
+      (doc !== host.doc || (host.contains(anchor) && !this.el.contains(anchor)));
+    const text = onPage ? normalizeQuoteText(selection?.toString() ?? "") : "";
+    window.clearTimeout(this.selectionTimer);
+    if (text && this.opts.getClippingPath()) {
+      this.selected = text;
+      this.quoteBtn?.show();
+      return;
+    }
+    // Not at once: a tap on the button can clear the selection before the
+    // click arrives.
+    this.selectionTimer = window.setTimeout(() => {
+      this.selected = "";
+      this.quoteBtn?.hide();
+    }, 300);
   }
 
   get isOpen(): boolean {
@@ -90,7 +176,9 @@ export class ReaderNotesSidebar {
   setOpen(open: boolean): void {
     this.open = open;
     this.el.style.display = open ? "flex" : "none";
-    if (open) this.paint();
+    if (!open) return;
+    this.fitHost();
+    this.paint();
   }
 
   toggle(): boolean {
@@ -99,36 +187,53 @@ export class ReaderNotesSidebar {
   }
 
   /** Saves the current selection as a quote in the linked clipping note. */
-  async saveSelectionAsQuote(): Promise<boolean> {
+  saveSelectionAsQuote(): Promise<boolean> {
+    return this.saveQuote(this.opts.getSelection()?.toString() ?? "");
+  }
+
+  private async saveQuote(raw: string): Promise<boolean> {
     const path = this.opts.getClippingPath();
     if (!path) {
       new Notice("Library: this file is not linked to a Library item");
       return false;
     }
-    const text = this.opts.getSelectionText().replace(/\s+/g, " ").trim();
+    const text = normalizeQuoteText(raw);
     if (!text) return false;
     await this.opts.actions.onAddQuote(path, text, this.selectedColor);
-    if (!this.open) this.setOpen(true);
-    else this.paint();
+    // Saved, so the same words are not saved again by the next press.
+    this.opts.getSelection()?.removeAllRanges();
+    // Where the notes would cover the page, the reader stays on the page.
+    if (this.open) this.refresh();
+    else if (!this.coversPage) this.setOpen(true);
     return true;
   }
 
+  /** Repaints for a change in the library, once nobody is typing in here. */
+  refresh(): void {
+    if (this.open && this.guard.ready()) this.paint();
+  }
+
+  /** Repaints now, for something pressed in here or another file being shown. */
   paint(): void {
-    if (!this.open) return;
+    if (this.open) this.guard.paint(() => this.build());
+  }
+
+  private entriesAt(path: string): { quotes: QuoteEntry[]; notes: NoteEntry[] } {
+    const record = this.opts.index.get(path);
+    return {
+      quotes: record?.quoteEntries ?? (record?.quotes ?? []).map((text) => ({ text })),
+      notes: record?.itemNoteEntries ?? (record?.itemNotes ?? []).map((text) => ({ text })),
+    };
+  }
+
+  private build(): void {
     const path = this.opts.getClippingPath();
     const record = path ? this.opts.index.get(path) : undefined;
-    const entries: QuoteEntry[] = record
-      ? record.quoteEntries ?? (record.quotes ?? []).map((text) => ({ text }))
-      : [];
-    const noteEntries: NoteEntry[] = record
-      ? record.itemNoteEntries ?? (record.itemNotes ?? []).map((text) => ({ text }))
-      : [];
+    const { quotes: entries, notes: noteEntries } = path
+      ? this.entriesAt(path)
+      : { quotes: [], notes: [] };
 
     const body = this.bodyEl;
-    const activeSearch = body.querySelector<HTMLInputElement>(".hub-wv-quotes-search");
-    const restoreFocus = Boolean(activeSearch && body.doc.activeElement === activeSearch);
-    const caret = activeSearch?.selectionStart ?? null;
-
     body.empty();
     const total = entries.length + noteEntries.length;
 
@@ -189,11 +294,8 @@ export class ReaderNotesSidebar {
         this.searchOpen = !this.searchOpen;
         if (!this.searchOpen) this.query = "";
         this.paint();
-        if (this.searchOpen) {
-          window.requestAnimationFrame(() => {
-            body.querySelector<HTMLInputElement>(".hub-wv-quotes-search")?.focus();
-          });
-        }
+        // In the press itself: an iPhone only brings its keyboard up then.
+        if (this.searchOpen) body.querySelector<HTMLInputElement>(".hub-wv-quotes-search")?.focus();
       };
     }
 
@@ -248,19 +350,13 @@ export class ReaderNotesSidebar {
           this.paint();
         }
       };
-      if (restoreFocus) {
-        window.requestAnimationFrame(() => {
-          search.focus();
-          if (caret !== null) search.setSelectionRange(caret, caret);
-        });
-      }
     }
 
     // 2. Highlight & Note quick actions
     const quickBar = body.createDiv({ cls: "hub-wv-quick-actions" });
 
     const hlBtn = quickBar.createEl("button", {
-      cls: "hub-wv-quick-btn",
+      cls: "hub-wv-quick-btn goko-quick-highlight",
       attr: { type: "button", title: "Save selected text as a quote" },
     });
     const hlIcon = hlBtn.createSpan({ cls: "hub-wv-quick-icon" });
@@ -283,11 +379,7 @@ export class ReaderNotesSidebar {
       e.stopPropagation();
       this.noteComposerOpen = !this.noteComposerOpen;
       this.paint();
-      if (this.noteComposerOpen) {
-        window.requestAnimationFrame(() => {
-          body.querySelector<HTMLTextAreaElement>(".hub-wv-note-draft")?.focus();
-        });
-      }
+      if (this.noteComposerOpen) body.querySelector<HTMLTextAreaElement>(".hub-wv-note-draft")?.focus();
     };
 
     if (this.noteComposerOpen && path) {
@@ -296,11 +388,36 @@ export class ReaderNotesSidebar {
         cls: "hub-wv-note-draft",
         attr: { rows: "2", placeholder: "Write a note…" },
       });
-      const submitDraft = (): void => {
-        const clean = draft.value.trim();
-        if (!clean) return;
+      draft.value = this.drafts.get(path) ?? "";
+      const fitDraft = (): void => {
+        draft.setCssProps({ height: "auto" });
+        draft.style.height = `${Math.max(48, Math.min(140, draft.scrollHeight))}px`;
+      };
+      fitDraft();
+      draft.oninput = () => {
+        this.drafts.set(path, draft.value);
+        fitDraft();
+      };
+      const closeDraft = (): void => {
+        this.drafts.delete(path);
         this.noteComposerOpen = false;
-        void this.opts.actions.onAddNote(path, clean).then(() => this.paint());
+        this.paint();
+      };
+      const submitDraft = (): void => {
+        const words = draft.value;
+        const clean = normalizeItemNote(words);
+        if (!clean) return;
+        closeDraft();
+        void this.opts.actions
+          .onAddNote(path, clean)
+          .catch(() => false)
+          .then((added) => {
+            if (added) return this.refresh();
+            new Notice("Library: could not save the note");
+            this.drafts.set(path, words);
+            this.noteComposerOpen = true;
+            this.paint();
+          });
       };
       draft.onkeydown = (e: KeyboardEvent) => {
         e.stopPropagation();
@@ -309,8 +426,7 @@ export class ReaderNotesSidebar {
           submitDraft();
         } else if (e.key === "Escape") {
           e.preventDefault();
-          this.noteComposerOpen = false;
-          this.paint();
+          closeDraft();
         }
       };
       const foot = composer.createDiv({ cls: "hub-wv-composer-foot" });
@@ -319,10 +435,7 @@ export class ReaderNotesSidebar {
         text: "Cancel",
         attr: { type: "button" },
       });
-      cancelBtn.onclick = () => {
-        this.noteComposerOpen = false;
-        this.paint();
-      };
+      cancelBtn.onclick = closeDraft;
       const addBtn = foot.createEl("button", {
         cls: "hub-wv-composer-save",
         text: "Add note",
@@ -406,7 +519,9 @@ export class ReaderNotesSidebar {
     if (total === 0) {
       list.createDiv({
         cls: "hub-wv-quotes-empty",
-        text: "Select text and click Highlight, or click Note to jot down a thought.",
+        text: this.quoteBtn
+          ? "Select text on the page to save a quote."
+          : "Select text and click Highlight, or click Note to jot down a thought.",
       });
       return;
     }
@@ -470,7 +585,13 @@ export class ReaderNotesSidebar {
           return;
         }
         held = next;
-        void this.opts.actions.onUpdateQuote(path, idx, { note: next }).then(() => this.paint());
+        const at = locateEntry(this.entriesAt(path).quotes, entry, idx);
+        // The quote went on another device. What was written about it is kept.
+        const saved =
+          at >= 0
+            ? this.opts.actions.onUpdateQuote(path, at, { note: next })
+            : this.opts.actions.onAddNote(path, next);
+        void saved.then(() => this.refresh());
       };
       area.oninput = () => fit();
       area.onblur = () => commit(true);
@@ -524,9 +645,10 @@ export class ReaderNotesSidebar {
             .setTitle(quoteColorLabel(color))
             .setIcon("circle")
             .setChecked(current === color)
-            .onClick(() =>
-              void this.opts.actions.onUpdateQuote(path, idx, { color }).then(() => this.paint())
-            );
+            .onClick(() => {
+              const at = locateEntry(this.entriesAt(path).quotes, entry, idx);
+              void this.opts.actions.onUpdateQuote(path, at, { color }).then(() => this.refresh());
+            });
           const iconEl = (item as unknown as { iconEl?: HTMLElement }).iconEl;
           if (iconEl) iconEl.style.color = quoteColorCssVar(color);
         });
@@ -547,13 +669,14 @@ export class ReaderNotesSidebar {
     };
 
     const rmBtn = actions.createEl("button", {
-      cls: "hub-card-icon-btn is-danger",
+      cls: "hub-card-icon-btn is-remove",
       attr: { type: "button", title: "Remove quote" },
     });
     setIcon(rmBtn, "trash-2");
     rmBtn.onclick = (e) => {
       e.stopPropagation();
-      void this.opts.actions.onRemoveQuote(path, idx).then(() => this.paint());
+      const at = locateEntry(this.entriesAt(path).quotes, entry, idx);
+      void this.opts.actions.onRemoveQuote(path, at).then(() => this.refresh());
     };
   }
 
@@ -563,15 +686,19 @@ export class ReaderNotesSidebar {
     entry: NoteEntry,
     idx: number
   ): void {
-    const card = list.createDiv({ cls: "hub-wv-note-card" });
-    const icon = card.createSpan({ cls: "hub-note-gutter-icon" });
-    setIcon(icon, "sticky-note");
+    const card = list.createDiv({ cls: "hub-item-note-card" });
+    setIcon(card.createSpan({ cls: "hub-item-note-gutter-icon" }), "sticky-note");
 
     const area = card.createEl("textarea", {
-      cls: "hub-wv-note-edit",
-      attr: { rows: "1" },
+      cls: "hub-item-note-input",
+      attr: { rows: "1", "aria-label": `Note ${idx + 1}` },
     });
     let held = entry.text;
+    // The write before this one: until it lands the library still has the old
+    // words, and the note could not be found by its new ones.
+    let saving: Promise<unknown> = Promise.resolve();
+    const place = (text: string): number =>
+      locateEntry(this.entriesAt(path).notes, { text, createdAt: entry.createdAt }, idx);
     area.value = held;
     const fit = (): void => {
       area.setCssProps({ height: "auto" });
@@ -582,7 +709,7 @@ export class ReaderNotesSidebar {
       if (area.isConnected) fit();
     });
     const commit = (save: boolean): void => {
-      const next = area.value.trim();
+      const next = normalizeItemNote(area.value);
       if (!save) {
         area.value = held;
         fit();
@@ -590,11 +717,24 @@ export class ReaderNotesSidebar {
       }
       if (next === held) return;
       if (!next) {
-        void this.opts.actions.onRemoveNote(path, idx).then(() => this.paint());
+        remove();
         return;
       }
+      const was = held;
       held = next;
-      void this.opts.actions.onUpdateNote(path, idx, next).then(() => this.paint());
+      saving = saving.then(async () => {
+        const at = place(was);
+        // The note went on another device. The new words are kept as a new one.
+        if (at >= 0) await this.opts.actions.onUpdateNote(path, at, next);
+        else await this.opts.actions.onAddNote(path, next);
+        this.refresh();
+      });
+    };
+    const remove = (): void => {
+      saving = saving.then(async () => {
+        await this.opts.actions.onRemoveNote(path, place(held));
+        this.refresh();
+      });
     };
     area.oninput = () => fit();
     area.onblur = () => commit(true);
@@ -629,13 +769,13 @@ export class ReaderNotesSidebar {
     };
 
     const rmBtn = actions.createEl("button", {
-      cls: "hub-card-icon-btn is-danger",
+      cls: "hub-card-icon-btn is-remove",
       attr: { type: "button", title: "Remove note" },
     });
     setIcon(rmBtn, "trash-2");
     rmBtn.onclick = (e) => {
       e.stopPropagation();
-      void this.opts.actions.onRemoveNote(path, idx).then(() => this.paint());
+      remove();
     };
   }
 
@@ -674,6 +814,11 @@ export class ReaderNotesSidebar {
   }
 
   destroy(): void {
+    this.observer.disconnect();
+    this.life.abort();
+    this.guard.destroy();
+    window.clearTimeout(this.selectionTimer);
+    this.quoteBtn?.remove();
     this.el.remove();
   }
 }
@@ -769,12 +914,12 @@ export class PdfNotesDock {
             ? this.progressTracker.findClippingForAttachment(f.path)
             : clippingPath;
         },
-        getSelectionText: () =>
-          view.containerEl.win.getSelection()?.toString() ?? "",
+        getSelection: () => view.containerEl.win.getSelection(),
         onClose: () => {
           btn.removeClass("is-active");
         },
       });
+      sidebar.watchSelection(doc);
 
       btn.onclick = (e) => {
         e.stopPropagation();
@@ -795,7 +940,7 @@ export class PdfNotesDock {
     }
 
     this.paintCount(entry, clippingPath);
-    if (entry.sidebar.isOpen) entry.sidebar.paint();
+    entry.sidebar.refresh();
   }
 
   private paintCount(entry: AttachedPdfLeaf, clippingPath: string): void {

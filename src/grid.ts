@@ -36,7 +36,7 @@ import {
   shouldMountAll,
   visibleRange,
 } from "./core/layout";
-import type { Box, LayoutResult, Position } from "./core/layout";
+import type { LayoutResult, Position } from "./core/layout";
 import {
   MARQUEE_SLOP,
   idsInRect,
@@ -426,8 +426,6 @@ export class GridRenderer {
       be moving. */
   onMediaSwapped: ((media: HTMLImageElement) => void) | null = null;
 
-  /** The card currently open in the detail view, hidden while it is. */
-  private focusedId: string | null = null;
   private clickSelectionMode = false;
 
   onRendered: () => void = () => {};
@@ -502,10 +500,7 @@ export class GridRenderer {
   onSpaceContextRequested: (x: number, y: number) => void = () => {};
   /** A corner drag ended on a different width. The caller persists it. */
   onFolderResized: (name: string, width: FolderWidth) => void = () => {};
-  onOpenDetail: (
-    model: TileModel,
-    origin: { rect: { x: number; y: number; w: number; h: number }; at: { x: number; y: number } }
-  ) => void = () => {};
+  onOpenDetail: (model: TileModel) => void = () => {};
   /**
    * Whether a plain click opens the card as well as selecting it. Asked on
    * each click, so the setting that decides it takes effect without the wall
@@ -3140,17 +3135,6 @@ export class GridRenderer {
     this.clearHover();
   }
 
-  /**
-   * Hides the card that is open in the detail view.
-   *
-   * Hiding it is what makes the return read as one motion: leave it in
-   * place and the flight lands on top of a duplicate of itself.
-   */
-  focusTile(id: string | null): void {
-    this.focusedId = id;
-    this.render();
-  }
-
   private endPan(): void {
     this.spaceHeld = false;
     this.panning = false;
@@ -3562,23 +3546,6 @@ export class GridRenderer {
   }
 
   /**
-   * The card's rect on screen in client coordinates, or null if it is not in
-   * the layout. Worked out from the position and the camera rather than read
-   * off the element, so it answers for a card that is not mounted too.
-   */
-  tileRect(id: string): Box | null {
-    const position = this.positionById.get(id);
-    if (!position) return null;
-    const bounds = this.viewport.getBoundingClientRect();
-    return {
-      x: bounds.left + position.x * this.camera.zoom + this.camera.x,
-      y: bounds.top + this.topInset + position.y * this.camera.zoom + this.camera.y,
-      w: position.w * this.camera.zoom,
-      h: position.h * this.camera.zoom,
-    };
-  }
-
-  /**
    * Opens the full screen for one card, by id.
    *
    * The panel's Open button, and the only way in now that a click selects.
@@ -3587,11 +3554,10 @@ export class GridRenderer {
    */
   openTile(id: string): void {
     const model = this.byId.get(id);
-    if (model) this.openDetail(model, { x: 0.5, y: 0.5 });
+    if (model) this.openDetail(model);
   }
 
-  /** Reports the card's rect on screen so the detail view can fly from it. */
-  private openDetail(model: TileModel, at: { x: number; y: number }): void {
+  private openDetail(model: TileModel): void {
     // A card with no picture opens as what it is. A lightbox around a
     // paragraph of text would be a worse reader than the one Obsidian
     // already has, and the gesture stays honest: a picture opens as a
@@ -3601,10 +3567,7 @@ export class GridRenderer {
       return;
     }
 
-    const rect = this.tileRect(model.id);
-    if (!rect) return;
-
-    this.onOpenDetail(model, { rect, at });
+    this.onOpenDetail(model);
   }
 
   private selectOnly(id: string, next: Set<string>): void {
@@ -3623,7 +3586,6 @@ export class GridRenderer {
       "is-gliding",
       !this.restaging && element.id === model.id && !this.boardPress?.ids.has(model.id)
     );
-    element.root.toggleClass("is-focus-hidden", this.focusedId === model.id);
     element.root.style.transform = `translate3d(${position.x}px, ${position.y}px, 0)`;
     element.root.style.width = `${position.w}px`;
     element.root.style.height = `${position.h}px`;
@@ -3919,7 +3881,7 @@ export class GridRenderer {
       // picking the card: in the sheet, Select is how a card is picked, and a
       // card already picked by the click would be unpicked by the first Space.
       if (this.openOnClick()) {
-        this.openDetail(model, { x: 0.5, y: 0.5 });
+        this.openDetail(model);
         return;
       }
       if (

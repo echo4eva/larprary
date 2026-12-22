@@ -15,11 +15,11 @@ import { resourceUrl } from "./convert";
 import type { Camera, Size } from "./core/camera";
 import { indexOfTile, reelLabel, stepIndex, swipeDirection } from "./core/carousel";
 import { paintCardMeta } from "./card-meta";
+import type { MetaWrites } from "./card-meta";
+import { FieldGuard } from "./field-guard";
 import { ignoreSwipe } from "./tier";
-import { flightMidpoint, flipTransform } from "./core/layout";
 import { visibilityAction } from "./core/playback";
 import { isHttpUrl } from "./core/resolve";
-import type { Box, FlightShape } from "./core/layout";
 import type { TileModel } from "./core/tile";
 import { previewOf } from "./core/tile";
 import { attachTip } from "./core/tip";
@@ -58,6 +58,10 @@ export interface DetailActions {
    * gate. An empty value clears the key.
    */
   onEditText: (id: string, key: string, value: string) => void;
+  /** The card's title, quotes and notes, written as the side panel writes them. */
+  writes: Omit<MetaWrites, "onEditProperty" | "onEditText">;
+  /** Whether the wall has another card on that side of this one. */
+  hasNeighbor: (id: string, direction: -1 | 1) => boolean;
   /**
    * Makes the picture now showing the one the wall shows for this clipping.
    *
@@ -88,34 +92,9 @@ export interface DetailActions {
   onMediaMenu: (model: TileModel, x: number, y: number) => void;
 }
 
-export interface DetailOrigin {
-  /** The card's rect on screen, relative to the container. */
-  rect: Box;
-  /** Where the flight starts inside the card, 0..1 on each axis. Always the
-      centre since Open replaced the click, but the flight still reads it. */
-  at: { x: number; y: number };
-}
-
-const FLIGHT_MS = 650;
-/**
- * When the details begin arriving, measured into the card's flight, and how
- * long they take.
- *
- * Held back into the last third of it. Starting sooner had the details racing
- * the picture across the screen so both landed at once, and neither was then
- * the thing being watched. The card settles, and the details follow it in.
- */
-const META_DELAY_MS = Math.round(FLIGHT_MS * 0.7);
-const META_MS = 340;
-const RETURN_MS = 420;
 const FIT: Camera = { x: 0, y: 0, zoom: 1 };
-/* One curve for the whole opening flight: a soft push off the card, then a
-   long decelerating glide into place. Deliberately the only easing in play,
-   see fly(). */
-const EASE = "cubic-bezier(0.4, 0, 0.12, 1)";
-/* Calmer than the default arc. Over a flight this long a pronounced bow and
-   squash stop reading as weight and start reading as a wobble. */
-const OPEN_SHAPE: FlightShape = { arc: 0.09, arcCap: 74, stretch: 0.035 };
+/** Kept free between a stacked picture and its details for the reel's strip. */
+const REEL_ROOM = 72;
 
 /**
  * True pixel size of the media, so the stage can be built at the right
@@ -167,37 +146,17 @@ function naturalSize(
   });
 }
 
-/**
- * Full-bleed view of a single clipping, flying out of its card and back into
- * it on close.
- *
- * The flight is a FLIP: the stage is laid out at its final rect, then given
- * the transform that puts it back over the card, and only that transform is
- * animated. The origin is the card's centre, because Open in the details
- * panel is the one way in and it names no point on the card.
- */
+/** Full-bleed view of a single clipping over the wall, one short fade away. */
 export class DetailView {
   private root: HTMLElement | null = null;
   private stage: HTMLElement | null = null;
-  private backdrop: HTMLElement | null = null;
-  /** Held so the return can cancel it; a fill-forwards animation would
-      otherwise pin the backdrop opaque and the card would fly home against
-      it rather than against the wall. */
-  private veil: Animation | null = null;
-  /**
-   * The details panel's entrance.
-   *
-   * Driven here rather than by a CSS transition for the reason the veil is,
-   * and it is the same reason: the panel is built and the root is given
-   * is-open inside one task, so a transition between the two states depends on
-   * a style flush happening to land in between, and none does. The panel was
-   * simply appearing.
-   */
-  private reveal: Animation | null = null;
-  /** Carries the zoom transform. Kept off the stage, whose own transform is
-      owned by the flight animation and would override anything set inline. */
+  /** Carries the zoom transform, inside the stage that clips it. */
   private layer: HTMLElement | null = null;
-  private origin: DetailOrigin | null = null;
+  /** The two steps along the wall, by the side they go to. */
+  private steps: Array<{ direction: -1 | 1; button: HTMLButtonElement }> = [];
+  /** Which open or step is the latest. A picture's size is waited for, and a
+      quicker step after it must not be painted over by the slower one. */
+  private turn = 0;
   private onKey: ((event: KeyboardEvent) => void) | null = null;
   /**
    * Watches the window while a video is on the stage, so it stops with it.
@@ -214,12 +173,8 @@ export class DetailView {
   /** The media's true size, kept so the pane can be refitted on resize. */
   private natural: Size = { width: 0, height: 0 };
   private meta: HTMLElement | null = null;
-  /** Where the card is now, asked on relayout so the return flight heads
-      for the card as the wall has since laid it out, not where it was. */
-  private originNow: (() => Box | null) | null = null;
-  /** A resize that arrived mid-flight, to be applied when the flight lands:
-      the stage's rect is animating and refitting it then would be nonsense. */
-  private relayoutPending = false;
+  /** Holds a repaint of the details back while one of them is being typed in. */
+  private guard: FieldGuard | null = null;
 
   private view: Camera = { ...FIT };
   private range = { min: 1, max: 1 };
@@ -233,9 +188,6 @@ export class DetailView {
    */
   private stageClient = { x: 0, y: 0 };
   private applyFrame = 0;
-  /** Input is ignored until the opening flight lands, since the stage's rect
-      is mid-animation and pointer maths against it would be nonsense. */
-  private flying = false;
   private dragging = false;
   private zoomedNow = false;
   private dragFrom = { x: 0, y: 0, viewX: 0, viewY: 0 };
@@ -280,8 +232,8 @@ export class DetailView {
   private sheet = false;
 
   /**
-   * Where the next open draws, and how: over the whole wall, the card flying
-   * up out of it, or inside a sheet the view slides up from the bottom, with
+   * Where the next open draws, and how: over the whole wall,
+   * or inside a sheet the view slides up from the bottom, with
    * the wall showing in a band above it. The layout is worked out against
    * whichever element this is, so the picture and its details sit the same
    * way in both. Ignored while open.
@@ -317,17 +269,20 @@ export class DetailView {
   refreshMeta(model: TileModel): void {
     if (!this.root || !this.current || this.current.id !== model.id) return;
     this.current = model;
+    if (!this.guard?.ready()) return;
     const bounds = this.container.getBoundingClientRect();
     const layout = detailLayout(this.natural, { width: bounds.width, height: bounds.height });
-    this.meta?.remove();
-    this.meta = this.paintMeta(model, layout, false);
+    this.guard.paint(() => {
+      this.meta?.remove();
+      this.paintMeta(model, layout);
+    });
   }
 
   private resource(path: string): string {
     return resourceUrl(this.app.vault, path) || path;
   }
 
-  /** Fires once the stage exists, so the source card can be hidden then. */
+  /** Fires once the picture is up, so the wall behind it can rest. */
   onStageReady: (() => void) | null = null;
   /** Asked to move one step along the wall when an arrow key is pressed. */
   onNavigate: ((current: TileModel, direction: -1 | 1) => void) | null = null;
@@ -349,14 +304,10 @@ export class DetailView {
    */
   private reelHover = false;
   private reelPinned = false;
-  /** Fires once the closing flight has finished and the overlay is gone. */
+  /** Fires once the overlay is gone. */
   onClosed: (() => void) | null = null;
 
-  async open(
-    model: TileModel,
-    origin: DetailOrigin,
-    originNow: (() => Box | null) | null = null
-  ): Promise<void> {
+  async open(model: TileModel): Promise<void> {
     // A clipping with no picture has nothing for this view to show: it is a
     // viewer for one image or one video, full screen, with the reel beside
     // it. Its content is the note, and Obsidian renders a note better than
@@ -365,9 +316,8 @@ export class DetailView {
     if (model.kind === "note") return;
 
     this.close(true);
-    this.closing = false;
+    const turn = ++this.turn;
     this.current = model;
-    this.originNow = originNow;
     this.loadReel(model);
 
     const url = model.remote ? model.filePath : this.resource(model.filePath);
@@ -375,27 +325,49 @@ export class DetailView {
       width: model.width,
       height: model.height,
     });
+    if (turn !== this.turn) return;
 
     this.root = this.container.createDiv({ cls: "goko-detail" });
     this.root.toggleClass("is-sheet", this.sheet);
+    this.guard = new FieldGuard(
+      this.root,
+      () => {
+        if (this.current) this.refreshMeta(this.current);
+      },
+      { scroller: ".goko-detail-meta" }
+    );
     const backdrop = this.root.createDiv({ cls: "goko-detail-backdrop" });
     // In a sheet this is the sheet's own ground, where a click is a click
     // inside it; the band of wall above the sheet is what closes it.
     backdrop.onclick = () => {
       if (!this.sheet) this.close();
     };
-    this.backdrop = backdrop;
 
-    // One of the wall's own chrome buttons, not a member of the detail view's
-    // action bar. Back is the one control that still stands alone — the rest
-    // of the wall's chrome moved into the dock — so it keeps the rules that
-    // set had rather than imitating the dock. A sheet has its close above it.
+    // Above the picture: the way back on the left, the wall's previous and
+    // next card on the right. A sheet has its close above it.
     if (!this.sheet) {
       const back = this.root.createEl("button", { cls: "goko-detail-back" });
       setIcon(back, "arrow-left");
       attachTip(back, "Back", "\u238b");
       back.onclick = () => this.close();
     }
+    const steps = this.root.createDiv({ cls: "goko-detail-steps" });
+    this.steps = ([-1, 1] as const).map((direction) => {
+      const button = steps.createEl("button", {
+        cls: "goko-detail-step",
+        attr: { type: "button" },
+      });
+      setIcon(button, direction < 0 ? "chevron-left" : "chevron-right");
+      attachTip(
+        button,
+        direction < 0 ? "Previous item" : "Next item",
+        direction < 0 ? "\u2190" : "\u2192"
+      );
+      button.onclick = () => {
+        if (this.current) this.onNavigate?.(this.current, direction);
+      };
+      return { direction, button };
+    });
 
     this.stage = this.root.createDiv({ cls: "goko-detail-stage" });
     // Panning a picture and swiping the reel are both sideways drags.
@@ -410,34 +382,16 @@ export class DetailView {
     this.dragging = false;
 
     const bounds = this.container.getBoundingClientRect();
-
-    // The caller reports the card in client coordinates; everything below
-    // works in container coordinates, where the stage is positioned.
-    this.origin = {
-      at: origin.at,
-      rect: {
-        x: origin.rect.x - bounds.left,
-        y: origin.rect.y - bounds.top,
-        w: origin.rect.w,
-        h: origin.rect.h,
-      },
-    };
-
     this.natural = size;
     const layout = detailLayout(size, { width: bounds.width, height: bounds.height });
-    const target = layout.stage;
     this.place(layout, bounds);
 
-    this.paintAll(model, layout, !this.sheet);
+    this.paintAll(model, layout);
 
     this.onStageReady?.();
     this.zoomedNow = false;
     this.applyView();
     this.installGestures();
-    // A sheet arrives whole, slid up by the view; the card does not fly into
-    // a panel that is itself moving.
-    if (this.sheet) this.root.addClass("is-open");
-    else this.fly(target, this.origin);
 
     this.onKey = (event: KeyboardEvent) => {
       const target = event.target as HTMLElement | null;
@@ -517,16 +471,15 @@ export class DetailView {
    * clipping's other pictures were reachable only by pressing a key that
    * nothing on screen suggested. A step added here cannot reach one path and
    * miss the other.
-   *
-   * @param animate whether the details panel plays its entrance, which belongs
-   * to the opening flight and reads as a stutter on an in-place swap.
    */
-  private paintAll(model: TileModel, layout: DetailLayout, animate: boolean): void {
+  private paintAll(model: TileModel, layout: DetailLayout): void {
     this.paintMedia(model);
-    const panel = this.paintMeta(model, layout, animate);
-    this.meta = panel;
+    this.paintMeta(model, layout);
     this.paintActions(model);
     this.paintReel();
+    for (const { direction, button } of this.steps) {
+      button.disabled = !this.actions.hasNeighbor(model.id, direction);
+    }
     this.placeChrome(layout);
   }
 
@@ -535,6 +488,9 @@ export class DetailView {
    * under the overlay. Beside a details column the two centres differ by
    * half the column's width, and a strip centred on the overlay ran under
    * the column's last rows — the summary was being read through thumbnails.
+   *
+   * Under a stacked picture the strip has a line of its own above the details.
+   * Down by the bar it covered most of what a phone can show of them.
    */
   private placeChrome(layout: DetailLayout): void {
     if (!this.root) return;
@@ -543,9 +499,22 @@ export class DetailView {
     if (strip) {
       strip.style.left = `${centre}px`;
       strip.style.maxWidth = `${Math.max(200, layout.stage.w - 24)}px`;
+      const stacked = layout.mode === "stacked";
+      strip.style.top = stacked ? `${layout.stage.y + layout.stage.h + 6}px` : "";
+      strip.style.bottom = stacked ? "auto" : "";
+      this.syncStrip(strip);
     }
     const bar = this.root.querySelector<HTMLElement>(".goko-detail-actions");
-    if (bar) bar.style.left = `${centre}px`;
+    // With words in it, on a touch screen, the bar is as wide as the pane and
+    // would run off the side of a picture that sits to the left.
+    if (bar && !this.actions.isTouch()) bar.style.left = `${centre}px`;
+  }
+
+  /** Dots until pointed at or tapped, and thumbnails throughout where the strip
+      has a line of its own under the picture. */
+  private syncStrip(strip: HTMLElement): void {
+    const stacked = this.root?.hasClass("is-stacked") ?? false;
+    strip.toggleClass("is-expanded", stacked || this.reelPinned || this.reelHover);
   }
 
   /**
@@ -581,17 +550,16 @@ export class DetailView {
     box.onclick = (event) => {
       event.stopPropagation();
       this.reelPinned = !this.reelPinned;
-      strip.toggleClass("is-expanded", this.reelPinned || this.reelHover);
+      this.syncStrip(strip);
     };
     strip.onpointerenter = () => {
       this.reelHover = true;
-      strip.addClass("is-expanded");
+      this.syncStrip(strip);
     };
     strip.onpointerleave = () => {
       this.reelHover = false;
-      strip.toggleClass("is-expanded", this.reelPinned);
+      this.syncStrip(strip);
     };
-    strip.toggleClass("is-expanded", this.reelPinned || this.reelHover);
 
     const rail = box.createDiv({ cls: "goko-reel-rail" });
     this.reel.forEach((tile, index) => {
@@ -632,7 +600,7 @@ export class DetailView {
   private async showFrame(index: number): Promise<void> {
     if (index === this.reelIndex || index < 0 || index >= this.reel.length) return;
     this.reelIndex = index;
-    await this.show(this.reel[index], this.originNow, false);
+    await this.show(this.reel[index], false);
   }
 
   private paintMedia(model: TileModel): void {
@@ -702,45 +670,18 @@ export class DetailView {
   }
 
   /**
-   * Slides an element up out of nothing, after a wait.
+   * Swaps the overlay to another clipping in place: the media, details and
+   * actions are rebuilt for the new model and the zoom returns to fit.
    *
-   * fill "both" so the delay holds the element hidden rather than showing it
-   * and then snatching it away on the first frame, and so it stays put once it
-   * has arrived. Reduced motion gets no animation at all, which leaves the
-   * element on its own styles; those must therefore be the arrived state, not
-   * the hidden one.
-   */
-  private static slideIn(el: HTMLElement, delay: number, duration: number): Animation | null {
-    if (DetailView.prefersReducedMotion()) return null;
-    return el.animate(
-      [
-        { opacity: 0, transform: "translateX(10px)" },
-        { opacity: 1, transform: "translateX(0)" },
-      ],
-      { duration, delay, easing: "cubic-bezier(0.19, 1, 0.26, 1)", fill: "both" }
-    );
-  }
-
-  /**
-   * Swaps the overlay to another clipping in place. No flight is replayed
-   * and nothing behind changes: the media, details and actions are rebuilt
-   * for the new model, the zoom returns to fit, and the close flight is
-   * re-aimed at the card this now shows. What the arrow keys use.
-   */
-  /**
    * @param reload whether the reel belongs to a different clipping now. True
    * for a step along the wall, which lands on another note; false for a step
    * within one clipping's own pictures, where the reel is already right.
    */
-  async show(
-    model: TileModel,
-    originNow: (() => Box | null) | null = null,
-    reload = true
-  ): Promise<void> {
+  async show(model: TileModel, reload = true): Promise<void> {
     if (!this.root || !this.stage || !this.layer || this.closing) return;
     if (model.kind === "note") return;
+    const turn = ++this.turn;
     this.current = model;
-    this.originNow = originNow;
     if (reload) this.loadReel(model);
 
     // The outgoing video goes quiet before the new media arrives.
@@ -752,7 +693,7 @@ export class DetailView {
       width: model.width,
       height: model.height,
     });
-    if (!this.root || !this.stage || !this.layer || this.closing) return;
+    if (turn !== this.turn || !this.root || !this.stage || !this.layer || this.closing) return;
 
     this.natural = size;
     this.view = { ...FIT };
@@ -773,21 +714,7 @@ export class DetailView {
 
     this.place(layout, bounds);
     this.applyView();
-    this.paintAll(model, layout, false);
-
-    // The return flight heads for the card this shows now, not the one the
-    // overlay was opened from.
-    const rect = originNow?.();
-    if (rect) {
-      this.origin = {
-        at: { x: 0.5, y: 0.5 },
-        rect: { x: rect.x - bounds.left, y: rect.y - bounds.top, w: rect.w, h: rect.h },
-      };
-    }
-  }
-
-  private static prefersReducedMotion(): boolean {
-    return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    this.paintAll(model, layout);
   }
 
   /**
@@ -811,12 +738,21 @@ export class DetailView {
     // clear the action bar they would otherwise run under.
     this.root.toggleClass("is-stacked", layout.mode === "stacked");
 
-    if (this.meta) {
-      this.meta.style.width = `${layout.meta.width}px`;
-      this.meta.style.left = `${layout.meta.x}px`;
-      this.meta.style.top = `${layout.meta.y}px`;
-    }
+    if (this.meta) this.placeMeta(this.meta, layout);
     this.placeChrome(layout);
+  }
+
+  /**
+   * Beside the picture in a wide pane, sat against its edge rather than in a
+   * fixed column; under it in a narrow one, past the reel's strip when there
+   * is one. Either way the panel runs to the bottom of the overlay and
+   * scrolls, since the details can outrun the picture.
+   */
+  private placeMeta(panel: HTMLElement, layout: DetailLayout): void {
+    const strip = layout.mode === "stacked" && this.reel.length > 1 ? REEL_ROOM : 0;
+    panel.style.width = `${layout.meta.width}px`;
+    panel.style.left = `${layout.meta.x}px`;
+    panel.style.top = `${layout.meta.y + strip}px`;
   }
 
   /**
@@ -827,10 +763,6 @@ export class DetailView {
    */
   relayout(): void {
     if (!this.root || !this.stage || this.closing) return;
-    if (this.flying) {
-      this.relayoutPending = true;
-      return;
-    }
     const bounds = this.container.getBoundingClientRect();
     // A pane that has been hidden has no size to fit; it will be asked
     // again when it comes back.
@@ -844,39 +776,17 @@ export class DetailView {
     this.view = { ...FIT };
     this.cancelApply();
     this.applyView();
-
-    const rect = this.originNow?.();
-    if (rect && this.origin) {
-      this.origin = {
-        at: this.origin.at,
-        rect: { x: rect.x - bounds.left, y: rect.y - bounds.top, w: rect.w, h: rect.h },
-      };
-    }
   }
 
-  private paintMeta(
-    model: TileModel,
-    layout: DetailLayout,
-    animate = true
-  ): HTMLElement | null {
-    if (!this.root) return null;
-    const panel = this.root.createDiv({ cls: "goko-detail-meta" });
-    // The entrance belongs to the opening flight. An arrow-key swap rebuilds
-    // this panel in place, where replaying the slide reads as a stutter.
-    this.reveal = animate ? DetailView.slideIn(panel, META_DELAY_MS, META_MS) : null;
-
-    // Where the panel goes is decided with the stage in detailLayout: beside
-    // the picture in a wide pane, sat against its edge rather than in a
-    // fixed column; under it in a narrow one. Either way it runs to the
-    // bottom of the overlay and scrolls, since the details can outrun the
-    // picture.
-    panel.style.width = `${layout.meta.width}px`;
-    panel.style.left = `${layout.meta.x}px`;
-    panel.style.top = `${layout.meta.y}px`;
+  private paintMeta(model: TileModel, layout: DetailLayout): void {
+    if (!this.root) return;
+    const panel = this.root.createDiv({ cls: "goko-detail-meta goko-inline-meta" });
+    this.placeMeta(panel, layout);
+    this.meta = panel;
 
     // The rows themselves are shared with the inspector, which shows the same
-    // facts about the same clipping down the side of the wall. What is left
-    // here is where the panel sits and how it arrives.
+    // facts about the same clipping beside the wall and inside it. What is
+    // left here is where the panel sits.
     paintCardMeta(
       panel,
       model,
@@ -884,10 +794,10 @@ export class DetailView {
       {
         onEditProperty: (id, key, x, y) => this.actions.onEditProperty(id, key, x, y),
         onEditText: (id, key, value) => this.actions.onEditText(id, key, value),
-      }
+        ...this.actions.writes,
+      },
+      { iconRows: true }
     );
-
-    return panel;
   }
 
   private paintActions(model: TileModel): void {
@@ -1123,7 +1033,7 @@ export class DetailView {
     root.addEventListener(
       "wheel",
       (event: WheelEvent) => {
-        if (this.flying || !this.canZoom()) return;
+        if (!this.canZoom()) return;
 
         // Trackpad pinch and cmd/ctrl+wheel both arrive with ctrlKey set.
         if (event.ctrlKey || event.metaKey) {
@@ -1154,7 +1064,7 @@ export class DetailView {
     );
 
     stage.addEventListener("dblclick", (event: MouseEvent) => {
-      if (this.flying || !this.canZoom()) return;
+      if (!this.canZoom()) return;
       event.preventDefault();
       event.stopPropagation();
 
@@ -1191,7 +1101,7 @@ export class DetailView {
     };
 
     stage.addEventListener("pointerdown", (event: PointerEvent) => {
-      if (event.pointerType !== "touch" || this.flying || !this.canZoom()) return;
+      if (event.pointerType !== "touch" || !this.canZoom()) return;
       // A primary touch means no other finger is down: anything still
       // tracked was orphaned by a lift iOS never delivered, and pairing
       // this finger with it would turn a drag into a pinch. Same guard as
@@ -1262,7 +1172,7 @@ export class DetailView {
     stage.addEventListener("pointerdown", (event: PointerEvent) => {
       // A pinch owns the gesture once a second finger is down.
       if (this.touches.size >= 2) return;
-      if (this.flying || this.view.zoom <= this.range.min) return;
+      if (this.view.zoom <= this.range.min) return;
       // A video fills the stage, so a drag here would land on its controls.
       // Zoom and scroll-panning still work; only drag-panning steps aside.
       if (event.target instanceof HTMLVideoElement) return;
@@ -1308,7 +1218,7 @@ export class DetailView {
 
     stage.addEventListener("pointerdown", (event: PointerEvent) => {
       swipeFrom = null;
-      if (this.touches.size >= 2 || this.flying) return;
+      if (this.touches.size >= 2) return;
       if (this.reel.length < 2 || this.view.zoom > this.range.min) return;
       // The video's own controls are a target for taps, not for page turns.
       if (event.target instanceof HTMLVideoElement) return;
@@ -1328,160 +1238,40 @@ export class DetailView {
     stage.addEventListener("pointercancel", () => (swipeFrom = null));
   }
 
-  private fly(target: Box, origin: DetailOrigin): void {
-    if (!this.stage || !this.root) return;
-
-    const t = flipTransform(origin.rect, target, origin.at);
-    const mid = flightMidpoint(origin.rect, target, origin.at, 0.58, OPEN_SHAPE);
-    this.stage.style.transformOrigin = `${origin.at.x * 100}% ${origin.at.y * 100}%`;
-
-    // Three keyframes so the card arcs rather than sliding down a ruler, but
-    // only the middle one shapes the path: the segments carry no easing of
-    // their own, so EASE alone governs velocity across the whole flight. The
-    // per-keyframe curves that used to be here composed with it, making the
-    // card accelerate, slow into the midpoint, then accelerate again. That
-    // uneven velocity read as unsmooth far more than the duration did.
-    //
-    // Transform only, no filter. An animated blur forces the stage to
-    // re-rasterize every frame, and the stage holds a full size image;
-    // dropping it is what lets the flight run on the compositor.
-    const flight = this.stage.animate(
-      [
-        {
-          transform: `translate(${t.dx}px, ${t.dy}px) scale(${t.scaleX}, ${t.scaleY})`,
-          offset: 0,
-        },
-        {
-          transform: `translate(${mid.dx}px, ${mid.dy}px) scale(${mid.scaleX}, ${mid.scaleY})`,
-          offset: 0.58,
-        },
-        {
-          transform: "translate(0px, 0px) scale(1, 1)",
-          offset: 1,
-        },
-      ],
-      { duration: FLIGHT_MS, easing: EASE, fill: "both" }
-    );
-
-    // The wall dims away behind the rising card rather than being cut. Driven
-    // here rather than by a CSS transition because the backdrop is created
-    // and given is-open within one task, so whether a transition fires at all
-    // would depend on a style flush happening to land in between.
-    //
-    // Over three quarters of the flight, so the wall is gone by the time the
-    // card settles instead of lingering faintly underneath it.
-    this.veil = this.backdrop?.animate(
-      [{ opacity: 0 }, { opacity: 1 }],
-      {
-        duration: FLIGHT_MS * 0.55,
-        easing: "cubic-bezier(0.4, 0, 0.6, 1)",
-        fill: "both",
-      }
-    ) ?? null;
-
-    this.flying = true;
-    flight.onfinish = () => {
-      this.flying = false;
-      if (this.relayoutPending) {
-        this.relayoutPending = false;
-        this.relayout();
-      }
-    };
-    flight.oncancel = () => {
-      this.flying = false;
-    };
-
-    this.root.addClass("is-open");
-  }
-
   close(immediate = false): void {
-    if (!this.root || this.closing) {
-      if (immediate) this.teardown();
-      return;
-    }
-    this.closing = true;
-
-    if (this.onKey) this.container.doc.removeEventListener("keydown", this.onKey, true);
-    this.onKey = null;
-
-    if (this.sheet && !immediate) {
-      const done = (): void => this.teardown();
-      if (this.beforeClose) this.beforeClose(done);
-      else done();
-      return;
-    }
-
-    if (immediate || !this.stage || !this.origin) {
+    // A picture still being measured is given up on as well.
+    this.turn += 1;
+    if (!this.root) return;
+    if (immediate || !this.sheet || !this.beforeClose) {
       this.teardown();
       return;
     }
-
-    const target: Box = {
-      x: this.stage.offsetLeft,
-      y: this.stage.offsetTop,
-      w: this.stage.offsetWidth,
-      h: this.stage.offsetHeight,
-    };
-    const t = flipTransform(this.origin.rect, target, this.origin.at);
-    const mid = flightMidpoint(this.origin.rect, target, this.origin.at, 0.42);
-
-    // Back to fit before the flight, so the card returns to the wall showing
-    // the picture the tile shows, not whatever corner you were inspecting.
-    this.dragging = false;
-    this.view = { ...FIT };
-    this.cancelApply();
-    this.applyView();
-
-    // Hand the backdrop back to CSS, which drops it instantly once is-open
-    // goes. The returning card has to have the wall to land on.
-    this.veil?.cancel();
-    this.veil = null;
-    this.reveal?.cancel();
-    this.reveal = null;
-
-    this.root.removeClass("is-open");
-    const animation = this.stage.animate(
-      [
-        { transform: "translate(0px, 0px) scale(1, 1)", filter: "blur(0px)" },
-        {
-          transform: `translate(${mid.dx}px, ${mid.dy}px) scale(${mid.scaleX}, ${mid.scaleY})`,
-          filter: "blur(2px)",
-          offset: 0.5,
-        },
-        {
-          transform: `translate(${t.dx}px, ${t.dy}px) scale(${t.scaleX}, ${t.scaleY})`,
-          filter: "blur(0px)",
-        },
-      ],
-      { duration: RETURN_MS, easing: "cubic-bezier(0.32, 0.72, 0.2, 1)", fill: "both" }
-    );
-    animation.onfinish = () => this.teardown();
-    // A cancelled animation must not leave the overlay stranded.
-    animation.oncancel = () => this.teardown();
+    if (this.closing) return;
+    this.closing = true;
+    if (this.onKey) this.container.doc.removeEventListener("keydown", this.onKey, true);
+    this.onKey = null;
+    this.beforeClose(() => this.teardown());
   }
 
   private teardown(): void {
+    // A field left with the overlay is saved like one left by a tap.
+    const active = this.container.doc.activeElement;
+    if (active?.instanceOf(HTMLElement) && this.meta?.contains(active)) active.blur();
     this.cancelApply();
     this.soundOn = false;
     if (this.onKey) this.container.doc.removeEventListener("keydown", this.onKey, true);
     this.onKey = null;
     this.stopWatchingVisibility();
-    this.veil?.cancel();
-    this.veil = null;
-    this.reveal?.cancel();
-    this.reveal = null;
+    this.guard?.destroy();
+    this.guard = null;
     this.root?.remove();
     this.root = null;
     this.stage = null;
-    this.backdrop = null;
     this.layer = null;
-    this.origin = null;
-    this.originNow = null;
+    this.steps = [];
     this.meta = null;
-    this.relayoutPending = false;
     this.hotkeys = [];
     this.current = null;
-    this.flying = false;
     this.dragging = false;
     this.view = { ...FIT };
     this.closing = false;

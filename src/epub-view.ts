@@ -1,13 +1,14 @@
-import { FileView, Notice, TFile, WorkspaceLeaf, setIcon } from "obsidian";
+import { FileView, Notice, Platform, TFile, WorkspaceLeaf, setIcon } from "obsidian";
 import "foliate-js/view.js";
 import { readEpubCfi } from "./core/reading";
 import { TABLET_MIN_PANE, standsAside } from "./core/tier";
 import type { GokoSettings } from "./core/settings";
+import { syncBottomInset } from "./bottom-inset";
 import type { ClippingIndex } from "./index-store";
 import type { ProgressTracker } from "./progress-tracker";
 import { ReaderNotesSidebar } from "./reader-notes-dock";
 import type { ReaderAnnotationActions } from "./reader-notes-dock";
-import { paneTier } from "./tier";
+import { ignoreSwipe, paneTier } from "./tier";
 
 export const VIEW_TYPE_EPUB = "content-hub-epub";
 
@@ -34,6 +35,8 @@ interface FoliateViewElement extends HTMLElement {
   next: (distance?: number) => Promise<void>;
   goTo: (target: string | number) => Promise<void>;
   close: () => void;
+  /** Fixed pages, as in a comic, rather than text that flows into pages. */
+  isFixedLayout: boolean;
   renderer?: HTMLElement & {
     setStyles?: (css: string) => void;
   };
@@ -50,6 +53,7 @@ export class EpubReaderView extends FileView {
   private chapterEl: HTMLElement | null = null;
   private pctEl: HTMLElement | null = null;
   private barFillEl: HTMLElement | null = null;
+  private tocBtn: HTMLButtonElement | null = null;
   private tocDrawer: HTMLElement | null = null;
   private tocList: HTMLElement | null = null;
   private stageEl: HTMLElement | null = null;
@@ -102,7 +106,8 @@ export class EpubReaderView extends FileView {
     const left = header.createDiv({ cls: "hub-epub-bar-group" });
     const tocBtn = left.createEl("button", { cls: "hub-epub-btn", attr: { title: "Table of contents" } });
     setIcon(tocBtn, "list");
-    tocBtn.onclick = () => this.toggleToc();
+    tocBtn.onclick = () => this.setToc(!this.tocOpen);
+    this.tocBtn = tocBtn;
 
     const meta = left.createDiv({ cls: "hub-epub-meta" });
     this.titleEl = meta.createDiv({ cls: "hub-epub-title", text: "EPUB Reader" });
@@ -131,7 +136,7 @@ export class EpubReaderView extends FileView {
       this.notesCountEl = qBtn.createSpan({ cls: "hub-epub-notes-count" });
       this.notesBtn = qBtn;
       qBtn.onclick = () => {
-        const sel = this.readSelectionText();
+        const sel = this.readSelection()?.toString().trim();
         if (sel && this.notesSidebar) {
           void this.notesSidebar.saveSelectionAsQuote().then(() => {
             this.syncNotesHeader();
@@ -139,6 +144,7 @@ export class EpubReaderView extends FileView {
           return;
         }
         if (this.notesSidebar) {
+          if (this.tocFloats()) this.setToc(false);
           const open = this.notesSidebar.toggle();
           qBtn.toggleClass("is-active", open);
         }
@@ -159,7 +165,12 @@ export class EpubReaderView extends FileView {
     this.tocDrawer = body.createDiv({ cls: "hub-epub-toc" });
     this.tocDrawer.createDiv({ cls: "hub-epub-toc-head", text: "Contents" });
     this.tocList = this.tocDrawer.createDiv({ cls: "hub-epub-toc-list" });
+    // The page beside the contents, where they float over it: a tap there puts
+    // them away.
+    body.createDiv({ cls: "goko-epub-outside" }).onclick = () => this.setToc(false);
     this.stageEl = body.createDiv({ cls: "hub-epub-stage" });
+    // Turning a page near the edge must not pull Obsidian's sidebar out.
+    ignoreSwipe(this.stageEl);
 
     if (this.annotationActions) {
       this.notesSidebar = new ReaderNotesSidebar({
@@ -168,23 +179,49 @@ export class EpubReaderView extends FileView {
         index: this.index,
         actions: this.annotationActions,
         getClippingPath: () => this.clippingPath,
-        getSelectionText: () => this.readSelectionText(),
+        getSelection: () => this.readSelection(),
         onClose: () => {
           this.notesBtn?.removeClass("is-active");
         },
       });
       this.unsubIndex = this.index.onChange(() => {
         this.syncNotesHeader();
-        if (this.notesSidebar?.isOpen) this.notesSidebar.paint();
+        this.notesSidebar?.refresh();
       });
     }
 
-    if (this.stageEl) this.bindTouchSwipe(this.stageEl);
+    this.bindTouchSwipe(this.stageEl);
+    this.fitPane();
+    this.registerEvent(this.app.workspace.on("resize", () => this.fitPane()));
+    // Layout settling after open can move the navbar under us a frame late.
+    this.app.workspace.onLayoutReady(() => this.fitPane());
 
     this.registerDomEvent(this.contentEl.doc, "keydown", (event: KeyboardEvent) => {
       if (this.app.workspace.activeLeaf !== this.leaf) return;
       this.handleReaderKey(event);
     });
+  }
+
+  /** Also what a tab coming out of the background gets, where it had no size. */
+  onResize(): void {
+    super.onResize();
+    this.fitPane();
+  }
+
+  private fitPane(): void {
+    this.contentEl.toggleClass("is-toc-floating", this.tocFloats());
+    this.contentEl.toggleClass("is-narrow", paneTier(this.contentEl.clientWidth) === "phone");
+    syncBottomInset(this.contentEl);
+  }
+
+  /**
+   * Whether the contents lie over the page instead of beside it: always on a
+   * touch screen, where a list that stays would keep a quarter of the page, and
+   * wherever there is no room for both.
+   */
+  private tocFloats(): boolean {
+    const width = this.contentEl.clientWidth;
+    return Platform.isMobile || standsAside(paneTier(width), width, TABLET_MIN_PANE);
   }
 
   async onLoadFile(file: TFile): Promise<void> {
@@ -194,7 +231,7 @@ export class EpubReaderView extends FileView {
 
     this.clippingPath = this.progressTracker.findClippingForAttachment(file.path);
     this.syncNotesHeader();
-    if (this.notesSidebar?.isOpen) this.notesSidebar.paint();
+    this.notesSidebar?.paint();
     const linkedRecord = this.clippingPath ? this.index.get(this.clippingPath) : null;
     const savedCfi = linkedRecord ? readEpubCfi(linkedRecord) : this.readFallbackCfi(file.path);
 
@@ -223,10 +260,12 @@ export class EpubReaderView extends FileView {
         if (doc) {
           doc.addEventListener("keydown", (ke: KeyboardEvent) => this.handleReaderKey(ke));
           this.bindTouchSwipe(doc);
+          this.notesSidebar?.watchSelection(doc);
         }
       });
 
       await el.open(bookFile);
+      if (Platform.isMobile) this.fitTouch(el);
       this.renderToc(el.book?.toc ?? []);
 
       const rawTitle = el.book?.metadata?.title;
@@ -260,10 +299,9 @@ export class EpubReaderView extends FileView {
     this.closeBook();
   }
 
-  private readSelectionText(): string {
-    const fromChapter = this.chapterDoc?.getSelection()?.toString()?.trim();
-    if (fromChapter) return fromChapter;
-    return this.contentEl.win.getSelection()?.toString()?.trim() ?? "";
+  private readSelection(): Selection | null {
+    const inChapter = this.chapterDoc?.getSelection();
+    return inChapter?.toString().trim() ? inChapter : this.contentEl.win.getSelection();
   }
 
   private syncNotesHeader(): void {
@@ -292,12 +330,31 @@ export class EpubReaderView extends FileView {
     this.foliate = null;
   }
 
-  private toggleToc(): void {
-    this.tocOpen = !this.tocOpen;
-    this.tocDrawer?.toggleClass("is-open", this.tocOpen);
+  private setToc(open: boolean): void {
+    this.tocOpen = open;
+    this.tocDrawer?.toggleClass("is-open", open);
+    this.tocBtn?.toggleClass("is-active", open);
+    // The notes would lie over the contents just asked for.
+    if (open && this.notesSidebar?.isOpen && this.notesSidebar.coversPage) {
+      this.notesSidebar.setOpen(false);
+      this.notesBtn?.removeClass("is-active");
+    }
   }
 
-  /** Enables native horizontal swipe page-turning on mobile/touchscreens. */
+  /** The page follows the finger, so it should also glide the rest of the way. */
+  private fitTouch(el: FoliateViewElement): void {
+    const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    el.renderer?.toggleAttribute("animated", !still);
+    // The space above and below the text, which the reader makes 48 px.
+    if (Platform.isPhone) el.renderer?.setAttribute("margin", "24px");
+  }
+
+  /**
+   * Turns the page on a sideways swipe in a book of fixed pages.
+   *
+   * Only there: the reader drags and snaps the pages of flowing text itself,
+   * and a second handler on the same swipe turned two pages at once.
+   */
   private bindTouchSwipe(target: Document | HTMLElement): void {
     let startX = 0;
     let startY = 0;
@@ -306,7 +363,7 @@ export class EpubReaderView extends FileView {
       "touchstart",
       (ev: Event) => {
         const te = ev as TouchEvent;
-        if (te.touches.length !== 1) return;
+        if (te.touches.length !== 1 || !this.foliate?.isFixedLayout) return;
         startX = te.touches[0].clientX;
         startY = te.touches[0].clientY;
         active = true;
@@ -321,7 +378,7 @@ export class EpubReaderView extends FileView {
         const te = ev as TouchEvent;
         if (te.changedTouches.length !== 1) return;
         // Do not flip pages when the user just dragged to select text for a highlight.
-        if (this.readSelectionText()) return;
+        if (this.readSelection()?.toString().trim()) return;
         const dx = te.changedTouches[0].clientX - startX;
         const dy = Math.abs(te.changedTouches[0].clientY - startY);
         if (Math.abs(dx) < 48 || Math.abs(dx) < dy * 1.4) return;
@@ -385,10 +442,8 @@ export class EpubReaderView extends FileView {
       row.style.paddingLeft = `${12 + depth * 14}px`;
       row.onclick = () => {
         if (item.href) void this.foliate?.goTo(item.href);
-        // Where there is no room to keep the contents beside the text they
-        // float over it, so picking one puts them away again.
-        const width = this.contentEl.clientWidth;
-        if (standsAside(paneTier(width), width, TABLET_MIN_PANE)) this.toggleToc();
+        // Floating over the text it leads to, the list goes once one is picked.
+        if (this.tocFloats()) this.setToc(false);
       };
       if (item.subitems?.length) this.renderToc(item.subitems, depth + 1);
     }

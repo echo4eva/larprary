@@ -3,6 +3,7 @@ import {
   buildAnnotationStream,
   clampWebViewerSidebarWidth,
   formatAnnotationTime,
+  locateEntry,
 } from "../src/core/annotations";
 import {
   appendNoteToMarkdown,
@@ -12,7 +13,12 @@ import {
   removeNoteFromMarkdown,
   updateNoteInMarkdown,
 } from "../src/core/notes";
-import { appendQuoteToMarkdown, extractQuoteEntriesFromMarkdown } from "../src/core/quotes";
+import {
+  appendQuoteToMarkdown,
+  extractQuoteEntriesFromMarkdown,
+  insertQuoteInMarkdown,
+  removeQuoteFromMarkdown,
+} from "../src/core/quotes";
 import {
   WEB_HIGHLIGHT_MSG_PREFIX,
   parseWebHighlightMessage,
@@ -75,6 +81,59 @@ title: Deep Reading
     expect(extractNotesFromMarkdown(empty)).toEqual([]);
     expect(empty).not.toContain("## Notes");
     expect(empty).toContain("## Quotes");
+  });
+});
+
+describe("undoing a removal", () => {
+  const saved = [
+    { text: "First", createdAt: 1000 },
+    { text: "Second\nline", createdAt: 2000 },
+    { text: "Third", createdAt: 3000 },
+  ];
+  const note = saved.reduce(
+    (md, entry, index) => insertNoteInMarkdown(md, index, entry),
+    "---\ntitle: A\n---\n\nBody text.\n"
+  );
+
+  it.each([0, 1, 2])("puts note %i back where it was", (index) => {
+    expect(insertNoteInMarkdown(removeNoteFromMarkdown(note, index), index, saved[index])).toBe(note);
+  });
+
+  it("puts the only note back after its section is gone", () => {
+    const one = insertNoteInMarkdown("Body text.\n", 0, saved[0]);
+    const back = insertNoteInMarkdown(removeNoteFromMarkdown(one, 0), 0, saved[0]);
+    expect(extractNoteEntriesFromMarkdown(back)).toEqual([saved[0]]);
+  });
+
+  it("keeps a quote's colour, note and date", () => {
+    const quote = { text: "Said", color: "green" as const, note: "Why", createdAt: 1000 };
+    const md = appendQuoteToMarkdown(
+      insertQuoteInMarkdown("Body text.\n", 0, quote),
+      "Later",
+      undefined,
+      undefined,
+      2000
+    );
+    const back = insertQuoteInMarkdown(removeQuoteFromMarkdown(md, 0), 0, quote);
+    expect(back).toBe(md);
+    expect(extractQuoteEntriesFromMarkdown(back)[0]).toMatchObject(quote);
+  });
+});
+
+describe("finding an entry again after the list changed", () => {
+  const a = { text: "A", createdAt: 1 };
+  const b = { text: "B", createdAt: 2 };
+
+  it("follows an entry that moved", () => {
+    expect(locateEntry([a, b], b, 0)).toBe(1);
+  });
+
+  it("answers -1 for one that is gone, never its neighbour", () => {
+    expect(locateEntry([a], b, 0)).toBe(-1);
+  });
+
+  it("keeps to the place shown when two are the same", () => {
+    expect(locateEntry([a, a], a, 1)).toBe(1);
   });
 });
 

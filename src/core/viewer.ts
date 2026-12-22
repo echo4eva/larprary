@@ -8,9 +8,7 @@ import type { Box } from "./layout";
  *
  * The stage keeps its fitted rect and clips; an inner layer carries this
  * transform with a 0 0 origin, so the frame is the viewport and the media
- * moves inside it. Keeping the stage itself untouched is what lets zoom
- * coexist with the opening flight, which animates the stage's transform with
- * fill: both and would otherwise override anything written to it inline.
+ * moves inside it.
  */
 
 /**

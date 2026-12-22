@@ -6,6 +6,24 @@
 import type { NoteEntry } from "./notes";
 import type { QuoteColor, QuoteEntry } from "./quotes";
 
+/**
+ * Where a quote or a note that was painted a while ago is now, or -1 once it is
+ * gone.
+ *
+ * Both are written by their place in the note, and that place moves when
+ * another device adds or removes one while a card is still being edited.
+ * Trusting the old number would write the edit over somebody else's words.
+ */
+export function locateEntry(
+  entries: ReadonlyArray<{ text: string; createdAt?: number }>,
+  held: { text: string; createdAt?: number },
+  index: number
+): number {
+  const same = (entry: { text: string; createdAt?: number } | undefined): boolean =>
+    entry?.text === held.text && entry.createdAt === held.createdAt;
+  return same(entries[index]) ? index : entries.findIndex(same);
+}
+
 export const WEBVIEW_SIDEBAR_MIN = 256;
 export const WEBVIEW_SIDEBAR_MAX = 520;
 export const WEBVIEW_SIDEBAR_DEFAULT = 284;
