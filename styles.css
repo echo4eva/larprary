@@ -2293,31 +2293,6 @@ body.is-mobile .goko-notice-offer button.goko-notice-action {
   pointer-events: none;
 }
 
-/* The box that takes a grid's clippings with it. */
-.goko-confirm-check {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin: 4px 0 12px;
-  cursor: pointer;
-}
-
-.goko-confirm-list {
-  margin: 0 0 8px;
-  padding-left: 20px;
-  max-height: 180px;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  color: var(--text-muted);
-  font-size: calc(13 * var(--goko-px, 1px));
-}
-
-.goko-confirm-more {
-  list-style: none;
-  margin-left: -12px;
-  opacity: 0.7;
-}
-
 /* Reflow: a tile that keeps its identity glides to its new spot. Applied
    only to continuing tiles, never to a pooled element reused for another
    clipping, which would otherwise fly across the canvas. */
@@ -2703,17 +2678,6 @@ body.is-mobile .goko-notice-offer button.goko-notice-action {
 .goko-menu.is-iconless .goko-menu-icon,
 .goko-menu .is-iconless .goko-menu-icon {
   display: none;
-}
-
-/* A sentence above a sheet's rows, for a choice that has to say what it will
-   do before it is made. Indented to the rows' text, not the panel's edge, so
-   it reads as belonging to the list rather than to the window. */
-.goko-sheet-note {
-  margin: 2px 0 10px;
-  padding: 0 13px;
-  color: var(--goko-surface-mid);
-  font-size: calc(13 * var(--goko-px, 1px));
-  line-height: 1.5;
 }
 
 /* The submenu's search field.
@@ -3523,41 +3487,6 @@ body.is-mobile .goko-detail .goko-detail-button-label {
   user-select: none;
 }
 
-/* The handle at the end of a row that can be carried up and down the list.
-
-   The grab cursor lives here and not on the row, because the row has two
-   things it can do and only one of them is a drag: the body opens it, this
-   moves it. A whole row that says grab is promising the wrong one, and was
-   also taking the pointer capture that stopped the row being clicked. */
-.goko-palette-grip {
-  display: flex;
-  align-items: center;
-  margin-left: 2px;
-  color: var(--goko-surface-faint);
-  cursor: grab;
-  /* Or a touch drag scrolls the list underneath the row instead of moving it.
-     Confined to the handle, so the rest of the row still scrolls by touch. */
-  touch-action: none;
-}
-
-.goko-palette-item:hover .goko-palette-grip,
-.goko-palette-item.is-active .goko-palette-grip {
-  color: var(--goko-surface-mid);
-}
-
-.goko-palette-item.is-dragging .goko-palette-grip {
-  cursor: grabbing;
-}
-
-/* Lifted while it is being carried. No transform: the row is genuinely
-   changing places as the pointer crosses each neighbour, so anything that
-   displaced it as well would be showing the move twice. */
-.goko-palette-list .goko-palette-item.is-dragging {
-  cursor: grabbing;
-  background: var(--goko-inner-active);
-  box-shadow: var(--goko-tile-lift);
-}
-
 /* One highlight, driven by the keyboard. Hover moves it rather than adding a
    second lit row, so the thing Enter will run is never in doubt. */
 .goko-palette-item.is-active {
@@ -3642,95 +3571,6 @@ body.is-mobile .goko-detail .goko-detail-button-label {
   text-align: center;
 }
 
-/* Swatches: one value being picked, drawn as a wrapped grid of round buttons
-   rather than a column of rows. Twelve icons as twelve full-width rows was a
-   scrolling list for a choice of one, and gave the chosen icon nowhere to
-   show itself. The column count is the layout's own business: the keyboard
-   steps one swatch in reading order regardless, so nothing outside this rule
-   needs to agree with it. */
-.goko-swatch-grid {
-  display: grid;
-  grid-template-columns: repeat(6, 1fr);
-  gap: 10px;
-  padding: 8px 13px 12px;
-  justify-items: center;
-}
-
-/* A group caption inside the swatch grid takes the whole row. */
-.goko-swatch-grid .goko-palette-section {
-  grid-column: 1 / -1;
-  justify-self: stretch;
-  padding: 10px 0 0;
-}
-
-.goko-swatch-grid .goko-palette-section:first-child {
-  padding-top: 0;
-}
-
-.goko-swatch-option {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 44px;
-  height: 44px;
-  border-radius: 999px;
-  background-color: var(--goko-inner-well);
-  box-shadow: inset 0 0 0 1px var(--goko-rule);
-  color: var(--goko-surface-mid);
-  cursor: pointer;
-  transition:
-    background-color 120ms ease,
-    color 120ms ease,
-    transform 180ms cubic-bezier(0.22, 0.9, 0.28, 1);
-}
-
-.goko-swatch-option .svg-icon {
-  width: 20px;
-  height: 20px;
-}
-
-/* Pointer feedback only, deliberately weaker than the chosen state and
-   deliberately CSS. A swatch is a value that has to survive the pointer
-   leaving on its way back to the field, so hover must not be able to move
-   what will be saved; only a click or an arrow key does that. */
-.goko-swatch-option:hover {
-  background-color: var(--goko-inner-active);
-  color: var(--goko-surface-text);
-}
-
-.goko-swatch-option:active {
-  transform: scale(0.93);
-}
-
-/* An icon id setIcon did not recognise. Drawn as a plain hole rather than left
-   looking like a sparse glyph, so an icon Lucide has since renamed is
-   obvious on sight instead of passing for a design choice. */
-.goko-swatch-option.is-missing {
-  border: 1px dashed var(--goko-rule);
-  box-shadow: none;
-  opacity: 0.5;
-}
-
-/* Chosen: filled and knocked out, not merely tinted. Anything subtler reads
-   as another hover, which is the whole reason the old list had no sense of a
-   selection.
-
-   Neutral rather than accent. The accent appears on this surface as a ring, a
-   text colour or a tint at 12%, never as a field of colour, and a 44px disc of
-   it shouted over a panel that is otherwise entirely greys. --goko-mark is the
-   emphasis neutral this file already defines and already inverts per theme:
-   white on dark, near-black on light. */
-.goko-swatch-option.is-active {
-  background-color: var(--goko-mark);
-  box-shadow: none;
-  color: var(--background-primary);
-}
-
-.goko-swatch-option.is-active:hover {
-  background-color: var(--goko-mark);
-  color: var(--background-primary);
-}
-
 .goko-palette-foot {
   display: flex;
   align-items: center;
@@ -3739,33 +3579,6 @@ body.is-mobile .goko-detail .goko-detail-button-label {
   border-top: 1px solid var(--goko-rule);
   color: var(--goko-surface-faint);
   font-size: calc(11.5 * var(--goko-px, 1px));
-}
-
-/* Pushed to the far end, so the hints keep reading as a row of keys and the
-   commit is plainly the one thing you press. Selector carries the panel, for
-   the same reason every other control here does: Obsidian styles buttons. */
-.goko-palette .goko-palette-foot button.goko-sheet-cta {
-  margin-left: auto;
-  padding: 4px 12px;
-  border: 0;
-  border-radius: 7px;
-  background-color: var(--goko-mark);
-  background-image: none;
-  box-shadow: none;
-  color: var(--background-primary);
-  font-size: calc(12 * var(--goko-px, 1px));
-  font-weight: 500;
-  line-height: 1.4;
-  cursor: pointer;
-  transition: filter 120ms ease;
-}
-
-.goko-palette .goko-palette-foot button.goko-sheet-cta:hover {
-  filter: brightness(1.08);
-}
-
-.goko-palette .goko-palette-foot button.goko-sheet-cta:active {
-  filter: brightness(0.94);
 }
 
 .goko-palette-hint {
@@ -8125,10 +7938,53 @@ button.hub-note-filter-btn svg {
 /* ── Edit properties ─────────────────────────────────────────────────────────
    The rows and pills of the tablet's details, a size up for a finger. */
 /* Held near the top: it grows and shrinks with the list, and centred it would
-   jump with every letter. There it is also clear of a tablet's keyboard. */
-body:not(.is-phone) .goko-edit-modal {
+   jump with every letter. Never taller than what the keyboard leaves of the
+   screen, which Obsidian measures: what is behind the keyboard cannot be
+   scrolled to. */
+.goko-edit-modal {
+  --goko-edit-top: 8vh;
   align-self: flex-start;
-  margin-top: 8vh;
+  margin-top: var(--goko-edit-top);
+  max-height: min(
+    var(--dialog-max-height),
+    calc(
+      100vh - var(--goko-edit-top) - 8px -
+        max(var(--keyboard-height, 0px), var(--safe-area-inset-bottom, 0px))
+    )
+  );
+}
+
+body.is-phone .goko-edit-modal {
+  --goko-edit-top: calc(var(--safe-area-inset-top, 0px) + 8px);
+  --dialog-max-height: 100vh;
+}
+
+/* The name of what is being deleted can take a second line. */
+body.is-phone .goko-edit-modal .modal-title {
+  white-space: normal;
+}
+
+/* As big as a finger: on a tablet Obsidian's own is the size of its icon. */
+body.is-tablet .goko-edit-modal > .modal-close-button::after {
+  content: "";
+  position: absolute;
+  inset: -10px;
+}
+
+/* On a phone the rows scroll and the buttons stay, whatever the length. The
+   padding of the window is taken in, or rows would show below the buttons. */
+body.is-phone .goko-edit > .hub-props-footer {
+  position: sticky;
+  z-index: 1;
+  bottom: calc(-1 * var(--size-4-4));
+  margin: 0 calc(-1 * var(--size-4-4)) calc(-1 * var(--size-4-4));
+  padding: 10px var(--size-4-4) var(--size-4-4);
+  background: var(--modal-background);
+}
+
+/* The list of tags scrolls by itself; anything else keeps its height. */
+body.is-phone .goko-edit > :not(.goko-tags-list) {
+  flex-shrink: 0;
 }
 
 .goko-edit {
@@ -8172,6 +8028,40 @@ body:not(.is-phone) .goko-edit-modal {
 .goko-edit .goko-edit-text {
   font-size: calc(15 * var(--goko-px, 1px));
   line-height: 1.4;
+}
+
+/* iOS zooms the page in on a field with smaller text than this. */
+body.is-phone .goko-edit input:not(.goko-cat-name),
+body.is-phone .goko-edit textarea:not(.goko-edit-title),
+body.is-phone .goko-edit select {
+  font-size: max(16px, calc(15 * var(--goko-px, 1px)));
+}
+
+/* A row is 32 high with 12 to the next. A finger gets all 44, without the row
+   being drawn any taller. */
+body.is-mobile .goko-edit input.goko-edit-text,
+body.is-mobile .goko-edit select.goko-edit-select,
+body.is-mobile .goko-edit button.goko-edit-pick {
+  height: 44px;
+  margin-block: -6px;
+}
+
+body.is-mobile .goko-edit button.goko-edit-pill,
+body.is-mobile .goko-edit button.goko-edit-x,
+body.is-mobile .goko-edit button.goko-edit-all {
+  position: relative;
+}
+
+body.is-mobile .goko-edit button.goko-edit-pill::after,
+body.is-mobile .goko-edit button.goko-edit-x::after,
+body.is-mobile .goko-edit button.goko-edit-all::after {
+  content: "";
+  position: absolute;
+  inset: -6px 0;
+}
+
+body.is-mobile .goko-edit button.goko-edit-x::after {
+  inset-inline: -12px -4px;
 }
 
 .goko-edit input.goko-edit-text {
@@ -8489,8 +8379,163 @@ body:not(.is-phone) .goko-edit-modal {
   font-size: calc(15 * var(--goko-px, 1px));
 }
 
-.goko-edit .hub-props-footer > button.goko-edit-apart {
+.goko-edit .hub-props-footer > .goko-edit-apart {
+  align-self: center;
   margin-inline-end: auto;
+}
+
+/* What was chosen, as text with an arrow, but the system's own menu. */
+.goko-edit select.goko-edit-select {
+  --dropdown-background: transparent;
+  --dropdown-icon-background: transparent;
+  --dropdown-icon-inset: 0px;
+  box-sizing: border-box;
+  width: auto;
+  max-width: 100%;
+  height: 32px;
+  margin: 0;
+  padding-block: 0;
+  padding-inline: 0 20px;
+  border: 0;
+  border-radius: 6px;
+  background-color: transparent;
+  box-shadow: none;
+  color: var(--text-normal);
+  font-family: var(--font-interface);
+  font-size: calc(15 * var(--goko-px, 1px));
+  text-overflow: ellipsis;
+}
+
+/* ── Filter ── */
+.goko-filter-rules {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+/* The value goes beside its comparison where there is room for both, and
+   under it on a phone. */
+.goko-filter-rules .goko-detail-row-value {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 16px;
+}
+
+.goko-filter-compare {
+  display: flex;
+  flex: none;
+  gap: 16px;
+  max-width: 100%;
+}
+
+.goko-filter-compare > select {
+  min-width: 0;
+}
+
+.goko-filter-value {
+  flex: 1 1 180px;
+  min-width: 0;
+}
+
+.goko-edit .goko-filter-value > input.goko-edit-text {
+  color: var(--text-normal);
+}
+
+.goko-edit-list.goko-filter-list {
+  max-height: 200px;
+  margin-top: -4px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.goko-edit button.goko-filter-remove {
+  --icon-size: 16px;
+  position: relative;
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  box-shadow: none;
+  color: var(--text-faint);
+  cursor: pointer;
+}
+
+.goko-edit button.goko-filter-remove::after {
+  content: "";
+  position: absolute;
+  inset: -6px;
+}
+
+@media (hover: hover) {
+  .goko-edit button.goko-filter-remove:hover {
+    background: var(--background-modifier-hover);
+    color: var(--text-normal);
+  }
+}
+
+.goko-filter-more {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 8px;
+  margin-top: 4px;
+}
+
+/* ── Delete ── */
+.goko-edit .goko-confirm-note {
+  margin: 0;
+  font-size: calc(15 * var(--goko-px, 1px));
+  line-height: 1.45;
+}
+
+.goko-confirm-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding-top: 6px;
+  color: var(--text-muted);
+  font-size: calc(14 * var(--goko-px, 1px));
+  line-height: 20px;
+}
+
+.goko-confirm-list > div {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ── Keyboard shortcuts ── */
+.goko-keys-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 32px;
+  font-size: calc(14 * var(--goko-px, 1px));
+}
+
+.goko-keys {
+  display: inline-flex;
+  flex: none;
+  gap: 4px;
+}
+
+.goko-key {
+  min-width: 24px;
+  box-sizing: border-box;
+  padding: 3px 7px;
+  border-radius: 6px;
+  background: var(--background-secondary);
+  color: var(--text-muted);
+  font-family: var(--font-interface);
+  font-size: calc(12.5 * var(--goko-px, 1px));
+  line-height: 1.3;
+  text-align: center;
 }
 
 /* ── New category ── */
@@ -8600,6 +8645,40 @@ body:not(.is-phone) .goko-edit-modal {
   .goko-edit button.goko-cat-icon:not(.is-on):hover {
     background: var(--background-modifier-hover);
   }
+}
+
+/* A finger's size on a phone, where these are the smallest things to hit. */
+body.is-phone .goko-edit .goko-cat-color,
+body.is-phone .goko-edit button.goko-cat-color {
+  width: 44px;
+  height: 44px;
+}
+
+body.is-phone .goko-cat-colors {
+  gap: 0;
+  margin-block: -6px;
+  margin-inline-start: -9px;
+}
+
+body.is-phone .goko-cat-color::before {
+  inset: 9px;
+}
+
+body.is-phone .goko-cat-color.is-on::after {
+  inset: 6px;
+}
+
+body.is-phone .goko-cat-icons {
+  grid-template-columns: repeat(auto-fill, minmax(44px, 1fr));
+}
+
+body.is-phone .goko-edit button.goko-cat-icon {
+  width: 44px;
+  height: 44px;
+}
+
+body.is-phone .goko-edit-option {
+  height: 44px;
 }
 
 .goko-cat-none {
@@ -9291,12 +9370,6 @@ body.is-mobile .hub-epub-toc-item {
 /* Native Obsidian 1-to-1 popup sizing and dim (override Goko's heavy scrim & bulky menu rows) */
 .goko-menu-backdrop {
   background: transparent !important;
-  backdrop-filter: none !important;
-}
-
-.goko-sheet-backdrop {
-  background: var(--background-modifier-cover) !important;
-  opacity: 0.85 !important;
   backdrop-filter: none !important;
 }
 
@@ -10479,486 +10552,6 @@ textarea.hub-wv-note-draft:focus {
   border-top: 1px solid var(--background-modifier-border);
 }
 
-/* ── Obsidian Bases-style Filter popover ── */
-
-.hub-bf-popover {
-  position: fixed;
-  z-index: 65;
-  width: min(560px, calc(100vw - 16px));
-  padding: 10px 12px;
-  border-radius: var(--radius-m);
-  border: 1px solid var(--background-modifier-border);
-  background: var(--background-primary);
-  box-shadow: var(--shadow-s);
-  font-family: var(--font-interface);
-  color: var(--text-normal);
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.hub-bf-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-}
-
-.hub-bf-conj.dropdown {
-  height: 28px;
-  padding: 0 26px 0 8px;
-  font-size: calc(12.5 * var(--goko-px, 1px));
-  font-weight: 500;
-  color: var(--text-normal);
-  background-color: transparent;
-  border: 1px solid transparent;
-  border-radius: var(--radius-s);
-  box-shadow: none;
-  cursor: pointer;
-}
-
-.hub-bf-conj.dropdown:hover,
-.hub-bf-conj.dropdown:focus {
-  background-color: var(--background-modifier-hover);
-  border-color: var(--background-modifier-border);
-}
-
-.hub-bf-clear {
-  display: none;
-  align-items: center;
-  height: 24px;
-  padding: 0 8px;
-  border: 0;
-  border-radius: var(--radius-s);
-  background: transparent;
-  color: var(--text-muted);
-  font-size: calc(12 * var(--goko-px, 1px));
-  font-weight: 500;
-  cursor: pointer;
-  box-shadow: none;
-}
-
-.hub-bf-clear.is-visible {
-  display: inline-flex;
-}
-
-.hub-bf-clear:hover {
-  background: var(--background-modifier-hover);
-  color: var(--text-normal);
-}
-
-.hub-bf-group {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  padding: 8px;
-  border-radius: var(--radius-s);
-  border: 1px solid var(--background-modifier-border);
-  background: var(--background-secondary);
-}
-
-.hub-bf-row {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  min-height: 30px;
-}
-
-.hub-bf-prefix {
-  width: 44px;
-  flex-shrink: 0;
-  font-size: calc(12 * var(--goko-px, 1px));
-  color: var(--text-muted);
-  text-align: right;
-  padding-right: 4px;
-  user-select: none;
-}
-
-.hub-bf-prefix.is-where {
-  color: var(--text-normal);
-  font-weight: 500;
-}
-
-.hub-bf-field.dropdown,
-.hub-bf-op.dropdown,
-.hub-bf-val-select.dropdown {
-  height: 28px;
-  padding: 0 24px 0 8px;
-  font-size: calc(12.5 * var(--goko-px, 1px));
-  border-radius: var(--radius-s);
-  border: 1px solid var(--background-modifier-border);
-  background-color: var(--background-primary);
-  color: var(--text-normal);
-  box-shadow: none;
-  cursor: pointer;
-}
-
-.hub-bf-field.dropdown {
-  width: 108px;
-  flex-shrink: 0;
-}
-
-.hub-bf-op.dropdown {
-  width: 132px;
-  flex-shrink: 0;
-}
-
-.hub-bf-val-select.dropdown {
-  flex: 1;
-  min-width: 120px;
-}
-
-.hub-bf-combo {
-  position: relative;
-  flex: 1;
-  min-width: 120px;
-  display: flex;
-}
-
-input.hub-bf-val-input {
-  width: 100%;
-  height: 28px !important;
-  padding: 0 8px !important;
-  font-family: var(--font-interface) !important;
-  font-size: calc(12.5 * var(--goko-px, 1px)) !important;
-  border-radius: var(--radius-s) !important;
-  border: 1px solid var(--background-modifier-border) !important;
-  background: var(--background-primary) !important;
-  color: var(--text-normal) !important;
-  box-shadow: none !important;
-  outline: none;
-}
-
-input.hub-bf-val-input:focus {
-  border-color: var(--interactive-accent) !important;
-}
-
-.hub-bf-val-spacer {
-  flex: 1;
-  min-width: 24px;
-}
-
-.hub-bf-suggest {
-  position: absolute;
-  top: calc(100% + 4px);
-  left: 0;
-  right: 0;
-  max-height: 210px;
-  overflow-y: auto;
-  padding: 4px;
-  border-radius: var(--radius-m);
-  border: 1px solid var(--background-modifier-border);
-  background: var(--background-primary);
-  box-shadow: var(--shadow-s);
-  z-index: 70;
-  display: flex;
-  flex-direction: column;
-  gap: 1px;
-}
-
-.hub-bf-suggest-item {
-  display: flex;
-  align-items: center;
-  gap: 2px;
-  padding: 5px 8px;
-  border-radius: var(--radius-s);
-  font-size: calc(12.5 * var(--goko-px, 1px));
-  color: var(--text-normal);
-  cursor: pointer;
-}
-
-.hub-bf-suggest-item:hover,
-.hub-bf-suggest-item.is-active {
-  background: var(--background-modifier-hover);
-}
-
-.hub-bf-suggest-hash {
-  color: var(--text-faint);
-  flex-shrink: 0;
-}
-
-.hub-bf-suggest-text {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.hub-bf-suggest-check {
-  display: inline-flex;
-  align-items: center;
-  color: var(--interactive-accent);
-  flex-shrink: 0;
-}
-
-.hub-bf-suggest-check svg {
-  width: 13px;
-  height: 13px;
-}
-
-.hub-bf-suggest-empty {
-  padding: 6px 8px;
-  font-size: calc(12 * var(--goko-px, 1px));
-  color: var(--text-muted);
-}
-
-.hub-bf-remove {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 26px;
-  height: 26px;
-  /* A tablet pads every button by 20 otherwise, and the X has no room. */
-  padding: 0 !important;
-  border: 0;
-  border-radius: var(--radius-s);
-  background: transparent;
-  color: var(--text-muted);
-  cursor: pointer;
-  flex-shrink: 0;
-  box-shadow: none;
-}
-
-.hub-bf-remove:hover {
-  background: var(--background-modifier-hover);
-  color: var(--text-error);
-}
-
-.hub-bf-remove svg {
-  width: 14px;
-  height: 14px;
-}
-
-.hub-bf-foot {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-}
-
-.hub-bf-add {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  height: 26px;
-  padding: 0 8px;
-  border: 0;
-  border-radius: var(--radius-s);
-  background: transparent;
-  color: var(--text-muted);
-  font-size: calc(12.5 * var(--goko-px, 1px));
-  font-weight: 500;
-  cursor: pointer;
-  box-shadow: none;
-}
-
-.hub-bf-add:hover {
-  background: var(--background-modifier-hover);
-  color: var(--text-normal);
-}
-
-.hub-bf-add-icon {
-  display: inline-flex;
-  align-items: center;
-}
-
-.hub-bf-add-icon svg {
-  width: 13px;
-  height: 13px;
-}
-
-.hub-bf-count {
-  display: none;
-  font-size: calc(12 * var(--goko-px, 1px));
-  color: var(--text-muted);
-}
-
-.hub-bf-count.is-visible {
-  display: inline;
-}
-
-@media (max-width: 600px) {
-  .hub-bf-row {
-    flex-wrap: wrap;
-  }
-  .hub-bf-prefix {
-    width: auto;
-    text-align: left;
-  }
-}
-
-
-/* ── Empty state action buttons & Inspector quote header actions ── */
-
-.hub-empty-actions {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  margin-top: 12px;
-  flex-wrap: wrap;
-}
-
-.hub-quotes-head-actions {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-}
-
-/* ── Bases Filter footer actions & inline Save view form ── */
-
-.hub-bf-foot-left {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  flex-wrap: wrap;
-}
-
-.hub-bf-save-view {
-  display: none;
-}
-
-.hub-bf-save-view.is-visible {
-  display: inline-flex;
-}
-
-.hub-bf-save-form {
-  display: none;
-  align-items: center;
-  gap: 6px;
-  padding-top: 2px;
-}
-
-.hub-bf-save-form.is-open {
-  display: flex;
-}
-
-.hub-bf-save-input {
-  flex: 1;
-}
-
-.hub-bf-save-commit {
-  height: 28px;
-  padding: 0 12px;
-  font-size: calc(12.5 * var(--goko-px, 1px));
-  flex-shrink: 0;
-}
-
-/* ── Bulk Tag Modal ── */
-
-.hub-bulk-tag-modal .modal-content {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-
-.hub-bt-input-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.hub-bt-input {
-  flex: 1;
-  min-width: 0;
-}
-
-.hub-bt-add-btn {
-  flex-shrink: 0;
-}
-
-.hub-bt-chips,
-.hub-bt-suggest {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-
-.hub-bt-chips:empty,
-.hub-bt-suggest:empty {
-  display: none;
-}
-
-.hub-bt-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  height: 24px;
-  padding: 0 6px 0 9px;
-  border-radius: 12px;
-  border: 1px solid var(--background-modifier-border);
-  background: var(--background-secondary);
-  font-size: calc(12 * var(--goko-px, 1px));
-  color: var(--text-normal);
-}
-
-.hub-bt-chip.is-added {
-  border-color: var(--interactive-accent);
-  background: color-mix(in srgb, var(--interactive-accent) 14%, var(--background-primary));
-}
-
-.hub-bt-chip.is-removed {
-  opacity: 0.5;
-  text-decoration: line-through;
-}
-
-.hub-bt-chip-count {
-  font-size: calc(11 * var(--goko-px, 1px));
-  color: var(--text-muted);
-}
-
-.hub-bt-chip-x {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 16px;
-  height: 16px;
-  /* A tablet pads every button by 20 otherwise, and the X has no room. */
-  padding: 0 !important;
-  border: 0;
-  border-radius: 50%;
-  background: transparent;
-  color: var(--text-muted);
-  cursor: pointer;
-  box-shadow: none;
-}
-
-.hub-bt-chip-x:hover {
-  background: var(--background-modifier-hover);
-  color: var(--text-normal);
-}
-
-.hub-bt-chip-x svg {
-  width: 11px;
-  height: 11px;
-}
-
-.hub-bt-suggest-pill {
-  height: 24px;
-  padding: 0 9px;
-  border-radius: 12px;
-  border: 1px solid var(--background-modifier-border);
-  background: transparent;
-  color: var(--text-muted);
-  font-size: calc(12 * var(--goko-px, 1px));
-  cursor: pointer;
-  box-shadow: none;
-}
-
-.hub-bt-suggest-pill:hover {
-  background: var(--background-modifier-hover);
-  color: var(--text-normal);
-}
-
-.hub-bt-foot {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 8px;
-  margin-top: 4px;
-}
-
 /* ── Quick-open Fuzzy Modal rows ── */
 
 .hub-qo-row {
@@ -11292,72 +10885,6 @@ button.hub-display-seg-btn.is-active {
 .hub-more-btn svg {
   width: 15px;
   height: 15px;
-}
-
-.hub-shortcuts-modal {
-  width: min(480px, 92vw);
-}
-
-.hub-sc-group {
-  margin-bottom: 14px;
-}
-
-.hub-sc-group:last-child {
-  margin-bottom: 0;
-}
-
-.hub-sc-group-title {
-  font-size: calc(12 * var(--goko-px, 1px));
-  font-weight: 600;
-  color: var(--text-muted);
-  margin-bottom: 6px;
-}
-
-.hub-sc-key-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 4px 0;
-}
-
-.hub-sc-key-label {
-  font-size: calc(13 * var(--goko-px, 1px));
-  color: var(--text-normal);
-}
-
-.hub-sc-keys {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  flex-shrink: 0;
-}
-
-kbd.hub-kbd {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 22px;
-  height: 21px;
-  padding: 0 6px;
-  font-family: var(--font-monospace);
-  font-size: calc(11 * var(--goko-px, 1px));
-  font-weight: 500;
-  color: var(--text-normal);
-  background: var(--background-secondary);
-  border: 1px solid var(--background-modifier-border);
-  border-radius: 5px;
-  line-height: 1;
-}
-
-.hub-rename-modal {
-  width: min(380px, 90vw);
-}
-
-.hub-rename-input {
-  width: 100%;
-  margin: 4px 0 12px;
-  box-sizing: border-box;
 }
 
 .hub-epub-notes-btn {
@@ -11778,10 +11305,6 @@ body.is-mobile .hub-card-icon-actions {
 
 /* Prevent iOS Safari viewport zoom when tapping text inputs */
 body.is-mobile .hub-search-input,
-body.is-mobile .hub-bf-input,
-body.is-mobile .hub-bf-select,
-body.is-mobile .hub-bf-conj,
-body.is-mobile .hub-rename-input,
 body.is-mobile .hub-wv-quotes-search,
 body.is-mobile .hub-wv-note-draft,
 body.is-mobile .hub-item-note-input,
@@ -12167,13 +11690,6 @@ body.is-mobile .hub-status-pill {
 .goko-list-more .svg-icon {
   width: 18px;
   height: 18px;
-}
-
-@media (max-width: 680px) {
-  .hub-bf-popover {
-    overflow-y: auto;
-    -webkit-overflow-scrolling: touch;
-  }
 }
 
 /* The tablet's fold button: the rail's own way to icons only, since a finger

@@ -82,7 +82,6 @@ export interface PaletteActions {
   redo(): void;
   editGrid(): void;
   deleteGrid(): void;
-  manageGrids(): void;
   toggleFacet(id: string, value: string): void;
   clearFilters(): void;
   clip(): void;
@@ -396,16 +395,6 @@ function gridCommands(context: PaletteContext): PaletteCommand[] {
       run: () => actions.deleteGrid(),
     });
   }
-
-  items.push({
-    id: "grid:manage",
-    label: "Manage categories",
-    icon: "layers",
-    section: "Categories",
-    detail: `${context.grids.length} categories`,
-    keywords: "reorder rename all",
-    run: () => actions.manageGrids(),
-  });
 
   return items;
 }

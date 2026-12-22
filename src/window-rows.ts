@@ -13,6 +13,9 @@ export interface PropertySpec {
   label: string;
   /** Every value in use for this property, to suggest from. */
   known: KnownValue[];
+  icon?: string;
+  /** Takes the known values and no others. */
+  fixed?: boolean;
 }
 
 /** Somewhere a clipping can be filed. */
@@ -32,6 +35,8 @@ export interface Values {
   before: Array<ReadonlySet<string>>;
   add: Set<string>;
   remove: Set<string>;
+  /** After a value is given or taken. */
+  onChange?: () => void;
 }
 
 /** Keeps the caret, and so the tablet's keyboard, where it is through a press. */
@@ -49,7 +54,7 @@ export function keepsCaret(element: HTMLElement): void {
 export function valuesRow(host: HTMLElement, values: Values, openAtOnce = false): () => void {
   const { spec, before, add, remove } = values;
   const isTag = spec.key === "tags";
-  const row = detailRow(host, isTag ? "tags" : "list", spec.label, isTag ? "tags" : "property");
+  const row = detailRow(host, spec.icon ?? (isTag ? "tags" : "list"), spec.label, isTag ? "tags" : "property");
   if (!isTag) row.createDiv({ cls: "goko-detail-label", text: spec.label });
   const chips = row.createDiv({ cls: "goko-edit-chips" });
   const list = row.createDiv({ cls: "goko-edit-list", attr: { role: "listbox" } });
@@ -84,10 +89,17 @@ export function valuesRow(host: HTMLElement, values: Values, openAtOnce = false)
   const give = (value: string): void => {
     remove.delete(value);
     if (!before.every((b) => b.has(value))) add.add(value);
+    values.onChange?.();
   };
   const take = (value: string): void => {
     add.delete(value);
     if (before.some((b) => b.has(value))) remove.add(value);
+    values.onChange?.();
+  };
+  /** What is typed, as the values it stands for. */
+  const typedNow = (): string[] => {
+    const typed = typedValues(input.value, isTag).map((v) => knownSpelling(spec.known, v));
+    return spec.fixed ? typed.filter((v) => spec.known.some((known) => known.value === v)) : typed;
   };
 
   const paintChips = (): void => {
@@ -159,7 +171,7 @@ export function valuesRow(host: HTMLElement, values: Values, openAtOnce = false)
       text.appendText(value);
       el.createSpan({ cls: "goko-edit-faint", text: String(count) });
     }
-    if (create) {
+    if (create && !spec.fixed) {
       const what = isTag ? "tag" : "value";
       option(create).createSpan({ cls: "goko-edit-option-text", text: `New ${what} “${create}”` });
     }
@@ -177,7 +189,7 @@ export function valuesRow(host: HTMLElement, values: Values, openAtOnce = false)
     paintList();
   };
   const enterTyped = (): void => {
-    const typed = typedValues(input.value, isTag).map((v) => knownSpelling(spec.known, v));
+    const typed = typedNow();
     if (typed.length > 0) enter(typed);
   };
 
@@ -224,7 +236,7 @@ export function valuesRow(host: HTMLElement, values: Values, openAtOnce = false)
   paintChips();
   if (openAtOnce) input.win.requestAnimationFrame(type);
   return () => {
-    for (const value of typedValues(input.value, isTag)) give(knownSpelling(spec.known, value));
+    for (const value of typedNow()) give(value);
   };
 }
 

@@ -3,11 +3,8 @@ import {
   columnsForWidth,
   computeLayout,
   fitRect,
-  flipOffsets,
   cursorAfterNarrowing,
   groupedMenu,
-  dragSteps,
-  moveInGrid,
   offsetToward,
   pressureAt,
   shouldMountAll,
@@ -302,90 +299,6 @@ describe("shouldMountAll", () => {
   });
 });
 
-describe("moveInGrid", () => {
-  // Fourteen over six columns: two full rows and a short one, which is the
-  // shape that makes the awkward cases exist at all.
-  const COUNT = 14;
-  const COLS = 6;
-  const right = (i: number): number => moveInGrid(i, { columns: 1, rows: 0 }, COUNT, COLS);
-  const left = (i: number): number => moveInGrid(i, { columns: -1, rows: 0 }, COUNT, COLS);
-  const down = (i: number): number => moveInGrid(i, { columns: 0, rows: 1 }, COUNT, COLS);
-  const up = (i: number): number => moveInGrid(i, { columns: 0, rows: -1 }, COUNT, COLS);
-
-  it("steps along a row", () => {
-    expect(right(0)).toBe(1);
-    expect(left(3)).toBe(2);
-  });
-
-  it("reads on into the next row rather than stopping at the edge", () => {
-    expect(right(5)).toBe(6);
-    expect(left(6)).toBe(5);
-  });
-
-  it("wraps the ends of the whole set", () => {
-    expect(right(COUNT - 1)).toBe(0);
-    expect(left(0)).toBe(COUNT - 1);
-  });
-
-  it("steps a whole row vertically, staying in its column", () => {
-    expect(down(3)).toBe(9);
-    expect(up(9)).toBe(3);
-  });
-
-  it("keeps its column wrapping top to bottom", () => {
-    // Column 0 reaches the short last row, so it wraps the full height.
-    expect(up(0)).toBe(12);
-    expect(down(12)).toBe(0);
-  });
-
-  it("lands on the nearest swatch a column has, never in the gap", () => {
-    // Column 3 stops at row 1, so wrapping goes there rather than to the
-    // fourth swatch of a short row that has only two.
-    expect(up(3)).toBe(9);
-    expect(down(9)).toBe(3);
-  });
-
-  it("always lands somewhere real", () => {
-    for (let i = 0; i < COUNT; i++) {
-      for (const step of [right, left, down, up]) {
-        expect(step(i)).toBeGreaterThanOrEqual(0);
-        expect(step(i)).toBeLessThan(COUNT);
-      }
-    }
-  });
-
-  it("covers the whole set given enough steps along a row", () => {
-    const seen = new Set<number>();
-    let at = 0;
-    for (let i = 0; i < COUNT; i++) {
-      seen.add(at);
-      at = right(at);
-    }
-    expect(seen.size).toBe(COUNT);
-  });
-
-  it("survives a single row, where vertical movement has nowhere to go", () => {
-    expect(moveInGrid(2, { columns: 0, rows: 1 }, 4, 6)).toBe(2);
-    expect(moveInGrid(2, { columns: 0, rows: -1 }, 4, 6)).toBe(2);
-    expect(moveInGrid(2, { columns: 1, rows: 0 }, 4, 6)).toBe(3);
-  });
-
-  it("handles the exactly-rectangular case with no short row", () => {
-    // Thirty over six is the real grid: five full rows, no gap to fall into.
-    expect(moveInGrid(0, { columns: 0, rows: -1 }, 30, 6)).toBe(24);
-    expect(moveInGrid(24, { columns: 0, rows: 1 }, 30, 6)).toBe(0);
-    expect(moveInGrid(29, { columns: 1, rows: 0 }, 30, 6)).toBe(0);
-  });
-
-  it("holds at nothing for an empty set", () => {
-    expect(moveInGrid(0, { columns: 1, rows: 0 }, 0, 6)).toBe(0);
-  });
-
-  it("clamps an index that has fallen outside the set", () => {
-    expect(moveInGrid(99, { columns: 0, rows: 0 }, COUNT, COLS)).toBe(COUNT - 1);
-  });
-});
-
 describe("offsetToward", () => {
   // A 200 wide row centred at 100, and a 60 wide label: 70 of slack a side.
   const W = 200;
@@ -412,83 +325,6 @@ describe("offsetToward", () => {
 
   it("stays centred when there is no slack at all", () => {
     expect(offsetToward(180, C, W, W)).toBe(0);
-  });
-});
-
-describe("flipOffsets", () => {
-  it("reports how far back a row must be pushed to look unmoved", () => {
-    const before = new Map([["a", 0], ["b", 40]]);
-    const after = new Map([["a", 40], ["b", 0]]);
-    expect(flipOffsets(before, after)).toEqual(new Map([["a", -40], ["b", 40]]));
-  });
-
-  it("says nothing about rows that did not move", () => {
-    const same = new Map([["a", 0], ["b", 40]]);
-    expect(flipOffsets(same, same).size).toBe(0);
-  });
-
-  it("ignores a sub-pixel difference, which is rounding and not movement", () => {
-    const before = new Map([["a", 10]]);
-    const after = new Map([["a", 10.2]]);
-    expect(flipOffsets(before, after).size).toBe(0);
-  });
-
-  it("skips a row that has only just appeared", () => {
-    // It has nowhere to come from, so there is nothing to animate.
-    const before = new Map([["a", 0]]);
-    const after = new Map([["a", 0], ["b", 40]]);
-    expect(flipOffsets(before, after).has("b")).toBe(false);
-  });
-
-  it("skips a row that has gone", () => {
-    const before = new Map([["a", 0], ["b", 40]]);
-    const after = new Map([["a", 40]]);
-    const out = flipOffsets(before, after);
-    expect(out.has("b")).toBe(false);
-    expect(out.get("a")).toBe(-40);
-  });
-
-  it("has nothing to say about an empty list", () => {
-    expect(flipOffsets(new Map(), new Map()).size).toBe(0);
-  });
-});
-
-describe("dragSteps", () => {
-  const H = 40;
-  const T = 0.75;
-
-  it("stays put until the threshold is crossed", () => {
-    expect(dragSteps(0, H, T)).toBe(0);
-    expect(dragSteps(29, H, T)).toBe(0);
-    expect(dragSteps(-29, H, T)).toBe(0);
-  });
-
-  it("counts a row once the threshold is met", () => {
-    expect(dragSteps(30, H, T)).toBe(1);
-    expect(dragSteps(-30, H, T)).toBe(-1);
-  });
-
-  it("counts further rows as the drag continues", () => {
-    expect(dragSteps(70, H, T)).toBe(2);
-    expect(dragSteps(-110, H, T)).toBe(-3);
-  });
-
-  it("behaves as rounding when the threshold is a half", () => {
-    expect(dragSteps(19, H, 0.5)).toBe(0);
-    expect(dragSteps(20, H, 0.5)).toBe(1);
-  });
-
-  it("does not move on a row of no height", () => {
-    expect(dragSteps(100, 0, T)).toBe(0);
-  });
-
-  it("is symmetric about the grab", () => {
-    for (const dy of [5, 33, 61, 94]) {
-      const down = dragSteps(dy, H, T);
-      // Negating zero would give -0, which is the same number to arithmetic
-      // and a different one to the comparison this makes.
-      expect(dragSteps(-dy, H, T)).toBe(down === 0 ? 0 : -down);
-    }
   });
 });
 

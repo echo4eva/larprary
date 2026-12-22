@@ -16,7 +16,6 @@ import {
   spanFor,
   validateFolderName,
   widthForDrag,
-  newFolderName,
   withNested,
 } from "../src/core/folders";
 import type { FolderSpace } from "../src/core/folders";
@@ -310,14 +309,6 @@ describe("planFolderMove", () => {
   it("counts a folder only against the target grid, not against every grid", () => {
     const all = [here("Film"), { ...there("Film"), grid: "Reading" }];
     expect(planFolderMove([all[0]], "Design", all).moved.map((f) => f.name)).toEqual(["Film"]);
-  });
-});
-
-describe("newFolderName", () => {
-  it("is New folder, or the first number after it that is free", () => {
-    expect(newFolderName([])).toBe("New subcategory");
-    expect(newFolderName(["Brass", "new subcategory"])).toBe("New subcategory 2");
-    expect(newFolderName(["New subcategory", "New subcategory 2"])).toBe("New subcategory 3");
   });
 });
 

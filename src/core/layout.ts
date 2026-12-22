@@ -190,44 +190,6 @@ export function placeMenu(
 }
 
 /**
- * Where the cursor lands moving across a wrapped grid of swatches.
- *
- * A list only wraps at its two ends. A grid has four, and the axes want
- * different answers: stepping right off the last swatch carries on to the
- * first of the next row, the way reading does, while stepping down off the
- * bottom returns to the top of the same column rather than shuffling
- * sideways. Columns therefore wrap through the flat index, rows within the
- * column.
- *
- * The last row is usually short. Stepping into the gap past its end lands on
- * the nearest swatch that column actually has, so every press moves something
- * rather than appearing to jam.
- */
-export function moveInGrid(
-  index: number,
-  delta: { columns: number; rows: number },
-  count: number,
-  columns: number
-): number {
-  if (count <= 0) return 0;
-  const width = Math.max(1, columns);
-  const here = Math.max(0, Math.min(index, count - 1));
-
-  if (delta.columns !== 0) return (here + delta.columns + count) % count;
-  if (delta.rows === 0) return here;
-
-  const column = here % width;
-  const height = Math.ceil(count / width);
-  let row = (Math.floor(here / width) + delta.rows + height) % height;
-
-  // Landed past the end of a short last row: take the nearest row that has
-  // this column, which is the one the gap sits directly under.
-  if (row * width + column >= count) row = delta.rows > 0 ? 0 : Math.max(0, height - 2);
-
-  return Math.min(row * width + column, count - 1);
-}
-
-/**
  * How far to shift an item from its container's centre to sit under a target,
  * without letting it hang outside the container.
  *
@@ -248,60 +210,6 @@ export function offsetToward(
   const limit = Math.max(0, (containerWidth - itemWidth) / 2);
   const wanted = targetCentre - containerCentre;
   return Math.max(-limit, Math.min(wanted, limit));
-}
-
-/**
- * How far each row has to be pushed back to appear where it just was.
- *
- * The first half of FLIP, for a list that rebuilds rather than moves: the rows
- * are already in their new places by the time this runs, so animating means
- * putting them back and then letting go. Only rows present both before and
- * after are considered, since one that has just appeared has nowhere to come
- * from and one that has gone is not there to move.
- *
- * Sub-pixel differences are dropped. They come of rounding rather than of
- * anything actually moving, and animating them puts a transition on rows that
- * did not move, which is enough to make a settled list shimmer.
- */
-export function flipOffsets(
-  before: ReadonlyMap<string, number>,
-  after: ReadonlyMap<string, number>
-): Map<string, number> {
-  const out = new Map<string, number>();
-  for (const [key, wasAt] of before) {
-    const isAt = after.get(key);
-    if (isAt === undefined) continue;
-    const dy = wasAt - isAt;
-    if (Math.abs(dy) >= 0.5) out.set(key, dy);
-  }
-  return out;
-}
-
-/**
- * How many rows a drag has carried something, from how far the pointer has
- * travelled since it was picked up.
- *
- * Measured as displacement from the grab, not as the pointer's position
- * against the rows. Position is wrong twice over: a row grabbed near its
- * bottom edge is already past its own midpoint, so it swaps on the first pixel
- * of movement, and once rows animate their measured positions are where they
- * appear rather than where they are, which lets the test and the animation
- * chase each other. Displacement is immune to both, and it needs the row
- * height and nothing else.
- *
- * `threshold` is the share of a row that must be crossed before it counts, so
- * 0.5 swaps at the halfway point and higher values ask for more commitment
- * before anything moves.
- */
-export function dragSteps(dy: number, rowHeight: number, threshold: number): number {
-  if (rowHeight <= 0) return 0;
-  const raw = dy / rowHeight;
-  const magnitude = Math.floor(Math.abs(raw) + (1 - threshold));
-  // Signed only once there is something to sign. Multiplying the sign through
-  // a zero magnitude yields -0 for any upward drag short of the threshold,
-  // which is the same number to arithmetic and a different one to Object.is.
-  if (magnitude === 0) return 0;
-  return raw < 0 ? -magnitude : magnitude;
 }
 
 /**

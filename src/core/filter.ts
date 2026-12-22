@@ -1,5 +1,4 @@
 import { bucketLabels, dateBuckets, dateTokenMatches, isDateProperty, tokenLabel } from "./dates";
-import { holdingAcross } from "./editable";
 import { domainOf } from "./scan";
 import type { TileModel } from "./tile";
 
@@ -360,107 +359,6 @@ export function pruneFilter(filter: FilterState, defs: FacetDef[]): FilterState 
   const copy = { ...filter };
   for (const id of stale) delete copy[id];
   return copy;
-}
-
-export interface PropertyVocabulary {
-  /** The values in use, most used first. */
-  values: FacetValue[];
-  /**
-   * True when no clipping on the wall holds more than one, so the property
-   * reads as a choice rather than a set. Editing a choice replaces; editing a
-   * set adds and removes.
-   */
-  single: boolean;
-}
-
-/**
- * Every value a property actually holds across the wall, for a picker that
- * writes one.
- *
- * Raw, unlike the facets above: a date facet offers the buckets its values
- * fall into, and those are groupings rather than anything you could write back
- * to a note. Counted before filtering, so editing a clipping can still offer a
- * value the filter currently happens to be hiding.
- */
-export function propertyVocabulary(tiles: TileModel[], key: string): PropertyVocabulary {
-  const counts = new Map<string, number>();
-  let single = true;
-
-  for (const tile of tiles) {
-    const held = tile.record.properties[key] ?? [];
-    if (held.length > 1) single = false;
-    for (const value of held) counts.set(value, (counts.get(value) ?? 0) + 1);
-  }
-
-  const values = [...counts.entries()]
-    .map(([value, count]) => ({ value, count }))
-    .sort((a, b) => b.count - a.count || a.value.localeCompare(b.value));
-
-  return { values, single };
-}
-
-/**
- * The values already on the clippings being edited, first.
- *
- * A picker's job is to answer "what is on this" as well as "what could go on
- * it", and a tick eight rows down a list ordered by popularity answers the
- * first question only if you read the whole list. Lifting the held ones puts
- * the answer where the eye lands. A value only some of a selection holds
- * comes up too: a dash is an answer as much as a tick is.
- *
- * A stable partition, so the wall's own order survives inside each group.
- */
-export function heldFirst(
-  values: FacetValue[],
-  holdings: readonly (readonly string[])[]
-): FacetValue[] {
-  const held: FacetValue[] = [];
-  const rest: FacetValue[] = [];
-  for (const entry of values) {
-    if (holdingAcross(holdings, entry.value) === "none") rest.push(entry);
-    else held.push(entry);
-  }
-  return held.length === 0 ? values : [...held, ...rest];
-}
-
-/**
- * A vocabulary with the values the clippings being edited already hold folded
- * in, for a picker that has just been used to create one.
- *
- * The wall's vocabulary is counted from the index, and the index only learns
- * about an edit once the note has been written and rescanned. A value created
- * from the picker is therefore held by the clipping and unknown to the wall,
- * and without this the row for it would not exist to be ticked: the value
- * would look like it had gone nowhere until the menu was closed and reopened.
- *
- * Only ever adds. The wall's own counts are left as they are, so nothing the
- * user is not looking at shifts underneath them, and `single` stays the wall's
- * reading: flipping it here would turn the next toggle from a replace into an
- * add halfway down the same list.
- */
-export function withHeldValues(
-  vocabulary: PropertyVocabulary,
-  holdings: string[][]
-): PropertyVocabulary {
-  const known = new Set(vocabulary.values.map((entry) => entry.value));
-  const added = new Map<string, number>();
-
-  for (const held of holdings) {
-    for (const value of new Set(held)) {
-      if (known.has(value)) continue;
-      added.set(value, (added.get(value) ?? 0) + 1);
-    }
-  }
-
-  if (added.size === 0) return vocabulary;
-
-  // Ahead of the rest: the list it joins is ordered held-first, a value that
-  // has just been created is held, and the row you have this second made is
-  // the one you are looking for.
-  const fresh = [...added].map(([value, count]) => ({ value, count }));
-  fresh.sort((a, b) => b.count - a.count || a.value.localeCompare(b.value));
-
-  return { values: [...fresh, ...vocabulary.values], single: vocabulary.single };
 }
 
 function tally(tiles: TileModel[], def: FacetDef): FacetValue[] {

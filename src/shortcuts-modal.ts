@@ -1,48 +1,55 @@
-/**
- * Native Obsidian modals for the Library keyboard shortcuts cheat sheet
- * and quick single-field text rename (e.g. renaming a Saved Filter View).
- */
+/** The keyboard shortcuts of Library, and a window that asks for one name. */
 
-import { App, Modal } from "obsidian";
+import { App, Modal, Platform } from "obsidian";
+import { detailRow } from "./card-meta";
+
+const MOD = Platform.isMacOS || Platform.isIosApp ? "⌘" : "Ctrl";
 
 const SHORTCUT_GROUPS: ReadonlyArray<{
   title: string;
+  icon: string;
   items: ReadonlyArray<{ keys: string[]; label: string }>;
 }> = [
   {
-    title: "Navigation & views",
+    title: "Getting around",
+    icon: "compass",
     items: [
-      { keys: ["↑", "↓", "j", "k"], label: "Move selection up / down" },
-      { keys: ["Enter"], label: "Open selected item" },
-      { keys: ["o"], label: "Open selected item in external browser" },
-      { keys: ["/"], label: "Focus search bar" },
-      { keys: ["f"], label: "Open filter" },
-      { keys: ["v"], label: "Toggle Table / Wall view" },
-      { keys: ["["], label: "Cycle left sidebar (Expanded / Icons only / Collapsed)" },
-      { keys: ["?"], label: "Show keyboard shortcuts" },
+      { keys: ["↑", "↓", "j", "k"], label: "Move up or down" },
+      { keys: ["Enter"], label: "Open the selected item" },
+      { keys: ["o"], label: "Open it in the browser" },
+      { keys: ["/"], label: "Search" },
+      { keys: [MOD, "K"], label: "Search items and actions" },
+      { keys: [MOD, "1–9"], label: "Go to a category" },
+      { keys: ["f"], label: "Filter" },
+      { keys: ["v"], label: "Table or wall" },
+      { keys: ["["], label: "Change the sidebar" },
+      { keys: ["?"], label: "Show these shortcuts" },
     ],
   },
   {
-    title: "Quick triage",
+    title: "Selected items",
+    icon: "circle-dot",
     items: [
-      { keys: ["1"], label: "Mark Unread" },
-      { keys: ["2"], label: "Mark Reading" },
-      { keys: ["3"], label: "Mark Seen" },
-      { keys: ["4"], label: "Mark Done" },
-      { keys: ["5"], label: "Mark Reference" },
-      { keys: ["0"], label: "Clear status" },
-      { keys: ["t"], label: "Edit tags on selected item(s)" },
-      { keys: ["m"], label: "Move selected item(s) to category" },
+      { keys: ["1"], label: "Unread" },
+      { keys: ["2"], label: "Reading" },
+      { keys: ["3"], label: "Seen" },
+      { keys: ["4"], label: "Done" },
+      { keys: ["5"], label: "Reference" },
+      { keys: ["0"], label: "No status" },
+      { keys: ["t"], label: "Edit tags" },
+      { keys: ["m"], label: "Move to a category" },
+      { keys: ["Backspace"], label: "Delete, or archive in From vault" },
     ],
   },
   {
-    title: "Selection & editing",
+    title: "Selecting and undoing",
+    icon: "mouse-pointer-click",
     items: [
-      { keys: ["⌘/Ctrl", "A"], label: "Select all visible items" },
-      { keys: ["Shift", "Click"], label: "Select range" },
-      { keys: ["Backspace"], label: "Delete selected items (or archive in From vault)" },
-      { keys: ["⌘/Ctrl", "Z"], label: "Undo last action" },
-      { keys: ["Esc"], label: "Exit selection mode or close popover" },
+      { keys: [MOD, "A"], label: "Select all" },
+      { keys: ["Shift", "Click"], label: "Select a range" },
+      { keys: ["Esc"], label: "Stop selecting" },
+      { keys: [MOD, "Z"], label: "Undo" },
+      { keys: [MOD, "Shift", "Z"], label: "Redo" },
     ],
   },
 ];
@@ -51,19 +58,17 @@ export class ShortcutsModal extends Modal {
   onOpen(): void {
     const { contentEl } = this;
     contentEl.empty();
-    this.modalEl.addClass("hub-shortcuts-modal");
+    contentEl.addClass("goko-edit");
+    this.modalEl.addClass("goko-edit-modal");
     this.setTitle("Keyboard shortcuts");
 
     for (const group of SHORTCUT_GROUPS) {
-      const section = contentEl.createDiv({ cls: "hub-sc-group" });
-      section.createDiv({ cls: "hub-sc-group-title", text: group.title });
+      const rows = detailRow(contentEl, group.icon, group.title, "keys");
       for (const item of group.items) {
-        const row = section.createDiv({ cls: "hub-sc-key-row" });
-        row.createSpan({ cls: "hub-sc-key-label", text: item.label });
-        const keysEl = row.createDiv({ cls: "hub-sc-keys" });
-        for (const k of item.keys) {
-          keysEl.createEl("kbd", { cls: "hub-kbd", text: k });
-        }
+        const row = rows.createDiv({ cls: "goko-keys-row" });
+        row.createSpan({ text: item.label });
+        const keys = row.createSpan({ cls: "goko-keys" });
+        for (const key of item.keys) keys.createEl("kbd", { cls: "goko-key", text: key });
       }
     }
   }
@@ -78,9 +83,13 @@ export class RenameTextModal extends Modal {
     app: App,
     private opts: {
       title: string;
+      icon: string;
       initial: string;
-      placeholder?: string;
-      submitLabel?: string;
+      placeholder: string;
+      submitLabel: string;
+      maxLength?: number;
+      /** Whether nothing is an answer as well, which takes the text away. */
+      canClear?: boolean;
       onSubmit: (next: string) => void | Promise<void>;
     }
   ) {
@@ -88,49 +97,48 @@ export class RenameTextModal extends Modal {
   }
 
   onOpen(): void {
-    const { contentEl } = this;
+    const { contentEl, opts } = this;
     contentEl.empty();
-    this.modalEl.addClass("hub-rename-modal");
-    this.setTitle(this.opts.title);
+    contentEl.addClass("goko-edit");
+    this.modalEl.addClass("goko-edit-modal");
+    this.setTitle(opts.title);
 
-    const input = contentEl.createEl("input", {
+    const input = detailRow(contentEl, opts.icon, opts.placeholder, "name").createEl("input", {
       type: "text",
-      cls: "hub-rename-input",
-      placeholder: this.opts.placeholder ?? "Name…",
-      value: this.opts.initial,
+      cls: "goko-edit-text",
+      attr: { placeholder: opts.placeholder, "aria-label": opts.placeholder, enterkeyhint: "done" },
     });
+    input.value = opts.initial;
+    if (opts.maxLength) input.maxLength = opts.maxLength;
 
-    const commit = (): void => {
-      const val = input.value.trim();
-      if (!val) {
-        input.focus();
-        return;
-      }
-      this.close();
-      void this.opts.onSubmit(val);
-    };
-
-    input.onkeydown = (e: KeyboardEvent) => {
-      if (e.key === "Enter") {
-        e.preventDefault();
-        commit();
-      }
-    };
-
-    const foot = contentEl.createDiv({ cls: "hub-bt-foot" });
-    const cancelBtn = foot.createEl("button", { text: "Cancel", attr: { type: "button" } });
-    cancelBtn.onclick = () => this.close();
-    const saveBtn = foot.createEl("button", {
+    const footer = contentEl.createDiv({ cls: "hub-props-footer" });
+    footer.createEl("button", { text: "Cancel", attr: { type: "button" } }).onclick = () => this.close();
+    const save = footer.createEl("button", {
       cls: "mod-cta",
-      text: this.opts.submitLabel ?? "Rename",
+      text: opts.submitLabel,
       attr: { type: "button" },
     });
-    saveBtn.onclick = commit;
 
-    window.setTimeout(() => {
-      input.focus();
-      input.select();
-    }, 20);
+    const ready = (): void => {
+      save.disabled = !opts.canClear && input.value.trim() === "";
+    };
+    const submit = (): void => {
+      if (save.disabled) return;
+      this.close();
+      void opts.onSubmit(input.value.trim());
+    };
+    save.onclick = submit;
+    input.oninput = ready;
+    input.onkeydown = (e) => {
+      if (e.key !== "Enter" || e.isComposing) return;
+      e.preventDefault();
+      submit();
+    };
+    ready();
+
+    // Within the press that opened it, or iPadOS may keep the keyboard down.
+    input.focus();
+    input.select();
   }
 
   onClose(): void {

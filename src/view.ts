@@ -32,19 +32,11 @@ import type { PaletteContext } from "./core/commands";
 import { ConfirmDeleteModal, ConfirmRemovePlaceModal } from "./confirm";
 import { todayISO } from "./core/dates";
 import { settled } from "./core/settle";
-import { Sheet } from "./sheet";
-import type { SheetRow } from "./sheet";
-import { holdingAcross, isEditable, toggleAcross, withValue } from "./core/editable";
+import { isEditable } from "./core/editable";
 import type { EditablePolicy } from "./core/editable";
 import { ContextMenu } from "./context-menu";
-import {
-  openFolderEditor,
-  openGridActions,
-  openGridEditor,
-  openGridsManager,
-  openNewSmartGrid,
-} from "./grid-sheets";
 import { CategoryModal } from "./category-modal";
+import type { RuleWorld } from "./category-modal";
 import { DetailView } from "./detail";
 import { offerUndo } from "./undo-notice";
 import { syncBottomInset } from "./bottom-inset";
@@ -64,7 +56,6 @@ import { kindForMime } from "./core/formats";
 import { pdfPathOf } from "./core/pdf";
 import { previewNotice } from "./core/preview-route";
 import type { MenuItem } from "./context-menu";
-import type { FoldersController, GridsController } from "./grid-sheets";
 import {
   FOLDER_WIDTHS,
   folderDepth,
@@ -72,7 +63,6 @@ import {
   folderParentPath,
   folderTileId,
   liesWithin,
-  newFolderName,
   orderFoldersTree,
   partitionWall,
   planFolderMove,
@@ -100,7 +90,6 @@ import { resourceUrl } from "./convert";
 import { PlaybackController } from "./core/playback";
 import { isHttpUrl } from "./core/resolve";
 import { ProgressBar } from "./core/progress";
-import type { PropertyVocabulary } from "./core/filter";
 import {
   activeCount,
   smartMembers,
@@ -108,14 +97,11 @@ import {
   facetDefs,
   facetLabel,
   facetsOf,
-  heldFirst,
   isFilterEmpty,
   matchesFilter,
-  propertyVocabulary,
   pruneFilter,
   toggleFacet,
   typedFacets,
-  withHeldValues,
 } from "./core/filter";
 import type { FacetDef, FilterState } from "./core/filter";
 import {
@@ -130,7 +116,7 @@ import {
   type ViewPlace,
 } from "./core/bases-filter";
 import { repointViews, standingPlace } from "./core/saved-views";
-import { BasesFilterPopover } from "./bases-filter";
+import { FilterModal } from "./bases-filter";
 import { BulkTagModal } from "./bulk-tag-modal";
 import { formatItemAnnotationsMarkdown } from "./core/export-annotations";
 import { canonicalLinkKey } from "./core/note-links";
@@ -382,7 +368,7 @@ export class GokoView extends ItemView {
    */
   private filter: FilterState = emptyFilter();
   private basesFilter: BasesFilterGroup = emptyBasesFilter();
-  private basesFilterPopover: BasesFilterPopover | null = null;
+  private filterModal: FilterModal | null = null;
   private activeSavedViewId: string | null = null;
   /**
    * The folder open on the wall, or null for the grid whole. Session state
@@ -459,25 +445,6 @@ export class GokoView extends ItemView {
    * moment ago resolves to nothing for a beat and then resolves fine.
    */
   private pending = new PendingSources();
-  private sheet: Sheet | null = null;
-  /**
-   * Values set from the open menu, before the vault has confirmed them.
-   *
-   * The tick has to land on the click that caused it, and a write is a disk
-   * round trip and a metadata event away. The menu therefore reads this first
-   * and the note second. Dropped when a menu opens, and on a failed write, so
-   * it can never disagree with the vault for longer than one menu.
-   */
-  private edited = new Map<string, string[]>();
-  /**
-   * One property's values, frozen for the life of an open menu.
-   *
-   * Recounting on every tick reordered the rows under the pointer, because
-   * the list is ordered by how many clippings carry each value and ticking
-   * one changes that. What a menu offers should not move while you are using
-   * it.
-   */
-  private vocabularies = new Map<string, PropertyVocabulary>();
 
   constructor(leaf: WorkspaceLeaf, private plugin: GokoPlugin) {
     super(leaf);
@@ -742,9 +709,7 @@ export class GokoView extends ItemView {
     };
 
     this.menu = new ContextMenu(this.contentEl);
-    this.sheet = new Sheet(this.contentEl);
     this.menu.onClosed = () => this.releaseRefresh();
-    this.sheet.onClosed = () => this.releaseRefresh();
     // The same rows as the wall's plus button: right-clicking the wall is
     // the other way of asking what can be made here.
     this.grid.onSpaceContextRequested = (x, y) => this.openCreate(x, y);
@@ -764,7 +729,7 @@ export class GokoView extends ItemView {
       onEndSearch: () => this.endSearch(),
       onCreate: (x, y) => this.openCreate(x, y),
       onSettings: (x, y) => this.openSettings(x, y),
-      onFilter: (x, y) => this.openFilter(x, y),
+      onFilter: () => this.openFilter(),
       onBack: () => this.leaveFolder(),
     }, { center: this.plugin.notifications, host: this.contentEl });
     // Built second but drawn first: the selection bar arrives to the right of
@@ -1051,7 +1016,7 @@ export class GokoView extends ItemView {
         this.refreshTileProperties();
         this.refresh({ replace: true });
       },
-      onOpenFilterMenu: (x, y, anchor) => this.openFilter(x, y, anchor),
+      onOpenFilterMenu: () => this.openFilter(),
       onClearAllFilters: () => {
         this.activeSavedViewId = null;
         this.setFilter(emptyFilter());
@@ -1191,11 +1156,7 @@ export class GokoView extends ItemView {
       // selection or else for the card under the pointer. A hand on the
       // keyboard clears an inbox in seconds; the buttons stay for the other
       // hand and for the phone.
-      const quiet =
-        !this.palette?.isOpen &&
-        !this.sheet?.isOpen &&
-        !this.menu?.isOpen &&
-        !this.basesFilterPopover?.isOpen;
+      const quiet = !this.palette?.isOpen && !this.menu?.isOpen;
       const typing = (event.target as HTMLElement | null)?.closest(
         "input, textarea, [contenteditable='true']"
       );
@@ -1377,7 +1338,6 @@ export class GokoView extends ItemView {
         !event.metaKey &&
         !event.ctrlKey &&
         !this.palette?.isOpen &&
-        !this.sheet?.isOpen &&
         !this.menu?.isOpen
       ) {
         const target = event.target as HTMLElement | null;
@@ -1400,7 +1360,6 @@ export class GokoView extends ItemView {
         event.key === "Escape" &&
         !event.isComposing &&
         !this.palette?.isOpen &&
-        !this.sheet?.isOpen &&
         !this.menu?.isOpen
       ) {
         if (this.tableView?.isVisible && this.tableView.isSelecting) {
@@ -1419,38 +1378,11 @@ export class GokoView extends ItemView {
       }
 
       // Escape backs out of a folder once nothing else is up to close: the
-      // palette, a sheet, a menu and the selection all take it first.
-      if (
-        (event.key === "Backspace" || event.key === "Delete") &&
-        this.showingFromNotes &&
-        !event.isComposing &&
-        !event.metaKey &&
-        !event.ctrlKey &&
-        !this.palette?.isOpen &&
-        !this.sheet?.isOpen &&
-        !this.menu?.isOpen
-      ) {
-        const target = event.target as HTMLElement | null;
-        if (!target?.closest("input, textarea, [contenteditable='true']")) {
-          const picked = this.tableView?.selectedNoteLinkUrls ?? [];
-          if (picked.length > 0) {
-            event.preventDefault();
-            event.stopPropagation();
-            if (this.tableView?.isViewingArchivedNotes) {
-              void this.unarchiveNoteLinks(picked);
-            } else {
-              void this.archiveNoteLinks(picked);
-            }
-            return;
-          }
-        }
-      }
-
+      // palette, a menu and the selection all take it first.
       if (
         event.key === "Escape" &&
         this.openFolder &&
         !this.palette?.isOpen &&
-        !this.sheet?.isOpen &&
         !this.menu?.isOpen &&
         (this.grid?.selectedIds().length ?? 0) === 0
       ) {
@@ -1459,14 +1391,13 @@ export class GokoView extends ItemView {
         return;
       }
 
-      // Undo and redo, while the wall has the keyboard: a sheet, a menu or
-      // a text field takes the chord for its own.
+      // Undo and redo, while the wall has the keyboard: a text field takes
+      // the chord for its own.
       if (
         (event.metaKey || event.ctrlKey) &&
         !event.altKey &&
         keyIs(event, "z") &&
         !this.palette?.isOpen &&
-        !this.sheet?.isOpen &&
         !(event.target as HTMLElement | null)?.closest("input, textarea, [contenteditable='true']")
       ) {
         event.preventDefault();
@@ -1520,10 +1451,10 @@ export class GokoView extends ItemView {
       onDelete: (id) => this.confirmDelete([id]),
       onOpenNote: (id) => this.openNote(id),
       onEditProperties: (id, x, y) => this.editProperties([id], x, y),
-      onEditProperty: (id, key, x, y) => this.editProperty([id], key, x, y),
+      onEditProperty: (id, key) => this.openNativePropertiesModal([id], key),
       onEditText: (id, key, value) => void this.setProperty(id, key, value ? [value] : []),
       onMakeCover: (id, media) => void this.setCover(id, media),
-      isMenuOpen: () => this.menu?.isOpen ?? false,
+      isMenuOpen: () => (this.menu?.isOpen ?? false) || this.underObsidianOverlay(),
       isTouch: () => this.currentTier() !== "desktop",
       isSelected: (id) => this.grid?.isSelected(id) ?? false,
       onToggleSelect: (id) => this.grid?.toggleSelected(id),
@@ -2038,8 +1969,7 @@ export class GokoView extends ItemView {
     this.ruleStrip = null;
     this.menu?.close();
     this.menu = null;
-    this.basesFilterPopover?.close();
-    this.basesFilterPopover = null;
+    this.filterModal?.close();
     this.detail?.close(true);
     this.detail = null;
     this.grid?.destroy();
@@ -2053,33 +1983,18 @@ export class GokoView extends ItemView {
     return exportFiles(record, (key) => this.plugin.archiver.cache.get(key)?.file);
   }
 
-  /**
-   * The rows for editing every editable property of a selection.
-   *
-   * One clipping or many: each value row reads across the whole selection, a
-   * tick where all hold it, a dash where some do, and a tap makes it
-   * everywhere or nowhere (toggleAcross). Shared with the detail view's bar
-   * and the action bar so every surface offers the same rows and reaches the
-   * same single writer, one file at a time.
-   */
   /** The write licence, read fresh: a setting changed mid-session takes effect
       on the next menu rather than on the next reload. */
   private editPolicy(): EditablePolicy {
     return { allowEditingTags: this.plugin.settings.allowEditingTags };
   }
 
-  propertyRows(ids: string[]): MenuItem[] {
-    const rows: MenuItem[] = [];
-    const policy = this.editPolicy();
-    for (const def of this.defs()) {
-      if (def.source !== "property" || !def.key || !isEditable(def.key, policy)) continue;
-      rows.push({
-        icon: def.icon,
-        label: def.label,
-        submenu: this.propertyMenu(ids, def.key),
-      });
-    }
-    return rows;
+  private propertiesRow(ids: string[]): MenuItem {
+    return {
+      icon: "list",
+      label: "Edit properties\u2026",
+      onSelect: () => this.openNativePropertiesModal(ids),
+    };
   }
 
   /**
@@ -2097,7 +2012,7 @@ export class GokoView extends ItemView {
     const count = n === 1 ? "1 selected" : `${n} selected`;
 
     const reach: MenuItem[] = [];
-    const change: MenuItem[] = this.propertyRows(ids);
+    const change: MenuItem[] = [this.propertiesRow(ids)];
     const file: MenuItem[] = [];
     const destroy: MenuItem[] = [];
 
@@ -2339,16 +2254,7 @@ export class GokoView extends ItemView {
     ];
   }
 
-  /**
-   * Opens the property rows from the detail view's bar, anchored at the button
-   * that asked for them.
-   *
-   * Elevated, because the detail overlay outranks a menu in the normal stack
-   * and the panel would otherwise open behind it. Given a rebuild on the same
-   * terms as the wall's menu: these rows keep the panel open so several can be
-   * ticked in a row, which only reads correctly if each click repaints them
-   * from the state it just wrote.
-   */
+  /** What the detail view's bar can change, anchored at the button that asked. */
   private editProperties(ids: string[], x: number, y: number): void {
     if (ids.length === 0) return;
     // The cover above the properties and ruled off from them: it is the one
@@ -2356,13 +2262,7 @@ export class GokoView extends ItemView {
     // way to a cover a phone has — there is no right-click to reach the
     // wall's menu with, and a card with no picture opens its note rather
     // than the detail view whose bar carries the rest.
-    const rows = (): MenuItem[] => groupedMenu([this.coverRows(ids), this.propertyRows(ids)]);
-    const items = rows();
-    if (items.length === 0) {
-      new Notice("Library: no editable properties are enabled in Settings");
-      return;
-    }
-    this.showNativeMenu(items, x, y);
+    this.showNativeMenu(groupedMenu([this.coverRows(ids), [this.propertiesRow(ids)]]), x, y);
   }
 
   /**
@@ -2389,19 +2289,6 @@ export class GokoView extends ItemView {
       });
     }
     return rows;
-  }
-
-  /**
-   * One property's value picker, opened where it was asked for.
-   *
-   * Guarded here rather than trusted: the caller is the detail pane, which
-   * decides what to draw as editable from the same predicate, but the licence
-   * to write has to be checked where the write is arranged.
-   */
-  private editProperty(ids: string[], key: string, x: number, y: number): void {
-    if (ids.length === 0) return;
-    if (!isEditable(key, this.editPolicy())) return;
-    this.showNativeMenu(this.propertyMenu(ids, key), x, y);
   }
 
   private openNote(id: string): void {
@@ -2655,15 +2542,14 @@ export class GokoView extends ItemView {
   private holdingRefresh(): boolean {
     return (
       (this.menu?.isOpen ?? false) ||
-      (this.sheet?.isOpen ?? false) ||
       (this.grid?.selectedIds().length ?? 0) > 1
     );
   }
 
   /**
    * Runs a held refresh once nothing is holding it. A tick later rather than
-   * now: the menu's New value row closes the menu and opens the sheet in the
-   * same call, and the wall must not repaint in the gap between.
+   * now: a row can close one menu and open the next in the same call, and the
+   * wall must not repaint in the gap between.
    */
   private releaseRefresh(): void {
     if (!this.refreshHeld) return;
@@ -3144,37 +3030,15 @@ export class GokoView extends ItemView {
     return out;
   }
 
-  private openFilter(x: number, y: number, anchor?: HTMLElement): void {
-    if (this.basesFilterPopover?.isOpen) {
-      this.basesFilterPopover.close();
-      return;
-    }
-
-    const anchorRect =
-      anchor?.getBoundingClientRect() ??
-      ({
-        left: x,
-        right: x,
-        top: y - 4,
-        bottom: y - 4,
-        width: 0,
-        height: 0,
-        x,
-        y: y - 4,
-        toJSON: () => ({}),
-      });
-
+  private openFilter(): void {
+    if (this.filterModal) return;
     const homeGridName = this.plugin.settings.homeGridName;
     const activeSaved = this.activeSavedViewId
       ? (this.plugin.settings.savedFilters ?? []).find((v) => v.id === this.activeSavedViewId)
       : undefined;
 
-    this.basesFilterPopover = new BasesFilterPopover({
-      doc: this.contentEl.doc,
-      anchorRect,
-      anchorEl: anchor,
+    this.filterModal = new FilterModal(this.app, {
       initial: this.basesFilter,
-      activeSavedViewName: activeSaved?.name,
       onUpdateView: activeSaved
         ? (group) => void this.updateSavedFilterView(activeSaved.id, group)
         : undefined,
@@ -3213,19 +3077,29 @@ export class GokoView extends ItemView {
           this.tableView?.refreshStatusBar();
         }
       },
-      onSaveView: (name, group) => {
-        void this.saveBasesFilterView(name, group);
-      },
+      onSaveView: (group) =>
+        new RenameTextModal(this.app, {
+          title: "Save view",
+          icon: "funnel",
+          initial: "",
+          placeholder: "View name",
+          submitLabel: "Save",
+          onSubmit: (name) => {
+            this.filterModal?.close();
+            return this.saveBasesFilterView(name, group);
+          },
+        }).open(),
       onManageTags: () => this.openTagManager(),
-      onClose: () => {
+      onClosed: () => {
         this.basesFilter = {
           match: this.basesFilter.match,
           rules: this.basesFilter.rules.filter(isRuleActive),
         };
-        this.basesFilterPopover = null;
+        this.filterModal = null;
         this.tableView?.refreshStatusBar();
       },
     });
+    this.filterModal.open();
   }
 
   /**
@@ -3291,7 +3165,6 @@ export class GokoView extends ItemView {
         redo: () => void this.redo(),
         editGrid: () => this.editActiveGrid(),
         deleteGrid: () => this.deleteActiveGrid(),
-        manageGrids: () => this.manageGrids(),
         toggleFacet: (id, value) =>
           this.setFilter(toggleFacet(this.activeFilter(), id, value)),
         clearFilters: () => this.setFilter(emptyFilter()),
@@ -3643,7 +3516,7 @@ export class GokoView extends ItemView {
     const target = event.target as HTMLElement | null;
     const inField = target === bar.searchField;
     if (!inField && target?.closest("input, textarea, [contenteditable='true']")) return false;
-    if (this.palette?.isOpen || this.sheet?.isOpen || this.menu?.isOpen || bar.panelOpen) return false;
+    if (this.palette?.isOpen || this.menu?.isOpen || bar.panelOpen) return false;
     // The rail's icon and description panels close on Escape themselves.
     if (this.contentEl.doc.body.querySelector(".goko-popover")) return false;
     // The selection takes it first, as it does from a folder.
@@ -3733,32 +3606,6 @@ export class GokoView extends ItemView {
    * the properties parsing maintains and every other tool there keeps it
    * current.
    */
-  /**
-   * One property across a selection, from what they held to what they hold
-   * now, recorded so ⌘Z puts the old values back. Recorded before the writes
-   * and the writes are not waited on, as the menus that call this expect.
-   */
-  private writeProperty(
-    paths: string[],
-    key: string,
-    before: string[][],
-    next: string[][],
-    record = true
-  ): void {
-    paths.forEach((path, index) => {
-      this.edited.set(this.editKey(path, key), next[index]);
-      void this.setProperty(path, key, next[index]);
-    });
-    if (!record) return;
-    const was = before.map((values) => [...values]);
-    const now = next.map((values) => [...values]);
-    this.remember({
-      label: `Edit ${key}`,
-      undo: async () => this.writeProperty(paths, key, now, was, false),
-      redo: async () => this.writeProperty(paths, key, was, now, false),
-    });
-  }
-
   /** The cover a clipping was given by hand, or "" for none. */
   private coverOf(path: string): string {
     return this.plugin.index.get(path)?.cover ?? "";
@@ -3767,7 +3614,7 @@ export class GokoView extends ItemView {
   /**
    * The picture a clipping shows, chosen by hand.
    *
-   * Its own door rather than writeProperty's, for the same reason `grid` has
+   * Its own door rather than setProperty's, for the same reason `grid` has
    * one in assign: `cover` is a pointer at a file, not a value picked from a
    * list, and isEditable refuses it precisely so the property menus cannot
    * offer it as one. What arrives here is a vault path or a URL a caller has
@@ -3987,174 +3834,11 @@ export class GokoView extends ItemView {
       this.refresh({ immediate: true });
     } catch (error) {
       new Notice(`Library: could not update ${key} (${String(error)})`);
-      // The menu is showing a value the note does not have. Drop it so the
-      // next rebuild tells the truth.
-      this.edited.delete(this.editKey(path, key));
     }
     // The wall is not rebuilt from here. The vault's own modify event reaches
     // the index and the wall by the path every other edit uses, and forcing
     // it rebuilt the whole grid on every tick. Redrawing the one tile's pills
     // above is not that: no filter re-runs and nothing moves.
-  }
-
-  /**
-   * The rows for editing one property of one clipping.
-   *
-   * Values come from the wall rather than from a fixed vocabulary, so the
-   * menu offers what the vault already uses and spelling stays consistent
-   * without anything having to enforce it.
-   */
-  private editKey(path: string, key: string): string {
-    return `${path}\u0000${key}`;
-  }
-
-  /** What the menu should show as set: this session's edit if there is one,
-      otherwise what the note actually says. */
-  private heldValues(path: string, key: string): string[] {
-    return (
-      this.edited.get(this.editKey(path, key)) ??
-      this.plugin.index.get(path)?.properties[key] ??
-      []
-    );
-  }
-
-  private vocabularyFor(key: string, holdings: string[][]): PropertyVocabulary {
-    const cached = this.vocabularies.get(key);
-    if (cached) return cached;
-    const wall = propertyVocabulary(this.facets, key);
-    // Held-first, decided here and then frozen with the rest of the order.
-    // Re-deciding it per rebuild would send a row to the top of the list the
-    // instant you ticked it, which is the reordering under the pointer this
-    // cache exists to prevent.
-    const fresh = { ...wall, values: heldFirst(wall.values, holdings) };
-    this.vocabularies.set(key, fresh);
-    return fresh;
-  }
-
-  private propertyMenu(paths: string[], key: string): MenuItem[] {
-    const holdings = paths.map((path) => this.heldValues(path, key));
-    // Folded in on every build rather than into the cache, so a value created
-    // one row up has a row of its own on the rebuild that follows. The cache
-    // holds the wall's vocabulary, which cannot know about it yet: the note is
-    // still being written, and the refresh that would rescan it is held down
-    // while this menu is up.
-    const { values, single } = withHeldValues(this.vocabularyFor(key, holdings), holdings);
-
-    // Recorded before the writes, and the writes are not waited on. The menu
-    // rebuilds from the record on the same tick as the click; the notes
-    // catch up on their own, one processFrontMatter each.
-    const write = (next: string[][]): void => this.writeProperty(paths, key, holdings, next);
-
-    const rows: MenuItem[] = values.map((entry) => {
-      const holding = holdingAcross(holdings, entry.value);
-      return {
-        icon: "",
-        label: entry.value,
-        detail: String(entry.count),
-        // A dash for "some of these": not a tick, since it is not set
-        // everywhere, and not blank, since it is not absent either.
-        detailIcon: holding === "all" ? "check" : holding === "some" ? "minus" : undefined,
-        keepOpen: true,
-        onSelect: () => write(toggleAcross(holdings, entry.value, single)),
-      };
-    });
-
-    // Never offered against a value that is already on the list: that row is
-    // sitting one line up, and creating it again would create nothing. Matches
-    // how the sheet's own Create row decides.
-    const known = (typed: string): boolean =>
-      values.some((entry) => entry.value === typed);
-
-    rows.push({
-      // No icon, or this one row would reserve the gutter for the whole
-      // panel: the panel drops it only when nothing in it has one. The rule
-      // above already separates this row from the values.
-      icon: "",
-      label: "New value…",
-      // Names what was typed, so a search that found nothing reads as an offer
-      // to make it rather than as a dead end beside the word "No matches".
-      labelFor: (typed) => {
-        const wanted = typed.trim();
-        return wanted && !known(wanted) ? `Create “${wanted}”` : "New value…";
-      },
-      // Survives typing, so a search that finds nothing still offers to add
-      // what was typed rather than leaving a dead end.
-      alwaysShow: true,
-      // Stays up like the value rows, so the tick it just set can be seen. The
-      // branch that hands off to the sheet closes the menu itself.
-      keepOpen: true,
-      clearsQuery: true,
-      divider: rows.length > 0,
-      onSelect: (typed) => {
-        const wanted = typed.trim();
-        // Nothing typed, or typed something that already exists: there is no
-        // value to create here, so the fuller prompt takes over.
-        if (!wanted || known(wanted)) {
-          this.menu?.close();
-          this.promptPropertyValue(paths, key, single, holdings);
-          return;
-        }
-
-        // A new value is held by nothing yet, so this is always an add.
-        write(toggleAcross(holdings, wanted, single));
-      },
-    });
-
-    return rows;
-  }
-
-  private promptPropertyValue(
-    paths: string[],
-    key: string,
-    single: boolean,
-    holdings: string[][]
-  ): void {
-    const options = heldFirst(propertyVocabulary(this.facets, key).values, holdings);
-
-    const apply = (value: string): void => {
-      this.sheet?.close();
-      // Chosen from a list of what to add, so it is an add for every clipping
-      // in the selection, including any that already hold it.
-      const next = holdings.map((held) => (single ? [value] : withValue(held, value)));
-      this.writeProperty(paths, key, holdings, next);
-    };
-
-    const mark = (value: string): string | undefined => {
-      const holding = holdingAcross(holdings, value);
-      return holding === "all" ? "check" : holding === "some" ? "minus" : undefined;
-    };
-
-    this.sheet?.open({
-      title: facetLabel(key),
-      placeholder: `Add to ${facetLabel(key).toLowerCase()}…`,
-      filters: true,
-      hints: [
-        ["↑↓", "navigate"],
-        ["↵", "select"],
-        ["esc", "close"],
-      ],
-      rows: (query) => {
-        const rows: SheetRow[] = options.map((entry) => ({
-          label: entry.value,
-          detail: String(entry.count),
-          detailIcon: mark(entry.value),
-          onChoose: () => apply(entry.value),
-        }));
-
-        // Offered only when it is not already there, so the list never shows
-        // Create beside the very value it would duplicate.
-        const typed = query.trim();
-        if (typed && !options.some((entry) => entry.value === typed)) {
-          rows.push({
-            label: `Create “${typed}”`,
-            icon: "plus",
-            alwaysShow: true,
-            onChoose: () => apply(typed),
-          });
-        }
-        return rows;
-      },
-    });
   }
 
   /**
@@ -4500,17 +4184,10 @@ export class GokoView extends ItemView {
     return this.grid?.selectionKind() === "clippings" ? (this.grid?.selectedIds() ?? []) : [];
   }
 
-  /** Opens the Bases Filter popover anchored to the toolbar Filter button. */
+  /** Opens the Filter window, on the Library if From vault is showing. */
   openBasesFilter(): void {
     if (this.showingFromNotes) this.showLibrary();
-    const btn = this.contentEl.querySelector<HTMLElement>(".hub-filter-btn");
-    if (btn) {
-      const r = btn.getBoundingClientRect();
-      this.openFilter(r.left, r.bottom + 4, btn);
-    } else {
-      const r = this.contentEl.getBoundingClientRect();
-      this.openFilter(Math.round(r.right - 560), Math.round(r.top + 88));
-    }
+    this.openFilter();
   }
 
   /** Saves the active Bases filter group as a pinned sidebar view. */
@@ -4582,9 +4259,11 @@ export class GokoView extends ItemView {
         .setIcon("pencil")
         .onClick(() => {
           new RenameTextModal(this.app, {
-            title: "Rename saved view",
+            title: "Rename view",
+            icon: "funnel",
             initial: found.name,
-            placeholder: "View name…",
+            placeholder: "View name",
+            submitLabel: "Rename",
             onSubmit: async (nextName) => {
               found.name = nextName;
               await this.plugin.saveSettings();
@@ -4656,13 +4335,16 @@ export class GokoView extends ItemView {
         .setIcon("tags")
         .onClick(() => this.openTagManager())
     );
-    menu.addSeparator();
-    menu.addItem((item) =>
-      item
-        .setTitle("Keyboard shortcuts")
-        .setIcon("keyboard")
-        .onClick(() => this.openShortcutsModal())
-    );
+    // An iPad often has a keyboard, a phone hardly ever.
+    if (!Platform.isPhone) {
+      menu.addSeparator();
+      menu.addItem((item) =>
+        item
+          .setTitle("Keyboard shortcuts")
+          .setIcon("keyboard")
+          .onClick(() => this.openShortcutsModal())
+      );
+    }
     menu.showAtPosition({ x, y });
   }
 
@@ -4674,29 +4356,22 @@ export class GokoView extends ItemView {
   /** Opens the batch Tag modal for one or more clippings. */
   openBulkTagModal(ids: string[]): void {
     if (ids.length === 0) return;
-    const heldCounts = new Map<string, { tag: string; count: number }>();
-    for (const id of ids) {
+    // One spelling for a tag the notes write in several, or it would be a
+    // chip for each of them.
+    const spelling = new Map<string, string>();
+    const held = ids.map((id) => {
       const rec = this.plugin.index.get(id);
-      if (!rec) continue;
-      const seenItem = new Set<string>();
-      for (const raw of [...(rec.properties.tags ?? []), ...rec.categories]) {
+      return [...(rec?.properties.tags ?? []), ...(rec?.categories ?? [])].flatMap((raw) => {
         const clean = raw.trim().replace(/^#+/, "");
-        if (!clean) continue;
-        const lower = clean.toLowerCase();
-        if (seenItem.has(lower)) continue;
-        seenItem.add(lower);
-        const prev = heldCounts.get(lower);
-        if (prev) prev.count++;
-        else heldCounts.set(lower, { tag: clean, count: 1 });
-      }
-    }
-    const allTags = this.collectAllLibraryTags().map((t) => t.tag);
-    new BulkTagModal(this.app, {
-      itemCount: ids.length,
-      heldTags: [...heldCounts.values()].sort((a, b) => b.count - a.count),
-      allTags,
-      onSubmit: (res) => void this.applyBulkTags(ids, res.add, res.remove),
-    }).open();
+        if (!clean) return [];
+        const known = spelling.get(clean.toLowerCase()) ?? clean;
+        spelling.set(clean.toLowerCase(), known);
+        return [known];
+      });
+    });
+    new BulkTagModal(this.app, held, this.plugin.knownTags(), (res) =>
+      void this.applyBulkTags(ids, res.add, res.remove)
+    ).open();
   }
 
   private async applyBulkTags(
@@ -4714,7 +4389,7 @@ export class GokoView extends ItemView {
       if (!(file instanceof TFile)) continue;
       try {
         await this.app.fileManager.processFrontMatter(file, (fm: Record<string, unknown>) => {
-          before.push({ path: id, values: { tags: fm.tags } });
+          before.push({ path: id, values: { tags: fm.tags, categories: fm.categories } });
           const cur: string[] = Array.isArray(fm.tags)
             ? fm.tags.map((v) => String(v).trim()).filter(Boolean)
             : typeof fm.tags === "string" && fm.tags.trim()
@@ -4732,6 +4407,16 @@ export class GokoView extends ItemView {
           }
           if (next.length > 0) fm.tags = next;
           else delete fm.tags;
+          // The window lists `categories` among an item's tags, so one of
+          // those has to come off as well.
+          if (removeSet.size > 0 && fm.categories !== undefined) {
+            const old: unknown[] = Array.isArray(fm.categories) ? fm.categories : [fm.categories];
+            const kept = old.filter(
+              (v) => !removeSet.has(String(v).trim().replace(/^#+/, "").toLowerCase())
+            );
+            if (kept.length === 0) delete fm.categories;
+            else if (kept.length < old.length) fm.categories = kept;
+          }
         });
         updated++;
       } catch {
@@ -5141,9 +4826,7 @@ export class GokoView extends ItemView {
     if (
       this.detail?.isOpen ||
       this.palette?.isOpen ||
-      this.sheet?.isOpen ||
       this.menu?.isOpen ||
-      this.basesFilterPopover?.isOpen ||
       this.underObsidianOverlay()
     ) {
       return false;
@@ -5875,6 +5558,7 @@ export class GokoView extends ItemView {
         "tags",
         ...this.plugin.settings.cardProperties,
         ...this.plugin.settings.filterProperties,
+        ...(focusKey ? [focusKey] : []),
       ]),
     ].filter(
       (k) =>
@@ -5905,106 +5589,102 @@ export class GokoView extends ItemView {
     });
 
     new EditPropertiesModal(this.app, models, specs, focusKey, (result) =>
-      this.applyPropertiesModalResult(models, result)
+      this.applyPropertiesModalResult(models.map((model) => model.id), result)
     ).open();
   }
 
   private async applyPropertiesModalResult(
-    models: TileModel[],
+    paths: string[],
     result: PropertiesModalResult,
     record = true
   ): Promise<void> {
+    const { title, source, note, replaced = {}, delta = {} } = result;
     const touched = [
-      "title",
-      "source",
-      NOTE_KEY,
-      "updated",
-      ...Object.keys(result.replaced ?? {}),
-      ...Object.keys(result.delta ?? {}),
+      ...(title !== undefined ? ["title"] : []),
+      ...(source !== undefined ? ["source"] : []),
+      ...(note !== undefined ? [NOTE_KEY] : []),
+      ...Object.keys(replaced),
+      ...Object.keys(delta),
     ];
-    const before: KeysBefore[] = [];
-    const keep = (path: string, fm: Record<string, unknown>): void => {
-      before.push({ path, values: Object.fromEntries(touched.map((key) => [key, fm[key]])) });
-    };
-    const entry: HistoryEntry = {
-      label: "Edit properties",
-      undo: () => this.restoreKeys(before),
-      redo: () => this.applyPropertiesModalResult(models, result, false),
-    };
+    if (touched.length === 0) return;
 
-    if (models.length === 1) {
-      const id = models[0].id;
-      const file = this.app.vault.getAbstractFileByPath(normalizePath(id));
-      if (!(file instanceof TFile)) return;
-      try {
-        await this.app.fileManager.processFrontMatter(file, (fm: Record<string, unknown>) => {
-          keep(file.path, fm);
-          if (result.title !== undefined) fm.title = result.title;
-          if (result.source !== undefined) {
-            if (result.source) fm.source = result.source;
-            else delete fm.source;
-          }
-          if (result.note !== undefined) {
-            if (result.note) fm[NOTE_KEY] = result.note;
-            else delete fm[NOTE_KEY];
-          }
-          if (result.replaced) {
-            for (const [key, values] of Object.entries(result.replaced)) {
-              if (values.length === 0) delete fm[key];
-              else if (values.length === 1 && !Array.isArray(fm[key]) && key !== "categories" && key !== "tags") {
-                fm[key] = values[0];
-              } else {
-                fm[key] = values;
-              }
-            }
-          }
-          fm.updated = todayISO();
-        });
-        await this.plugin.index.handleModify(file);
-        this.refresh({ immediate: true });
-      } catch {
-        new Notice("Library: could not save properties");
-        return;
+    const before = await this.editFrontmatter(paths, (fm) => {
+      if (title !== undefined) fm.title = title;
+      if (source) fm.source = source;
+      else if (source !== undefined) delete fm.source;
+      if (note) fm[NOTE_KEY] = note;
+      else if (note !== undefined) delete fm[NOTE_KEY];
+      for (const [key, values] of Object.entries(replaced)) {
+        if (values.length === 0) delete fm[key];
+        else if (values.length === 1 && !Array.isArray(fm[key]) && key !== "categories" && key !== "tags") {
+          fm[key] = values[0];
+        } else {
+          fm[key] = values;
+        }
       }
-      if (record) this.remember(entry);
-      return;
+      for (const [key, change] of Object.entries(delta)) {
+        const raw = fm[key];
+        const current = new Set<string>(
+          Array.isArray(raw)
+            ? raw.map((x) => String(x)).filter(Boolean)
+            : typeof raw === "string" && raw.trim()
+              ? [raw.trim()]
+              : []
+        );
+        for (const v of change.add) current.add(v);
+        for (const v of change.remove) current.delete(v);
+        const next = [...current];
+        if (next.length === 0) delete fm[key];
+        else fm[key] = next;
+      }
+    });
+    const updated = before.size;
+    if (updated < paths.length) {
+      new Notice(`Library: could not save ${paths.length - updated} of ${paths.length} items`);
     }
+    if (!record || updated === 0) return;
+    this.remember(
+      {
+        label: "Edit properties",
+        undo: async () => {
+          await this.editFrontmatter([...before.keys()], (fm, path) => {
+            for (const key of touched) {
+              const was = before.get(path)?.[key];
+              if (was === undefined) delete fm[key];
+              else fm[key] = was;
+            }
+          });
+        },
+        redo: () => this.applyPropertiesModalResult(paths, result, false),
+      },
+      `Library: updated ${updated} ${updated === 1 ? "item" : "items"}`
+    );
+  }
 
-    if (!result.delta || Object.keys(result.delta).length === 0) return;
-    let updated = 0;
-    for (const model of models) {
-      const file = this.app.vault.getAbstractFileByPath(normalizePath(model.id));
+  /** Writes to the frontmatter of each note, and answers with what those it reached had before. */
+  private async editFrontmatter(
+    paths: string[],
+    edit: (fm: Record<string, unknown>, path: string) => void
+  ): Promise<Map<string, Record<string, unknown>>> {
+    const before = new Map<string, Record<string, unknown>>();
+    for (const path of paths) {
+      const file = this.app.vault.getAbstractFileByPath(normalizePath(path));
       if (!(file instanceof TFile)) continue;
       try {
+        let was: Record<string, unknown> = {};
         await this.app.fileManager.processFrontMatter(file, (fm: Record<string, unknown>) => {
-          keep(file.path, fm);
-          for (const [key, change] of Object.entries(result.delta ?? {})) {
-            const raw = fm[key];
-            const current = new Set<string>(
-              Array.isArray(raw)
-                ? raw.map((x) => String(x)).filter(Boolean)
-                : typeof raw === "string" && raw.trim()
-                  ? [raw.trim()]
-                  : []
-            );
-            for (const v of change.add) current.add(v);
-            for (const v of change.remove) current.delete(v);
-            const next = [...current];
-            if (next.length === 0) delete fm[key];
-            else fm[key] = next;
-          }
+          was = { ...fm };
+          edit(fm, path);
           fm.updated = todayISO();
         });
+        before.set(path, was);
         await this.plugin.index.handleModify(file);
-        updated++;
       } catch {
-        // continue with remaining items
+        // One note that cannot be written does not hold up the others.
       }
     }
-    if (updated > 0) {
-      this.refresh({ immediate: true });
-      if (record) this.remember(entry, `Library: updated properties on ${updated} items`);
-    }
+    if (before.size > 0) this.refresh({ immediate: true });
+    return before;
   }
 
   private async setReadingState(
@@ -6391,7 +6071,8 @@ export class GokoView extends ItemView {
    * The changes to a grid that are made where the grid is: its name in its
    * row, its icon and description in a panel beside the row, its colour in a
    * submenu. Where the rail is not showing, on a phone or in a pane too
-   * narrow for it, the name and the panels fall back to the grid's sheet.
+   * narrow for it, the name and the panels fall back to a window. A smart
+   * view has the one window for all of it.
    */
   private gridEditItems(name: string): MenuItem[] {
     const settings = this.plugin.settings;
@@ -6401,13 +6082,14 @@ export class GokoView extends ItemView {
     const doc = this.contentEl.doc;
     const beside = (): DOMRect | null => this.sidebar?.rowRect(name) ?? null;
     const save = (next: GridSpace): Promise<void> => this.renameGridDef(name, next);
+    const smart = isSmartGrid(grid);
 
     const items: MenuItem[] = [
       {
         icon: "pencil",
         label: "Rename",
         onSelect: () => {
-          if (!this.sidebar?.rename(name, null, (next) => this.renameGridTo(grid, next))) this.manageGrid(name);
+          if (!this.sidebar?.rename(name, null, (next) => this.renameGridTo(grid, next))) this.openCategoryModal(grid);
         },
       },
       {
@@ -6415,7 +6097,7 @@ export class GokoView extends ItemView {
         label: "Icon",
         onSelect: () => {
           const rect = beside();
-          if (!rect) return this.manageGrid(name);
+          if (!rect) return this.openCategoryModal(grid);
           openIconPopover(doc, rect, grid.icon, (icon) => void save({ ...grid, icon }));
         },
       },
@@ -6448,20 +6130,23 @@ export class GokoView extends ItemView {
       },
     ];
     items.push({ icon: "palette", label: "Color", submenu: colours });
-    items.push({
-      icon: "bookmark",
-      label: "Mark new items as Reference",
-      detailIcon: grid.autoReference ? "check" : undefined,
-      onSelect: () => {
-        const next: GridSpace = { ...grid };
-        if (next.autoReference) delete next.autoReference;
-        else next.autoReference = true;
-        void save(next);
-      },
-    });
+    // Nothing is filed into a smart view, so it has no new items to mark.
+    if (!smart) {
+      items.push({
+        icon: "bookmark",
+        label: "Mark new items as Reference",
+        detailIcon: grid.autoReference ? "check" : undefined,
+        onSelect: () => {
+          const next: GridSpace = { ...grid };
+          if (next.autoReference) delete next.autoReference;
+          else next.autoReference = true;
+          void save(next);
+        },
+      });
+    }
     items.push({
       icon: "sliders-horizontal",
-      label: "Edit category\u2026",
+      label: smart ? "Edit smart view\u2026" : "Edit category\u2026",
       onSelect: () => this.openCategoryModal(grid),
     });
     items.push({
@@ -6469,25 +6154,31 @@ export class GokoView extends ItemView {
       label: "Description",
       detail: grid.description ? undefined : "none",
       onSelect: () => {
+        const value = grid.description ?? "";
+        const placeholder = smart ? "What this view is for" : "What this category is for";
+        const describe = (text: string): void => {
+          const next: GridSpace = { ...grid };
+          if (text) next.description = text;
+          else delete next.description;
+          void save(next);
+        };
         const rect = beside();
-        if (!rect) return this.manageGrid(name);
-        openTextPopover(doc, rect, {
-          value: grid.description ?? "",
-          placeholder: "What this category is for",
+        if (rect) {
+          openTextPopover(doc, rect, { value, placeholder, maxLength: MAX_GRID_DESCRIPTION, onSave: describe });
+          return;
+        }
+        new RenameTextModal(this.app, {
+          title: "Description",
+          icon: "text",
+          initial: value,
+          placeholder,
+          submitLabel: "Save",
           maxLength: MAX_GRID_DESCRIPTION,
-          onSave: (value) => {
-            const next: GridSpace = { ...grid };
-            if (value) next.description = value;
-            else delete next.description;
-            void save(next);
-          },
-        });
+          canClear: true,
+          onSubmit: describe,
+        }).open();
       },
     });
-    // A view's rules are a form of their own, which stays in the sheet.
-    if (isSmartGrid(grid)) {
-      items.push({ icon: "filter", label: "Edit rules", onSelect: () => this.manageGrid(name) });
-    }
     return items;
   }
 
@@ -6604,11 +6295,12 @@ export class GokoView extends ItemView {
     this.showNativeMenu(items, x, y);
   }
 
-  /** Opens the native CategoryModal to create or edit a nested category inside `gridKey` / `parentPath`. */
+  /** Opens the native CategoryModal to create or edit a nested category inside `gridKey` / `parentPath`, and hands a new one to `then`. */
   private openNestedCategoryModal(
     gridKey: string,
     parentPath: string,
-    existing?: FolderSpace
+    existing?: FolderSpace,
+    then?: (created: FolderSpace) => void
   ): void {
     const existingNames = this.plugin.settings.folders
       .filter((f) => f.grid === gridKey)
@@ -6625,6 +6317,7 @@ export class GokoView extends ItemView {
 
     new CategoryModal(this.app, {
       knownTags: this.plugin.knownTags(),
+      noun: "subcategory",
       existing: seed,
       validateName: (raw) => {
         const clean = raw.trim();
@@ -6663,6 +6356,7 @@ export class GokoView extends ItemView {
           if (saved.defaultTags && saved.defaultTags.length > 0) created.defaultTags = saved.defaultTags;
           await this.createFolderDef(created);
           this.sidebar?.expand(this.gridNameFor(gridKey));
+          then?.(created);
         }
         this.refresh();
       },
@@ -6904,13 +6598,6 @@ export class GokoView extends ItemView {
     return true;
   }
 
-  private manageGrid(name: string): void {
-    if (!this.sheet) return;
-    const grid = this.plugin.settings.grids.find((entry) => entry.name === name);
-    if (!grid) return;
-    openGridActions(this.sheet, this.gridsController(), grid, () => this.refresh());
-  }
-
   /**
    * Asks which grid a shared clip goes to, then files it there.
    *
@@ -6946,20 +6633,7 @@ export class GokoView extends ItemView {
   }
 
   private editActiveGrid(): void {
-    const active = this.activeGrid();
-    if (!isSmartGrid(active)) {
-      this.openCategoryModal(active);
-      return;
-    }
-    if (!this.sheet) return;
-    const index = this.activeGridIndex();
-    openGridEditor(
-      this.sheet,
-      this.gridsController(),
-      active,
-      index === -1 ? undefined : index,
-      () => this.refresh()
-    );
+    this.openCategoryModal(this.activeGrid());
   }
 
   private deleteActiveGrid(): void {
@@ -6993,6 +6667,9 @@ export class GokoView extends ItemView {
         members: members.length,
         returnsTo: settings.homeGridName,
         media: media && media.paths.length > 0 ? describeFiles(media) : undefined,
+        // Where folders on disk are the categories, Undo puts back the
+        // category and leaves its notes where they went.
+        undoRestoresItems: true,
       },
       (withClippings) => {
         const remove = (): Promise<void> => this.removeGridDef(settings.grids.indexOf(grid));
@@ -7003,11 +6680,6 @@ export class GokoView extends ItemView {
         }
       }
     ).open();
-  }
-
-  private manageGrids(): void {
-    if (!this.sheet) return;
-    openGridsManager(this.sheet, this.gridsController(), () => this.refresh());
   }
 
   /**
@@ -7070,19 +6742,6 @@ export class GokoView extends ItemView {
         destructive: !isHome,
         onSelect: () => this.deleteActiveGrid(),
       },
-      // The rail is where grids are managed when it is showing: each row has
-      // its menu, and dragging orders them. The manager is for where it is not.
-      ...(this.sidebar?.isShowing
-        ? []
-        : [
-            {
-              icon: "layers",
-              label: "Manage categories",
-              divider: true,
-              detail: `${this.allGrids().length} categories`,
-              onSelect: () => this.manageGrids(),
-            },
-          ]),
       // What the pane shows. These were buttons on the bar until the bar
       // became two toolbars with four errands between them; they are settings
       // consulted now and then, not errands, and a menu is where those live.
@@ -7441,7 +7100,7 @@ export class GokoView extends ItemView {
         {
           icon: "wand-2",
           label: "New smart view",
-          onSelect: () => this.promptNewSmartGrid(),
+          onSelect: () => this.newSmartView(),
         },
         {
           icon: "folder-plus",
@@ -7470,15 +7129,24 @@ export class GokoView extends ItemView {
     this.openCategoryModal(undefined, then);
   }
 
-  private openCategoryModal(existing?: GridSpace, then?: (saved: GridSpace) => void): void {
+  private openCategoryModal(
+    existing?: GridSpace,
+    then?: (saved: GridSpace) => void,
+    kind?: "smart view"
+  ): void {
     const settings = this.plugin.settings;
     const isHome = existing ? existing.name === settings.homeGridName : false;
     const others = settings.grids
       .map((g) => g.name)
       .filter((n) => !existing || n !== existing.name);
 
+    const smart = existing ? isSmartGrid(existing) : kind === "smart view";
+
     new CategoryModal(this.app, {
       knownTags: this.plugin.knownTags(),
+      noun: smart ? "smart view" : undefined,
+      rules: smart ? this.ruleWorld() : undefined,
+      home: isHome,
       existing,
       validateName: (raw) =>
         validateGridName(
@@ -7487,7 +7155,7 @@ export class GokoView extends ItemView {
           isHome ? "" : settings.homeGridName,
           existing?.name
         ) ??
-        (this.byFolders && !isHome && !(existing && isSmartGrid(existing))
+        (this.byFolders && !isHome && !smart
           ? validatePathName(raw, [], "category name")
           : null),
       onSubmit: async (next) => {
@@ -7502,11 +7170,24 @@ export class GokoView extends ItemView {
     }).open();
   }
 
-  /** Empty rules rather than none: it is what tells the editor which kind of
-      grid it is making, before any of them have been chosen. */
-  private promptNewSmartGrid(): void {
-    if (!this.sheet) return;
-    openNewSmartGrid(this.sheet, this.gridsController(), {}, () => this.refresh());
+  /** Makes a view that fills itself from its rules. */
+  newSmartView(): void {
+    this.openCategoryModal(undefined, undefined, "smart view");
+  }
+
+  /**
+   * Every tile, typed and tallied together. A rule is written against the
+   * whole vault, so the active grid's vocabulary would be the wrong one, and
+   * its counts would not survive switching to the grid being made.
+   */
+  private ruleWorld(): RuleWorld {
+    const tiles = buildTiles(this.plugin.index.records(), this.plugin.archiver.cache, this.unloadable);
+    const defs = this.allDefs(tiles);
+    return {
+      defs,
+      facets: facetsOf(tiles, defs),
+      matches: (rules) => smartMembers(tiles, rules, defs).length,
+    };
   }
 
   private async moveTo(ids: string[], target: string, folder = ""): Promise<void> {
@@ -8144,18 +7825,6 @@ export class GokoView extends ItemView {
     return this.plugin.settings.folders.filter((folder) => folder.grid === key);
   }
 
-  /** Paths of the clippings carrying this folder's name on the grid on screen. */
-  private folderMembers(name: string): string[] {
-    return filterByGrid(
-      this.plugin.index.records(),
-      this.activeGrid().name,
-      this.plugin.settings.homeGridName,
-      this.registered()
-    )
-      .filter((record) => record.folder.trim() === name)
-      .map((record) => record.path);
-  }
-
   private enterFolder(name: string): void {
     if (!this.foldersHere().some((folder) => folder.name === name)) return;
     if (this.openFolder === name) return;
@@ -8389,7 +8058,7 @@ export class GokoView extends ItemView {
     const going = withNested(folders, this.plugin.settings.folders);
     const members = going.flatMap((folder) => this.membersOfFolder(folder.grid, folder.name));
     const media = members.length > 0 ? this.doomedMedia(members) : null;
-    const name = folders.length === 1 ? folders[0].name : `${folders.length} subcategories`;
+    const name = folders.length === 1 ? folderLeafName(folders[0].name) : `${folders.length} subcategories`;
     new ConfirmRemovePlaceModal(
       this.app,
       {
@@ -8400,6 +8069,7 @@ export class GokoView extends ItemView {
         nested: going.length - folders.length,
         returnsTo: this.gridNameFor(folders[0]?.grid ?? ""),
         media: media && media.paths.length > 0 ? describeFiles(media) : undefined,
+        undoRestoresItems: true,
       },
       (withClippings) => {
         const remove = (): Promise<unknown> => this.removeFolderDefs(folders);
@@ -8482,62 +8152,35 @@ export class GokoView extends ItemView {
     return moved;
   }
 
-  /** Opens the editor for a new folder; `seed` is moved in once it is made. */
+  /** Asks for a new folder; `seed` is moved in once it is made. */
   private promptNewFolder(seed: string[]): void {
     if (!this.canFile()) return;
-    // In the rail when it is showing: made at once as New folder, with the
-    // cards moved in, and its name then typed over in its row. The folder's
-    // sheet is for where there is no rail.
-    if (this.sidebar?.isShowing) {
-      void this.newFolderInRail(seed);
-      return;
-    }
-    if (!this.sheet) return;
-    openFolderEditor(
-      this.sheet,
-      this.foldersController(),
-      { name: "", icon: "folder", grid: this.folderGridKey(), width: 1 },
-      true,
-      (saved) => {
-        if (seed.length > 0) void this.moveToFolder(seed, saved.name);
-        this.refresh();
-        // Folders lead the wall, so a new one is at the top; go there, or
-        // it was made somewhere you cannot see, and light it as it lands.
-        // After the repaint, which is the frame after this one.
-        this.grid?.spotlight(folderTileId(saved));
-        window.requestAnimationFrame(() => this.grid?.resetView());
-      }
-    );
+    this.openNestedCategoryModal(this.folderGridKey(), "", undefined, (created) => {
+      if (seed.length > 0) void this.moveToFolder(seed, created.name);
+      this.refresh();
+      // Folders lead the wall, so a new one is at the top; go there, or
+      // it was made somewhere you cannot see, and light it as it lands.
+      // After the repaint, which is the frame after this one.
+      this.grid?.spotlight(folderTileId(created));
+      window.requestAnimationFrame(() => this.grid?.resetView());
+    });
   }
 
-  /** A folder's name typed over in its rail row, or its sheet without a rail. */
+  /** A folder's name typed over in its rail row, or its window without a rail. */
   private renameFolderInRail(folder: FolderSpace): void {
     const grid = this.gridNameFor(folder.grid);
     if (!this.sidebar?.rename(grid, folder.name, (next) => this.renameFolderTo(folder, next))) this.editFolder(folder);
   }
 
-  /** A folder's icon from the panel beside its rail row, or its sheet without a rail. */
+  /** A folder's icon from the panel beside its rail row, or its window without a rail. */
   private pickFolderIcon(folder: FolderSpace): void {
     const rect = this.sidebar?.rowRect(this.gridNameFor(folder.grid), folder.name);
     if (!rect) return this.editFolder(folder);
     openIconPopover(this.contentEl.doc, rect, folder.icon, (icon) => void this.renameFolderDef(folder.name, { ...folder, icon }));
   }
 
-  private async newFolderInRail(seed: string[]): Promise<void> {
-    const key = this.folderGridKey();
-    const name = newFolderName(this.plugin.settings.folders.filter((f) => f.grid === key).map((f) => f.name));
-    const folder: FolderSpace = { name, icon: "folder", grid: key, width: 1 };
-    await this.createFolderDef(folder);
-    if (seed.length > 0) await this.moveToFolder(seed, name);
-    this.refresh();
-    this.grid?.spotlight(folderTileId(folder));
-    const made = this.plugin.settings.folders.find((f) => f.grid === key && f.name === name) ?? folder;
-    this.renameFolderInRail(made);
-  }
-
   private editFolder(folder: FolderSpace): void {
-    if (!this.sheet) return;
-    openFolderEditor(this.sheet, this.foldersController(), folder, false, () => this.refresh());
+    this.openNestedCategoryModal(folder.grid, folderParentPath(folder.name), folder);
   }
 
   private async resizeFolder(name: string, width: FolderWidth, record = true): Promise<void> {
@@ -8659,17 +8302,6 @@ export class GokoView extends ItemView {
     this.showNativeMenu(items, x, y);
   }
 
-  private foldersController(): FoldersController {
-    return {
-      folders: () => this.foldersHere(),
-      byFolders: () => this.byFolders,
-      memberCount: (name) => this.folderMembers(name).length,
-      create: (folder) => this.createFolderDef(folder),
-      rename: (from, next) => this.renameFolderDef(from, next),
-      remove: (name) => this.removeFolderDef(name),
-    };
-  }
-
   /**
    * The three definition changes, each recording its own reverse. Members
    * are never rewritten by create or remove: a folder's members keep their
@@ -8753,41 +8385,6 @@ export class GokoView extends ItemView {
     const key = grid ?? this.folderGridKey();
     const folder = this.plugin.settings.folders.find((f) => f.grid === key && f.name === name);
     if (folder) await this.removeFolderDefs([folder], record);
-  }
-
-  private gridsController(): GridsController {
-    const settings = this.plugin.settings;
-
-    return {
-      home: () => this.homeGrid(),
-      byFolders: () => this.byFolders,
-      grids: () => settings.grids,
-      memberCount: (name) => membersOf(this.plugin.index.records(), name).length,
-
-      // Every tile, typed and tallied together. A rule is written against the
-      // whole vault, so the active grid's vocabulary would be the wrong one,
-      // and its counts would not survive switching to the grid being made.
-      ruleWorld: () => {
-        const tiles = buildTiles(
-          this.plugin.index.records(),
-          this.plugin.archiver.cache,
-          this.unloadable
-        );
-        const defs = this.allDefs(tiles);
-        return {
-          defs,
-          facets: facetsOf(tiles, defs),
-          matches: (rules) => smartMembers(tiles, rules, defs).length,
-        };
-      },
-
-      create: (space) => this.createGridDef(space),
-      rename: (from, next) => this.renameGridDef(from, next),
-      reorder: (index, delta) => this.reorderGridDef(index, delta),
-      remove: (index) => this.removeGridDef(index),
-      demote: (name, into) => this.demoteGrid(name, into),
-      confirmRemove: (name) => this.confirmDeleteGrid(name),
-    };
   }
 
   /** The grid definition changes, each recording its own reverse. */
@@ -8887,21 +8484,6 @@ export class GokoView extends ItemView {
       label: next.name !== from ? `Rename ${from}` : `Edit ${from}`,
       undo: () => this.renameGridDef(next.name, was, false),
       redo: () => this.renameGridDef(from, next, false),
-    });
-  }
-
-  private async reorderGridDef(index: number, delta: number, record = true): Promise<void> {
-    const settings = this.plugin.settings;
-    const target = index + delta;
-    if (target < 0 || target >= settings.grids.length) return;
-    const [moved] = settings.grids.splice(index, 1);
-    settings.grids.splice(target, 0, moved);
-    await this.plugin.saveSettings();
-    if (!record) return;
-    this.remember({
-      label: `Move ${moved.name}`,
-      undo: () => this.reorderGridDef(target, -delta, false),
-      redo: () => this.reorderGridDef(index, delta, false),
     });
   }
 

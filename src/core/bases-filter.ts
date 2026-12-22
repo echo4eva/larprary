@@ -84,12 +84,6 @@ export const BASES_CONJUNCTION_LABELS: Record<BasesConjunction, string> = {
   none: "None of the following are true",
 };
 
-export const BASES_ROW_PREFIX: Record<BasesConjunction, string> = {
-  all: "and",
-  any: "or",
-  none: "nor",
-};
-
 export const BASES_STATUS_CHOICES: ReadonlyArray<{ id: string; label: string }> = [
   { id: "none", label: "None" },
   { id: "unread", label: "Unread" },

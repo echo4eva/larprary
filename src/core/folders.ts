@@ -341,15 +341,3 @@ export function planFolderMove(
 
   return { moved, blocked };
 }
-
-/**
- * A name for a folder made before it is named, "New subcategory" or the first
- * of "New subcategory 2", "New subcategory 3" free on this grid, compared as the disk
- * compares, without case.
- */
-export function newFolderName(taken: readonly string[]): string {
-  const used = new Set(taken.map((name) => name.trim().toLowerCase()));
-  let name = "New subcategory";
-  for (let n = 2; used.has(name.toLowerCase()); n++) name = `New subcategory ${n}`;
-  return name;
-}
