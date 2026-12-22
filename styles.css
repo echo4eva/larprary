@@ -9184,6 +9184,13 @@ button.hub-quotes-add-btn:hover {
   background: var(--background-modifier-hover) !important;
 }
 
+/* In the tablet's inline details the accent is for Open and the status that is
+   set. Adding and copying are there to be found, not to ask for attention. */
+.goko-wall-lane button.hub-quotes-add-btn,
+.goko-peek-open button.hub-quotes-add-btn {
+  color: var(--text-faint) !important;
+}
+
 .hub-quote-composer {
   margin-top: 6px;
 }

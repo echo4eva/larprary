@@ -28,6 +28,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   on a line. Tapping one opens that kind below in two columns. They used to
   stand under the picture, which left most of the block empty. A card with no
   notes or no quotes has only the word and a grey `+ Add` there.
+- `+ Add` and `Copy all` over notes and quotes are grey in the tablet's inline
+  details, on the wall and in the table, instead of the accent colour.
 - Notes and quotes in the tablet wall inspector no longer pull a card's details
   apart. The details keep their own spacing, and beside them stands what fits:
   the newest note and the first quote, cut if it is long, or more of them when
