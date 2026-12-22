@@ -4,6 +4,7 @@ import type { BasesConjunction, BasesField, BasesFilterRule, BasesOperator, Save
 import type { AnnotationExportStyle } from "./export-annotations";
 import { readFolderWidth } from "./folders";
 import type { FolderSpace } from "./folders";
+import { copySavedView } from "./saved-views";
 import { MAX_GRID_DESCRIPTION, isGridColor } from "./spaces";
 import type { GridSpace } from "./spaces";
 import {
@@ -153,11 +154,7 @@ export function sharedOf(settings: GokoSettings): SharedConfig {
     filterProperties: [...settings.filterProperties],
   };
   if (settings.savedFilters?.length) {
-    out.savedFilters = settings.savedFilters.map((v) => ({
-      id: v.id,
-      name: v.name,
-      filter: { match: v.filter.match, rules: v.filter.rules.map((r) => ({ ...r })) },
-    }));
+    out.savedFilters = settings.savedFilters.map(copySavedView);
   }
   if (settings.archivedNoteLinks?.length) {
     out.archivedNoteLinks = [...settings.archivedNoteLinks];
@@ -263,11 +260,7 @@ export function withShared(
     homeGridIcon: shared.homeGridIcon,
     homeGridLook: shared.homeGridLook,
     filterProperties: [...shared.filterProperties],
-    savedFilters: shared.savedFilters ? shared.savedFilters.map((v) => ({
-      id: v.id,
-      name: v.name,
-      filter: { match: v.filter.match, rules: v.filter.rules.map((r) => ({ ...r })) },
-    })) : [],
+    savedFilters: (shared.savedFilters ?? []).map(copySavedView),
     archivedNoteLinks: shared.archivedNoteLinks ? [...shared.archivedNoteLinks] : [],
     noteLinkFolders: shared.noteLinkFolders ? [...shared.noteLinkFolders] : [],
     readerModeDomains: shared.readerModeDomains ? [...shared.readerModeDomains] : [],
@@ -469,7 +462,11 @@ function readSavedView(value: unknown): SavedBasesView | null {
       });
     }
   }
-  return { id: v.id, name: v.name.trim(), filter: { match, rules } };
+  const view: SavedBasesView = { id: v.id, name: v.name.trim(), filter: { match, rules } };
+  if (typeof v.place?.grid === "string" && typeof v.place.folder === "string") {
+    view.place = { grid: v.place.grid, folder: v.place.folder };
+  }
+  return view;
 }
 
 function isColorMode(value: unknown): value is StatusColorMode {

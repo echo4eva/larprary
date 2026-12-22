@@ -109,6 +109,7 @@ describe("sharedOf and withShared", () => {
             match: "all" as const,
             rules: [{ id: "r1", field: "status" as const, op: "is" as const, value: "unread" }],
           },
+          place: { grid: "Craft", folder: "Papers" },
         },
       ],
       archivedNoteLinks: ["https://example.com/old"],
@@ -128,7 +129,8 @@ describe("sharedOf and withShared", () => {
 
     const shared = sharedOf(settings);
     expect(isDefaultShared(shared)).toBe(false);
-    expect(shared.savedFilters).toHaveLength(1);
+    expect(shared.savedFilters).toEqual(settings.savedFilters);
+    expect(withShared(DEFAULT_SETTINGS, shared).savedFilters).toEqual(settings.savedFilters);
     expect(shared.archivedNoteLinks).toEqual(["https://example.com/old"]);
     expect(shared.noteLinkFolders).toEqual(["Daily"]);
     expect(shared.readerModeDomains).toEqual(["paulgraham.com"]);
