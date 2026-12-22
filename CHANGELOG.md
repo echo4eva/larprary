@@ -32,13 +32,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The tablet's inline details name a card's category only where it is not the
   place you are already in: always in Library, and in a category for a card that
   is in one of its subcategories.
+- Adding is a `+` everywhere in the details. Tags and other properties with no
+  value have the same pill as those with some, instead of `Add…`, and notes and
+  quotes have a `+` over them instead of `+ Add`.
 - Pressing a clipping's link in the details copies it, in every view. It used to
   open the page, which is what the Open button is for. The copy symbol is part
   of the link now, at its size and colour, instead of a button beside it.
 - Pressing Category again closes its list. The press used to close it and open
   it straight back up. The same goes for the More buttons, a quote's highlight
   colour, and Move and Status on a selection.
-- `+ Add` and `Copy all` over notes and quotes are grey in the tablet's inline
+- `+` and `Copy all` over notes and quotes are grey in the tablet's inline
   details, on the wall and in the table, instead of the accent colour.
 - The rail's New category button is a plus on its own, without the words, and
   there is no line above the tablet's fold button or above Categories.

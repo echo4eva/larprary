@@ -60,7 +60,8 @@ export function paintNotesLine(
     const glyph = button.createSpan({ cls: "goko-notes-glyph", attr: { "aria-hidden": "true" } });
     if (kind === "notes") setIcon(glyph, "sticky-note");
     else glyph.setText("\u201C");
-    button.createSpan({ text: `${name}: ${count > 0 ? count : "+"}` });
+    const text = button.createSpan({ text: `${name}: ${count > 0 ? count : ""}` });
+    if (count === 0) text.createSpan({ cls: "goko-notes-plus", text: "+" });
     if (count > 0) counted.set(kind, button);
     button.onclick = (e) => {
       e.stopPropagation();

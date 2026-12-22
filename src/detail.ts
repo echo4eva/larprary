@@ -308,7 +308,7 @@ export class DetailView {
    * was then. A description written while it is open — the model's summary
    * and tags landing a few seconds after Describe was pressed — changed the
    * note and the wall behind the overlay, and the panel went on showing the
-   * old record: Categories read "Add…" over a note that had five. The wall
+   * old record: Categories read as empty over a note that had five. The wall
    * calls this on every refresh; the picture and the reel are left alone,
    * since the record changing is not the picture changing.
    */

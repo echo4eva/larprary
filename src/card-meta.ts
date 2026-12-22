@@ -151,9 +151,8 @@ export function chipLabel(chip: HTMLElement, text: string): void {
  * same picker with nothing pointed at.
  *
  * A read-only property gets the same chips as plain spans; with no values it
- * gets no row, as the fields above do, while an editable one keeps an Add
- * chip, since a property with nothing in it is exactly the one worth
- * clicking.
+ * gets no row, as the fields above do, while an editable one keeps the +,
+ * since a property with nothing in it is exactly the one worth clicking.
  */
 function chipsField(
   host: HTMLElement,
@@ -188,11 +187,9 @@ function chipsField(
   }
   if (!editable) return;
 
-  const add = chips.createEl("button", {
-    cls: values.length ? "goko-detail-chip is-add" : "goko-detail-chip is-empty",
-  });
-  chipLabel(add, values.length ? "+" : "Add…");
-  if (values.length) attachTip(add, `Add ${label.toLowerCase()}`);
+  const add = chips.createEl("button", { cls: "goko-detail-chip is-add" });
+  chipLabel(add, "+");
+  attachTip(add, `Add ${label.toLowerCase()}`);
   add.onclick = () => pick(add);
 }
 
@@ -482,7 +479,7 @@ export function quotesOf(model: TileModel): QuoteEntry[] {
 
 /**
  * Standalone multi-note cards stored under `## Notes` (synced with Web Viewer's Notes tab).
- * Shows when there is 1+ note card, or offers a quiet "+ Add note" button right beside Note.
+ * Shows when there is 1+ note card, or offers a quiet + right beside the heading.
  */
 function itemNotesField(host: HTMLElement, model: TileModel, writes: MetaWrites): void {
   const list = itemNotesSection(host, model, writes);
@@ -508,9 +505,9 @@ export function itemNotesSection(
 
   if (writes.onAddItemNote) {
     const addBtn = head.createEl("button", {
-      cls: "hub-quotes-add-btn",
-      text: "+ Add",
-      attr: { type: "button" },
+      cls: "hub-quotes-add-btn goko-quotes-plus",
+      text: "+",
+      attr: { type: "button", "aria-label": "Add note" },
     });
     addBtn.onclick = () => {
       if (block.querySelector(".hub-note-composer")) return;
@@ -735,9 +732,9 @@ export function quotesSection(
 
   if (writes.onAddQuote) {
     const addBtn = headActions.createEl("button", {
-      cls: "hub-quotes-add-btn",
-      text: "+ Add",
-      attr: { type: "button" },
+      cls: "hub-quotes-add-btn goko-quotes-plus",
+      text: "+",
+      attr: { type: "button", "aria-label": "Add quote" },
     });
     addBtn.onclick = () => {
       if (block.querySelector(".hub-quote-composer")) return;

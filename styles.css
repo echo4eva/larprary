@@ -4546,19 +4546,13 @@ button.goko-detail-chip:hover {
 
 /* The way in when there is nothing yet, and the way to one more when there
    is. Outlined rather than filled, so a prompt is not mistaken for a value. */
-.goko-detail-chip.is-add,
-.goko-detail-chip.is-empty {
+.goko-detail-chip.is-add {
   background: transparent;
   box-shadow: inset 0 0 0 1px var(--background-modifier-border);
   color: var(--text-faint);
 }
 
-.goko-detail-chip.is-empty {
-  font-style: italic;
-}
-
-button.goko-detail-chip.is-add:hover,
-button.goko-detail-chip.is-empty:hover {
+button.goko-detail-chip.is-add:hover {
   background: var(--background-modifier-hover);
   box-shadow: inset 0 0 0 1px var(--background-modifier-border-hover);
   color: var(--text-normal);
@@ -6800,6 +6794,15 @@ tr.hub-inline-slot td {
 .goko-view button.goko-notes-count:focus-visible {
   outline: 2px solid var(--interactive-accent);
   outline-offset: 2px;
+}
+
+/* The same grey as the plus that adds a tag. */
+.goko-notes-plus {
+  color: var(--text-faint);
+}
+
+.goko-notes-count:hover .goko-notes-plus {
+  color: inherit;
 }
 
 .goko-notes-glyph {
@@ -9113,6 +9116,21 @@ button.hub-quotes-add-btn {
 
 button.hub-quotes-add-btn:hover {
   background: var(--background-modifier-hover) !important;
+}
+
+/* One character, at the size of the plus beside it in the details, with a
+   finger's worth of room around it. */
+button.hub-quotes-add-btn.goko-quotes-plus {
+  position: relative;
+  min-width: 22px;
+  font-size: 14px !important;
+  line-height: 16px;
+}
+
+button.hub-quotes-add-btn.goko-quotes-plus::after {
+  content: "";
+  position: absolute;
+  inset: -12px -8px -8px -4px;
 }
 
 /* In the tablet's inline details the accent is for Open and the status that is
