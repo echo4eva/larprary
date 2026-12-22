@@ -6695,9 +6695,11 @@ tr.hub-inline-slot td {
 }
 
 /* The picture alone, at its own shape, with no plate behind it. Its size is
-   worked out from that shape and the details' height (Inspector.fitCover). */
+   worked out from that shape and the details' height (Inspector.fitCover). It
+   starts at no width so the first measure finds the details at their widest: at
+   its natural size the picture would squeeze them tall. */
 .goko-inline-cover .goko-inspector-frame {
-  width: auto;
+  width: 0;
   min-height: 0;
   max-height: none;
   margin-bottom: 0;
@@ -6718,6 +6720,23 @@ tr.hub-inline-slot td {
   border-radius: 0;
   object-fit: cover;
   object-position: top;
+}
+
+/* A video keeps its shape between bars, and so does each picture of a card with
+   several: the frame has the cover's shape and stays put while they change. */
+.goko-inline-cover .goko-inspector-video,
+.goko-inline-cover .goko-inspector-frame.is-reel .goko-inspector-image {
+  object-fit: contain;
+  object-position: center;
+}
+
+/* On an upright picture a long row of dots wraps rather than being cut off. */
+.goko-inline-cover .goko-dots {
+  box-sizing: border-box;
+  flex-wrap: wrap;
+  justify-content: center;
+  width: max-content;
+  max-width: calc(100% - 8px);
 }
 
 /* Notes and Quotes, half the block each: symbol, count, the first of them on

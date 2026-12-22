@@ -353,6 +353,13 @@ export class Sidebar {
     return true;
   }
 
+  /** Carries a fold over to a category's new name, or forgets it when the category is gone. */
+  moveFold(from: string, to: string | null): void {
+    if (from === to || !this.folded.delete(from)) return;
+    if (to !== null) this.folded.add(to);
+    this.handlers.onFoldChange?.([...this.folded]);
+  }
+
   /** Where a row is on screen, for a panel opened beside it. */
   rowRect(grid: string, folder: string | null = null): DOMRect | null {
     if (!this.shown) return null;
@@ -776,7 +783,9 @@ export class Sidebar {
     // not one board among the others.
     if (!options.home) this.makeMovable(row, { kind: entry.smart ? "view" : "grid", grid: name });
 
-    if (this.folded.has(name)) return;
+    // The icons-only rail has no room for the arrow, so nothing is folded there:
+    // a folded category's children would have no way back.
+    if (this.folded.has(name) && !this.root.hasClass("is-compact")) return;
     const orderedFolders = orderFoldersTree(folders);
     for (const held of orderedFolders) {
       const depth = folderDepth(held.folder.name);

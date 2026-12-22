@@ -900,13 +900,13 @@ export class GokoView extends ItemView {
       getInspectorHidden: () => this.inspector?.isHidden ?? false,
       onInlineRelease: () => this.inspector?.releaseInline(),
       onInlineMore: (model, x, y) => this.inspector?.showInlineMore(model, x, y),
-      onOpenQuotes: (id) => {
+      onOpenAnnotations: (id, kind) => {
         this.tableSelectedIds = [id];
         const found = this.findModel(id);
         if (found) {
           this.inspector?.setHidden(false);
           this.inspector?.show([found]);
-          this.inspector?.scrollToQuotes();
+          this.inspector?.scrollToAnnotations(kind);
         }
       },
       getLayoutTier: () => this.currentTier(),
@@ -8566,6 +8566,7 @@ export class GokoView extends ItemView {
       if (next.rules !== undefined) entry.rules = next.rules;
     }
     if (settings.activeGrid === from) settings.activeGrid = next.name;
+    this.sidebar?.moveFold(from, next.name);
     /*
      * The look itself rides on the grid object and needs nothing here. Tile
      * size is the exception: it is kept in a map by name, because it is the
@@ -8891,6 +8892,7 @@ export class GokoView extends ItemView {
     const placement = this.placementOf(members);
     if (members.length > 0) await this.assign(members, settings.homeGridName);
     settings.grids.splice(settings.grids.indexOf(removed), 1);
+    this.sidebar?.moveFold(removed.name, null);
     // In folder mode there is a directory to take away, and clippings inside
     // it to bring home first. Never a delete of the clippings: a board is a
     // way of looking at them, not a container that owns them.

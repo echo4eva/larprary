@@ -3,6 +3,7 @@ import {
   INLINE_COVER_MIN_W,
   INLINE_STACKED_COVER_H,
   INLINE_TWO_MIN,
+  INLINE_VIDEO_MIN_W,
   coverBox,
   inlineBlockWidth,
   inlineColumns,
@@ -65,6 +66,11 @@ describe("coverBox", () => {
 
   it("holds a whole-page screenshot to a width that can be seen", () => {
     expect(at(0.1)).toEqual({ width: INLINE_COVER_MIN_W, height: 158 });
+  });
+
+  it("gives an upright video room for its controls without growing the block", () => {
+    expect(coverBox(9 / 16, 587, 158, INLINE_VIDEO_MIN_W)).toEqual({ width: 160, height: 158 });
+    expect(coverBox(16 / 9, 587, 158, INLINE_VIDEO_MIN_W)).toEqual(at(16 / 9));
   });
 
   it("takes the full width above the details in a narrow pane", () => {

@@ -31,6 +31,8 @@ export const INLINE_STACKED_COVER_H = 200;
  * enough to reach it, and that one shows its top.
  */
 export const INLINE_COVER_MIN_W = 64;
+/** A player needs room for its own buttons, so an upright video stands between bars. */
+export const INLINE_VIDEO_MIN_W = 160;
 
 /** The visible pane width the block may occupy, with the pane's padding out. */
 export function inlineBlockWidth(
@@ -64,7 +66,8 @@ export function inlineHalf(contentWidth: number): number {
 export function coverBox(
   ratio: number,
   contentWidth: number,
-  detailsHeight: number
+  detailsHeight: number,
+  minWidth = INLINE_COVER_MIN_W
 ): { width: number; height: number } {
   const stacked = inlineColumns(contentWidth) === "one";
   const maxW = stacked ? Math.max(0, contentWidth) : inlineHalf(contentWidth);
@@ -72,7 +75,7 @@ export function coverBox(
   const shape = Number.isFinite(ratio) && ratio > 0 ? ratio : 4 / 3;
   const width = Math.min(maxW, maxH * shape);
   return {
-    width: Math.round(Math.max(width, Math.min(INLINE_COVER_MIN_W, maxW))),
+    width: Math.round(Math.max(width, Math.min(minWidth, maxW))),
     height: Math.round(width / shape),
   };
 }

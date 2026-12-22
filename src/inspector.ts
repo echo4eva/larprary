@@ -16,7 +16,13 @@ import { segmentIndex, stepIndex } from "./core/carousel";
 import { setGlyph } from "./glyph";
 import { planDetailActions, planInlineOpen, planInlineRowMore } from "./core/detail-actions";
 import type { ActionFacts, ActionPlan, MoreRow } from "./core/detail-actions";
-import { coverBox, inlineColumns, inlineHalf } from "./core/inline-layout";
+import {
+  INLINE_COVER_MIN_W,
+  INLINE_VIDEO_MIN_W,
+  coverBox,
+  inlineColumns,
+  inlineHalf,
+} from "./core/inline-layout";
 import { paintNotesPeek } from "./notes-peek";
 import type { PeekKind } from "./notes-peek";
 import { NotesPreview } from "./notes-preview";
@@ -509,6 +515,8 @@ export class Inspector {
       cover.remove();
       return;
     }
+    const isVideo = "videoWidth" in media;
+    const least = isVideo ? INLINE_VIDEO_MIN_W : INLINE_COVER_MIN_W;
     let ratio = model.width / model.height;
     const fit = (): void => {
       if (!band.isConnected || band.clientWidth === 0) return;
@@ -516,20 +524,25 @@ export class Inspector {
       const opened = fold?.open
         ? fold.offsetHeight - (fold.querySelector("summary")?.offsetHeight ?? 0)
         : 0;
-      const box = coverBox(ratio, band.clientWidth, meta.offsetHeight - opened);
+      const box = coverBox(ratio, band.clientWidth, meta.offsetHeight - opened, least);
       frame.style.width = `${box.width}px`;
       frame.style.height = `${box.height}px`;
     };
-    const learn = (): void => {
+    const learn = (): boolean => {
       const [w, h] =
         "videoWidth" in media
           ? [media.videoWidth, media.videoHeight]
           : [media.naturalWidth, media.naturalHeight];
-      if (w > 0 && h > 0) ratio = w / h;
+      const known = w > 0 && h > 0;
+      if (known) ratio = w / h;
       fit();
+      return known;
     };
-    media.addEventListener("videoWidth" in media ? "loadedmetadata" : "load", learn);
-    learn();
+    // The cover alone sets the shape. Stepping through a card's other pictures
+    // loads them into the same element, and the block must not jump for each.
+    if (!learn()) {
+      media.addEventListener(isVideo ? "loadedmetadata" : "load", () => learn(), { once: true });
+    }
     if (typeof ResizeObserver === "undefined") return;
     this.coverObserver = new ResizeObserver(fit);
     this.coverObserver.observe(band);
@@ -705,15 +718,16 @@ export class Inspector {
     this.coverObserver = null;
   }
 
-  /** Smoothly scrolls the Inspector body to the Quotes section once rendered. */
-  scrollToQuotes(): void {
+  /** Scrolls to a card's Notes or Quotes once rendered, opening them where they are folded away. */
+  scrollToAnnotations(kind: PeekKind): void {
+    const section = kind === "notes" ? ".goko-detail-item-notes" : ".goko-detail-quotes";
     const attempt = (): void => {
       const host = this.inlineHost?.isConnected ? this.inlineHost : this.body;
-      if (host === this.inlineHost && this.peek !== "quotes") this.openPeek?.("quotes");
+      if (host === this.inlineHost && this.peek !== kind) this.openPeek?.(kind);
       const el =
-        host.querySelector<HTMLElement>(".goko-detail-quotes") ??
+        host.querySelector<HTMLElement>(section) ??
         (this.inlineNotesHost?.isConnected
-          ? this.inlineNotesHost.querySelector<HTMLElement>(".goko-detail-quotes")
+          ? this.inlineNotesHost.querySelector<HTMLElement>(section)
           : null);
       el?.scrollIntoView({ behavior: "smooth", block: "nearest" });
     };

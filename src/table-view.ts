@@ -81,7 +81,8 @@ interface VirtualTableState {
 
 export interface TableViewHandlers {
   onSelect: (ids: string[]) => void;
-  onOpenQuotes?: (id: string) => void;
+  /** A row's note or quote count was tapped: show that kind in the details. */
+  onOpenAnnotations?: (id: string, kind: "notes" | "quotes") => void;
   onOpen: (model: TileModel, opts?: { preferMarkdown?: boolean; externalBrowser?: boolean }) => void;
   /** Which layout this pane is: a phone's, a tablet's or a desktop's, so
    * a plain open knows where it goes. Read per gesture, like the view reads
@@ -2719,7 +2720,7 @@ export class HubTableView {
               this.selectedIds = new Set([row.id]);
               this.lastAnchorId = row.id;
               this.handlers.onSelect([row.id]);
-              this.handlers.onOpenQuotes?.(row.id);
+              this.handlers.onOpenAnnotations?.(row.id, "quotes");
               this.renderStatusBar();
               this.renderBody();
             };
@@ -2744,7 +2745,7 @@ export class HubTableView {
               this.selectedIds = new Set([row.id]);
               this.lastAnchorId = row.id;
               this.handlers.onSelect([row.id]);
-              this.handlers.onOpenQuotes?.(row.id);
+              this.handlers.onOpenAnnotations?.(row.id, "notes");
               this.renderStatusBar();
               this.renderBody();
             };
