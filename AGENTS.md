@@ -30,7 +30,6 @@ Obsidian community directory runs on every submission.
 | `src/*.ts` | the Obsidian shell: views, DOM, vault, network, commands |
 | `tests/` | vitest, mostly against `src/core/` |
 | `styles.css` | every selector scoped under the plugin's own classes |
-| `media/` | README screenshots and their brief |
 
 Keep that boundary. If a function can be written without Obsidian, it belongs
 in `src/core/` with a test beside it; the shell calls it.
