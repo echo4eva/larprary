@@ -6704,14 +6704,13 @@ export class GokoView extends ItemView {
         name,
         smart,
         members: members.length,
+        nested: settings.folders.filter((folder) => folder.grid === name).length,
         returnsTo: settings.homeGridName,
         media: media && media.paths.length > 0 ? describeFiles(media) : undefined,
-        // Where folders on disk are the categories, Undo puts back the
-        // category and leaves its notes where they went.
         undoRestoresItems: true,
       },
       (withClippings) => {
-        const remove = (): Promise<void> => this.removeGridDef(settings.grids.indexOf(grid));
+        const remove = (): Promise<unknown> => this.removeGridDef(settings.grids.indexOf(grid));
         if (withClippings && members.length > 0) {
           void this.deleteClippings(members, media?.paths ?? []).then(remove);
         } else {
@@ -8170,8 +8169,10 @@ export class GokoView extends ItemView {
       {
         label: `Remove ${name}`,
         undo: async () => {
+          // Read afresh: a sync puts new settings in place of the old.
+          const now = this.plugin.settings.folders;
           for (const { folder, index } of removed) {
-            settings.folders.splice(Math.min(index, settings.folders.length), 0, folder);
+            now.splice(Math.min(index, now.length), 0, folder);
           }
           await this.plugin.saveSettings();
           for (const { folder } of removed) {
@@ -8418,7 +8419,10 @@ export class GokoView extends ItemView {
     this.remember(
       {
         label: `New category ${space.name}`,
-        undo: () => this.removeGridDef(settings.grids.indexOf(space), false),
+        undo: async () => {
+          const at = this.plugin.settings.grids.findIndex((grid) => grid.name === space.name);
+          await this.removeGridDef(at, false);
+        },
         redo: () => this.createGridDef(space, false),
       },
       `Library: created ${space.name}`
@@ -8770,10 +8774,19 @@ export class GokoView extends ItemView {
     });
   }
 
-  private async removeGridDef(index: number, record = true): Promise<void> {
+  /**
+   * Takes a category out, and its subcategories with it. What they held goes
+   * loose to the inbox, and undo puts every one of them back where it was.
+   *
+   * Returns the notes a directory gave up, for the undo of a redo.
+   */
+  private async removeGridDef(index: number, record = true): Promise<NoteMove[]> {
     const settings = this.plugin.settings;
     const removed = settings.grids[index];
-    if (!removed) return;
+    if (!removed) return [];
+    const folders = settings.folders
+      .map((folder, at) => ({ folder, at }))
+      .filter(({ folder }) => folder.grid === removed.name);
     // A note that still names a board brings it straight back (see
     // adoptUsedGrids), so deleting one files its notes home first, while the
     // board is still registered. Folder mode has no key to clear: removeGrid
@@ -8785,34 +8798,55 @@ export class GokoView extends ItemView {
     const placement = this.placementOf(members);
     if (members.length > 0) await this.assign(members, settings.homeGridName);
     settings.grids.splice(settings.grids.indexOf(removed), 1);
+    settings.folders = settings.folders.filter((folder) => folder.grid !== removed.name);
     this.sidebar?.moveFold(removed.name, null);
     // In folder mode there is a directory to take away, and clippings inside
     // it to bring home first. Never a delete of the clippings: a board is a
     // way of looking at them, not a container that owns them.
-    if (this.byFolders && !isSmartGrid(removed)) {
-      await this.plugin.placement.removeGrid(removed.name);
-    }
+    let moved =
+      this.byFolders && !isSmartGrid(removed)
+        ? await this.plugin.placement.removeGrid(removed.name)
+        : [];
     if (settings.activeGrid === removed.name) {
       settings.activeGrid = settings.homeGridName;
       // Home arrives whole, as it would through activate().
       this.filter = emptyFilter();
+      this.openFolder = null;
+      this.spaceBar?.setFolder(null);
     }
     await this.plugin.saveSettings();
     this.spaceBar?.setActive(this.activeGrid());
     this.refresh();
-    if (!record) return;
+    if (!record) return moved;
     this.remember(
       {
         label: `Delete ${removed.name}`,
         undo: async () => {
-          settings.grids.splice(Math.min(index, settings.grids.length), 0, removed);
+          const now = this.plugin.settings;
+          now.grids.splice(Math.min(index, now.grids.length), 0, removed);
+          for (const { folder, at } of folders) {
+            now.folders.splice(Math.min(at, now.folders.length), 0, folder);
+          }
           await this.plugin.saveSettings();
           if (members.length > 0) await this.restorePlacement(placement, members);
+          if (this.byFolders && !isSmartGrid(removed)) {
+            await this.plugin.placement.createGrid(removed.name);
+            for (const { folder } of folders) {
+              await this.plugin.placement.createGrid(removed.name, folder.name);
+            }
+            await this.plugin.placement.putBack(moved);
+          }
           this.refresh();
         },
-        redo: () => this.removeGridDef(settings.grids.indexOf(removed), false),
+        redo: async () => {
+          const at = this.plugin.settings.grids.findIndex((grid) => grid.name === removed.name);
+          moved = await this.removeGridDef(at, false);
+        },
       },
-      `Library: deleted ${removed.name}`
+      folders.length === 0
+        ? `Library: deleted ${removed.name}`
+        : `Library: deleted ${removed.name} and ${folders.length} ${folders.length === 1 ? "subcategory" : "subcategories"}`
     );
+    return moved;
   }
 }
