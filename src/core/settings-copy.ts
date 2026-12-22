@@ -98,7 +98,7 @@ export const COPY = copy({
   },
   sharedClipTarget: {
     name: "Shared links go to",
-    desc: "The grid that gets links you share from other apps. Clipping on the wall always adds to the grid you're on.",
+    desc: "The grid that gets links you share from other apps. A link pasted or dropped on the wall goes to the grid you're on.",
     aliases: ["share", "share sheet", "phone", "inbox", "clip"],
   },
   watchClippings: {

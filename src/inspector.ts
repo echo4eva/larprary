@@ -149,6 +149,8 @@ export interface InspectorHandlers {
   properties: () => string[];
   /** Whether videos open without sound, read fresh for every video. */
   openMuted: () => boolean;
+  /** Starts a video where it was left. */
+  resumeVideo: (video: HTMLVideoElement, file: string) => void;
   /** Whether this plugin may write that key. */
   editable: (key: string) => boolean;
 }
@@ -850,6 +852,7 @@ export class Inspector {
     video.loop = true;
     video.playsInline = true;
     if (bare) video.muted = true;
+    this.handlers.resumeVideo(video, model.filePath);
     video.src = model.remote ? model.filePath : this.handlers.resource(model.filePath);
     if (model.posterPath) video.poster = this.handlers.resource(model.posterPath);
     if (bare) return;

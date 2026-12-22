@@ -80,6 +80,7 @@ import { pdfReadReport } from "./core/pdf";
 import { installRepair } from "./repair";
 import { ClipUrlModal } from "./clip-url-modal";
 import type { ClipOrder } from "./clip-url-modal";
+import { VideoPlaces } from "./core/video-place";
 import type { Destination } from "./window-rows";
 import { cleanUrl, isHttpUrl, sharedHttpUrl } from "./core/resolve";
 import type { ReadingStatus } from "./core/reading";
@@ -124,6 +125,11 @@ export default class GokoPlugin extends Plugin {
   settings: GokoSettings = DEFAULT_SETTINGS;
   index!: ClippingIndex;
   archiver!: ArchiveService;
+  /** Where videos were left, on this device. */
+  readonly videoPlaces = new VideoPlaces(
+    () => this.app.loadLocalStorage("goko-video-places") as unknown,
+    (places) => this.app.saveLocalStorage("goko-video-places", places)
+  );
   capture!: CaptureService;
   annotator!: AnnotateService;
   placement!: PlacementService;

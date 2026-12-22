@@ -79,6 +79,7 @@ import { resolveLook } from "./core/look";
 import { slotCandidates, surveyProperties } from "./core/facet-catalog";
 import type { GridLook, ResolvedLook } from "./core/look";
 import { History } from "./core/history";
+import type { HistoryEntry } from "./core/history";
 import type { FolderSpace, FolderTileModel, FolderWidth } from "./core/folders";
 import { GridRenderer } from "./grid";
 import type { BoardMove } from "./grid";
@@ -247,6 +248,9 @@ interface WallPlace {
   folder: string | null;
 }
 
+/** How long a message with an Undo button stays: long enough to notice a slip. */
+const UNDO_OFFER_MS = 8000;
+
 /** A search narrowing the wall, and what it needs to give the wall back. */
 interface WallSearch {
   /** As typed, for the wall to quote back when nothing matches. */
@@ -401,6 +405,9 @@ export class GokoView extends ItemView {
    * an earlier session has nothing captured to restore.
    */
   private history = new History();
+  /** The Undo button on the last message: it goes once it would undo something else. */
+  private undoOffer: HTMLElement | null = null;
+  private tagManager: TagManagerModal | null = null;
   /**
    * Shows or hides the wall's own drop frame. Built by installDropTarget,
    * which owns the dashes and the counting; a field rather than a local so a
@@ -901,6 +908,7 @@ export class GokoView extends ItemView {
         onSetCoverFrame: (id, frame) => void this.setCoverFrom(id, frame),
         properties: () => this.plugin.settings.cardProperties,
         openMuted: () => this.plugin.settings.openVideosMuted,
+        resumeVideo: (video, file) => this.plugin.videoPlaces.follow(video, file),
         editable: (key) => isEditable(key, this.editPolicy()),
       },
       this.plugin.settings.inspectorWidth
@@ -1509,6 +1517,7 @@ export class GokoView extends ItemView {
       onToggleSelect: (id) => this.grid?.toggleSelected(id),
       onCopyImage: (model) => void this.copyImage(model),
       onMediaMenu: (model, x, y) => this.openMediaMenu(model, x, y),
+      resumeVideo: (video, file) => this.plugin.videoPlaces.follow(video, file),
     }, () => this.plugin.settings.cardProperties,
       () => this.plugin.settings.openVideosMuted,
       (model) => tilesForRecord(model.record, this.plugin.archiver.cache),
@@ -1850,6 +1859,7 @@ export class GokoView extends ItemView {
   private offerToDescribe(landed: number): void {
     if (landed === 0 || !this.plugin.settings.aiAutoDescribe || !this.plugin.vision.ready) return;
     const notice = new Notice(`Library: ${landed} imported. Describe them with AI?`, 12000);
+    notice.messageEl.addClass("goko-notice-offer");
     const button = notice.messageEl.createEl("button", {
       cls: "goko-notice-action",
       text: "Describe",
@@ -1996,6 +2006,7 @@ export class GokoView extends ItemView {
   }
 
   async onClose(): Promise<void> {
+    this.dropUndoOffer();
     this.cancelRefresh();
     this.search = null;
     this.searchCache = null;
@@ -3735,7 +3746,7 @@ export class GokoView extends ItemView {
     if (!record) return;
     const was = before.map((values) => [...values]);
     const now = next.map((values) => [...values]);
-    this.history.push({
+    this.remember({
       label: `Edit ${key}`,
       undo: async () => this.writeProperty(paths, key, now, was, false),
       redo: async () => this.writeProperty(paths, key, was, now, false),
@@ -3783,7 +3794,7 @@ export class GokoView extends ItemView {
     }
 
     if (record) {
-      this.history.push({
+      this.remember({
         label: value ? "Set cover" : "Clear cover",
         undo: async () => void (await this.setCover(path, before, false)),
         redo: async () => void (await this.setCover(path, value, false)),
@@ -3829,7 +3840,7 @@ export class GokoView extends ItemView {
     const kept = wanted.filter((entry) => !failed.includes(entry.path));
     if (!record || kept.length === 0) return;
     const ids = kept.map((entry) => entry.path);
-    this.history.push({
+    this.remember({
       label: kept.length === 1 ? "Move card" : `Move ${kept.length} cards`,
       undo: async () => {
         this.grid?.forgetBoardMoves(ids);
@@ -4697,7 +4708,7 @@ export class GokoView extends ItemView {
 
   /** Opens the Tag Browser / Rename / Merge modal. */
   openTagManager(): void {
-    new TagManagerModal(this.app, {
+    this.tagManager = new TagManagerModal(this.app, {
       getTags: () => this.collectAllLibraryTags(),
       onFilterByTag: (tag) => {
         this.showingFromNotes = false;
@@ -4713,7 +4724,8 @@ export class GokoView extends ItemView {
       },
       onRenameTag: (fromTag, toTag) => this.renameOrDeleteTagAcrossLibrary(fromTag, toTag),
       onDeleteTag: (tag) => this.renameOrDeleteTagAcrossLibrary(tag, null),
-    }).open();
+    });
+    this.tagManager.open();
   }
 
   private async renameOrDeleteTagAcrossLibrary(
@@ -4763,28 +4775,37 @@ export class GokoView extends ItemView {
           rewriteKey("tags");
           if (fm.categories) rewriteKey("categories");
         });
+        await this.plugin.index.handleModify(file);
         changed++;
       } catch {
         // Ignore individual note write errors
       }
     }
     if (record && changed > 0) {
-      this.history.push({
-        label: toClean ? `Rename #${fromTag}` : `Remove #${fromTag}`,
-        undo: async () => {
-          for (const was of before) {
-            const file = this.app.vault.getAbstractFileByPath(was.path);
-            if (!(file instanceof TFile)) continue;
-            await this.app.fileManager.processFrontMatter(file, (fm: Record<string, unknown>) => {
-              for (const key of ["tags", "categories"] as const) {
-                if (was[key] === undefined) delete fm[key];
-                else fm[key] = was[key];
-              }
-            });
-          }
+      const items = `${changed} ${changed === 1 ? "item" : "items"}`;
+      this.remember(
+        {
+          label: toClean ? `Rename #${fromTag}` : `Remove #${fromTag}`,
+          undo: async () => {
+            for (const was of before) {
+              const file = this.app.vault.getAbstractFileByPath(was.path);
+              if (!(file instanceof TFile)) continue;
+              await this.app.fileManager.processFrontMatter(file, (fm: Record<string, unknown>) => {
+                for (const key of ["tags", "categories"] as const) {
+                  if (was[key] === undefined) delete fm[key];
+                  else fm[key] = was[key];
+                }
+              });
+              await this.plugin.index.handleModify(file);
+            }
+            this.tagManager?.refresh();
+          },
+          redo: async () => void (await this.renameOrDeleteTagAcrossLibrary(fromTag, toTag, false)),
         },
-        redo: async () => void (await this.renameOrDeleteTagAcrossLibrary(fromTag, toTag, false)),
-      });
+        toClean
+          ? `Library: renamed #${fromTag} to #${toClean} on ${items}`
+          : `Library: removed #${fromTag} from ${items}`
+      );
     }
     return changed;
   }
@@ -5047,13 +5068,18 @@ export class GokoView extends ItemView {
     this.tableView?.refreshNoteLinksView();
     this.paintSidebar(this.paintedTiles);
     if (added > 0) {
-      new Notice(added === 1 ? "Library: archived 1 link" : `Library: archived ${added} links`);
-      if (record) {
-        this.history.push({
-          label: added === 1 ? "Archive link" : `Archive ${added} links`,
-          undo: () => this.unarchiveNoteLinks(unique, false),
-          redo: () => this.archiveNoteLinks(unique, false),
-        });
+      const message =
+        added === 1 ? "Library: archived 1 link" : `Library: archived ${added} links`;
+      if (!record) new Notice(message);
+      else {
+        this.remember(
+          {
+            label: added === 1 ? "Archive link" : `Archive ${added} links`,
+            undo: () => this.unarchiveNoteLinks(unique, false),
+            redo: () => this.archiveNoteLinks(unique, false),
+          },
+          message
+        );
       }
     }
   }
@@ -5071,13 +5097,18 @@ export class GokoView extends ItemView {
     this.tableView?.refreshNoteLinksView();
     this.paintSidebar(this.paintedTiles);
     if (removed > 0) {
-      new Notice(removed === 1 ? "Library: restored 1 link" : `Library: restored ${removed} links`);
-      if (record) {
-        this.history.push({
-          label: removed === 1 ? "Restore link" : `Restore ${removed} links`,
-          undo: () => this.archiveNoteLinks(unique, false),
-          redo: () => this.unarchiveNoteLinks(unique, false),
-        });
+      const message =
+        removed === 1 ? "Library: restored 1 link" : `Library: restored ${removed} links`;
+      if (!record) new Notice(message);
+      else {
+        this.remember(
+          {
+            label: removed === 1 ? "Restore link" : `Restore ${removed} links`,
+            undo: () => this.archiveNoteLinks(unique, false),
+            redo: () => this.unarchiveNoteLinks(unique, false),
+          },
+          message
+        );
       }
     }
   }
@@ -5858,18 +5889,23 @@ export class GokoView extends ItemView {
     }
     if (updated > 0) {
       this.refresh({ immediate: true });
-      if (ids.length > 1) new Notice(`Library: updated ${updated} items to ${status}`);
-      if (record && before.length > 0) {
-        this.history.push({
-          label: `Set status to ${status}`,
-          undo: async () => {
-            for (const prev of before) await applyOne(prev.id, prev.status, prev.progress);
-            this.refresh({ immediate: true });
+      const message = ids.length > 1 ? `Library: updated ${updated} items to ${status}` : undefined;
+      if (!record || before.length === 0) {
+        if (message) new Notice(message);
+      } else {
+        this.remember(
+          {
+            label: `Set status to ${status}`,
+            undo: async () => {
+              for (const prev of before) await applyOne(prev.id, prev.status, prev.progress);
+              this.refresh({ immediate: true });
+            },
+            redo: async () => {
+              await this.setReadingStateBatch(ids, status, progress, false);
+            },
           },
-          redo: async () => {
-            await this.setReadingStateBatch(ids, status, progress, false);
-          },
-        });
+          message
+        );
       }
     } else if (ids.length > 0) {
       new Notice("Library: could not update reading status");
@@ -7305,20 +7341,20 @@ export class GokoView extends ItemView {
     // Named by where they landed, which for a drop onto a folder's row is the
     // folder rather than the grid it sits on.
     const where = folder || target;
-    new Notice(
+    this.remember(
+      {
+        label: `Move to ${where}`,
+        undo: async () => {
+          current = await this.restorePlacement(before, current);
+        },
+        redo: async () => {
+          current = (await this.assign(current, target, folder)).paths;
+        },
+      },
       moved === 1
         ? `Library: moved 1 item to ${where}`
         : `Library: moved ${moved} items to ${where}`
     );
-    this.history.push({
-      label: `Move to ${where}`,
-      undo: async () => {
-        current = await this.restorePlacement(before, current);
-      },
-      redo: async () => {
-        current = (await this.assign(current, target, folder)).paths;
-      },
-    });
     // Filing from the inbox is the moment a rule can be learned: you have just
     // said where something from that site goes.
     if (fromInbox) this.offerRule(ids, target, folder);
@@ -7635,7 +7671,7 @@ export class GokoView extends ItemView {
     };
     const moved = await carryOut();
     this.grid?.clearSelection();
-    this.history.push({
+    this.remember({
       label,
       undo: async () => {
         const now = await this.restorePlacement(before, all.map((path) => current.get(path) ?? path));
@@ -7944,21 +7980,26 @@ export class GokoView extends ItemView {
     const moved = result?.moved ?? 0;
     let current = result?.paths ?? [];
     this.grid?.clearSelection();
-    new Notice(
+    const message =
       moved === 1
         ? `Library: 1 clipping moved to ${name}`
-        : `Library: ${moved} clippings moved to ${name}`
+        : `Library: ${moved} clippings moved to ${name}`;
+    if (paths.length === 0) {
+      new Notice(message);
+      return;
+    }
+    this.remember(
+      {
+        label: `Move to ${name}`,
+        undo: async () => {
+          current = await this.restorePlacement(before, current);
+        },
+        redo: async () => {
+          current = (await this.assign(current, grid, name)).paths;
+        },
+      },
+      message
     );
-    if (paths.length === 0) return;
-    this.history.push({
-      label: `Move to ${name}`,
-      undo: async () => {
-        current = await this.restorePlacement(before, current);
-      },
-      redo: async () => {
-        current = (await this.assign(current, grid, name)).paths;
-      },
-    });
   }
 
   /**
@@ -8083,39 +8124,38 @@ export class GokoView extends ItemView {
 
     await apply();
     this.grid?.clearSelection();
-    new Notice(
+    this.remember(
+      {
+        label: moved.length === 1 ? `Move ${moved[0].name}` : `Move ${moved.length} folders`,
+        undo: async () => {
+          for (const { name, origin } of carried) {
+            const entry = settings.folders.find((f) => f.grid === key && f.name === name);
+            if (entry) entry.grid = origin;
+            if (this.byFolders) {
+              await this.plugin.placement.relocate(
+                { grid: target, folder: name },
+                { grid: this.gridNameFor(origin), folder: name }
+              );
+            }
+          }
+          await this.plugin.saveSettings();
+          if (this.byFolders) {
+            this.refresh();
+            return;
+          }
+          const now = await this.restorePlacement(
+            placement,
+            all.map((path) => current.get(path) ?? path)
+          );
+          all.forEach((path, i) => current.set(path, now[i]));
+          this.refresh();
+        },
+        redo: apply,
+      },
       moved.length === 1
         ? `Library: ${moved[0].name} moved to ${target}`
         : `Library: ${moved.length} folders moved to ${target}`
     );
-
-    this.history.push({
-      label: moved.length === 1 ? `Move ${moved[0].name}` : `Move ${moved.length} folders`,
-      undo: async () => {
-        for (const { name, origin } of carried) {
-          const entry = settings.folders.find((f) => f.grid === key && f.name === name);
-          if (entry) entry.grid = origin;
-          if (this.byFolders) {
-            await this.plugin.placement.relocate(
-              { grid: target, folder: name },
-              { grid: this.gridNameFor(origin), folder: name }
-            );
-          }
-        }
-        await this.plugin.saveSettings();
-        if (this.byFolders) {
-          this.refresh();
-          return;
-        }
-        const now = await this.restorePlacement(
-          placement,
-          all.map((path) => current.get(path) ?? path)
-        );
-        all.forEach((path, i) => current.set(path, now[i]));
-        this.refresh();
-      },
-      redo: apply,
-    });
   }
 
   /** The bar's trash, which means two different things by what is picked. */
@@ -8197,18 +8237,23 @@ export class GokoView extends ItemView {
     this.refresh();
     if (!record) return;
 
-    this.history.push({
-      label:
-        removed.length === 1 ? `Remove ${removed[0].folder.name}` : `Remove ${removed.length} folders`,
-      undo: async () => {
-        for (const { folder, index } of [...removed].reverse()) {
-          settings.folders.splice(Math.min(index, settings.folders.length), 0, folder);
-        }
-        await this.plugin.saveSettings();
-        this.refresh();
+    this.remember(
+      {
+        label:
+          removed.length === 1 ? `Remove ${removed[0].folder.name}` : `Remove ${removed.length} folders`,
+        undo: async () => {
+          for (const { folder, index } of [...removed].reverse()) {
+            settings.folders.splice(Math.min(index, settings.folders.length), 0, folder);
+          }
+          await this.plugin.saveSettings();
+          this.refresh();
+        },
+        redo: () => this.removeFolderDefs(folders, false),
       },
-      redo: () => this.removeFolderDefs(folders, false),
-    });
+      removed.length === 1
+        ? `Library: removed ${removed[0].folder.name}`
+        : `Library: removed ${removed.length} folders`
+    );
   }
 
   /** Opens the editor for a new folder; `seed` is moved in once it is made. */
@@ -8280,14 +8325,42 @@ export class GokoView extends ItemView {
     // nothing and the camera stays where the hand left it.
     this.refresh();
     if (!record) return;
-    this.history.push({
+    this.remember({
       label: `Resize ${name}`,
       undo: () => this.resizeFolder(name, was, false),
       redo: () => this.resizeFolder(name, width, false),
     });
   }
 
+  /**
+   * Takes an action into the history. With a message it is told as well, with
+   * a button that takes it back: a tablet has no keys to press for that.
+   */
+  private remember(entry: HistoryEntry, message?: string): void {
+    this.dropUndoOffer();
+    this.history.push(entry);
+    if (!message) return;
+    const notice = new Notice(message, UNDO_OFFER_MS);
+    notice.messageEl.addClass("goko-notice-offer");
+    const button = notice.messageEl.createEl("button", {
+      cls: "goko-notice-action",
+      text: "Undo",
+      attr: { type: "button" },
+    });
+    this.undoOffer = button;
+    button.onclick = () => {
+      notice.hide();
+      void this.undo();
+    };
+  }
+
+  private dropUndoOffer(): void {
+    this.undoOffer?.remove();
+    this.undoOffer = null;
+  }
+
   private async undo(): Promise<void> {
+    this.dropUndoOffer();
     try {
       const label = await this.history.undo();
       if (label) new Notice(`Library: undid ${label}`);
@@ -8297,6 +8370,7 @@ export class GokoView extends ItemView {
   }
 
   private async redo(): Promise<void> {
+    this.dropUndoOffer();
     try {
       const label = await this.history.redo();
       if (label) new Notice(`Library: redid ${label}`);
@@ -8394,7 +8468,7 @@ export class GokoView extends ItemView {
     }
     await this.plugin.saveSettings();
     if (!record) return;
-    this.history.push({
+    this.remember({
       label: `New folder ${folder.name}`,
       undo: () => this.removeFolderDef(folder.name, false, folder.grid),
       redo: () => this.createFolderDef(folder, false),
@@ -8446,7 +8520,7 @@ export class GokoView extends ItemView {
     }
     this.refresh();
     if (!record) return;
-    this.history.push({
+    this.remember({
       label: next.name !== from ? `Rename ${from}` : `Edit ${from}`,
       undo: () => this.renameFolderDef(next.name, was, false),
       redo: () => this.renameFolderDef(from, next, false),
@@ -8474,15 +8548,18 @@ export class GokoView extends ItemView {
     // the camera holds on whatever it was anchored to.
     this.refresh();
     if (!record || !removed) return;
-    this.history.push({
-      label: `Remove ${name}`,
-      undo: async () => {
-        settings.folders.splice(Math.min(index, settings.folders.length), 0, removed);
-        await this.plugin.saveSettings();
-        this.refresh();
+    this.remember(
+      {
+        label: `Remove ${name}`,
+        undo: async () => {
+          settings.folders.splice(Math.min(index, settings.folders.length), 0, removed);
+          await this.plugin.saveSettings();
+          this.refresh();
+        },
+        redo: () => this.removeFolderDef(name, false, key),
       },
-      redo: () => this.removeFolderDef(name, false, key),
-    });
+      `Library: removed ${name}`
+    );
   }
 
   private gridsController(): GridsController {
@@ -8533,15 +8610,15 @@ export class GokoView extends ItemView {
     // (or, for a view, a wall you did not ask to see) with the wall you were
     // working on gone from under you; the switcher has it when you want it.
     this.refresh();
-    new Notice(
-      isSmartGrid(space) ? `Library: created ${space.name}` : `Library: created ${space.name}`
-    );
     if (!record) return;
-    this.history.push({
-      label: `New category ${space.name}`,
-      undo: () => this.removeGridDef(settings.grids.indexOf(space), false),
-      redo: () => this.createGridDef(space, false),
-    });
+    this.remember(
+      {
+        label: `New category ${space.name}`,
+        undo: () => this.removeGridDef(settings.grids.indexOf(space), false),
+        redo: () => this.createGridDef(space, false),
+      },
+      `Library: created ${space.name}`
+    );
   }
 
   private async renameGridDef(from: string, next: GridSpace, record = true): Promise<void> {
@@ -8606,7 +8683,7 @@ export class GokoView extends ItemView {
     this.spaceBar?.setActive(this.activeGrid());
     this.refresh();
     if (!record) return;
-    this.history.push({
+    this.remember({
       label: next.name !== from ? `Rename ${from}` : `Edit ${from}`,
       undo: () => this.renameGridDef(next.name, was, false),
       redo: () => this.renameGridDef(from, next, false),
@@ -8621,7 +8698,7 @@ export class GokoView extends ItemView {
     settings.grids.splice(target, 0, moved);
     await this.plugin.saveSettings();
     if (!record) return;
-    this.history.push({
+    this.remember({
       label: `Move ${moved.name}`,
       undo: () => this.reorderGridDef(target, -delta, false),
       redo: () => this.reorderGridDef(index, delta, false),
@@ -8747,26 +8824,28 @@ export class GokoView extends ItemView {
 
     if (inside) this.activate(name);
     else this.refresh();
-    new Notice(`Library: ${name} is a category now`);
     if (!record) return;
-    this.history.push({
-      label: `Make ${name} a category`,
-      undo: async () => {
-        settings.grids.splice(0, settings.grids.length, ...wasGrids);
-        settings.folders.splice(0, settings.folders.length, ...wasFolders);
-        const following = settings.activeGrid === name;
-        if (following) settings.activeGrid = this.gridNameFor(gridKey);
-        await this.plugin.saveSettings();
-        if (this.byFolders) {
-          await this.plugin.placement.relocate({ grid: name }, { grid: this.gridNameFor(gridKey), folder: name });
-        } else {
-          await this.restorePlacement(placement, members);
-        }
-        if (following) this.spaceBar?.setActive(this.activeGrid());
-        this.refresh();
+    this.remember(
+      {
+        label: `Make ${name} a category`,
+        undo: async () => {
+          settings.grids.splice(0, settings.grids.length, ...wasGrids);
+          settings.folders.splice(0, settings.folders.length, ...wasFolders);
+          const following = settings.activeGrid === name;
+          if (following) settings.activeGrid = this.gridNameFor(gridKey);
+          await this.plugin.saveSettings();
+          if (this.byFolders) {
+            await this.plugin.placement.relocate({ grid: name }, { grid: this.gridNameFor(gridKey), folder: name });
+          } else {
+            await this.restorePlacement(placement, members);
+          }
+          if (following) this.spaceBar?.setActive(this.activeGrid());
+          this.refresh();
+        },
+        redo: () => this.promoteFolder(gridKey, name, beside, false),
       },
-      redo: () => this.promoteFolder(gridKey, name, beside, false),
-    });
+      `Library: ${name} is a category now`
+    );
   }
 
   /**
@@ -8837,33 +8916,35 @@ export class GokoView extends ItemView {
       this.enterFolder(name);
     }
     this.refresh();
-    new Notice(`Library: ${name} is a folder on ${into} now`);
     if (!record) return;
-    this.history.push({
-      label: `Make ${name} a folder`,
-      undo: async () => {
-        settings.grids.splice(0, settings.grids.length, ...wasGrids);
-        settings.folders.splice(0, settings.folders.length, ...wasFolders);
-        if (wasStage !== undefined) settings.gridTileSizes[name] = wasStage;
-        // Back onto the grid itself if the wall had followed it into the
-        // folder it became, rather than left inside a folder that is gone.
-        const following = settings.activeGrid === into && this.openFolder === name;
-        if (following) {
-          settings.activeGrid = name;
-          this.openFolder = null;
-          this.spaceBar?.setFolder(null);
-        }
-        await this.plugin.saveSettings();
-        if (this.byFolders) {
-          await this.plugin.placement.relocate({ grid: into, folder: name }, { grid: name });
-        } else {
-          await this.restorePlacement(placement, members);
-        }
-        if (following) this.spaceBar?.setActive(this.activeGrid());
-        this.refresh();
+    this.remember(
+      {
+        label: `Make ${name} a folder`,
+        undo: async () => {
+          settings.grids.splice(0, settings.grids.length, ...wasGrids);
+          settings.folders.splice(0, settings.folders.length, ...wasFolders);
+          if (wasStage !== undefined) settings.gridTileSizes[name] = wasStage;
+          // Back onto the grid itself if the wall had followed it into the
+          // folder it became, rather than left inside a folder that is gone.
+          const following = settings.activeGrid === into && this.openFolder === name;
+          if (following) {
+            settings.activeGrid = name;
+            this.openFolder = null;
+            this.spaceBar?.setFolder(null);
+          }
+          await this.plugin.saveSettings();
+          if (this.byFolders) {
+            await this.plugin.placement.relocate({ grid: into, folder: name }, { grid: name });
+          } else {
+            await this.restorePlacement(placement, members);
+          }
+          if (following) this.spaceBar?.setActive(this.activeGrid());
+          this.refresh();
+        },
+        redo: () => this.demoteGrid(name, into, beside, false),
       },
-      redo: () => this.demoteGrid(name, into, beside, false),
-    });
+      `Library: ${name} is a folder on ${into} now`
+    );
   }
 
   /**
@@ -8876,7 +8957,7 @@ export class GokoView extends ItemView {
     await this.plugin.saveSettings();
     this.refresh();
     if (!record) return;
-    this.history.push({
+    this.remember({
       label,
       undo: () => this.putInOrder(list, was, label, false),
       redo: () => this.putInOrder(list, next, label, false),
@@ -8914,15 +8995,18 @@ export class GokoView extends ItemView {
     this.spaceBar?.setActive(this.activeGrid());
     this.refresh();
     if (!record) return;
-    this.history.push({
-      label: `Delete ${removed.name}`,
-      undo: async () => {
-        settings.grids.splice(Math.min(index, settings.grids.length), 0, removed);
-        await this.plugin.saveSettings();
-        if (members.length > 0) await this.restorePlacement(placement, members);
-        this.refresh();
+    this.remember(
+      {
+        label: `Delete ${removed.name}`,
+        undo: async () => {
+          settings.grids.splice(Math.min(index, settings.grids.length), 0, removed);
+          await this.plugin.saveSettings();
+          if (members.length > 0) await this.restorePlacement(placement, members);
+          this.refresh();
+        },
+        redo: () => this.removeGridDef(settings.grids.indexOf(removed), false),
       },
-      redo: () => this.removeGridDef(settings.grids.indexOf(removed), false),
-    });
+      `Library: deleted ${removed.name}`
+    );
   }
 }

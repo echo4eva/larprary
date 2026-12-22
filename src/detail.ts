@@ -30,6 +30,8 @@ import type { DetailLayout } from "./core/viewer";
 import { watchedOnYoutube } from "./core/youtube";
 
 export interface DetailActions {
+  /** Starts a video where it was left. */
+  resumeVideo: (video: HTMLVideoElement, file: string) => void;
   onExport: (id: string) => void;
   onReveal: (id: string) => void;
   onDelete: (id: string) => void;
@@ -639,6 +641,7 @@ export class DetailView {
 
     if (model.kind === "video") {
       const video = host.createEl("video", { cls: "goko-detail-media" });
+      this.actions.resumeVideo(video, model.filePath);
       video.src = model.remote ? model.filePath : this.resource(model.filePath);
       // Desktop only fades Chromium's control bar in on hover, but iOS
       // parks its overlay on top of the video from the first frame. So on

@@ -23,6 +23,8 @@ export class TagManagerModal extends Modal {
   private query = "";
   private sortMode: "count" | "alpha" = "count";
   private editingTag: string | null = null;
+  /** Draws the list again, for a change made while the window is open. */
+  refresh: () => void = () => {};
 
   constructor(app: App, opts: TagManagerModalOptions) {
     super(app);
@@ -94,11 +96,7 @@ export class TagManagerModal extends Modal {
               return;
             }
             const changed = await this.opts.onRenameTag(entry.tag, next);
-            new Notice(
-              changed > 0
-                ? `Library: renamed #${entry.tag} → #${next} across ${changed} ${changed === 1 ? "item" : "items"}`
-                : `Library: no items needed updating`
-            );
+            if (changed === 0) new Notice("Library: no items needed updating");
             paintList();
           };
           const cancelBtn = row.createEl("button", {
@@ -169,12 +167,7 @@ export class TagManagerModal extends Modal {
               .setWarning(true)
               .onClick(() => {
                 new ConfirmRemoveTagModal(this.app, entry.tag, items, () => {
-                  void this.opts.onDeleteTag(entry.tag).then((removed) => {
-                    new Notice(
-                      `Library: removed #${entry.tag} from ${removed} ${removed === 1 ? "item" : "items"}`
-                    );
-                    paintList();
-                  });
+                  void this.opts.onDeleteTag(entry.tag).then(paintList);
                 }).open();
               })
           );
@@ -196,11 +189,13 @@ export class TagManagerModal extends Modal {
 
     paintSortBtn();
     paintList();
+    this.refresh = paintList;
     // On a tablet the keyboard would cover half of the list.
     if (!Platform.isMobile) window.setTimeout(() => search.focus(), 20);
   }
 
   onClose(): void {
+    this.refresh = () => {};
     this.contentEl.empty();
   }
 }

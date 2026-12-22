@@ -17,9 +17,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the wall can be hidden: `Status filters` in the wall's Display menu, in the
   table's Columns menu and in settings. They are shown by default. Hiding them
   goes back to All.
+- The message after moving, filing, creating, archiving or removing something has
+  an `Undo` button, for a tablet or a phone without a keyboard. It goes away
+  once something newer would be undone instead.
+- A video opens where you left it, in the details and in the full viewer.
+  Videos under 20 seconds and ones watched to the end start over. The place is
+  kept on each device.
 
 ### Changed
 
+- On a phone or a tablet, Library's text follows the text size you have set, as
+  the rest of Obsidian does. The words on the wall's own cards keep the size
+  the card gives them.
 - The tablet table's open row is one level rectangle. The title takes the place
   of `1 selected`, and the picture stands beside the details at its own shape,
   never cropped or stretched, and as tall as they are.
