@@ -448,6 +448,9 @@ export class Sidebar {
     // desktop's has the toolbar toggle and the edge to double-click.
     const tablet = !drawer && paneTier(paneWidth) === "tablet";
     this.root.toggleClass("is-tablet", tablet);
+    // The rail's own fold button is the only one while the rail is there; the
+    // toolbar's is for getting back a rail that is not.
+    this.container.toggleClass("has-rail-fold", tablet && shown);
     this.paintFold();
     this.backdrop.toggleClass("is-showing", drawer && shown);
     this.root.style.width = targetRootWidth;

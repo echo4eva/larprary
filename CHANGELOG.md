@@ -53,6 +53,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   not entered used to be lost on Save; it is kept. The Note box only shows on an
   item with something in it.
 - `Edit properties` is in the More menu beside Open.
+- On a tablet, the button that folds the sidebar is only at the bottom of the
+  sidebar, not beside the title as well. Where the title still has one, with a
+  mouse or with no sidebar on screen, it is grey and evenly spaced.
 - A table wider than a tablet's pane moves sideways with a finger from anywhere
   on its rows. It only did by its column names. A swipe up or down still keeps
   it from drifting sideways.

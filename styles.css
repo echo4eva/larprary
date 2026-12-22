@@ -6273,7 +6273,7 @@ body.is-mobile .goko-actionbar button.goko-bar-button {
 
 .hub-toolbar-left {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   gap: 10px;
   min-width: 0;
 }
@@ -10841,19 +10841,24 @@ input.hub-bf-val-input:focus {
   width: 26px;
   height: 26px;
   padding: 0 !important;
-  margin-right: 2px;
+  /* The symbol, not the box around it, lines up with the pills below and stands
+     as far from the heading as the heading does from the count. */
+  margin: 0 -5px 0 -6px;
   border: 0 !important;
   border-radius: var(--radius-s);
   background: transparent !important;
-  color: var(--text-muted);
+  color: var(--text-faint) !important;
   cursor: pointer;
   flex-shrink: 0;
   box-shadow: none !important;
 }
 
+.has-rail-fold .hub-sidebar-toggle-btn {
+  display: none;
+}
+
 .hub-sidebar-toggle-btn:hover {
   background: var(--background-modifier-hover) !important;
-  color: var(--text-normal);
 }
 
 .hub-sidebar-toggle-btn svg {
@@ -11507,6 +11512,10 @@ body.is-mobile .hub-toolbar-left .hub-sidebar-toggle-btn,
 body.is-mobile .hub-more-btn {
   width: 34px;
   height: 34px;
+}
+
+body.is-mobile .hub-toolbar-left .hub-sidebar-toggle-btn {
+  margin: 0 -9px 0 -10px;
 }
 
 body.is-mobile .hub-filter-pill {
