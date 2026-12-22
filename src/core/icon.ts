@@ -1,7 +1,10 @@
 /**
  * The Library mark: an L that is also a bookshelf, with three books tipping
- * over on it. Drawn on the 24 square and at the line width of Obsidian's own
- * icons, then scaled to the 100 that addIcon expects.
+ * over on it. Drawn on the 24 square of Obsidian's own icons, then scaled to
+ * the 100 that addIcon expects.
+ *
+ * It states no line width: Obsidian sets one on the svg around it, a different
+ * one at each icon size, and a width written here would replace that.
  *
  * Stroked in currentColor, so the one drawing is dark on a light theme and
  * light on a dark one, and follows hover and active with the icons beside it.
@@ -9,7 +12,7 @@
 export const LIBRARY_ICON_ID = "goko-library";
 
 export const LIBRARY_ICON_SVG =
-  "<g transform=\"scale(4.1667)\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" " +
+  "<g transform=\"scale(4.1667)\" fill=\"none\" stroke=\"currentColor\" " +
   "stroke-linecap=\"round\" stroke-linejoin=\"round\">" +
   "<path d=\"M3.5 3v15a3 3 0 0 0 3 3H21\"/>" +
   // Each book tips further than the one before it.
