@@ -52,7 +52,7 @@ import { HubTableView } from "./table-view";
 import { openHubItem, openInWebViewer, openNoteAtLine } from "./reader-router";
 import { readProgress, readStatus } from "./core/reading";
 import type { ReadingStatus } from "./core/reading";
-import { placesFor } from "./core/places";
+import { placeToShow, placesFor } from "./core/places";
 import { classifyDrop, describeSkipped, titleForDropped, wantsDrop } from "./core/drop";
 import { isCoverType } from "./core/cover-drop";
 import type { LiftPoint } from "./core/lift";
@@ -854,6 +854,15 @@ export class GokoView extends ItemView {
         onSetReading: (id, status, progress) => void this.setReadingState(id, status, progress),
         showDetailedProgress: () => Boolean(this.plugin.settings.showDetailedProgress),
         homeName: () => this.plugin.settings.homeGridName,
+        placeToShow: (model) =>
+          placeToShow(
+            model.record,
+            this.plugin.settings.homeGridName,
+            this.registered(),
+            this.showAll || this.showingFromNotes || this.activeSavedViewId
+              ? null
+              : { grid: this.activeGrid().name, folder: this.openFolder }
+          ),
         onOpenNote: (id) => this.openNote(id),
         onReveal: (id) => this.revealFirstFile(id),
         onDelete: (ids) => this.confirmDelete(ids),
@@ -4207,6 +4216,7 @@ export class GokoView extends ItemView {
     this.grid?.setWallInlineInspector(inWall ? this.paintInlineWallInspector : null, {
       isHidden: () => this.inspector?.isHidden ?? false,
       signature: (model) => this.inspector?.signatureFor(model) ?? "",
+      notesOpen: (model) => Boolean(this.inspector?.notesOpenFor(model)),
       onRelease: (host) => this.inspector?.releaseInline(host),
       onActiveChanged: (active) => {
         if (this.plugin.settings.viewMode === "wall" && isTablet && !this.sheetMode()) {
@@ -4255,8 +4265,8 @@ export class GokoView extends ItemView {
   };
 
   /** The tablet wall's joined-blob block, drawn by the same Inspector. */
-  private paintInlineWallInspector: WallInspectorPaint = (detailHost, notesHosts, model, meta) =>
-    this.inspector?.paintInlineWall(detailHost, notesHosts, model, meta) ?? null;
+  private paintInlineWallInspector: WallInspectorPaint = (detailHost, notesHost, model, meta) =>
+    this.inspector?.paintInlineWall(detailHost, notesHost, model, meta) ?? null;
 
   /**
    * The rail, redrawn for the wall as it now stands.

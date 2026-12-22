@@ -24,12 +24,13 @@ import {
   inlineHalf,
 } from "./core/inline-layout";
 import { opensMenu } from "./menu-button";
-import { paintNotesPeek } from "./notes-peek";
-import type { PeekKind } from "./notes-peek";
-import { NotesPreview } from "./notes-preview";
-import type { WallInspectorPaintMeta, WallNotesHosts } from "./wall-inline-inspector";
+import { paintNotesLine } from "./notes-line";
+import { countOf, paintNotesLanes, paintNotesList } from "./notes-list";
+import type { NotesKind } from "./notes-list";
+import type { WallInspectorPaintMeta } from "./wall-inline-inspector";
 import {
   INLINE_LANE_PAD,
+  INLINE_ROW_GAP,
   READING_HANDLE,
   progressFromPointer,
   progressPillLabel,
@@ -137,6 +138,8 @@ export interface InspectorHandlers {
   onSetCoverFrame: (id: string, frame: Blob) => void;
   /** What the inbox is called, which is where a card with no category is. */
   homeName: () => string;
+  /** The card's category where the place on screen does not say it already, else null. */
+  placeToShow: (model: TileModel) => string | null;
   /** The card's own list of properties (Settings → Properties → Card). */
   properties: () => string[];
   /** Whether videos open without sound, read fresh for every video. */
@@ -184,9 +187,10 @@ export class Inspector {
   /** The wall inspector's notes lane, where Quotes live when it has one. */
   private inlineNotesHost: HTMLElement | null = null;
   private inlineModelId = "";
-  /** Which of Notes and Quotes is open below the table's block. */
-  private peek: PeekKind | null = null;
-  private openPeek: ((kind: PeekKind | null) => void) | null = null;
+  /** Which of Notes and Quotes is open in the tablet's inline details. */
+  private openNotes: NotesKind | null = null;
+  /** Opens or shuts one of them in the table, where the block is not painted again for it. */
+  private showNotes: ((kind: NotesKind | null) => void) | null = null;
   private coverObserver: ResizeObserver | null = null;
   /** The table is hosting the controls, so the column stands aside. */
   private inline = false;
@@ -339,6 +343,7 @@ export class Inspector {
         .join("\u001e"),
       (r.itemNotes ?? []).join("\u001e"),
       this.handlers.showDetailedProgress?.() ? "1" : "0",
+      this.handlers.placeToShow(model) ?? "",
     ].join("\u001f");
   }
 
@@ -456,9 +461,9 @@ export class Inspector {
    * The same controls, laid out for the table's own row.
    *
    * On a tablet the block is the title, then the picture beside the same icon
-   * rows as the wall's detail lane, then a slim half each for Notes and Quotes
-   * (see notes-peek.ts). The picture keeps its own shape and is as tall as the
-   * details, so the block is one level rectangle whatever was saved. Open and
+   * rows as the wall's detail lane. The picture keeps its own shape and is as
+   * tall as the details, so the block is one level rectangle whatever was
+   * saved. Notes or Quotes open below both, across the whole block. Open and
    * More live on the selected row above it.
    */
   paintInline(host: HTMLElement, model: TileModel): void {
@@ -466,8 +471,7 @@ export class Inspector {
     this.inlineNotesHost = null;
     if (this.inlineModelId !== model.id) {
       this.inlineModelId = model.id;
-      this.unfolded.delete("quotes");
-      this.peek = null;
+      this.openNotes = null;
     }
     this.pillObserver?.disconnect();
     this.pillObserver = null;
@@ -489,20 +493,37 @@ export class Inspector {
     // meant for a lane's outer width, so the padding a lane has is added.
     const width = band.clientWidth;
     const least = inlineColumns(width) === "one" ? width : inlineHalf(width);
-    this.paintDetailRows(meta, model, width > 0 ? least + 2 * INLINE_LANE_PAD : 0, true);
+    const below = host.createDiv({ cls: "goko-notes-open" });
+    const show = (kind: NotesKind | null): void => {
+      this.openNotes = kind;
+      mark(kind);
+      below.empty();
+      if (kind) paintNotesList(below, model, this.metaWrites(), kind, below.clientWidth);
+    };
+    const mark = this.paintDetailRows(
+      meta,
+      model,
+      width > 0 ? least + 2 * INLINE_LANE_PAD : 0,
+      show,
+      true
+    );
     this.fitCover(band, cover, meta, model);
+    show(this.notesOpenFor(model));
+    this.showNotes = show;
+  }
 
-    this.openPeek = paintNotesPeek(host, model, this.metaWrites(), this.peek, (kind) => {
-      this.peek = kind;
-    });
+  /** Which of Notes and Quotes is open on `model`; null once the last one is deleted. */
+  notesOpenFor(model: TileModel): NotesKind | null {
+    const kind = this.inlineModelId === model.id ? this.openNotes : null;
+    return kind && countOf(kind, model) > 0 ? kind : null;
   }
 
   /**
    * Sizes the picture to its own shape and the details' height, and keeps it so
    * as the picture loads, a tag wraps onto another line or the pane is resized.
    *
-   * A Details fold that is open does not count: the picture is about as tall as
-   * what is always there, and should not swell when the file's facts are read.
+   * An open Details fold and the box for a first note do not count: the picture
+   * is about as tall as what is always there, and should not swell for them.
    */
   private fitCover(
     band: HTMLElement,
@@ -525,7 +546,10 @@ export class Inspector {
       const opened = fold?.open
         ? fold.offsetHeight - (fold.querySelector("summary")?.offsetHeight ?? 0)
         : 0;
-      const box = coverBox(ratio, band.clientWidth, meta.offsetHeight - opened, least);
+      const compose = meta.querySelector<HTMLElement>(".goko-notes-compose");
+      const composing = compose ? compose.offsetHeight + INLINE_ROW_GAP : 0;
+      const height = meta.offsetHeight - opened - composing;
+      const box = coverBox(ratio, band.clientWidth, height, least);
       frame.style.width = `${box.width}px`;
       frame.style.height = `${box.height}px`;
     };
@@ -552,8 +576,10 @@ export class Inspector {
 
   /**
    * What a card is, as the tablet's two inline blocks both show it: Title (the
-   * table's block has it on a line of its own above), then Source, Tags,
-   * Category and Status as one icon row each, then Details.
+   * table's block has it on a line of its own above), then Source, Tags and
+   * Status as one icon row each, one line for Notes and Quotes, then Details.
+   * Category has a row before Status only where the place on screen does not say
+   * it; More has Move to category everywhere.
    *
    * Each row is a direct child of `host`. In the wall that is what
    * `measureLanes` adds up and the resize observer watches, so a Tags row that
@@ -563,12 +589,22 @@ export class Inspector {
     host: HTMLElement,
     model: TileModel,
     laneWidth: number,
+    onOpenNotes: (kind: NotesKind | null, byKey: boolean) => void,
     omitTitle = false
-  ): void {
+  ): (kind: NotesKind | null) => void {
     this.paintMeta(host, model, { omitNotesAndQuotes: true, iconRows: true, omitTitle });
-    this.paintPlace(detailRow(host, "folder", "Category"), [model], true);
+    const place = this.handlers.placeToShow(model);
+    if (place !== null) this.paintPlace(detailRow(host, "folder", "Category"), [model], place);
     if (this.handlers.onSetReading) this.paintInlineReading(host, model, laneWidth);
+    const mark = paintNotesLine(
+      host,
+      model,
+      this.metaWrites(),
+      this.notesOpenFor(model),
+      onOpenNotes
+    );
     this.paintFacts(host, model);
+    return mark;
   }
 
   private metaWrites() {
@@ -602,13 +638,12 @@ export class Inspector {
    * Tablet wall inline joined-blob inspector: two lanes.
    *
    * The detail lane hangs under the tapped card: Open and More,
-   * Title, then Source, Tags, Category and Status as one icon row each, then
-   * Details. Notes and
-   * Quotes go in the notes lane under the neighbour card, or below Details
-   * when the wall is one column wide. A card with neither has no notes lane
-   * (`notesHosts` is null and `meta.notesPlacement` is "none"). Only what fits
-   * beside the details shows until `Show all` (see NotesPreview); the function
-   * returned does that fitting once the details have been measured.
+   * Title, then the rows of `paintDetailRows`. While Notes or Quotes is open its
+   * cards go down the notes lane under the neighbour card and on below Details,
+   * or all below Details when the wall is one column wide. With neither open
+   * there is no notes lane (`notesHost` is null, `meta.notesPlacement` "none"),
+   * so the neighbour's cards stay where they are. The function returned deals
+   * the cards out once the details have been measured.
    *
    * A card too narrow for lanes gets one wide foot instead. It is the same
    * content in the same order, in one flow with Notes and Quotes at the end
@@ -617,16 +652,17 @@ export class Inspector {
    */
   paintInlineWall(
     detailHost: HTMLElement,
-    notesHosts: WallNotesHosts | null,
+    notesHost: HTMLElement | null,
     model: TileModel,
     meta: WallInspectorPaintMeta
-  ): ((available: number) => void) | null {
+  ): ((detailsHeight: number) => void) | null {
     this.inlineHost = detailHost;
-    this.inlineNotesHost = notesHosts?.lane ?? null;
+    this.inlineNotesHost = notesHost;
     if (this.inlineModelId !== model.id) {
       this.inlineModelId = model.id;
-      this.unfolded.delete("quotes");
+      this.openNotes = null;
     }
+    this.showNotes = null;
     this.pillObserver?.disconnect();
     this.pillObserver = null;
     detailHost.empty();
@@ -673,29 +709,24 @@ export class Inspector {
     };
 
     makeActions(detailHost);
-    this.paintDetailRows(detailHost, model, meta.laneWidth);
-
-    if (meta.notesPlacement === "none") return null;
-    const preview = new NotesPreview(
-      notesHosts?.lane ?? detailHost,
-      notesHosts?.below ?? null,
-      model,
-      this.metaWrites(),
-      this.unfolded.has("quotes"),
-      (open) => {
-        if (open) {
-          this.unfolded.add("quotes");
-          return;
-        }
-        this.unfolded.delete("quotes");
-        meta.onFolded();
+    this.paintDetailRows(detailHost, model, meta.laneWidth, (kind, byKey) => {
+      const pressed = kind ?? this.openNotes;
+      this.openNotes = kind;
+      meta.onNotesToggled();
+      // The lanes were painted again, so a keyboard goes on from the new button.
+      // A tap has no focus to keep.
+      if (byKey) {
+        detailHost
+          .querySelector<HTMLElement>(`.goko-notes-count.is-${pressed}`)
+          ?.focus({ preventScroll: true });
       }
-    );
-    if (!notesHosts) {
-      preview.update(null);
-      return null;
-    }
-    return (available) => preview.update(available);
+    });
+
+    const open = this.notesOpenFor(model);
+    if (!open || meta.notesPlacement === "none") return null;
+    if (notesHost) return paintNotesLanes(notesHost, detailHost, model, this.metaWrites(), open);
+    paintNotesList(detailHost, model, this.metaWrites(), open, detailHost.clientWidth);
+    return null;
   }
 
   /** Returns the current render signature for a model so callers can skip no-op repaints. */
@@ -709,9 +740,8 @@ export class Inspector {
     this.inlineHost = null;
     this.inlineNotesHost = null;
     this.inlineModelId = "";
-    this.unfolded.delete("quotes");
-    this.peek = null;
-    this.openPeek = null;
+    this.openNotes = null;
+    this.showNotes = null;
     this.pillObserver?.disconnect();
     this.pillObserver = null;
     this.coverObserver?.disconnect();
@@ -719,11 +749,11 @@ export class Inspector {
   }
 
   /** Scrolls to a card's Notes or Quotes once rendered, opening them where they are folded away. */
-  scrollToAnnotations(kind: PeekKind): void {
+  scrollToAnnotations(kind: NotesKind): void {
     const section = kind === "notes" ? ".goko-detail-item-notes" : ".goko-detail-quotes";
     const attempt = (): void => {
       const host = this.inlineHost?.isConnected ? this.inlineHost : this.body;
-      if (host === this.inlineHost && this.peek !== kind) this.openPeek?.(kind);
+      if (host === this.inlineHost && this.openNotes !== kind) this.showNotes?.(kind);
       const el =
         host.querySelector<HTMLElement>(section) ??
         (this.inlineNotesHost?.isConnected
@@ -1034,6 +1064,8 @@ export class Inspector {
             this.render();
           } else if (row.id === "offline") {
             this.handlers.onSaveOfflineCopy?.(model.id);
+          } else if (row.id === "move") {
+            this.handlers.onMoveToGrid([model.id], x, y);
           } else if (row.id === "note") {
             this.handlers.onOpenNote(model.id);
           } else if (row.id === "file") {
@@ -1340,7 +1372,7 @@ export class Inspector {
    * A grid and a folder are one value each and a move, not a set and a tick,
    * so the picker they open is the wall's move menu rather than a property's.
    */
-  private paintPlace(host: HTMLElement, models: TileModel[], bare = false): void {
+  private paintPlace(host: HTMLElement, models: TileModel[], shown?: string): void {
     const ids = models.map((model) => model.id);
     const places = new Set(
       models.map((model) => {
@@ -1352,15 +1384,17 @@ export class Inspector {
     );
 
     const block = host.createDiv({ cls: "goko-detail-field is-editable" });
-    if (!bare) block.createDiv({ cls: "goko-detail-label", text: "Category" });
+    // With `shown` the text is given and an icon stands in for the label.
+    if (shown === undefined) block.createDiv({ cls: "goko-detail-label", text: "Category" });
     const chips = block.createDiv({ cls: "goko-detail-chips" });
-    const text = places.size > 1 ? "Mixed" : [...places][0] || this.handlers.homeName();
+    const text =
+      shown ?? (places.size > 1 ? "Mixed" : [...places][0] || this.handlers.homeName());
     // `goko-detail-place` lets the tablet's inline blocks draw the value as plain
     // text while the desktop panel and the phone sheet keep their chip.
     const chip = chips.createEl("button", { cls: "goko-detail-chip goko-detail-place" });
     chipLabel(chip, text);
     // With the label gone the button is all that names the field.
-    if (bare) chip.setAttribute("aria-label", `Category: ${text}`);
+    if (shown !== undefined) chip.setAttribute("aria-label", `Category: ${text}`);
     opensMenu(chip, () => {
       const rect = chip.getBoundingClientRect();
       this.handlers.onMoveToGrid(ids, rect.left, rect.bottom + 4);

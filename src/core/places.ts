@@ -82,6 +82,26 @@ export function placeOf(
   };
 }
 
+/**
+ * The category as the tablet's inline details name it, or null where it is the
+ * place already on screen.
+ *
+ * `here` is the category that is open, or null for a view that gathers cards
+ * from everywhere, like the library. Inside a category only what it does not
+ * say is named: a card filed deeper gives its folder alone.
+ */
+export function placeToShow(
+  record: ClippingRecord,
+  home: string,
+  registered: ReadonlySet<string>,
+  here: { grid: string; folder: string | null } | null
+): string | null {
+  const grid = effectiveGrid(record, home, registered);
+  const folder = record.folder.trim();
+  if (here?.grid !== grid) return folder ? `${grid} / ${folder}` : grid;
+  return folder === (here.folder ?? "") ? null : folder || grid;
+}
+
 /** The chip for every clipping that has one, keyed by note path. */
 export function placesFor(
   records: readonly ClippingRecord[],

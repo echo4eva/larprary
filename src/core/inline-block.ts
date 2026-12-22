@@ -148,6 +148,8 @@ export const NARROW_LANE_WIDTH = 296;
 
 /** Padding of a wall lane on each side, in pt. */
 export const INLINE_LANE_PAD = 14;
+/** Between two rows of the inline details, in pt. */
+export const INLINE_ROW_GAP = 12;
 /** The icon column: 18 pt of icon and a 10 pt gap, in pt. */
 export const INLINE_ICON_COLUMN = 28;
 /** The gap between the three Status pills, in pt. */

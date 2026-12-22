@@ -6742,161 +6742,110 @@ tr.hub-inline-slot td {
   max-width: calc(100% - 8px);
 }
 
-/* Notes and Quotes, half the block each: symbol, count, the first of them on
-   one line. The edges line up with the block's own halves above. */
-.goko-peek-row {
-  display: grid;
-  grid-auto-flow: column;
-  grid-auto-columns: minmax(0, 1fr);
-  align-items: center;
-  gap: 15px;
-  margin-top: 12px;
-}
-
-.goko-inline-inspector[data-inline-cols="one"] .goko-peek-row {
-  grid-auto-flow: row;
-  gap: 8px;
-}
-
-.goko-view button.goko-peek {
+/* Notes and Quotes on one line of plain text, each with its own symbol. The
+   first symbol stands in the same 18 pt column as the rows' icons above. Two
+   counts of two digits fit a Small card; longer ones put Quotes on a line of
+   its own. */
+.goko-notes-line {
   display: flex;
-  align-items: center;
-  justify-content: flex-start;
-  gap: 8px;
-  box-sizing: border-box;
+  flex-wrap: wrap;
+  gap: 8px 10px;
   min-width: 0;
-  height: 44px;
-  min-height: 44px;
-  margin: 0;
-  padding: 0 10px;
-  border: 1px solid var(--background-modifier-border);
-  border-radius: 6px;
-  background: var(--background-secondary);
-  background-image: none;
-  box-shadow: none;
-  color: var(--text-normal);
-  font-family: var(--font-interface);
-  font-size: 12.5px;
-  font-weight: 400;
-  text-align: left;
-  cursor: pointer;
 }
 
-.goko-view button.goko-peek:hover,
-.goko-view button.goko-peek.is-open {
-  border-color: var(--background-modifier-border-hover);
-}
-
-.goko-view button.goko-peek:focus-visible {
-  outline: 2px solid var(--interactive-accent);
-  outline-offset: 2px;
-}
-
-.goko-peek-glyph,
-.goko-peek-chevron {
-  --icon-size: 14px;
-  display: inline-grid;
-  flex: none;
-  place-items: center;
-  width: 16px;
-  color: var(--text-faint);
-}
-
-.goko-peek-glyph .svg-icon,
-.goko-peek-chevron .svg-icon {
-  width: 14px;
-  height: 14px;
-}
-
-/* The mark a quote card wears, at the same size. Its ink sits in the top of the
-   line, so the box is cut to the ink to centre it. */
-.goko-peek.is-quotes .goko-peek-glyph {
-  height: 14px;
-  overflow: visible;
-  align-items: start;
-  color: var(--interactive-accent);
-  font-family: Georgia, "Times New Roman", serif;
-  font-size: 26px;
-  font-weight: 700;
-  line-height: 1;
-}
-
-.goko-peek-count {
-  flex: none;
-  font-weight: 600;
-}
-
-.goko-peek-text {
-  flex: 1 1 auto;
-  min-width: 0;
-  overflow: hidden;
-  color: var(--text-muted);
-  line-height: 1.45;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-/* None yet: plain grey text on the block's own background, level with a filled
-   half beside it. With neither, the row is only as tall as the words. */
-.goko-view button.goko-peek-add {
+.goko-view button.goko-notes-count {
   position: relative;
-  display: flex;
+  display: inline-flex;
+  flex: none;
   align-items: center;
   justify-content: flex-start;
   gap: 10px;
-  min-width: 0;
-  height: auto;
-  min-height: 20px;
+  height: 22px;
+  min-height: 22px;
   margin: 0;
   padding: 0;
   border: 0;
   background: none;
   box-shadow: none;
-  color: var(--text-faint);
+  color: var(--text-muted);
   font-family: var(--font-interface);
-  font-size: 12px;
+  font-size: 12.5px;
   font-weight: 400;
+  line-height: 22px;
   cursor: pointer;
 }
 
 /* A finger's worth of room around words that small. */
-.goko-view button.goko-peek-add::after {
+.goko-view button.goko-notes-count::after {
   content: "";
   position: absolute;
-  inset: -12px 0;
+  inset: -10px -6px;
 }
 
-.goko-peek-add-name {
-  color: var(--text-muted);
-}
-
-.goko-view button.goko-peek-add:hover {
+.goko-view button.goko-notes-count:hover {
   color: var(--text-normal);
 }
 
-.goko-view button.goko-peek-add:focus-visible {
+.goko-view button.goko-notes-count.is-quotes {
+  gap: 5px;
+}
+
+/* Tighter by what the weight adds, so opening one never moves the other. */
+.goko-view button.goko-notes-count.is-open {
+  color: var(--text-normal);
+  font-weight: 600;
+  letter-spacing: -0.03em;
+}
+
+.goko-view button.goko-notes-count:focus-visible {
   outline: 2px solid var(--interactive-accent);
   outline-offset: 2px;
 }
 
-.goko-peek-open.is-first .hub-quotes-head {
+.goko-notes-glyph {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  color: var(--text-faint);
+}
+
+.goko-notes-glyph .svg-icon {
+  width: 18px;
+  height: 18px;
+}
+
+/* The mark a quote card wears, in the grey of the other icons. Its ink sits in
+   the top of the line, so the box is cut to the ink to centre it. */
+.goko-notes-count.is-quotes .goko-notes-glyph {
+  width: 14px;
+  height: 14px;
+  place-items: start center;
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: 28px;
+  font-weight: 700;
+  line-height: 1;
+}
+
+/* The line above already names what is being written. */
+.goko-notes-compose .hub-quotes-head {
   display: none;
 }
 
-.goko-peek-open .goko-detail-field {
+.goko-notes-open .goko-detail-field {
   margin: 12px 0 0;
 }
 
-.goko-peek-open .hub-quotes-head {
+.goko-notes-open .hub-quotes-head {
   align-items: center;
 }
 
-.goko-peek-open .goko-detail-label {
+.goko-notes-open .goko-detail-label {
   margin: 0;
 }
 
-/* The cards stand under the two halves, so they share their gap. */
-.goko-peek-open .goko-notes-columns {
+.goko-notes-open .goko-notes-columns {
   gap: 15px;
 }
 
@@ -7169,27 +7118,6 @@ tr.hub-inline-slot td {
   height: 100%;
   border-radius: 2px;
   background: var(--interactive-accent);
-}
-
-.goko-view button.goko-row-quotes-toggle {
-  display: inline-flex;
-  align-items: center;
-  min-height: 32px;
-  margin: 4px 0 0;
-  padding: 4px 0;
-  border: none;
-  background: transparent;
-  background-image: none;
-  box-shadow: none;
-  color: var(--text-accent);
-  font-family: inherit;
-  font-size: 12px;
-  font-weight: 500;
-  cursor: pointer;
-}
-
-.goko-view button.goko-row-quotes-toggle:hover {
-  text-decoration: underline;
 }
 
 .hub-row:hover {
@@ -9190,7 +9118,7 @@ button.hub-quotes-add-btn:hover {
 /* In the tablet's inline details the accent is for Open and the status that is
    set. Adding and copying are there to be found, not to ask for attention. */
 .goko-wall-lane button.hub-quotes-add-btn,
-.goko-peek-open button.hub-quotes-add-btn {
+.goko-notes-open button.hub-quotes-add-btn {
   color: var(--text-faint) !important;
 }
 
@@ -11724,14 +11652,7 @@ body.is-tablet .hub-col-resizer.is-resizing::after {
   touch-action: pan-y;
 }
 
-/* The rest of the notes and quotes, across both columns below the lanes. The
-   lanes' own bottom padding is the space above it. */
-.goko-wall-lane-more {
-  padding-top: 0;
-}
-
-.goko-wall-lane.is-hidden,
-.goko-wall-lane-more:empty {
+.goko-wall-lane.is-hidden {
   display: none;
 }
 
@@ -11756,8 +11677,8 @@ body.is-tablet .hub-col-resizer.is-resizing::after {
   white-space: nowrap;
 }
 
-/* A note beside the details rests as text, cut like a quote is; a tap turns it
-   into the text box it is everywhere else. */
+/* In the tablet's inline details a note rests as text; a tap turns it into the
+   text box it is everywhere else. */
 .goko-note-preview-text {
   font-family: var(--font-interface);
   font-size: 12.5px;
@@ -11766,31 +11687,6 @@ body.is-tablet .hub-col-resizer.is-resizing::after {
   white-space: pre-wrap;
   word-break: break-word;
   cursor: text;
-}
-
-.is-cut > .goko-note-preview-text,
-.is-cut > .hub-quote-text {
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: var(--goko-preview-lines, 2);
-  line-clamp: var(--goko-preview-lines, 2);
-  overflow: hidden;
-}
-
-/* One line of text, with a finger's room around it. */
-.goko-view button.goko-notes-toggle {
-  position: relative;
-  align-self: flex-start;
-  height: 18px;
-  min-height: 18px;
-  margin: 0;
-  padding: 0;
-}
-
-.goko-view button.goko-notes-toggle::after {
-  content: "";
-  position: absolute;
-  inset: -12px -14px -14px;
 }
 
 /* Sections keep their height: the lane's measured height is the sum of them. */

@@ -48,7 +48,7 @@ import {
 import type { Rect } from "./core/selection";
 import { setGlyph } from "./glyph";
 import { retapClosesRow } from "./core/inline-block";
-import { hasNotesOrQuotes, planWallInspector } from "./core/wall-inspector";
+import { planWallInspector } from "./core/wall-inspector";
 import type { WallInspectorPlan } from "./core/wall-inspector";
 import { WallInlineInspector } from "./wall-inline-inspector";
 import type { WallInspectorPaint, WallLaneHeights } from "./wall-inline-inspector";
@@ -308,6 +308,7 @@ export class GridRenderer {
   private wallLaneHeights: WallLaneHeights | null = null;
   private wallInspectorModelId = "";
   private wallInspectorSig = "";
+  private wallNotesOpen: (model: TileModel) => boolean = () => false;
   private wallInspectorOpenedAt = 0;
   private wallInspectorHidden: () => boolean = () => false;
   private wallInspectorSignature: ((model: TileModel) => string) | null = null;
@@ -2138,6 +2139,8 @@ export class GridRenderer {
     options?: {
       isHidden?: () => boolean;
       signature?: (model: TileModel) => string;
+      /** Whether the card's notes or quotes are open, which is what earns them a lane. */
+      notesOpen?: (model: TileModel) => boolean;
       onRelease?: (host?: HTMLElement) => void;
       onActiveChanged?: (active: boolean) => void;
     }
@@ -2146,6 +2149,7 @@ export class GridRenderer {
     this.wallInlinePaint = paint;
     this.wallInspectorHidden = options?.isHidden ?? (() => false);
     this.wallInspectorSignature = options?.signature ?? null;
+    this.wallNotesOpen = options?.notesOpen ?? (() => false);
     this.onWallInspectorRelease = options?.onRelease ?? null;
     this.onWallInspectorActiveChanged = options?.onActiveChanged ?? null;
     if (!paint && this.wallInspector) {
@@ -2262,14 +2266,10 @@ export class GridRenderer {
           this.render();
           this.applyCamera();
         },
-        folded: () => {
-          // `Show less` sits at the end of what it takes away, so the card can
-          // be well above the screen by now.
-          const id = this.wallInspectorPlan?.tappedId;
-          const at = id ? this.positionById.get(id) : undefined;
-          if (id && at && at.y * this.camera.zoom + this.camera.y < 0) {
-            this.reveal(id, { fit: false, select: false });
-          }
+        notesToggled: () => {
+          this.applyWallInspectorLayout(true);
+          this.render();
+          this.applyCamera();
         },
         release: (host) => this.onWallInspectorRelease?.(host),
       });
@@ -2303,10 +2303,9 @@ export class GridRenderer {
       this.columnWidth,
       GAP,
       {
-        hasNotes: hasNotesOrQuotes(model.record),
+        hasNotes: this.wallNotesOpen(model),
         detailH: this.wallLaneHeights?.detail || null,
         notesH: this.wallLaneHeights?.notes || null,
-        moreH: this.wallLaneHeights?.more ?? null,
       }
     );
   }
@@ -2327,8 +2326,7 @@ export class GridRenderer {
     const prev = this.wallLaneHeights;
     const moved =
       Math.abs((prev?.detail ?? 0) - next.detail) >= 2 ||
-      Math.abs((prev?.notes ?? 0) - next.notes) >= 2 ||
-      Math.abs((prev?.more ?? 0) - next.more) >= 2;
+      Math.abs((prev?.notes ?? 0) - next.notes) >= 2;
     if (!moved) return false;
     this.wallLaneHeights = next;
     return true;

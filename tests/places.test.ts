@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { placeOf, placesFor } from "../src/core/places";
+import { placeOf, placeToShow, placesFor } from "../src/core/places";
 import { HOME_TINT } from "../src/core/spaces";
 import type { FolderSpace } from "../src/core/folders";
 import type { ClippingRecord } from "../src/core/scan";
@@ -8,6 +8,41 @@ import type { GridSpace } from "../src/core/spaces";
 const HOME: GridSpace = { name: "Inbox", icon: "inbox" };
 const PAYMENTS: GridSpace = { name: "Payments", icon: "credit-card", color: "orange" };
 const GRIDS = [PAYMENTS];
+
+describe("placeToShow", () => {
+  const known = new Set(["Payments"]);
+  const show = (
+    over: Partial<ClippingRecord>,
+    here: { grid: string; folder: string | null } | null
+  ): string | null => placeToShow(record(over), "Inbox", known, here);
+
+  it("names the whole place in the library", () => {
+    expect(show({ grid: "Payments", folder: "Checkout" }, null)).toBe("Payments / Checkout");
+    expect(show({ grid: "Payments" }, null)).toBe("Payments");
+    expect(show({}, null)).toBe("Inbox");
+  });
+
+  it("names only the subfolder in the category that holds it", () => {
+    const here = { grid: "Payments", folder: null };
+    expect(show({ grid: "Payments", folder: "Checkout" }, here)).toBe("Checkout");
+    expect(show({ grid: "Payments" }, here)).toBeNull();
+  });
+
+  it("says nothing inside the subfolder itself, and names a deeper one", () => {
+    const here = { grid: "Payments", folder: "Checkout" };
+    expect(show({ grid: "Payments", folder: "Checkout" }, here)).toBeNull();
+    expect(show({ grid: "Payments", folder: "Checkout/Forms" }, here)).toBe("Checkout/Forms");
+  });
+
+  it("names the whole place in a category that gathers by rule", () => {
+    expect(show({ grid: "Payments" }, { grid: "Recent", folder: null })).toBe("Payments");
+  });
+
+  it("knows the inbox as a place of its own", () => {
+    expect(show({}, { grid: "Inbox", folder: null })).toBeNull();
+    expect(show({ folder: "Career" }, { grid: "Inbox", folder: null })).toBe("Career");
+  });
+});
 
 function record(over: Partial<ClippingRecord> = {}): ClippingRecord {
   return {

@@ -187,7 +187,7 @@ describe("planInlineOpen", () => {
 describe("planInlineRowMore", () => {
   it("puts Delete at the end of the More menu as destructive with a separator above it", () => {
     const rows = planInlineRowMore(facts({ tier: "tablet", canReveal: false }));
-    expect(rows.map((row) => row.id)).toEqual(["note", "offline", "file", "delete"]);
+    expect(rows.map((row) => row.id)).toEqual(["note", "offline", "file", "move", "delete"]);
     expect(rows[rows.length - 1]).toEqual({
       id: "delete",
       icon: "trash-2",
@@ -211,6 +211,7 @@ describe("planInlineRowMore", () => {
       "offline",
       "file",
       "reader-mode",
+      "move",
       "delete",
     ]);
   });

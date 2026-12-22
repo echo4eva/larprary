@@ -12,8 +12,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - On a phone or a tablet, a category with subcategories has an arrow after its
   name that folds them away. It was only there under a mouse pointer. What is
   folded stays folded after a restart.
-- In the tablet wall inspector, `Show all` opens the rest of a card's notes and
-  quotes in two columns below its details, and `Show less` puts them away.
+- On a tablet, More in a card's inline details has Move to category.
 - The All, Unread, Reading, Seen, Done and Reference buttons above the table and
   the wall can be hidden: `Status filters` in the wall's Display menu, in the
   table's Columns menu and in settings. They are shown by default. Hiding them
@@ -22,12 +21,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - The tablet table's open row is one level rectangle. The title takes the place
-  of `1 selected`; the picture stands beside the details at its own shape, never
-  cropped or stretched, and as tall as they are; and Notes and Quotes are a slim
-  half each underneath, with their symbol, how many there are and the first one
-  on a line. Tapping one opens that kind below in two columns. They used to
-  stand under the picture, which left most of the block empty. A card with no
-  notes or no quotes has only the word and a grey `+ Add` there.
+  of `1 selected`, and the picture stands beside the details at its own shape,
+  never cropped or stretched, and as tall as they are.
+- In the tablet's inline details, on the wall and in the table, notes and quotes
+  do not show until they are asked for. One line says how many there are, each
+  with its own symbol; tapping `Notes: 2` shows the notes and tapping it again
+  puts them away. A card with none has a plus instead of the number, which
+  writes the first one. On the wall the cards beside the tapped one stay where
+  they are until then.
+- The tablet's inline details name a card's category only where it is not the
+  place you are already in: always in Library, and in a category for a card that
+  is in one of its subcategories.
 - Pressing a clipping's link in the details copies it, in every view. It used to
   open the page, which is what the Open button is for. The copy symbol is part
   of the link now, at its size and colour, instead of a button beside it.
@@ -36,10 +40,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   colour, and Move and Status on a selection.
 - `+ Add` and `Copy all` over notes and quotes are grey in the tablet's inline
   details, on the wall and in the table, instead of the accent colour.
-- Notes and quotes in the tablet wall inspector no longer pull a card's details
-  apart. The details keep their own spacing, and beside them stands what fits:
-  the newest note and the first quote, cut if it is long, or more of them when
-  the details are tall enough.
 - The rail's New category button is a plus on its own, without the words, and
   there is no line above the tablet's fold button or above Categories.
 - A card with no category says `Inbox` in the details, as the rail does, instead

@@ -11,11 +11,9 @@ import type { WallInspectorPlan, WallNotesPlacement, WallSpan } from "./core/wal
  *   2. `detailEl` (interactive): the lane under the tapped card, or the one
  *      wide foot across the tapped column and its neighbour when the card is
  *      too narrow for lanes (no notes lane then).
- *   3. `notesEl` (interactive, only while the card has notes or quotes): the
- *      lane under the neighbour card, cut to what fits beside the details.
- *   4. `moreEl` (interactive, empty until `Show all`): the rest of the notes
- *      and quotes, across both columns below the lanes.
- *   5. `strokeSvg` (above the tapped tile, `pointer-events: none`): 3px accent
+ *   3. `notesEl` (interactive, only while the card's notes or quotes are open):
+ *      the lane under the neighbour card.
+ *   4. `strokeSvg` (above the tapped tile, `pointer-events: none`): 3px accent
  *      outline clipped strictly inward to the blob path so outer edges stay
  *      flush with the cards.
  *
@@ -29,39 +27,32 @@ export interface WallInspectorPaintMeta {
   notesPlacement: WallNotesPlacement;
   /** The detail lane's width in pt, which decides how the Status pills are worded. */
   laneWidth: number;
-  /** `Show less` took the rest of the notes away. */
-  onFolded: () => void;
+  /** Notes or Quotes was opened or shut, so the lanes are to be laid out again. */
+  onNotesToggled: () => void;
 }
 
 export interface WallLaneHeights {
   detail: number;
   notes: number;
-  /** The notes and quotes opened below both lanes; 0 while closed. */
-  more: number;
-}
-
-/** The boxes Notes and Quotes go in when they have a lane of their own. */
-export interface WallNotesHosts {
-  lane: HTMLElement;
-  below: HTMLElement;
 }
 
 /**
- * Paints a card into the lanes. Returns what fits the notes lane to the room
- * beside the details, or null when there is no such lane.
+ * Paints a card into the lanes. Returns what deals the notes or quotes out over
+ * the two, given how tall the details are beside the notes lane, or null when
+ * there is no such lane.
  */
 export type WallInspectorPaint = (
   detailHost: HTMLElement,
-  notesHosts: WallNotesHosts | null,
+  notesHost: HTMLElement | null,
   model: TileModel,
   meta: WallInspectorPaintMeta
-) => ((available: number) => void) | null;
+) => ((detailsHeight: number) => void) | null;
 
 export interface WallInlineInspectorOptions {
   paint: WallInspectorPaint;
   resize?: (heights: WallLaneHeights) => void;
-  /** The rest of the notes is gone and laid out, which may leave the view far below the card. */
-  folded?: () => void;
+  /** Notes or Quotes was opened or shut: the notes lane comes or goes. */
+  notesToggled?: () => void;
   release?: (host?: HTMLElement) => void;
 }
 
@@ -109,11 +100,10 @@ export class WallInlineInspector {
 
   private detailEl: HTMLElement | null = null;
   private notesEl: HTMLElement | null = null;
-  private moreEl: HTMLElement | null = null;
   private held: TileModel | null = null;
   private lastSig = "";
-  private measured: WallLaneHeights = { detail: 0, notes: 0, more: 0 };
-  private fitNotes: ((available: number) => void) | null = null;
+  private measured: WallLaneHeights = { detail: 0, notes: 0 };
+  private dealNotes: ((detailsHeight: number) => void) | null = null;
   /** How much lower the notes lane starts than the details beside it. */
   private notesDrop = 0;
   private resizeObserver: ResizeObserver | null = null;
@@ -133,7 +123,7 @@ export class WallInlineInspector {
   isEditing(): boolean {
     const active = this.canvas.doc.activeElement;
     if (!(active instanceof HTMLElement)) return false;
-    if (![this.detailEl, this.notesEl, this.moreEl].some((lane) => lane?.contains(active))) return false;
+    if (![this.detailEl, this.notesEl].some((lane) => lane?.contains(active))) return false;
     return (
       active.isContentEditable ||
       active.instanceOf(HTMLTextAreaElement) ||
@@ -159,7 +149,7 @@ export class WallInlineInspector {
     const sameModel = this.held?.id === model.id && this.isOpen;
     // Heights measured on another card say nothing about this one: a stale pair
     // would make the first report from this card look like jitter and be dropped.
-    if (!sameModel) this.measured = { detail: 0, notes: 0, more: 0 };
+    if (!sameModel) this.measured = { detail: 0, notes: 0 };
     this.ensureDom();
     this.placeLayers(plan);
 
@@ -177,17 +167,12 @@ export class WallInlineInspector {
       this.lastSig = sig;
       if (this.detailEl) {
         this.notesEl?.empty();
-        this.moreEl?.empty();
-        const notesHosts =
-          plan.notesFrame && this.notesEl && this.moreEl
-            ? { lane: this.notesEl, below: this.moreEl }
-            : null;
-        this.fitNotes = this.options.paint(this.detailEl, notesHosts, model, {
+        const notesHost = plan.notesFrame ? this.notesEl : null;
+        this.dealNotes = this.options.paint(this.detailEl, notesHost, model, {
           side: plan.span.side,
           notesPlacement: plan.notesPlacement,
           laneWidth: plan.detailFrame.w,
-          // A frame later, once the observers have given the wall its new height.
-          onFolded: () => this.canvas.win.requestAnimationFrame(() => this.options.folded?.()),
+          onNotesToggled: () => this.options.notesToggled?.(),
         });
         this.observeChildren();
       }
@@ -204,19 +189,19 @@ export class WallInlineInspector {
   /**
    * Each lane's natural content height now; 0 for a lane that is not shown.
    *
-   * The details are measured first and the notes lane fitted to them, so what
-   * comes back is already the pair that belongs together.
+   * The details are measured first and the notes dealt out by them. Some go
+   * under the details, so those are measured again.
    */
   measureLanes(): WallLaneHeights {
     const detail = this.detailEl?.isConnected ? naturalHeight(this.detailEl) : 0;
     if (!this.notesEl?.isConnected || this.notesEl.hasClass("is-hidden")) {
-      return { detail, notes: 0, more: 0 };
+      return { detail, notes: 0 };
     }
-    if (detail > 0) this.fitNotes?.(detail - this.notesDrop);
+    if (detail === 0) return { detail, notes: naturalHeight(this.notesEl) };
+    this.dealNotes?.(detail - this.notesDrop);
     return {
-      detail,
+      detail: this.detailEl ? naturalHeight(this.detailEl) : 0,
       notes: naturalHeight(this.notesEl),
-      more: this.moreEl ? naturalHeight(this.moreEl) : 0,
     };
   }
 
@@ -246,10 +231,8 @@ export class WallInlineInspector {
 
     const detailEl = this.canvas.createDiv({ cls: "goko-wall-lane goko-wall-lane-detail" });
     const notesEl = this.canvas.createDiv({ cls: "goko-wall-lane goko-wall-lane-notes is-hidden" });
-    const moreEl = this.canvas.createDiv({ cls: "goko-wall-lane goko-wall-lane-more" });
     this.stopCanvasGestures(detailEl);
     this.stopCanvasGestures(notesEl);
-    this.stopCanvasGestures(moreEl);
 
     const strokeSvg = makeSvgEl(doc, "svg");
     strokeSvg.setAttribute("class", "goko-wall-blob-stroke");
@@ -275,7 +258,6 @@ export class WallInlineInspector {
     this.fillPath = fillPath;
     this.detailEl = detailEl;
     this.notesEl = notesEl;
-    this.moreEl = moreEl;
     this.strokeSvg = strokeSvg;
     this.clipPathEl = clipPathEl;
     this.strokePath = strokePath;
@@ -316,16 +298,6 @@ export class WallInlineInspector {
       this.detailEl.dataset.side = plan.span.side;
     }
     this.notesDrop = plan.notesFrame ? plan.notesFrame.y - plan.detailFrame.y : 0;
-    if (this.moreEl) {
-      const f = plan.moreFrame;
-      this.moreEl.toggleClass("is-hidden", !f);
-      if (f) {
-        this.moreEl.style.left = `${f.x}px`;
-        this.moreEl.style.top = `${f.y}px`;
-        this.moreEl.style.width = `${f.w}px`;
-        this.moreEl.style.height = `${f.h}px`;
-      }
-    }
     if (this.notesEl) {
       const f = plan.notesFrame;
       this.notesEl.toggleClass("is-hidden", !f);
@@ -355,7 +327,7 @@ export class WallInlineInspector {
         this.observeChildren();
         this.report();
       });
-      for (const lane of [this.detailEl, this.notesEl, this.moreEl]) {
+      for (const lane of [this.detailEl, this.notesEl]) {
         if (lane) this.mutationObserver.observe(lane, { childList: true });
       }
     }
@@ -365,7 +337,7 @@ export class WallInlineInspector {
   private observeChildren(): void {
     if (!this.resizeObserver) return;
     this.resizeObserver.disconnect();
-    for (const lane of [this.detailEl, this.notesEl, this.moreEl]) {
+    for (const lane of [this.detailEl, this.notesEl]) {
       if (!lane) continue;
       for (const child of Array.from(lane.children)) this.resizeObserver.observe(child);
     }
@@ -376,8 +348,7 @@ export class WallInlineInspector {
     if (next.detail <= 0) return;
     const moved =
       Math.abs(next.detail - this.measured.detail) >= MEASURE_JITTER ||
-      Math.abs(next.notes - this.measured.notes) >= MEASURE_JITTER ||
-      Math.abs(next.more - this.measured.more) >= MEASURE_JITTER;
+      Math.abs(next.notes - this.measured.notes) >= MEASURE_JITTER;
     if (!moved) return;
     this.measured = next;
     this.options.resize?.(next);
@@ -388,15 +359,14 @@ export class WallInlineInspector {
     this.resizeObserver = null;
     this.mutationObserver?.disconnect();
     this.mutationObserver = null;
-    this.measured = { detail: 0, notes: 0, more: 0 };
-    this.fitNotes = null;
+    this.measured = { detail: 0, notes: 0 };
+    this.dealNotes = null;
     this.lastSig = "";
     this.held = null;
     this.fillSvg?.remove();
     this.strokeSvg?.remove();
     this.detailEl?.remove();
     this.notesEl?.remove();
-    this.moreEl?.remove();
     this.fillSvg = null;
     this.fillPath = null;
     this.strokeSvg = null;
@@ -404,6 +374,5 @@ export class WallInlineInspector {
     this.strokePath = null;
     this.detailEl = null;
     this.notesEl = null;
-    this.moreEl = null;
   }
 }

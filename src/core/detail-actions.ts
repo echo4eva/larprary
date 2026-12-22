@@ -66,7 +66,7 @@ export type PrimaryAction =
   | { kind: "browser"; label: string; external: boolean }
   | { kind: "open"; label: string };
 
-export type MoreRowId = "reader-mode" | "note" | "offline" | "file" | "delete";
+export type MoreRowId = "reader-mode" | "note" | "offline" | "file" | "move" | "delete";
 
 export interface MoreRow {
   id: MoreRowId;
@@ -187,6 +187,8 @@ export function planInlineOpen(facts: PrimaryFacts): InlineOpen {
 export function planInlineRowMore(facts: ActionFacts): MoreRow[] {
   return [
     ...planDetailActions(facts).more,
+    // The Category row is only there where the place on screen does not say it.
+    { id: "move", icon: "folder-input", label: "Move to category" },
     {
       id: "delete",
       icon: "trash-2",
