@@ -109,9 +109,9 @@ describe("adoptUsedGrids", () => {
     expect(next?.slice(0, 2)).toEqual(GRIDS);
   });
 
-  it("opens an adopted board as a whiteboard, with the icon it was given", () => {
+  it("gives an adopted board the icon it was handed", () => {
     const next = adoptUsedGrids(GRIDS, records, HOME.name, "layout-grid");
-    expect(next?.[2]).toEqual({ name: "inspiration", icon: "layout-grid", defaultViewMode: "board" });
+    expect(next?.[2]).toEqual({ name: "inspiration", icon: "layout-grid" });
   });
 
   it("is null when every name is already registered", () => {

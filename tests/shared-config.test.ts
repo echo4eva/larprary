@@ -244,20 +244,6 @@ describe("parseShared", () => {
     expect(parsed.grids[0].rules).toEqual(rules);
   });
 
-  it("keeps a grid's whiteboard default and drops a layout it has never heard of", () => {
-    const parsed = parseShared(
-      {
-        grids: [
-          { name: "inspiration", icon: "layout-grid", defaultViewMode: "board" },
-          { name: "Sites", icon: "bookmark", defaultViewMode: "carousel" },
-        ],
-      },
-      fallback
-    );
-    expect(parsed.grids[0].defaultViewMode).toBe("board");
-    expect(parsed.grids[1].defaultViewMode).toBeUndefined();
-  });
-
   it("falls back on anything that is not an object", () => {
     for (const raw of [null, undefined, 7, "grids", []]) {
       expect(parseShared(raw, fallback)).toEqual(fallback);

@@ -1,6 +1,7 @@
 import { Menu, Notice, Platform, TFile, setIcon } from "obsidian";
 import type { App, View, WorkspaceLeaf } from "obsidian";
 import { CategoryModal } from "./category-modal";
+import type { KnownValue } from "./core/tag-suggest";
 import { ignoreSwipe } from "./tier";
 import {
   WEBVIEW_SIDEBAR_DEFAULT,
@@ -45,6 +46,8 @@ interface ElectronWebviewEl extends HTMLElement {
 
 export interface WebViewerCategoryHandlers {
   getSettings: () => GokoSettings;
+  /** Every tag in use, to suggest from. */
+  knownTags: () => KnownValue[];
   onCreateCategory: (space: GridSpace) => Promise<void>;
   onAssignUrlToCategory: (url: string, gridName: string, folderName: string) => Promise<void>;
   onToggleDoneForUrl?: (url: string) => Promise<void>;
@@ -1546,6 +1549,7 @@ export class WebViewerCategoryBar {
     const settings = this.handlers.getSettings();
     const existingNames = settings.grids.map((g) => g.name);
     new CategoryModal(this.app, {
+      knownTags: this.handlers.knownTags(),
       validateName: (raw) =>
         validateGridName(raw, existingNames, settings.homeGridName) ??
         (settings.gridsFollowFolders ? validatePathName(raw, [], "category name") : null),

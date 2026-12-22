@@ -139,9 +139,10 @@ import type { RailDrop, SidebarMode } from "./core/sidebar";
 import { demotedFolder, demotionRefusal, insertBeside, promotedGrid, promotionRefusal } from "./core/regrid";
 import type { NarrowTarget } from "./core/palette-query";
 import {
+  isAutoReferenceDestination,
+  defaultTagsForDestination,
   GRID_COLORS,
   MAX_GRID_DESCRIPTION,
-  defaultViewModeForDestination,
   gridColorVar,
   gridTint,
   validateGridName,
@@ -246,6 +247,14 @@ interface WallPlace {
   all: boolean;
   grid: string;
   folder: string | null;
+}
+
+/** Where a clipping was, and what a category may have changed on it since. */
+interface PlacedClipping {
+  path: string;
+  grid: string;
+  folder: string;
+  had: { status?: unknown; progress?: unknown; tags?: unknown };
 }
 
 /** How long a message with an Undo button stays: long enough to notice a slip. */
@@ -764,17 +773,6 @@ export class GokoView extends ItemView {
           if (this.activeSavedViewId) {
             this.activeSavedViewId = null;
             this.basesFilter = emptyBasesFilter();
-          }
-          const preferredMode = defaultViewModeForDestination(
-            grid,
-            folder ?? "",
-            this.plugin.settings.grids,
-            this.plugin.settings.folders,
-            this.plugin.settings.homeGridName
-          );
-          if (preferredMode && this.plugin.settings.viewMode !== preferredMode) {
-            this.plugin.settings.viewMode = preferredMode;
-            void this.plugin.saveSettings();
           }
           // Picking the grid you are already on, from inside one of its
           // folders, means "show me the grid whole" — activate() returns
@@ -6440,12 +6438,12 @@ export class GokoView extends ItemView {
           icon: existing.icon || "folder",
           color: existing.color,
           autoReference: existing.autoReference,
-          defaultViewMode: existing.defaultViewMode,
           defaultTags: existing.defaultTags,
         }
       : undefined;
 
     new CategoryModal(this.app, {
+      knownTags: this.plugin.knownTags(),
       existing: seed,
       validateName: (raw) => {
         const clean = raw.trim();
@@ -6469,8 +6467,6 @@ export class GokoView extends ItemView {
           else delete next.color;
           if (saved.autoReference) next.autoReference = true;
           else delete next.autoReference;
-          if (saved.defaultViewMode) next.defaultViewMode = saved.defaultViewMode;
-          else delete next.defaultViewMode;
           if (saved.defaultTags && saved.defaultTags.length > 0) next.defaultTags = saved.defaultTags;
           else delete next.defaultTags;
           await this.renameFolderDef(existing.name, next);
@@ -6483,7 +6479,6 @@ export class GokoView extends ItemView {
           };
           if (saved.color) created.color = saved.color;
           if (saved.autoReference) created.autoReference = true;
-          if (saved.defaultViewMode) created.defaultViewMode = saved.defaultViewMode;
           if (saved.defaultTags && saved.defaultTags.length > 0) created.defaultTags = saved.defaultTags;
           await this.createFolderDef(created);
           this.sidebar?.expand(this.gridNameFor(gridKey));
@@ -7297,6 +7292,7 @@ export class GokoView extends ItemView {
       .filter((n) => !existing || n !== existing.name);
 
     new CategoryModal(this.app, {
+      knownTags: this.plugin.knownTags(),
       existing,
       validateName: (raw) =>
         validateGridName(
@@ -7361,10 +7357,16 @@ export class GokoView extends ItemView {
   }
 
   /** Where each clipping sits now, raw, so a move can be taken back. */
-  private placementOf(ids: string[]): Array<{ path: string; grid: string; folder: string }> {
+  private placementOf(ids: string[]): PlacedClipping[] {
     return ids.map((path) => {
       const record = this.plugin.index.get(path);
-      return { path, grid: record?.grid ?? "", folder: record?.folder ?? "" };
+      const fm: PlacedClipping["had"] = this.app.metadataCache.getCache(path)?.frontmatter ?? {};
+      return {
+        path,
+        grid: record?.grid ?? "",
+        folder: record?.folder ?? "",
+        had: structuredClone({ status: fm.status, progress: fm.progress, tags: fm.tags }),
+      };
     });
   }
 
@@ -7374,18 +7376,38 @@ export class GokoView extends ItemView {
    * `current` is where each of them is now, in the same order: the paths in
    * `placement` are where they were, which in folder mode no longer names a
    * file. Returns where they are after this, for the redo that may follow.
+   *
+   * A category can mark and tag what is moved into it, on the way there and
+   * on the way back alike, so where either does, that is put back as well.
    */
   private async restorePlacement(
-    placement: Array<{ path: string; grid: string; folder: string }>,
+    placement: PlacedClipping[],
     current: readonly string[]
   ): Promise<string[]> {
-    const home = this.plugin.settings.homeGridName;
+    const { grids, folders, homeGridName: home } = this.plugin.settings;
+    const marks = (grid: string, folder: string): boolean =>
+      isAutoReferenceDestination(grid, folder, grids, folders, home) ||
+      defaultTagsForDestination(grid, folder, grids, folders, home).length > 0;
     const now = [...current];
+    let rewritten = false;
     for (let i = 0; i < placement.length; i++) {
-      const { grid, folder } = placement[i];
+      const { grid, folder, had } = placement[i];
+      const from = this.plugin.index.get(now[i]);
+      const marked = marks(grid, folder) || !from || marks(from.grid, from.folder);
       const result = await this.assign([now[i]], grid.trim() || home, folder.trim());
       now[i] = result.paths[0] ?? now[i];
+      const file = marked ? this.app.vault.getFileByPath(now[i]) : null;
+      if (!file) continue;
+      await this.app.fileManager.processFrontMatter(file, (fm: Record<string, unknown>) => {
+        for (const key of ["status", "progress", "tags"] as const) {
+          if (had[key] === undefined) delete fm[key];
+          else fm[key] = had[key];
+        }
+      });
+      await this.plugin.index.handleModify(file);
+      rewritten = true;
     }
+    if (rewritten) this.refresh();
     return now;
   }
 

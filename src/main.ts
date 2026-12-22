@@ -309,6 +309,7 @@ export default class GokoPlugin extends Plugin {
     this.register(() => this.progressTracker.dispose());
     this.webViewerCategoryBar = new WebViewerCategoryBar(this.app, this.index, {
       getSettings: () => this.settings,
+      knownTags: () => this.knownTags(),
       onCreateCategory: (space) => this.createCategory(space),
       onAssignUrlToCategory: async (url, gridName, folderName) => {
         await this.assignUrlToCategory(url, gridName, folderName);

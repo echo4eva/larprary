@@ -228,19 +228,28 @@ export function valuesRow(host: HTMLElement, values: Values, openAtOnce = false)
   };
 }
 
-/** Tags for something that has none yet. `take` reads them, a half-typed one too. */
-export function newTagsRow(host: HTMLElement, known: KnownValue[]): { take: () => string[] } {
+/** Tags to give, from none or from `start`. `take` reads them, a half-typed one too. */
+export function newTagsRow(
+  host: HTMLElement,
+  known: KnownValue[],
+  start: readonly string[] = [],
+  label?: string
+): { take: () => string[] } {
   const values: Values = {
     spec: { key: "tags", label: "Tags", known },
-    before: [new Set()],
+    before: [new Set(start)],
     add: new Set(),
     remove: new Set(),
   };
   const enter = valuesRow(host, values);
+  if (label) {
+    const chips = host.lastElementChild?.querySelector(".goko-edit-chips");
+    chips?.prepend(createSpan({ cls: "goko-edit-lead", text: label }));
+  }
   return {
     take: () => {
       enter();
-      return [...values.add];
+      return [...new Set([...start, ...values.add])].filter((tag) => !values.remove.has(tag));
     },
   };
 }

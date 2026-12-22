@@ -26,6 +26,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- The window for making or editing a category has the rows and pills of the
+  other windows, with every icon in one list to scroll or search.
+- A category no longer has a default layout. Going to one leaves you in the view
+  you are in.
+- Undoing a move also takes back the tags and the Reference mark the category
+  gave.
 - On a phone or a tablet, Library's text follows the text size you have set, as
   the rest of Obsidian does. The words on the wall's own cards keep the size
   the card gives them.
@@ -139,9 +145,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   stem, with open notes or quotes at the end of the same flow. The outline is the
   same joined shape as before, and only those two columns move down. Medium and
   Small keep their two lanes.
-- The toolbar no longer has a Board button, and a category's default layout no
-  longer offers Whiteboard unless it already has it: the whiteboard view is
-  being retired. Existing whiteboard categories and notes are not touched.
+- The toolbar no longer has a Board button: the whiteboard view is being
+  retired. Where notes sit on a whiteboard is not touched.
 - On a tablet, tapping a card on the wall now opens a joined-blob inspector
   beneath it instead of opening the 320 pt side panel. The details (`Open`
   beside a 44 pt `More` button, title, source, tags, Status, Details) hang under
@@ -185,6 +190,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- On a tablet the icons in the category window were empty squares, and so were
+  the X on a filter's row and on a tag in the bulk tag window.
 - On a tablet, closing the wall's open card by tapping it again no longer
   makes the whole wall jump and the rail repaint: the side panel used to open
   for a frame as the card closed, narrowing the wall, and shut again.
