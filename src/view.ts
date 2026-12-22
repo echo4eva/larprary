@@ -4573,20 +4573,40 @@ export class GokoView extends ItemView {
       item
         .setTitle("Delete view")
         .setIcon("trash-2")
-        .onClick(async () => {
-          this.plugin.settings.savedFilters = (this.plugin.settings.savedFilters ?? []).filter(
-            (v) => v.id !== id
-          );
-          if (this.activeSavedViewId === id) {
-            this.activeSavedViewId = null;
-            this.basesFilter = emptyBasesFilter();
-          }
-          await this.plugin.saveSettings();
-          this.refresh({ replace: true });
-          new Notice(`Library: deleted view "${found.name}"`);
-        })
+        .onClick(() => void this.removeSavedView(id))
     );
     menu.showAtPosition({ x, y });
+  }
+
+  /** Takes a saved view out of the list. Undo puts it back in its place there. */
+  private async removeSavedView(id: string, record = true): Promise<void> {
+    const views = this.plugin.settings.savedFilters ?? [];
+    const index = views.findIndex((v) => v.id === id);
+    if (index === -1) return;
+    const removed = views[index];
+    this.plugin.settings.savedFilters = views.filter((v) => v.id !== id);
+    if (this.activeSavedViewId === id) {
+      this.activeSavedViewId = null;
+      this.basesFilter = emptyBasesFilter();
+    }
+    await this.plugin.saveSettings();
+    this.refresh({ replace: true });
+    if (!record) return;
+    this.remember(
+      {
+        label: `Delete ${removed.name}`,
+        undo: async () => {
+          // Read afresh: a sync may have replaced the list since.
+          const now = (this.plugin.settings.savedFilters ?? []).filter((v) => v.id !== id);
+          now.splice(Math.min(index, now.length), 0, removed);
+          this.plugin.settings.savedFilters = now;
+          await this.plugin.saveSettings();
+          this.refresh();
+        },
+        redo: () => this.removeSavedView(id, false),
+      },
+      `Library: deleted view "${removed.name}"`
+    );
   }
 
   /** Quiet toolbar overflow menu surfacing Import, Export, Tag Manager, and Keyboard Shortcuts. */
