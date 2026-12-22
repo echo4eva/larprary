@@ -11601,6 +11601,24 @@ body.is-tablet .hub-col-resizer.is-resizing::after {
   margin-top: 0;
 }
 
+/* A property the reader chose to show keeps its name, on the row's own line. */
+.goko-detail-row-property .goko-detail-field {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.goko-detail-row-property .goko-detail-label {
+  flex: none;
+  max-width: 50%;
+  margin: 0;
+  line-height: 22px !important;
+}
+
+.goko-detail-row-property .goko-detail-chips {
+  flex: 1 1 auto;
+}
+
 .goko-detail-row-category .goko-detail-chips {
   min-height: 22px;
   align-items: center;

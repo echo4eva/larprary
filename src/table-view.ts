@@ -372,6 +372,9 @@ export class HubTableView {
       this.navObserver.observe(this.root);
       this.navObserver.observe(this.toolbar);
       this.navObserver.observe(this.statusBar);
+      // A longer heading narrows the field without resizing the toolbar, and
+      // the placeholder is chosen by the field's width.
+      this.navObserver.observe(this.searchInput);
     }
     syncNavHeight();
   }

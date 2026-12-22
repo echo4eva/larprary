@@ -93,7 +93,8 @@ export interface CardMetaOptions {
   quoteEditControls?: boolean;
   /**
    * Draw Title without its label and every other field in a row that leads
-   * with an icon instead of one. The tablet's inline blocks, the wall's lanes
+   * with an icon instead of one; a property the reader chose to show keeps its
+   * name beside its icon. The tablet's inline blocks, the wall's lanes
    * and the table's row, ask for this; the desktop panel and the phone sheet
    * keep their labels.
    */
@@ -158,7 +159,7 @@ export function chipLabel(chip: HTMLElement, text: string): void {
  * chip, since a property with nothing in it is exactly the one worth
  * clicking.
  */
-export function chipsField(
+function chipsField(
   host: HTMLElement,
   id: string,
   key: string,
@@ -456,7 +457,8 @@ export function paintCardMeta(
       : key === "tags"
         ? detailRow(host, "tags", label, "tags")
         : detailRow(host, "list", label, "property");
-    chipsField(box, model.id, key, label, values, editable, writes, iconRows);
+    // Every chosen property has the same icon, so only its name tells it apart.
+    chipsField(box, model.id, key, label, values, editable, writes, iconRows && key === "tags");
   }
 
   // The model's summary, read-only here: it is regenerated, not edited, and a

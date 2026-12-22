@@ -772,7 +772,10 @@ export class GokoView extends ItemView {
           const staying = this.activeGrid().name === grid;
           this.showAll = false;
           this.activate(grid);
-          if (folder) this.enterFolder(folder);
+          // Entering the folder that is already open does nothing, but From
+          // vault or a saved view may be what is on screen over it.
+          if (folder && staying && this.openFolder === folder) this.refresh({ replace: true });
+          else if (folder) this.enterFolder(folder);
           else if (staying && this.openFolder) this.leaveFolder();
           else if (staying) this.refresh({ replace: true });
           // A search narrowed from the library onto the grid it started on
