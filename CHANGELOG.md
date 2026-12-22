@@ -47,6 +47,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   there is no line above the tablet's fold button or above Categories.
 - The tablet's fold button and the arrows beside categories are the same light
   grey as the counts, and a tap no longer leaves them black.
+- The Edit properties window has the details' own rows and pills. Typing a tag
+  suggests the ones in use anywhere in the vault, with how many notes have each,
+  and entering one leaves the caret there for the next. A tag that was typed and
+  not entered used to be lost on Save; it is kept. The Note box only shows on an
+  item with something in it.
+- `Edit properties` is in the More menu beside Open.
 - A video in the tablet table's details plays like a GIF, silent and with no
   controls over it. Setting a frame as the cover is in the row's More menu.
 - On a phone or tablet, Open on an X post goes to the X app, or to the browser

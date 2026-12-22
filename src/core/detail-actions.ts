@@ -66,6 +66,7 @@ export type PrimaryAction =
   | { kind: "open"; label: string };
 
 export type MoreRowId =
+  | "properties"
   | "reader-mode"
   | "note"
   | "offline"
@@ -125,6 +126,7 @@ export function planDetailActions(facts: ActionFacts): ActionPlan {
   const primary = planPrimaryAction(facts);
 
   const more: MoreRow[] = [];
+  more.push({ id: "properties", icon: "pencil", label: "Edit properties" });
   more.push({ id: "note", icon: "file-text", label: "Open note" });
   if (linked) {
     more.push({

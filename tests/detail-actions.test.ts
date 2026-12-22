@@ -124,12 +124,12 @@ describe("planDetailActions: the More menu", () => {
   const ids = (over: Partial<ActionFacts>): string[] => planDetailActions(facts(over)).more.map((row) => row.id);
 
   it("offers the board's three rows on a desktop, plus reader mode at the foot", () => {
-    expect(ids({})).toEqual(["note", "offline", "file", "reader-mode"]);
+    expect(ids({})).toEqual(["properties", "note", "offline", "file", "reader-mode"]);
   });
 
   it("offers three rows on a touch screen, with no reader mode", () => {
     for (const tier of ["phone", "tablet"] as const) {
-      expect(ids({ tier, canReveal: false })).toEqual(["note", "offline", "file"]);
+      expect(ids({ tier, canReveal: false })).toEqual(["properties", "note", "offline", "file"]);
     }
   });
 
@@ -141,11 +141,11 @@ describe("planDetailActions: the More menu", () => {
   });
 
   it("leaves out the file row when there is no local file", () => {
-    expect(ids({ hasFile: false })).toEqual(["note", "offline", "reader-mode"]);
+    expect(ids({ hasFile: false })).toEqual(["properties", "note", "offline", "reader-mode"]);
   });
 
   it("leaves out the link rows when there is no link", () => {
-    expect(ids({ source: "" })).toEqual(["note", "file"]);
+    expect(ids({ source: "" })).toEqual(["properties", "note", "file"]);
   });
 
   it("says Save or Refresh for the offline copy", () => {
@@ -198,12 +198,12 @@ describe("planInlineRowMore", () => {
       facts({ tier: "tablet", canReveal: false, source: "https://x.com/someone/status/123" }),
       true
     );
-    expect(rows.map((row) => row.id)).toEqual(["note", "offline", "file", "browser", "cover", "move", "delete"]);
+    expect(rows.map((row) => row.id)).toEqual(["properties", "note", "offline", "file", "browser", "cover", "move", "delete"]);
   });
 
   it("puts Delete at the end of the More menu as destructive with a separator above it", () => {
     const rows = planInlineRowMore(facts({ tier: "tablet", canReveal: false }));
-    expect(rows.map((row) => row.id)).toEqual(["note", "offline", "file", "move", "delete"]);
+    expect(rows.map((row) => row.id)).toEqual(["properties", "note", "offline", "file", "move", "delete"]);
     expect(rows[rows.length - 1]).toEqual({
       id: "delete",
       icon: "trash-2",
@@ -223,6 +223,7 @@ describe("planInlineRowMore", () => {
       expect(planInlineRowMore(facts(over)).slice(0, base.length)).toEqual(base);
     }
     expect(planInlineRowMore(facts({ tier: "desktop" })).map((row) => row.id)).toEqual([
+      "properties",
       "note",
       "offline",
       "file",

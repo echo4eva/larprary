@@ -19,6 +19,7 @@ import {
   normalizePath,
   requestUrl,
   setIcon,
+  getAllTags,
 } from "obsidian";
 import { absolutePath, droppedFilePath, vaultRoot } from "./convert";
 import { exportFiles } from "./core/export-files";
@@ -5579,8 +5580,8 @@ export class GokoView extends ItemView {
 
     menu.addItem((item) =>
       item
-        .setTitle("Edit tags & properties...")
-        .setIcon("tag")
+        .setTitle("Edit properties")
+        .setIcon("pencil")
         .onClick(() => this.openNativePropertiesModal(validIds))
     );
 
@@ -5724,15 +5725,34 @@ export class GokoView extends ItemView {
           counts.set(v, (counts.get(v) ?? 0) + 1);
         }
       }
-      const suggestions = [...counts.entries()]
-        .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
-        .map(([v]) => v);
-      return { key, label: facetLabel(key), suggestions };
+      // A tag belongs to the whole vault, so every note's are offered.
+      if (key === "tags") {
+        for (const [tag, count] of this.vaultTags()) {
+          counts.set(tag, Math.max(count, counts.get(tag) ?? 0));
+        }
+      }
+      const known = [...counts].map(([value, count]) => ({ value, count }));
+      return { key, label: facetLabel(key), known };
     });
 
     new EditPropertiesModal(this.app, models, specs, focusKey, (result) =>
       this.applyPropertiesModalResult(models, result)
     ).open();
+  }
+
+  /** Every tag in the vault, without its #, and how many notes have it. */
+  private vaultTags(): Map<string, number> {
+    const counts = new Map<string, number>();
+    for (const file of this.app.vault.getMarkdownFiles()) {
+      const cache = this.app.metadataCache.getFileCache(file);
+      const tags = cache ? getAllTags(cache) : null;
+      if (!tags) continue;
+      for (const tag of new Set(tags)) {
+        const name = tag.replace(/^#/, "");
+        counts.set(name, (counts.get(name) ?? 0) + 1);
+      }
+    }
+    return counts;
   }
 
   private async applyPropertiesModalResult(

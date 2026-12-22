@@ -8021,17 +8021,6 @@ button.hub-note-filter-btn svg {
   min-height: 72px;
 }
 
-.hub-props-chips,
-.hub-props-suggest {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-
-.hub-props-chips.is-empty {
-  display: none;
-}
-
 .hub-props-footer {
   display: flex;
   justify-content: flex-end;
@@ -8039,65 +8028,212 @@ button.hub-note-filter-btn svg {
   margin-top: 18px;
 }
 
-.hub-props-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  height: 24px;
-  padding: 0 9px;
-  font-size: 12px;
-  border-radius: 999px;
-  border: 1px solid var(--background-modifier-border);
-  background: var(--background-secondary);
-  color: var(--text-normal);
-  cursor: pointer;
-  box-shadow: none;
+/* ── Edit properties ─────────────────────────────────────────────────────────
+   The rows and pills of the tablet's details, a size up for a finger. */
+/* Held near the top: it grows and shrinks with the list, and centred it would
+   jump with every letter. There it is also clear of a tablet's keyboard. */
+body:not(.is-phone) .goko-edit-modal {
+  align-self: flex-start;
+  margin-top: 8vh;
 }
 
-.hub-props-chip.is-selected {
-  background: var(--interactive-accent);
-  color: var(--text-on-accent);
-  border-color: transparent;
-}
-
-.hub-props-chip.is-partial {
-  border-style: dashed;
-  border-color: var(--interactive-accent);
-  color: var(--text-normal);
-}
-
-.hub-props-chip.is-suggestion {
-  color: var(--text-muted);
-  background: transparent;
-}
-
-.hub-props-chip.is-suggestion:hover {
-  background: var(--background-modifier-hover);
-  color: var(--text-normal);
-}
-
-.hub-props-chip-x {
-  display: inline-flex;
-  align-items: center;
-}
-
-.hub-props-chip-x svg {
-  width: 12px;
-  height: 12px;
-}
-
-.hub-props-add-row {
+.goko-edit {
   display: flex;
-  gap: 6px;
+  flex-direction: column;
+  gap: 12px;
+  font-family: var(--font-interface);
 }
 
-.hub-props-add-input {
+.goko-edit textarea,
+.goko-edit input.goko-edit-text,
+.goko-edit input.goko-edit-input {
+  box-sizing: border-box;
+  margin: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  outline: none;
+  color: var(--text-normal);
+  font-family: var(--font-interface);
+}
+
+.goko-edit textarea,
+.goko-edit input.goko-edit-text {
+  display: block;
+  width: 100%;
+  min-height: 32px;
+  padding: 0;
+  resize: none;
+  border-radius: 0;
+}
+
+.goko-edit textarea.goko-edit-title {
+  overflow: hidden;
+  font-size: 18px;
+  font-weight: 600;
+  line-height: 1.35;
+  min-height: 25px;
+}
+
+.goko-edit .goko-edit-text {
+  font-size: 15px;
+  line-height: 1.4;
+}
+
+.goko-edit input.goko-edit-text {
+  height: 32px;
+  color: var(--text-muted);
+  text-overflow: ellipsis;
+}
+
+.goko-edit textarea.goko-edit-text {
+  padding: 5px 0;
+}
+
+.goko-edit input.goko-edit-text:focus {
+  color: var(--text-normal);
+}
+
+.goko-edit .goko-detail-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  min-width: 0;
+}
+
+.goko-edit .goko-detail-row-icon {
+  --icon-size: 20px;
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 20px;
+  height: 32px;
+  color: var(--text-faint);
+}
+
+.goko-edit .goko-detail-row-value {
   flex: 1;
   min-width: 0;
 }
 
-.hub-props-add-btn {
-  flex-shrink: 0;
+.goko-edit-chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.goko-edit .goko-detail-chip {
+  height: 32px;
+  padding: 0 20px;
+  border-radius: 16px;
+  font-family: var(--font-interface);
+  font-size: 14px;
+}
+
+.goko-edit .goko-edit-chip {
+  padding: 0 4px 0 14px;
+}
+
+.goko-edit .goko-edit-chip.is-partial {
+  padding-left: 0;
+  background: transparent;
+  box-shadow: inset 0 0 0 1px var(--background-modifier-border);
+}
+
+.goko-edit button.goko-edit-all,
+.goko-edit button.goko-edit-x {
+  display: inline-flex;
+  align-items: center;
+  height: 32px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.goko-edit button.goko-edit-all {
+  gap: 6px;
+  min-width: 0;
+  padding-left: 14px;
+}
+
+.goko-edit button.goko-edit-x {
+  --icon-size: 13px;
+  flex: none;
+  justify-content: center;
+  width: 28px;
+  color: var(--text-faint);
+}
+
+.goko-edit-count,
+.goko-edit-faint {
+  flex: none;
+  color: var(--text-faint);
+  font-size: 13px;
+}
+
+.goko-edit-option-text > .goko-edit-faint {
+  margin-right: 2px;
+  font-size: inherit;
+}
+
+/* Takes the rest of its line, so a run of tags reads as one place to type. */
+.goko-edit input.goko-edit-input {
+  flex: 1 1 110px;
+  min-width: 110px;
+  max-width: 220px;
+  height: 32px;
+  padding: 0 14px;
+  border-radius: 16px;
+  box-shadow: inset 0 0 0 1.5px var(--interactive-accent);
+  font-size: 15px;
+  caret-color: var(--interactive-accent);
+}
+
+/* In the flow and not over it, so Save is never under the list. */
+.goko-edit-list {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 280px;
+  margin-top: 8px;
+  padding: 5px;
+  border: 1px solid var(--background-modifier-border);
+  border-radius: 12px;
+  background: var(--background-primary);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.08);
+}
+
+.goko-edit-option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  height: 38px;
+  padding: 0 10px;
+  border-radius: 8px;
+  font-size: 15px;
+  cursor: pointer;
+}
+
+.goko-edit-option.is-active,
+.goko-edit-option:active {
+  background: var(--background-modifier-hover);
+}
+
+.goko-edit-option-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.goko-edit button:focus-visible {
+  outline: 2px solid var(--interactive-accent);
+  outline-offset: 2px;
 }
 
 @media (max-width: 640px) {

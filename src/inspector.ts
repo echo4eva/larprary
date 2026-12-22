@@ -119,7 +119,8 @@ export interface InspectorHandlers {
   onReveal: (id: string) => void;
   onDelete: (ids: string[]) => void;
   /** One property's value picker, for every selected clipping at once. */
-  onEditProperty: (ids: string[], key: string, x: number, y: number) => void;
+  /** `key` is the property to start in, or null for none. */
+  onEditProperty: (ids: string[], key: string | null, x: number, y: number) => void;
   /** One prose property, written whole. Single selection only. */
   onEditText: (id: string, key: string, value: string) => void;
   onMoveToGrid: (ids: string[], x: number, y: number) => void;
@@ -1092,6 +1093,8 @@ export class Inspector {
             this.render();
           } else if (row.id === "offline") {
             this.handlers.onSaveOfflineCopy?.(model.id);
+          } else if (row.id === "properties") {
+            this.handlers.onEditProperty([model.id], null, x, y);
           } else if (row.id === "browser") {
             this.handlers.onOpenBrowser?.(model.id, true);
           } else if (row.id === "cover" && video) {
