@@ -115,12 +115,12 @@ describe("titleForDropped", () => {
 
 describe("describeSkipped", () => {
   it("names the one file, because which one is the useful part", () => {
-    expect(describeSkipped(["notes.zip"])).toBe("notes.zip is not a picture, a video or a note");
+    expect(describeSkipped(["notes.zip"])).toBe("notes.zip is not a picture, a video, a PDF, an EPUB or a note");
   });
 
   it("counts several rather than listing them", () => {
     expect(describeSkipped(["a.zip", "b.docx", "c.key"])).toBe(
-      "3 files were not pictures, videos or notes"
+      "3 files were not pictures, videos, PDFs, EPUBs or notes"
     );
   });
 

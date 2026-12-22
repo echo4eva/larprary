@@ -453,6 +453,12 @@ export class Inspector {
   }
 
   private renderOne(model: TileModel): void {
+    if (Platform.isMobile && this.root.hasClass("is-sheet")) {
+      this.body.dataset.inlineCols = inlineColumns(this.body.clientWidth);
+      this.paintInline(this.body, model);
+      return;
+    }
+    delete this.body.dataset.inlineCols;
     this.paintHead(this.body, [model]);
     this.paintPreview(this.body, model);
     this.paintBar(this.body, model);
@@ -471,7 +477,8 @@ export class Inspector {
    * rows as the wall's detail lane. The picture keeps its own shape and is as
    * tall as the details, so the block is one level rectangle whatever was
    * saved. Notes or Quotes open below both, across the whole block. Open and
-   * More live on the selected row above it.
+   * More live on the selected row above it. A phone stacks the same parts and
+   * begins with Open and More.
    */
   paintInline(host: HTMLElement, model: TileModel): void {
     this.inlineHost = host;
@@ -486,6 +493,10 @@ export class Inspector {
     this.coverObserver = null;
     host.empty();
 
+    // A phone's row is all title, so its buttons lead the block under it.
+    if (paneTier(this.container.getBoundingClientRect().width) === "phone") {
+      this.paintOpenAndMore(host, model);
+    }
     const head = host.createDiv({ cls: "goko-inline-head" });
     paintTitleField(head, model, this.metaWrites(), true);
     this.clearButton(head);
@@ -682,48 +693,7 @@ export class Inspector {
     this.pillObserver = null;
     detailHost.empty();
 
-    const makeActions = (parent: HTMLElement): HTMLElement => {
-      const actions = parent.createDiv({ cls: "goko-wall-actions" });
-      const { primary } = this.actionPlan(model);
-      const open = planInlineOpen({
-        tier: "tablet",
-        source: model.record.source ?? "",
-        inVault: Boolean(model.isDocument),
-      });
-      const openBtn = actions.createEl("button", {
-        cls: "goko-row-open-button goko-wall-open-button",
-        attr: { type: "button", title: open.name, "aria-label": open.name },
-      });
-      setIcon(openBtn.createSpan({ cls: "goko-row-open-glyph" }), open.icon);
-      openBtn.createSpan({ cls: "goko-row-open-label", text: open.text });
-      openBtn.onclick = (e) => {
-        e.stopPropagation();
-        if (primary.kind === "app") {
-          openInApp(primary.app.address, model.record.source ?? "", detailHost.win);
-        } else if (primary.kind === "browser") {
-          const external = primary.external || e.metaKey || e.ctrlKey || e.altKey;
-          if (this.handlers.onOpenBrowser) this.handlers.onOpenBrowser(model.id, external);
-          else this.handlers.onOpen(model.id);
-        } else if (this.handlers.onReadInObsidian) {
-          this.handlers.onReadInObsidian(model.id);
-        } else {
-          this.handlers.onOpen(model.id);
-        }
-      };
-
-      const moreBtn = actions.createEl("button", {
-        cls: "goko-row-more-button goko-wall-more-button",
-        attr: { type: "button", title: "More", "aria-label": "More actions" },
-      });
-      setIcon(moreBtn, "more-horizontal");
-      opensMenu(moreBtn, () => {
-        const rect = moreBtn.getBoundingClientRect();
-        this.showInlineMore(model, rect.right, rect.bottom + 4);
-      });
-      return actions;
-    };
-
-    makeActions(detailHost);
+    this.paintOpenAndMore(detailHost, model);
     this.paintDetailRows(detailHost, model, meta.laneWidth, (kind, byKey) => {
       const pressed = kind ?? this.openNotes;
       this.openNotes = kind;
@@ -742,6 +712,47 @@ export class Inspector {
     if (notesHost) return paintNotesLanes(notesHost, detailHost, model, this.metaWrites(), open);
     paintNotesList(detailHost, model, this.metaWrites(), open, detailHost.clientWidth);
     return null;
+  }
+
+  /** Open and More side by side, where the item's own row or card has no room for them. */
+  private paintOpenAndMore(host: HTMLElement, model: TileModel): void {
+    const actions = host.createDiv({ cls: "goko-wall-actions" });
+    const { primary } = this.actionPlan(model);
+    const open = planInlineOpen({
+      tier: paneTier(this.container.getBoundingClientRect().width),
+      source: model.record.source ?? "",
+      inVault: Boolean(model.isDocument),
+    });
+    const openBtn = actions.createEl("button", {
+      cls: "goko-row-open-button goko-wall-open-button",
+      attr: { type: "button", title: open.name, "aria-label": open.name },
+    });
+    setIcon(openBtn.createSpan({ cls: "goko-row-open-glyph" }), open.icon);
+    openBtn.createSpan({ cls: "goko-row-open-label", text: open.text });
+    openBtn.onclick = (e) => {
+      e.stopPropagation();
+      if (primary.kind === "app") {
+        openInApp(primary.app.address, model.record.source ?? "", host.win);
+      } else if (primary.kind === "browser") {
+        const external = primary.external || e.metaKey || e.ctrlKey || e.altKey;
+        if (this.handlers.onOpenBrowser) this.handlers.onOpenBrowser(model.id, external);
+        else this.handlers.onOpen(model.id);
+      } else if (this.handlers.onReadInObsidian) {
+        this.handlers.onReadInObsidian(model.id);
+      } else {
+        this.handlers.onOpen(model.id);
+      }
+    };
+
+    const moreBtn = actions.createEl("button", {
+      cls: "goko-row-more-button goko-wall-more-button",
+      attr: { type: "button", title: "More", "aria-label": "More actions" },
+    });
+    setIcon(moreBtn, "more-horizontal");
+    opensMenu(moreBtn, () => {
+      const rect = moreBtn.getBoundingClientRect();
+      this.showInlineMore(model, rect.right, rect.bottom + 4);
+    });
   }
 
   /** Returns the current render signature for a model so callers can skip no-op repaints. */

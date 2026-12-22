@@ -6489,11 +6489,6 @@ body.is-mobile .goko-actionbar button.goko-bar-button {
     left: 8px !important;
     width: auto !important;
   }
-  .hub-notes-table .hub-row .hub-open-btn,
-  .hub-notes-table .hub-row .hub-save-btn {
-    padding: 0 6px;
-    font-size: calc(10.5 * var(--goko-px, 1px));
-  }
 }
 
 .hub-table-scroller {
@@ -6708,9 +6703,29 @@ tr.hub-inline-slot td {
   gap: 15px;
 }
 
-.goko-inline-inspector[data-inline-cols="one"] .goko-inline-row {
+[data-inline-cols="one"] .goko-inline-row {
   flex-direction: column;
   align-items: stretch;
+}
+
+/* The phone's block begins with Open and More, which its row has no room for. */
+.goko-inspector-body > .goko-wall-actions {
+  margin-bottom: 12px;
+}
+
+/* On its own line above the details the picture stands in the middle, and the
+   title is written out: the row above it shows the short form. */
+[data-inline-cols="one"] .goko-inline-cover {
+  align-self: center;
+}
+
+[data-inline-cols="one"] .goko-inline-head {
+  align-items: flex-start;
+}
+
+[data-inline-cols="one"] .goko-inline-head .goko-detail-title-text {
+  overflow: visible;
+  white-space: normal;
 }
 
 .goko-inline-cover {
@@ -6893,7 +6908,7 @@ tr.hub-inline-slot td {
   min-width: 0;
 }
 
-.goko-inline-inspector[data-inline-cols="one"] .goko-inline-meta {
+[data-inline-cols="one"] .goko-inline-meta {
   flex: none;
 }
 
@@ -7231,13 +7246,6 @@ tr.hub-inline-slot td {
   white-space: nowrap;
   font-weight: 500;
   color: var(--text-normal);
-}
-
-.hub-mobile-sub {
-  display: none;
-  font-size: calc(11 * var(--goko-px, 1px));
-  color: var(--text-muted);
-  margin-top: 2px;
 }
 
 .hub-row-actions {
@@ -8128,6 +8136,56 @@ body:not(.is-phone) .goko-edit-modal {
   min-width: 0;
 }
 
+/* The link, or in its place the files chosen with the button at its end. */
+.goko-edit .goko-clip-source {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.goko-clip-source.has-files input.goko-edit-text,
+.goko-clip-source:not(.has-files) .goko-clip-files,
+.goko-edit input.goko-clip-picker {
+  display: none;
+}
+
+.goko-clip-files {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: calc(15 * var(--goko-px, 1px));
+  line-height: 32px;
+}
+
+.goko-edit button.goko-clip-pick {
+  --icon-size: 20px;
+  position: relative;
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  box-shadow: none;
+  color: var(--text-muted);
+}
+
+.goko-edit button.goko-clip-pick::after {
+  content: "";
+  position: absolute;
+  inset: -6px;
+}
+
+.goko-edit button.goko-clip-pick:hover {
+  color: var(--text-normal);
+}
+
 .goko-edit-chips {
   display: flex;
   flex-wrap: wrap;
@@ -8603,14 +8661,6 @@ body:not(.is-phone) .goko-edit-modal {
 .goko-edit button:focus-visible {
   outline: 2px solid var(--interactive-accent);
   outline-offset: 2px;
-}
-
-@media (max-width: 640px) {
-  .hub-col-note-prop,
-  .hub-col-category,
-  .hub-col-author {
-    display: none;
-  }
 }
 
 /* The system's color picker, unseen over the swatch that opens it. */
@@ -9093,48 +9143,6 @@ body:not(.is-phone) .goko-edit-modal {
   width: 100%;
   height: 100%;
 }
-
-/* Mobile 390px layout (D8): 2-line compact rows + slide-up sheet */
-@media (max-width: 640px) {
-  .hub-search-input {
-    width: 140px;
-  }
-
-  .hub-table thead,
-  .hub-col-source,
-  .hub-col-tags,
-  .hub-col-progress,
-  .hub-col-added {
-    display: none;
-  }
-
-  .hub-col-title {
-    width: 100%;
-  }
-
-  .hub-row {
-    height: auto;
-  }
-
-  .hub-row td {
-    padding: 9px 12px;
-  }
-
-  .hub-mobile-sub {
-    display: block;
-  }
-
-  .hub-mobile-status.is-muted { color: var(--hub-st-unread-fg, var(--text-muted)); }
-  .hub-mobile-status.is-amber { color: var(--hub-st-reading-fg, var(--color-orange)); font-weight: 600; }
-  .hub-mobile-status.is-green { color: var(--hub-st-done-fg, var(--color-green)); font-weight: 600; }
-  .hub-mobile-status.is-seen { color: var(--hub-st-seen-fg, var(--text-muted)); }
-  .hub-mobile-status.is-ref { color: var(--hub-st-reference-fg, var(--text-muted)); }
-
-  .hub-open-btn {
-    opacity: 1;
-  }
-}
-
 
 /* Native Obsidian 1-to-1 popup sizing and dim (override Goko's heavy scrim & bulky menu rows) */
 .goko-menu-backdrop {
@@ -11324,6 +11332,11 @@ kbd.hub-kbd {
   transform: translateX(0);
 }
 
+/* A card is being carried: the edge of the drawer it can be taken to. */
+.goko-sidebar.is-drawer.is-dropping:not(.is-showing) {
+  transform: translateX(calc(-100% + 18px));
+}
+
 .goko-sidebar.is-drawer .goko-sidebar-handle {
   display: none;
 }
@@ -11332,13 +11345,12 @@ kbd.hub-kbd {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 12px 12px 8px 14px;
-  border-bottom: 1px solid var(--background-modifier-border);
+  padding: 8px 6px 4px 16px;
   flex-shrink: 0;
 }
 
 .goko-sidebar-drawer-title {
-  font-size: calc(14 * var(--goko-px, 1px));
+  font-size: calc(17 * var(--goko-px, 1px));
   font-weight: 600;
   color: var(--text-normal);
 }
@@ -11347,8 +11359,8 @@ kbd.hub-kbd {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 32px;
-  height: 32px;
+  width: 44px;
+  height: 44px;
   padding: 0 !important;
   border: 0 !important;
   border-radius: 8px;
@@ -11365,10 +11377,10 @@ kbd.hub-kbd {
 
 .goko-sidebar.is-drawer .goko-sidebar-row,
 .goko-sidebar.is-drawer .goko-sidebar-add {
-  min-height: 38px;
+  min-height: 44px;
   padding-top: 6px;
   padding-bottom: 6px;
-  font-size: calc(14 * var(--goko-px, 1px));
+  font-size: calc(16 * var(--goko-px, 1px));
 }
 
 .goko-sidebar-more {
@@ -11381,6 +11393,16 @@ kbd.hub-kbd {
   border-radius: 6px;
   color: var(--text-muted);
   flex-shrink: 0;
+}
+
+/* The row's height and a finger's width, whatever the dots measure. */
+.goko-sidebar-more::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: 46px;
 }
 
 .goko-sidebar-more:hover {
@@ -11425,23 +11447,6 @@ kbd.hub-kbd {
 .hub-row-more-btn svg {
   width: 15px;
   height: 15px;
-}
-
-/* Mobile status subline tones use the user's configured status color variables */
-.hub-mobile-status.is-muted {
-  color: var(--hub-status-unread-fg, var(--text-muted));
-}
-.hub-mobile-status.is-amber {
-  color: var(--hub-status-reading-fg, var(--color-orange));
-}
-.hub-mobile-status.is-seen {
-  color: var(--hub-status-seen-fg, var(--text-muted));
-}
-.hub-mobile-status.is-green {
-  color: var(--hub-status-done-fg, var(--color-green));
-}
-.hub-mobile-status.is-ref {
-  color: var(--hub-status-reference-fg, var(--text-muted));
 }
 
 /* Touch devices (phones & tablets): reveal hover-only controls so nothing is hidden behind mouse hover */
@@ -11544,130 +11549,340 @@ body.is-mobile .hub-status-pill {
   padding: 4px 10px;
 }
 
-/* Narrow viewports & phones: 2-row compact native toolbar, horizontal-scrolling pills, clean single-screen table */
+/* ── The phone's toolbar ────────────────────────────────────────────────────
+   Two rows: where you are, with Clip, the view switch and More; then the search
+   with Filter, Columns or Display, and Select beside it. Under them the
+   statuses, which scroll sideways, or what to do with the picked items. Any
+   pane drawn as a list gets it (TableView.listMode). */
+.hub-table-root.is-list-mode .hub-toolbar {
+  flex-wrap: wrap;
+  gap: 8px;
+  height: auto;
+  padding: 8px 12px 6px;
+}
+
+.is-list-mode .hub-toolbar-left {
+  flex: 1 1 0;
+  min-width: 0;
+  gap: 4px;
+}
+
+.is-list-mode .hub-toolbar-heading {
+  min-width: 0;
+  padding: 10px 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.is-list-mode .hub-toolbar-count {
+  display: none;
+}
+
+.is-list-mode .hub-toolbar-right {
+  display: contents;
+}
+
+.is-list-mode .hub-search-wrap {
+  order: 10;
+  flex: 1 1 0;
+  width: auto;
+  min-width: 0;
+  max-width: none;
+}
+
+.is-list-mode .hub-search-input {
+  width: 100%;
+}
+
+.goko-toolbar-tools {
+  display: none;
+}
+
+.is-list-mode .goko-toolbar-tools {
+  order: 11;
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+}
+
+/* Icons alone: their words stay as the names a screen reader says. */
+.hub-table-root .goko-toolbar-tools button {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 38px;
+  height: 38px;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  box-shadow: none;
+  color: var(--text-muted);
+  /* A Filter that is on also says how many rules it has. */
+  font-size: 0;
+}
+
+.goko-toolbar-tools button::after {
+  content: "";
+  position: absolute;
+  inset: -3px -2px;
+}
+
+.goko-toolbar-tools button span:not(.hub-filter-icon) {
+  display: none;
+}
+
+.goko-toolbar-tools .svg-icon {
+  width: 20px;
+  height: 20px;
+}
+
+.hub-table-root .goko-toolbar-tools button.is-active {
+  background: color-mix(in srgb, var(--interactive-accent) 16%, transparent);
+  color: var(--interactive-accent);
+}
+
+.hub-table-root .goko-toolbar-tools button:active {
+  background: var(--background-modifier-hover);
+}
+
+.is-list-mode .hub-btn.hub-btn-primary {
+  width: 38px;
+  height: 34px;
+  padding: 0;
+  justify-content: center;
+}
+
+.is-list-mode .hub-btn.hub-btn-primary span:not(.hub-btn-icon) {
+  display: none;
+}
+
+.is-list-mode .hub-seg-btn {
+  height: 28px;
+  padding: 0 10px;
+  font-size: calc(13 * var(--goko-px, 1px));
+}
+
+.is-list-mode .hub-status-bar {
+  flex-wrap: nowrap;
+  gap: 6px;
+  padding: 4px 12px 8px;
+  overflow: auto hidden;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+}
+
+.is-list-mode .hub-status-bar::-webkit-scrollbar {
+  display: none;
+}
+
+.is-list-mode .hub-status-bar > * {
+  flex-shrink: 0;
+}
+
+/* Picking on a phone: the count, the four actions as icons, then the way out,
+   all on one row without scrolling. */
+.is-list-mode .hub-status-bar.is-picking {
+  gap: 2px;
+}
+
+.is-list-mode .is-picking .hub-sel-count {
+  flex: 1 1 0;
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.is-list-mode .is-picking .hub-filter-btn {
+  justify-content: center;
+  width: 42px;
+  height: 36px;
+  padding: 0;
+  border-color: transparent;
+  background: transparent;
+}
+
+.is-list-mode .is-picking .hub-filter-btn span:not(.hub-filter-icon) {
+  display: none;
+}
+
+.is-list-mode .is-picking .hub-filter-btn .svg-icon {
+  width: 20px;
+  height: 20px;
+}
+
+/* ── The table as a list ────────────────────────────────────────────────────
+   One item, two lines: the title and its status, then the columns that are
+   switched on, with the date at the end. */
+.hub-table.goko-list .goko-list-head {
+  width: 100%;
+  padding: 0;
+  font-weight: 400;
+}
+
+.goko-list-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  height: 34px;
+  padding: 0 14px 0 12px;
+  font-size: calc(13 * var(--goko-px, 1px));
+  color: var(--text-muted);
+}
+
+.hub-table-root button.goko-list-sort {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 34px;
+  margin: 0 0 0 -8px;
+  padding: 0 8px;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  color: var(--text-normal);
+  font-size: inherit;
+  font-weight: 500;
+}
+
+.goko-list-sort::after {
+  content: "";
+  position: absolute;
+  inset: -4px 0 -6px;
+}
+
+.goko-list-arrow,
+.goko-list-arrow .svg-icon {
+  display: block;
+  width: 14px;
+  height: 14px;
+}
+
+.goko-list .hub-row {
+  height: calc(18px + 42 * var(--goko-px, 1px));
+}
+
+.goko-list .hub-row td.goko-list-cell {
+  padding: 9px 14px 9px 12px;
+}
+
+.goko-list .hub-row td.hub-col-check {
+  width: 44px;
+  padding: 0 0 0 14px;
+}
+
+.goko-list .hub-row-check {
+  width: 22px;
+  height: 22px;
+  margin: 0;
+  /* The row is the button; a finger never has to find the box. */
+  pointer-events: none;
+}
+
+.goko-list thead .hub-col-check {
+  width: 44px;
+  padding: 0;
+}
+
+.goko-list thead .hub-col-check .hub-row-check {
+  display: none;
+}
+
+.goko-list-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.goko-list-item .hub-kind-icon svg {
+  width: 18px;
+  height: 18px;
+}
+
+.goko-list-lines {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.goko-list-line {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.goko-list-line .hub-title-text {
+  flex: 1 1 0;
+  min-width: 0;
+  font-size: calc(16 * var(--goko-px, 1px));
+  line-height: calc(23 * var(--goko-px, 1px));
+}
+
+.goko-list-line .hub-progress-cell {
+  flex: none;
+  /* A thumb scrolling the list would change a status in passing. */
+  pointer-events: none;
+}
+
+.goko-list-line .hub-progress-track {
+  width: 40px;
+}
+
+.goko-list-under {
+  gap: 8px;
+  font-size: calc(13 * var(--goko-px, 1px));
+  line-height: calc(19 * var(--goko-px, 1px));
+  color: var(--text-muted);
+}
+
+.goko-list-facts {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.goko-list-mark {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 3px;
+  color: var(--text-faint);
+}
+
+.goko-list-mark .svg-icon {
+  width: 12px;
+  height: 12px;
+}
+
+.goko-list-date {
+  flex: none;
+  color: var(--text-faint);
+}
+
+.goko-list-more {
+  display: inline-flex;
+  flex: none;
+  color: var(--text-faint);
+}
+
+.goko-list-more .svg-icon {
+  width: 18px;
+  height: 18px;
+}
+
 @media (max-width: 680px) {
-  .hub-toolbar {
-    flex-wrap: wrap;
-    row-gap: 8px;
-    padding: 8px 10px;
-    height: auto;
-  }
-
-  .hub-toolbar-left {
-    flex: 1 1 auto;
-    min-width: 0;
-    gap: 6px;
-  }
-
-  .hub-toolbar-heading {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-    max-width: 52vw;
-  }
-
-  .hub-toolbar-count {
-    display: none;
-  }
-
-  .hub-toolbar-right {
-    display: contents;
-  }
-
-  .hub-search-wrap {
-    order: 10;
-    flex: 1 0 100%;
-    width: 100%;
-    max-width: none;
-  }
-
-  .hub-search-input {
-    width: 100%;
-  }
-
-  .hub-btn.hub-btn-primary {
-    padding: 0 9px;
-    height: 30px;
-    font-size: calc(12 * var(--goko-px, 1px));
-  }
-
-  .hub-seg-btn {
-    padding: 0 8px;
-    height: 26px;
-    font-size: calc(12 * var(--goko-px, 1px));
-  }
-
-  .hub-status-bar {
-    flex-wrap: nowrap;
-    overflow-x: auto;
-    overflow-y: hidden;
-    -webkit-overflow-scrolling: touch;
-    scrollbar-width: none;
-    padding: 6px 10px;
-    gap: 6px;
-  }
-
-  .hub-status-bar::-webkit-scrollbar {
-    display: none;
-  }
-
-  .hub-status-bar > * {
-    flex-shrink: 0;
-  }
-
-  .hub-table-scroller {
-    overflow-x: hidden;
-    padding-bottom: env(safe-area-inset-bottom, 16px);
-  }
-
-  .hub-table {
-    width: 100% !important;
-    min-width: 0 !important;
-  }
-
-  .hub-col-resizer {
-    display: none;
-  }
-
-  .hub-col-source,
-  .hub-col-tags,
-  .hub-col-date,
-  .hub-col-author,
-  .hub-col-category,
-  .hub-col-note-prop,
-  .hub-col-note {
-    display: none !important;
-  }
-
-  .hub-col-title {
-    width: auto !important;
-  }
-
-  .hub-col-progress {
-    width: 96px !important;
-  }
-
-  .hub-row td {
-    padding-top: 8px;
-    padding-bottom: 8px;
-  }
-
-  .hub-mobile-sub {
-    display: flex;
-    align-items: center;
-    gap: 4px;
-    font-size: calc(11.5 * var(--goko-px, 1px));
-    color: var(--text-muted);
-    margin-top: 2px;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-
-  .hub-row .hub-row-more-btn {
-    display: inline-flex;
-  }
-
   /* EPUB & PDF readers on narrow phones: overlay TOC and full-width Notes sidebar */
   .hub-epub-bar {
     padding: 6px 8px;

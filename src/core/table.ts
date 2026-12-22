@@ -200,6 +200,23 @@ export function toTableRow(model: TileModel, nowYear?: number): TableRowView {
   };
 }
 
+/**
+ * The words of a list row's second line: the columns that are switched on, in
+ * their order, leaving out the empty ones. The title, the status and the date
+ * have places of their own in the row.
+ */
+export function listRowFacts(row: TableRowView, columns: readonly TableColumnId[]): string[] {
+  const facts: string[] = [];
+  for (const id of columns) {
+    if (id === "source") facts.push(row.source);
+    else if (id === "category") facts.push(row.category || "Inbox");
+    else if (id === "author") facts.push(row.author);
+    else if (id === "note") facts.push(row.note);
+    else if (id === "tags") facts.push(row.tags.map((tag) => `#${tag.replace(/^#/, "")}`).join(" "));
+  }
+  return facts.filter((fact) => fact.trim().length > 0);
+}
+
 /** Filters rows by the quick reading status filter bar. */
 export function filterByReadingStatus(
   rows: TableRowView[],

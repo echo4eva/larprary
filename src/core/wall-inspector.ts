@@ -11,7 +11,6 @@
  */
 
 import type { Position } from "./layout";
-import type { LayoutTier } from "./tier";
 
 export const WALL_TILE_INSET = 4;
 export const WALL_BLOB_RADIUS = 10;
@@ -48,18 +47,6 @@ export interface WallSpan {
  */
 export type WallNotesPlacement = "lane" | "below" | "none";
 
-export interface WallInspectorFacts {
-  tier: LayoutTier;
-  wallShowing: boolean;
-  selectionCount: number;
-  selectionMode: boolean;
-  inspectorHidden: boolean;
-  /** Free-placement whiteboards keep fixed coordinates and do not reflow. */
-  board: boolean;
-  /** Grouped island sections do not reflow around an inline wall blob. */
-  islands: boolean;
-}
-
 /** What the lanes hold, as the DOM measured it. A null height is not measured yet. */
 export interface WallLaneInput {
   /** The card's notes or quotes are open, so the notes lane exists. */
@@ -93,18 +80,6 @@ export interface WallInspectorPlan {
   viewBox: WallRect;
   positions: Position[];
   totalHeight: number;
-}
-
-export function showsWallInlineInspector(facts: WallInspectorFacts): boolean {
-  return (
-    facts.tier === "tablet" &&
-    facts.wallShowing &&
-    !facts.selectionMode &&
-    facts.selectionCount === 1 &&
-    !facts.inspectorHidden &&
-    !facts.board &&
-    !facts.islands
-  );
 }
 
 export function wallInspectorSpan(columns: number, tappedCol: number): WallSpan {

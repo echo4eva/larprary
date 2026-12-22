@@ -4218,19 +4218,19 @@ export class GokoView extends ItemView {
 
   /**
    * Who draws the inspector on this pane: the table's row block, the wall's
-   * joined-blob inline inspector (on a tablet), or the side column.
+   * joined-blob inline inspector (both on touch), or the side column.
    */
   private syncInlineInspector(paneWidth?: number): void {
     const width = paneWidth ?? this.contentEl.getBoundingClientRect().width;
-    const isTablet = paneTier(width) === "tablet";
+    const touch = paneTier(width) !== "desktop";
     const inTable =
       !this.showingFromNotes &&
       this.plugin.settings.viewMode === "table" &&
-      isTablet;
+      touch;
     const inWall =
       !this.showingFromNotes &&
       this.plugin.settings.viewMode === "wall" &&
-      isTablet &&
+      touch &&
       !this.sheetMode();
     this.tableView?.setInlineInspector(inTable ? this.paintInlineInspector : null);
     this.grid?.setWallInlineInspector(inWall ? this.paintInlineWallInspector : null, {
@@ -4239,7 +4239,7 @@ export class GokoView extends ItemView {
       notesOpen: (model) => Boolean(this.inspector?.notesOpenFor(model)),
       onRelease: (host) => this.inspector?.releaseInline(host),
       onActiveChanged: (active) => {
-        if (this.plugin.settings.viewMode === "wall" && isTablet && !this.sheetMode()) {
+        if (this.plugin.settings.viewMode === "wall" && touch && !this.sheetMode()) {
           // The grid says the blob is gone from inside `applySelection`, before
           // `onSelectionChanged` has told the panel what is selected now. Left
           // like that, a closing blob hands the panel back its side column while
@@ -4258,7 +4258,7 @@ export class GokoView extends ItemView {
 
   /**
    * What the wall's selection gives the panel. Never anything in Select mode:
-   * clicking cards there is for picking, not inspecting. On a tablet's wall a
+   * clicking cards there is for picking, not inspecting. On a touch screen's wall a
    * touch selection is for picking too, which is the test the wall's blob
    * already uses to stay shut; without it the panel's column would open for
    * the one card left selected while the blob stays closed.
@@ -4269,12 +4269,12 @@ export class GokoView extends ItemView {
     return this.grid?.selectedTiles() ?? [];
   }
 
-  /** Whether this pane is a tablet's wall, where the blob stands in for the panel. */
+  /** Whether this pane is a touch screen's wall, where the blob stands in for the panel. */
   private wallBlobIsTheInspector(): boolean {
     return (
       !this.showingFromNotes &&
       this.plugin.settings.viewMode === "wall" &&
-      paneTier(this.contentEl.getBoundingClientRect().width) === "tablet" &&
+      paneTier(this.contentEl.getBoundingClientRect().width) !== "desktop" &&
       !this.sheetMode()
     );
   }
@@ -4284,7 +4284,7 @@ export class GokoView extends ItemView {
     this.inspector?.paintInline(host, model);
   };
 
-  /** The tablet wall's joined-blob block, drawn by the same Inspector. */
+  /** The touch wall's joined-blob block, drawn by the same Inspector. */
   private paintInlineWallInspector: WallInspectorPaint = (detailHost, notesHost, model, meta) =>
     this.inspector?.paintInlineWall(detailHost, notesHost, model, meta) ?? null;
 

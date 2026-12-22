@@ -1,7 +1,7 @@
 import { App, Notice, Platform, TFile, normalizePath, requestUrl } from "obsidian";
 import type { ArchiveService } from "./archive-service";
 import { stampsFor } from "./core/dates";
-import { extensionForMime, kindForMime } from "./core/formats";
+import { extensionForMime, kindForMime, mimeForFile } from "./core/formats";
 import { extractEpubMeta } from "./core/epub-meta";
 import type { EpubMeta } from "./core/epub-meta";
 import { domainOf } from "./core/scan";
@@ -219,9 +219,13 @@ export class CaptureService {
     label = "",
     options: CaptureOptions = {}
   ): Promise<string | null> {
+    if (blob instanceof File) {
+      const type = mimeForFile(blob.name, blob.type);
+      if (type !== blob.type) blob = blob.slice(0, blob.size, type);
+    }
     const kind = kindForMime(blob.type);
     if (!kind) {
-      if (!options.quiet) new Notice("Library: that is not a picture or a video");
+      if (!options.quiet) new Notice("Library: that is not a picture, a video, a PDF or an EPUB");
       return null;
     }
     const created = options.created ?? this.reserveCreated(1)[0];
@@ -378,7 +382,12 @@ export class CaptureService {
    * Copied rather than moved: the file is somewhere the reader put it, and
    * an import that empties a folder is an import nobody trusts twice.
    */
-  async captureNote(body: string, name: string, grid?: string, options: CaptureOptions = {}): Promise<void> {
+  async captureNote(
+    body: string,
+    name: string,
+    grid?: string,
+    options: CaptureOptions = {}
+  ): Promise<string | null> {
     const created = options.created ?? this.reserveCreated(1)[0];
     const title = noteNameFor(name.replace(/\.md$/i, ""), "");
     const target = this.targetGrid(grid);
@@ -395,12 +404,13 @@ export class CaptureService {
       await this.applyCategoryDefaultsIfNeeded(file, target);
     } catch (error) {
       if (!options.quiet) new Notice(`Library: could not add the note (${String(error)})`);
-      return;
+      return null;
     }
 
     await this.index.handleModify(file);
     if (!options.quiet) this.onFinished?.(title.slice(0, 40), file.path, grid !== undefined);
     this.onCreated?.(file.path, options.quiet);
+    return file.path;
   }
 
   /**

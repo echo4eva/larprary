@@ -1,4 +1,4 @@
-import { Modal, Notice } from "obsidian";
+import { Modal, Notice, setIcon } from "obsidian";
 import type { App } from "obsidian";
 import { detailRow } from "./card-meta";
 import { cleanUrl, isHttpUrl } from "./core/resolve";
@@ -13,16 +13,19 @@ export interface ClipOrder {
   tags: string[];
 }
 
+/** What the file button offers: what the wall can hold, by type and, where a phone has none, by name. */
+const FILE_TYPES = "image/*,video/*,application/pdf,application/epub+zip,.pdf,.epub,.md";
+
 /**
- * Asks for the link to clip. A category and tags can be given with it and never
- * have to be. A picture or a video pasted into it is clipped as itself.
+ * Asks for the link to clip, or for files in its place. A category and tags can
+ * be given with them and never have to be. Files pasted into it are taken too.
  */
 export class ClipUrlModal extends Modal {
   constructor(
     app: App,
     private choices: { destinations: Destination[]; knownTags: KnownValue[] },
     private onSubmit: (order: ClipOrder) => void | Promise<void>,
-    private onMedia: (media: Blob, order: Omit<ClipOrder, "url">) => void | Promise<void>
+    private onFiles: (files: File[], order: Omit<ClipOrder, "url">) => void | Promise<void>
   ) {
     super(app);
   }
@@ -34,11 +37,21 @@ export class ClipUrlModal extends Modal {
     this.modalEl.addClass("goko-edit-modal");
     this.setTitle("Clip URL");
 
-    const link = detailRow(contentEl, "link", "Link", "source").createEl("input", {
+    const row = detailRow(contentEl, "link", "Link", "source");
+    row.addClass("goko-clip-source");
+    const link = row.createEl("input", {
       type: "url",
       cls: "goko-edit-text",
       attr: { placeholder: "Paste a link", "aria-label": "Link", enterkeyhint: "done" },
     });
+    const chosen = row.createSpan({ cls: "goko-clip-files" });
+    const pick = row.createEl("button", { cls: "goko-clip-pick", attr: { type: "button" } });
+    const picker = row.createEl("input", {
+      type: "file",
+      cls: "goko-clip-picker",
+      attr: { accept: FILE_TYPES, multiple: "true", tabindex: "-1", "aria-hidden": "true" },
+    });
+    let files: File[] = [];
     const category = categoryRow(contentEl, this.choices.destinations);
     const tags = newTagsRow(contentEl, this.choices.knownTags);
 
@@ -52,7 +65,35 @@ export class ClipUrlModal extends Modal {
     });
     clip.disabled = true;
 
+    const setFiles = (next: File[]): void => {
+      files = next;
+      const any = files.length > 0;
+      row.toggleClass("has-files", any);
+      chosen.setText(files.length > 1 ? `${files[0].name} +${files.length - 1}` : (files[0]?.name ?? ""));
+      pick.empty();
+      setIcon(pick, any ? "x" : "image-plus");
+      const name = any ? "Remove the files" : "Choose photos or files";
+      pick.setAttribute("aria-label", name);
+      pick.setAttribute("title", name);
+      clip.disabled = !any && link.value.trim() === "";
+    };
+    pick.onclick = () => {
+      if (files.length > 0) setFiles([]);
+      else picker.click();
+    };
+    picker.onchange = () => {
+      setFiles(Array.from(picker.files ?? []));
+      // So the same file can be chosen again after it was removed.
+      picker.value = "";
+    };
+
     const submit = (): void => {
+      if (files.length > 0) {
+        const order = { destination: category.value, tags: tags.take() };
+        this.close();
+        void this.onFiles(files, order);
+        return;
+      }
       let raw = link.value.trim();
       if (!raw) return;
       if (!/^https?:\/\//i.test(raw) && /^[^\s]+\.[^\s]+/.test(raw)) raw = `https://${raw}`;
@@ -76,16 +117,13 @@ export class ClipUrlModal extends Modal {
       submit();
     };
     link.addEventListener("paste", (e) => {
-      const media = Array.from(e.clipboardData?.files ?? []).find((file) =>
-        /^(image|video)\//.test(file.type)
-      );
-      if (!media) return;
+      const pasted = Array.from(e.clipboardData?.files ?? []);
+      if (pasted.length === 0) return;
       e.preventDefault();
-      const order = { destination: category.value, tags: tags.take() };
-      this.close();
-      void this.onMedia(media, order);
+      setFiles(pasted);
     });
 
+    setFiles([]);
     // Within the press that opened it, or iPadOS may keep the keyboard down.
     link.focus();
   }

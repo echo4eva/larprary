@@ -130,8 +130,8 @@ export function titleForDropped(name: string): string {
  */
 export function describeSkipped(names: readonly string[]): string {
   if (names.length === 0) return "";
-  if (names.length === 1) return `${names[0]} is not a picture, a video or a note`;
-  return `${names.length} files were not pictures, videos or notes`;
+  if (names.length === 1) return `${names[0]} is not a picture, a video, a PDF, an EPUB or a note`;
+  return `${names.length} files were not pictures, videos, PDFs, EPUBs or notes`;
 }
 
 /**

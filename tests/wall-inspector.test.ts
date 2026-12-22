@@ -3,7 +3,6 @@ import type { Position } from "../src/core/layout";
 import {
   buildWallBlobPath,
   planWallInspector,
-  showsWallInlineInspector,
   WALL_DETAIL_DEFAULT_H,
   WALL_NOTES_DEFAULT_H,
   WALL_TILE_INSET,
@@ -85,31 +84,6 @@ function pathBounds(path: string): { minX: number; maxX: number; minY: number; m
     maxY: Math.max(...ys),
   };
 }
-
-describe("showsWallInlineInspector", () => {
-  const base = {
-    tier: "tablet" as const,
-    wallShowing: true,
-    selectionCount: 1,
-    selectionMode: false,
-    inspectorHidden: false,
-    board: false,
-    islands: false,
-  };
-
-  it("enables only for a single selected card on the tablet wall", () => {
-    expect(showsWallInlineInspector(base)).toBe(true);
-    expect(showsWallInlineInspector({ ...base, tier: "desktop" })).toBe(false);
-    expect(showsWallInlineInspector({ ...base, tier: "phone" })).toBe(false);
-    expect(showsWallInlineInspector({ ...base, wallShowing: false })).toBe(false);
-    expect(showsWallInlineInspector({ ...base, selectionCount: 0 })).toBe(false);
-    expect(showsWallInlineInspector({ ...base, selectionCount: 2 })).toBe(false);
-    expect(showsWallInlineInspector({ ...base, selectionMode: true })).toBe(false);
-    expect(showsWallInlineInspector({ ...base, inspectorHidden: true })).toBe(false);
-    expect(showsWallInlineInspector({ ...base, board: true })).toBe(false);
-    expect(showsWallInlineInspector({ ...base, islands: true })).toBe(false);
-  });
-});
 
 describe("wallInspectorSpan", () => {
   it("picks two adjacent columns and mirrors at the rightmost column", () => {

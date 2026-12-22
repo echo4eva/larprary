@@ -78,6 +78,7 @@ import type { SharedConfig } from "./core/shared-config";
 import { describeFiles, notesToReread, planFileDeletion } from "./core/media-refs";
 import { pdfReadReport } from "./core/pdf";
 import { installRepair } from "./repair";
+import { classifyDrop, describeSkipped, titleForDropped } from "./core/drop";
 import { ClipUrlModal } from "./clip-url-modal";
 import type { ClipOrder } from "./clip-url-modal";
 import { VideoPlaces } from "./core/video-place";
@@ -1149,7 +1150,7 @@ export default class GokoPlugin extends Plugin {
       this.app,
       { destinations: this.destinations(), knownTags: this.knownTags() },
       (order) => this.clipOrder(order),
-      (media, order) => this.clipMedia(media, order)
+      (files, order) => this.clipFiles(files, order)
     ).open();
   }
 
@@ -1160,10 +1161,38 @@ export default class GokoPlugin extends Plugin {
     if (path) await this.finishClip(path, destination, tags, saved);
   }
 
-  /** The same for a picture or a video pasted into the window instead of a link. */
-  private async clipMedia(media: Blob, { destination, tags }: Omit<ClipOrder, "url">): Promise<void> {
-    const path = await this.capture.captureMedia(media, "", { grid: destination?.grid ?? "" });
-    if (path) await this.finishClip(path, destination, tags, false);
+  /**
+   * The same for files chosen in the window or pasted into it.
+   *
+   * One after another, as a drop does it: each writes a file and a note and
+   * drives the one progress bar.
+   */
+  private async clipFiles(
+    files: File[],
+    { destination, tags }: Omit<ClipOrder, "url">
+  ): Promise<void> {
+    const plan = classifyDrop(files, "");
+    if (plan.kind !== "media" && plan.kind !== "unsupported") return;
+    if (plan.skipped.length > 0) new Notice(`Library: ${describeSkipped(plan.skipped)}`);
+    if (plan.kind === "unsupported") return;
+
+    const grid = destination?.grid ?? "";
+    const quiet = files.length > 1;
+    const notes = new Set(plan.notes.map((file) => file.name));
+    const skipped = new Set(plan.skipped);
+    const batch = files.filter((file) => !skipped.has(file.name));
+    const created = this.capture.reserveCreated(batch.length);
+    let done = 0;
+    for (const [i, file] of batch.entries()) {
+      const options = { quiet, created: created[i], grid };
+      const path = notes.has(file.name)
+        ? await this.capture.captureNote(await file.text(), file.name, grid, options)
+        : await this.capture.captureMedia(file, titleForDropped(file.name), options);
+      if (!path) continue;
+      await this.finishClip(path, destination, tags, false);
+      done++;
+    }
+    if (quiet) new Notice(`Library: ${done} saved`);
   }
 
   private async finishClip(

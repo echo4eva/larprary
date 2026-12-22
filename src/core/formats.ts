@@ -194,6 +194,16 @@ export function kindForMime(mime: string): MediaKind | null {
   return ext ? kindForExtension(ext) : null;
 }
 
+/**
+ * A named file's MIME type: the one it came with when it is one of ours, or
+ * what its extension says. The Files app hands an EPUB over with no type.
+ */
+export function mimeForFile(name: string, type: string): string {
+  if (kindForMime(type)) return type;
+  const ext = extensionOf(name);
+  return Object.entries(MIME_TO_EXT).find(([, known]) => known === ext)?.[0] ?? type;
+}
+
 /** Extension for a clipboard or response MIME type. */
 export function extensionForMime(mime: string): string {
   const key = mime.split(";")[0].trim().toLowerCase();

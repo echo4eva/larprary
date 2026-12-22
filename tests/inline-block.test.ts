@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import {
-  TABLET_OPEN_ROW_HEIGHT,
   coveredCells,
   RETAP_GUARD_MS,
   pinsInlineBlock,
@@ -11,7 +10,6 @@ import {
   retapClosesRow,
   showsInlineReadingBar,
   showsRowMore,
-  showsTabletRowBar,
   statusForProgress,
   statusPillTap,
   statusPillWords,
@@ -30,11 +28,9 @@ describe("showsInlineBlock", () => {
     expect(showsInlineBlock(ONE_ROW)).toBe(true);
   });
 
-  it("leaves a desktop and a phone to their own containers", () => {
-    // A desktop keeps the column beside the wall, a phone its sheet: neither
-    // has a table with the width to spare, and neither is changed by this.
+  it("gives a phone the same block and leaves a desktop its column", () => {
+    expect(showsInlineBlock({ ...ONE_ROW, tier: "phone" })).toBe(true);
     expect(showsInlineBlock({ ...ONE_ROW, tier: "desktop" })).toBe(false);
-    expect(showsInlineBlock({ ...ONE_ROW, tier: "phone" })).toBe(false);
   });
 
   it("opens nothing in the wall or the From Notes feed", () => {
@@ -59,10 +55,11 @@ describe("showsInlineBlock", () => {
 });
 
 describe("pinsInlineBlock", () => {
-  it("leaves the block in the row it belongs to on a tablet", () => {
+  it("leaves the block in the row it belongs to under a finger", () => {
     // A thumb dragging the list expects the piece it opened to travel with the
     // row underneath it; a block that holds its place fights the drag.
     expect(pinsInlineBlock("tablet")).toBe(false);
+    expect(pinsInlineBlock("phone")).toBe(false);
   });
 
   it("keeps the pinned block a desktop was drawn with", () => {
@@ -75,18 +72,6 @@ describe("pinsInlineBlock", () => {
     for (const tier of ["phone", "tablet", "desktop"] as const) {
       if (showsInlineBlock({ ...ONE_ROW, tier })) expect(pinsInlineBlock(tier)).toBe(false);
     }
-  });
-});
-
-describe("showsTabletRowBar", () => {
-  it("matches the tablet inline expanded row and uses the 52pt selected height", () => {
-    expect(TABLET_OPEN_ROW_HEIGHT).toBe(52);
-    expect(showsTabletRowBar(ONE_ROW)).toBe(true);
-    expect(showsTabletRowBar({ ...ONE_ROW, tier: "desktop" })).toBe(false);
-    expect(showsTabletRowBar({ ...ONE_ROW, tier: "phone" })).toBe(false);
-    expect(showsTabletRowBar({ ...ONE_ROW, selectionCount: 2 })).toBe(false);
-    expect(showsTabletRowBar({ ...ONE_ROW, selectionMode: true })).toBe(false);
-    expect(showsTabletRowBar({ ...ONE_ROW, inspectorHidden: true })).toBe(false);
   });
 });
 

@@ -84,6 +84,9 @@ export interface SidebarHandlers {
   onLayout: () => void;
 }
 
+/** How near the left edge a carried card has to come for the shut drawer to open. */
+const DRAWER_REACH = 44;
+
 export class Sidebar {
   private backdrop: HTMLElement;
   private root: HTMLElement;
@@ -117,6 +120,8 @@ export class Sidebar {
   /** Mobile / narrow slide-over drawer state (never shifts layout width). */
   private drawerMode = false;
   private drawerOpen = false;
+  /** The drawer was opened by a carried card, so it shuts when the card is let go. */
+  private openedByLift = false;
   /** Categories folded shut, by name. Change it through setFolded, which remembers it. */
   private folded = new Set<string>();
   /** Spring-loaded drag-hover timer to auto-expand folded parent categories. */
@@ -522,6 +527,18 @@ export class Sidebar {
     if (this.model) this.render();
   }
 
+  /**
+   * Whether a row carries its own More button.
+   *
+   * A pointer has the right click. A finger gets the button: in the drawer on
+   * every row, since a tap there goes to the place and shuts the drawer, and
+   * beside the wall on the row that is picked, as the table does it.
+   */
+  private showsMore(row: HTMLElement): boolean {
+    if (this.drawerMode) return true;
+    return this.root.hasClass("is-tablet") && this.mode !== "icons" && row.hasClass("is-on");
+  }
+
   private savedViewRow(entry: { id: string; name: string; count: number }): void {
     const row = this.list.createEl("button", { cls: "goko-sidebar-row is-saved-view" });
     if (this.activeSavedViewId === entry.id && !this.showingFromNotes) {
@@ -534,7 +551,7 @@ export class Sidebar {
     setIcon(glyph, "funnel");
     row.createSpan({ cls: "goko-sidebar-name", text: entry.name });
     row.createSpan({ cls: "goko-sidebar-count", text: entry.count > 0 ? String(entry.count) : "" });
-    if (this.drawerMode && this.handlers.onSavedViewMenu) {
+    if (this.showsMore(row) && this.handlers.onSavedViewMenu) {
       const more = row.createSpan({
         cls: "goko-sidebar-more",
         attr: { title: "Saved view options" },
@@ -759,7 +776,7 @@ export class Sidebar {
       };
     }
 
-    if (this.drawerMode && !options.home) {
+    if (this.showsMore(row)) {
       const more = row.createSpan({
         cls: "goko-sidebar-more",
         attr: { title: "Category options" },
@@ -847,7 +864,7 @@ export class Sidebar {
         sub.setAttribute("title", held.count > 0 ? `${subTip} (${held.count})` : subTip);
       }
       if (this.searching && held.count === 0) sub.addClass("is-none");
-      if (this.drawerMode) {
+      if (this.showsMore(sub)) {
         const more = sub.createSpan({
           cls: "goko-sidebar-more",
           attr: { title: "Subcategory options" },
@@ -1051,6 +1068,14 @@ export class Sidebar {
    * rail, what the finger is over is the wall behind it.
    */
   markLiftTarget(point: LiftPoint): boolean {
+    // Shut, the drawer has no rows to be carried to. Its edge shows while a
+    // card is in the air, and reaching for it brings the rest.
+    if (this.drawerMode && !this.drawerOpen) {
+      const edge = this.container.getBoundingClientRect().left + DRAWER_REACH;
+      if (point.x > edge) return false;
+      this.openedByLift = true;
+      this.openDrawer();
+    }
     const row = this.dropRowAt(point);
     this.markTargetRow(row);
     return row !== null;
@@ -1188,6 +1213,10 @@ export class Sidebar {
    */
   setDropHint(lifted: boolean): void {
     this.root.toggleClass("is-dropping", lifted);
+    if (!lifted && this.openedByLift) {
+      this.openedByLift = false;
+      this.closeDrawer();
+    }
     // The hint going down is the card having been let go, wherever it was
     // let go: a row left lit under a gesture that ended elsewhere would go on
     // promising a drop nothing is going to deliver.
