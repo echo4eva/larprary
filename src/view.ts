@@ -527,7 +527,7 @@ export class GokoView extends ItemView {
         onStop: () => this.plugin.vision.stop(),
       });
     };
-    this.plugin.capture.onFinished = (label, path) => {
+    this.plugin.capture.onFinished = (label, path, chosen) => {
       this.progress?.finish(`Clipped ${label}`);
       // Armed, not flown: the tile does not exist until the index change
       // this capture is about to cause has been painted.
@@ -536,8 +536,8 @@ export class GokoView extends ItemView {
       // Clipped while a folder was open: it goes into the folder, which is
       // where you were looking. The note is the plugin's own and a minute
       // old, so a second frontmatter write here is not a rewrite of anything
-      // clipped.
-      if (this.openFolder) void this.fileCaptured(path, this.openFolder);
+      // clipped. Not when a place was chosen for it, the inbox included.
+      if (this.openFolder && !chosen) void this.fileCaptured(path, this.openFolder);
     };
 
     this.grid = new GridRenderer(this.app, this.contentEl);
@@ -8520,6 +8520,10 @@ export class GokoView extends ItemView {
     entry.icon = next.icon;
     if (next.color) entry.color = next.color;
     else delete entry.color;
+    if (next.autoReference) entry.autoReference = true;
+    else delete entry.autoReference;
+    if (next.defaultTags) entry.defaultTags = next.defaultTags;
+    else delete entry.defaultTags;
 
     for (const c of childRenames) c.child.name = c.nextName;
 
@@ -8668,6 +8672,10 @@ export class GokoView extends ItemView {
       else delete entry.color;
       if ("description" in next) entry.description = next.description;
       else delete entry.description;
+      if (next.autoReference) entry.autoReference = true;
+      else delete entry.autoReference;
+      if (next.defaultTags) entry.defaultTags = next.defaultTags;
+      else delete entry.defaultTags;
       if (next.rules !== undefined) entry.rules = next.rules;
     }
     if (settings.activeGrid === from) settings.activeGrid = next.name;

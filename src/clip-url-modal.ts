@@ -22,7 +22,7 @@ export class ClipUrlModal extends Modal {
     app: App,
     private choices: { destinations: Destination[]; knownTags: KnownValue[] },
     private onSubmit: (order: ClipOrder) => void | Promise<void>,
-    private onMedia: (media: Blob) => void | Promise<void>
+    private onMedia: (media: Blob, order: Omit<ClipOrder, "url">) => void | Promise<void>
   ) {
     super(app);
   }
@@ -81,8 +81,9 @@ export class ClipUrlModal extends Modal {
       );
       if (!media) return;
       e.preventDefault();
+      const order = { destination: category.value, tags: tags.take() };
       this.close();
-      void this.onMedia(media);
+      void this.onMedia(media, order);
     });
 
     // Within the press that opened it, or iPadOS may keep the keyboard down.

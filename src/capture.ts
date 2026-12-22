@@ -88,6 +88,8 @@ export interface CaptureOptions {
   quiet?: boolean;
   /** The `created` a batch reserved for this item; taken now when absent. */
   created?: string;
+  /** Where to file a picture or a video, "" for home; the open grid when absent. */
+  grid?: string;
 }
 
 export class CaptureService {
@@ -96,8 +98,9 @@ export class CaptureService {
   /**
    * Carries the note's path as well as its label: the grid flies to what you
    * just clipped, and a title is not enough to find a tile by.
+   * `chosen` says that whoever asked for the clip also said where it goes.
    */
-  onFinished: ((label: string, path: string) => void) | null = null;
+  onFinished: ((label: string, path: string, chosen: boolean) => void) | null = null;
   /** Keeps a batch of HEICs this device cannot show to one notice between them. */
   private previewNotices = new PreviewNotices();
   /**
@@ -211,11 +214,15 @@ export class CaptureService {
    * is worth far more than the stamp a paste has to settle for; without one
    * the stamp is used, because a paste genuinely has nothing else to go on.
    */
-  async captureMedia(blob: Blob, label = "", options: CaptureOptions = {}): Promise<void> {
+  async captureMedia(
+    blob: Blob,
+    label = "",
+    options: CaptureOptions = {}
+  ): Promise<string | null> {
     const kind = kindForMime(blob.type);
     if (!kind) {
       if (!options.quiet) new Notice("Library: that is not a picture or a video");
-      return;
+      return null;
     }
     const created = options.created ?? this.reserveCreated(1)[0];
 
@@ -231,7 +238,7 @@ export class CaptureService {
     }
 
     const attachment = await this.saveAttachment(blob);
-    if (!attachment) return;
+    if (!attachment) return null;
 
     let epubCoverPath = "";
     if (epubMeta?.cover) {
@@ -249,7 +256,7 @@ export class CaptureService {
     // every paste would come out untitled.
     const preferredLabel = epubMeta?.title?.trim() || label.trim();
     const title = preferredLabel ? noteNameFor(preferredLabel, "") : `Pasted ${kind} ${stamp}`;
-    const grid = this.targetGrid();
+    const grid = this.targetGrid(options.grid);
     const clippings = normalizePath(this.folderForGrid(grid));
     if (!this.app.vault.getFolderByPath(clippings)) {
       await this.app.vault.createFolder(clippings).catch(() => {});
@@ -274,7 +281,7 @@ export class CaptureService {
     } catch (error) {
       this.onProgress?.(null);
       new Notice(`Library: could not create the note (${String(error)})`);
-      return;
+      return null;
     }
 
     // A PDF or a HEIC has nothing the wall can paint until a preview of it
@@ -294,8 +301,9 @@ export class CaptureService {
     }
     this.onProgress?.(null);
 
-    if (!options.quiet) this.onFinished?.(title, notePath);
+    if (!options.quiet) this.onFinished?.(title, notePath, options.grid !== undefined);
     this.onCreated?.(notePath, options.quiet);
+    return notePath;
   }
 
   /**
@@ -391,7 +399,7 @@ export class CaptureService {
     }
 
     await this.index.handleModify(file);
-    if (!options.quiet) this.onFinished?.(title.slice(0, 40), file.path);
+    if (!options.quiet) this.onFinished?.(title.slice(0, 40), file.path, grid !== undefined);
     this.onCreated?.(file.path, options.quiet);
   }
 
@@ -547,7 +555,7 @@ export class CaptureService {
       // finish would fight it for the same few pixels five hundred times.
       if (!options.quiet) {
         finishedVisible = true;
-        this.onFinished?.(link.title.slice(0, 40), file.path);
+        this.onFinished?.(link.title.slice(0, 40), file.path, grid !== undefined);
       }
       this.onCreated?.(file.path, options.quiet);
       return file.path;
@@ -627,7 +635,7 @@ export class CaptureService {
     await this.index.handleModify(file);
     if (!quiet) {
       new Notice(notice);
-      this.onFinished?.((link.title || domainOf(link.url) || link.url).slice(0, 40), file.path);
+      this.onFinished?.((link.title || domainOf(link.url) || link.url).slice(0, 40), file.path, grid !== undefined);
     }
     this.onCreated?.(file.path, quiet);
     return file.path;
@@ -1007,7 +1015,7 @@ export class CaptureService {
     );
     if (!file) return { ok: false, reason: "could not create the note" };
     await this.index.handleModify(file);
-    if (!quiet) this.onFinished?.(link.title.slice(0, 40), file.path);
+    if (!quiet) this.onFinished?.(link.title.slice(0, 40), file.path, grid !== undefined);
     this.onCreated?.(file.path, quiet);
     return { ok: true, path: file.path };
   }

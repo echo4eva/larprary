@@ -190,6 +190,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Changing the tags or the Reference mark of a category that exists is saved.
+- A link goes to the category chosen in the `Clip URL` window, and to the inbox
+  when none was, also while a subcategory is open. A picture pasted into that
+  window gets the category and tags as well.
 - On a tablet the icons in the category window were empty squares, and so were
   the X on a filter's row and on a tag in the bulk tag window.
 - On a tablet, closing the wall's open card by tapping it again no longer

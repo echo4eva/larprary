@@ -460,8 +460,13 @@ export default class GokoPlugin extends Plugin {
       void this.activateView().then((view) => {
         const s = this.settings;
         const grid = sharedClipGrid(s.sharedClipTarget, s.activeGrid, s.homeGridName, s.grids);
-        if (grid !== null || !view) return this.capture.capture(url, grid ?? undefined);
-        view.pickGridAndClip(url);
+        // The last opened one is filed as a clip made in the app is, into the
+        // subcategory too when one is open.
+        if (s.sharedClipTarget === "last-opened" || (grid === null && !view)) {
+          return this.capture.capture(url);
+        }
+        if (grid !== null) return this.capture.capture(url, grid);
+        view?.pickGridAndClip(url);
       });
     };
     this.registerObsidianProtocolHandler("goko", handleClipUri);
@@ -1144,15 +1149,29 @@ export default class GokoPlugin extends Plugin {
       this.app,
       { destinations: this.destinations(), knownTags: this.knownTags() },
       (order) => this.clipOrder(order),
-      (media) => this.capture.captureMedia(media)
+      (media, order) => this.clipMedia(media, order)
     ).open();
   }
 
   /** Clips a link, and files and tags it as asked. A link already saved is filed and tagged too. */
   private async clipOrder({ url, destination, tags }: ClipOrder): Promise<void> {
     const saved = Boolean(this.findClippingByUrl(url));
-    let path = await this.capture.capture(url, destination?.grid ?? "");
-    if (!path) return;
+    const path = await this.capture.capture(url, destination?.grid ?? "");
+    if (path) await this.finishClip(path, destination, tags, saved);
+  }
+
+  /** The same for a picture or a video pasted into the window instead of a link. */
+  private async clipMedia(media: Blob, { destination, tags }: Omit<ClipOrder, "url">): Promise<void> {
+    const path = await this.capture.captureMedia(media, "", { grid: destination?.grid ?? "" });
+    if (path) await this.finishClip(path, destination, tags, false);
+  }
+
+  private async finishClip(
+    path: string,
+    destination: Destination | null,
+    tags: readonly string[],
+    saved: boolean
+  ): Promise<void> {
     if (destination && (saved || destination.folder)) {
       const moved = await this.placement.move([path], destination.grid, destination.folder);
       path = moved.paths[0] ?? path;
