@@ -3,7 +3,8 @@
  * in 1 click, rename/merge tags across all clippings, or delete unused/unwanted tags.
  */
 
-import { App, Modal, Notice, setIcon } from "obsidian";
+import { App, Menu, Modal, Notice, Platform, setIcon } from "obsidian";
+import { ConfirmRemoveTagModal } from "./confirm";
 
 export interface TagEntry {
   tag: string;
@@ -31,21 +32,24 @@ export class TagManagerModal extends Modal {
   onOpen(): void {
     const { contentEl } = this;
     contentEl.empty();
-    this.modalEl.addClass("hub-tag-mgr-modal");
+    contentEl.addClass("goko-edit");
+    this.modalEl.addClass("goko-edit-modal");
     this.setTitle("Tags");
 
-    const topBar = contentEl.createDiv({ cls: "hub-tm-top" });
-    const search = topBar.createEl("input", {
+    const topBar = contentEl.createDiv({ cls: "goko-tags-top" });
+    const searchBox = topBar.createDiv({ cls: "goko-tags-search" });
+    setIcon(searchBox.createSpan({ cls: "goko-tags-search-icon" }), "search");
+    const search = searchBox.createEl("input", {
       type: "search",
-      cls: "hub-tm-search",
-      placeholder: "Search tags…",
+      placeholder: "Search tags",
+      attr: { "aria-label": "Search tags" },
     });
     const sortBtn = topBar.createEl("button", {
-      cls: "hub-tm-sort-btn",
-      attr: { type: "button", title: "Toggle sort order (most used / A–Z)" },
+      cls: "goko-edit-pill",
+      attr: { type: "button", "aria-label": "Change the order" },
     });
 
-    const listEl = contentEl.createDiv({ cls: "hub-tm-list" });
+    const listEl = contentEl.createDiv({ cls: "goko-tags-list" });
 
     const paintSortBtn = (): void => {
       sortBtn.setText(this.sortMode === "count" ? "Most used" : "A–Z");
@@ -67,19 +71,19 @@ export class TagManagerModal extends Modal {
 
       if (filtered.length === 0) {
         listEl.createDiv({
-          cls: "hub-tm-empty",
+          cls: "goko-tags-empty",
           text: all.length === 0 ? "No tags in your Library yet." : "No matching tags.",
         });
         return;
       }
 
       for (const entry of filtered) {
-        const row = listEl.createDiv({ cls: "hub-tm-row" });
+        const row = listEl.createDiv({ cls: "goko-tags-row" });
 
         if (this.editingTag === entry.tag) {
           const input = row.createEl("input", {
             type: "text",
-            cls: "hub-tm-rename-input",
+            cls: "goko-edit-input",
             value: entry.tag,
           });
           const commitRename = async (): Promise<void> => {
@@ -97,14 +101,7 @@ export class TagManagerModal extends Modal {
             );
             paintList();
           };
-          const saveBtn = row.createEl("button", {
-            cls: "mod-cta hub-tm-inline-btn",
-            text: "Save",
-            attr: { type: "button" },
-          });
-          saveBtn.onclick = () => void commitRename();
           const cancelBtn = row.createEl("button", {
-            cls: "hub-tm-inline-btn",
             text: "Cancel",
             attr: { type: "button" },
           });
@@ -112,6 +109,12 @@ export class TagManagerModal extends Modal {
             this.editingTag = null;
             paintList();
           };
+          const saveBtn = row.createEl("button", {
+            cls: "mod-cta",
+            text: "Rename",
+            attr: { type: "button" },
+          });
+          saveBtn.onclick = () => void commitRename();
           input.onkeydown = (e: KeyboardEvent) => {
             e.stopPropagation();
             if (e.key === "Enter") {
@@ -131,41 +134,52 @@ export class TagManagerModal extends Modal {
         }
 
         const pickBtn = row.createEl("button", {
-          cls: "hub-tm-pick",
-          attr: { type: "button", title: `Filter Library by #${entry.tag}` },
+          cls: "goko-tags-pick",
+          attr: { type: "button", title: `Show items tagged #${entry.tag}` },
         });
-        pickBtn.createSpan({ cls: "hub-tm-hash", text: "#" });
-        pickBtn.createSpan({ cls: "hub-tm-name", text: entry.tag });
-        pickBtn.createSpan({ cls: "hub-tm-count", text: String(entry.count) });
+        pickBtn.createSpan({ cls: "goko-edit-faint", text: "#" });
+        pickBtn.createSpan({ cls: "goko-tags-name", text: entry.tag });
+        pickBtn.createSpan({ cls: "goko-edit-count", text: String(entry.count) });
         pickBtn.onclick = () => {
           this.close();
           this.opts.onFilterByTag(entry.tag);
         };
 
-        const actions = row.createDiv({ cls: "hub-tm-actions" });
-        const renameBtn = actions.createEl("button", {
-          cls: "hub-tm-icon-btn",
-          attr: { type: "button", title: `Rename or merge #${entry.tag}` },
+        const more = row.createEl("button", {
+          cls: "goko-tags-more",
+          attr: { type: "button", "aria-label": `More for #${entry.tag}`, "aria-haspopup": "menu" },
         });
-        setIcon(renameBtn, "pencil");
-        renameBtn.onclick = (e) => {
-          e.stopPropagation();
-          this.editingTag = entry.tag;
-          paintList();
-        };
-
-        const delBtn = actions.createEl("button", {
-          cls: "hub-tm-icon-btn is-danger",
-          attr: { type: "button", title: `Remove #${entry.tag} from all items` },
-        });
-        setIcon(delBtn, "trash-2");
-        delBtn.onclick = async (e) => {
-          e.stopPropagation();
-          const removed = await this.opts.onDeleteTag(entry.tag);
-          new Notice(
-            `Library: removed #${entry.tag} from ${removed} ${removed === 1 ? "item" : "items"}`
+        setIcon(more, "ellipsis");
+        more.onclick = () => {
+          const items = `${entry.count} ${entry.count === 1 ? "item" : "items"}`;
+          const menu = new Menu();
+          menu.addItem((item) =>
+            item
+              .setTitle("Rename")
+              .setIcon("pencil")
+              .onClick(() => {
+                this.editingTag = entry.tag;
+                paintList();
+              })
           );
-          paintList();
+          menu.addItem((item) =>
+            item
+              .setTitle(`Remove from ${items}`)
+              .setIcon("trash-2")
+              .setWarning(true)
+              .onClick(() => {
+                new ConfirmRemoveTagModal(this.app, entry.tag, items, () => {
+                  void this.opts.onDeleteTag(entry.tag).then((removed) => {
+                    new Notice(
+                      `Library: removed #${entry.tag} from ${removed} ${removed === 1 ? "item" : "items"}`
+                    );
+                    paintList();
+                  });
+                }).open();
+              })
+          );
+          const box = more.getBoundingClientRect();
+          menu.showAtPosition({ x: box.right, y: box.bottom, left: true }, more.doc);
         };
       }
     };
@@ -182,7 +196,8 @@ export class TagManagerModal extends Modal {
 
     paintSortBtn();
     paintList();
-    window.setTimeout(() => search.focus(), 20);
+    // On a tablet the keyboard would cover half of the list.
+    if (!Platform.isMobile) window.setTimeout(() => search.focus(), 20);
   }
 
   onClose(): void {

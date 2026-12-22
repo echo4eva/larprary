@@ -1,14 +1,27 @@
 import { Modal, Notice } from "obsidian";
 import type { App } from "obsidian";
+import { detailRow } from "./card-meta";
 import { cleanUrl, isHttpUrl } from "./core/resolve";
+import type { KnownValue } from "./core/tag-suggest";
+import { categoryRow, newTagsRow } from "./window-rows";
+import type { Destination } from "./window-rows";
 
-/** Asks for the link to clip. A picture or a video pasted into it is clipped as itself. */
+export interface ClipOrder {
+  url: string;
+  /** Null when none was chosen: it goes to the inbox. */
+  destination: Destination | null;
+  tags: string[];
+}
+
+/**
+ * Asks for the link to clip. A category and tags can be given with it and never
+ * have to be. A picture or a video pasted into it is clipped as itself.
+ */
 export class ClipUrlModal extends Modal {
-  private urlValue = "";
-
   constructor(
     app: App,
-    private onSubmit: (url: string) => void | Promise<void>,
+    private choices: { destinations: Destination[]; knownTags: KnownValue[] },
+    private onSubmit: (order: ClipOrder) => void | Promise<void>,
     private onMedia: (media: Blob) => void | Promise<void>
   ) {
     super(app);
@@ -17,50 +30,52 @@ export class ClipUrlModal extends Modal {
   onOpen(): void {
     const { contentEl } = this;
     contentEl.empty();
-    contentEl.addClass("hub-clip-modal", "hub-props-modal");
+    contentEl.addClass("goko-edit");
+    this.modalEl.addClass("goko-edit-modal");
     this.setTitle("Clip URL");
 
-    let inputEl: HTMLInputElement | null = null;
+    const link = detailRow(contentEl, "link", "Link", "source").createEl("input", {
+      type: "url",
+      cls: "goko-edit-text",
+      attr: { placeholder: "Paste a link", "aria-label": "Link", enterkeyhint: "done" },
+    });
+    const category = categoryRow(contentEl, this.choices.destinations);
+    const tags = newTagsRow(contentEl, this.choices.knownTags);
+
+    const footer = contentEl.createDiv({ cls: "hub-props-footer" });
+    const cancel = footer.createEl("button", { text: "Cancel", attr: { type: "button" } });
+    cancel.onclick = () => this.close();
+    const clip = footer.createEl("button", {
+      cls: "mod-cta",
+      text: "Clip",
+      attr: { type: "button" },
+    });
+    clip.disabled = true;
 
     const submit = (): void => {
-      let raw = this.urlValue.trim();
-      if (!raw) {
-        new Notice("Enter a link to clip");
-        inputEl?.focus();
-        return;
-      }
-      if (!/^https?:\/\//i.test(raw) && /^[^\s]+\.[^\s]+/.test(raw)) {
-        raw = `https://${raw}`;
-      }
+      let raw = link.value.trim();
+      if (!raw) return;
+      if (!/^https?:\/\//i.test(raw) && /^[^\s]+\.[^\s]+/.test(raw)) raw = `https://${raw}`;
       const url = cleanUrl(raw);
       if (!isHttpUrl(url)) {
         new Notice("That doesn't look like a valid http(s) link");
-        inputEl?.focus();
+        link.focus();
         return;
       }
+      const order = { url, destination: category.value, tags: tags.take() };
       this.close();
-      void this.onSubmit(url);
+      void this.onSubmit(order);
     };
-
-    const field = contentEl.createDiv({ cls: "hub-props-field" });
-    field.createEl("label", { cls: "hub-props-label", text: "Link" });
-    inputEl = field.createEl("input", {
-      type: "url",
-      cls: "hub-props-input",
-      attr: { placeholder: "https://example.com/article" },
-    });
-    inputEl.value = this.urlValue;
-    inputEl.oninput = () => {
-      this.urlValue = inputEl.value;
+    clip.onclick = submit;
+    link.oninput = () => {
+      clip.disabled = link.value.trim() === "";
     };
-    inputEl.onkeydown = (e) => {
-      if (e.key === "Enter") {
-        e.preventDefault();
-        submit();
-      }
+    link.onkeydown = (e) => {
+      if (e.key !== "Enter" || e.isComposing) return;
+      e.preventDefault();
+      submit();
     };
-
-    inputEl.addEventListener("paste", (e) => {
+    link.addEventListener("paste", (e) => {
       const media = Array.from(e.clipboardData?.files ?? []).find((file) =>
         /^(image|video)\//.test(file.type)
       );
@@ -70,18 +85,8 @@ export class ClipUrlModal extends Modal {
       void this.onMedia(media);
     });
 
-    const footer = contentEl.createDiv({ cls: "hub-props-footer" });
-    const cancelBtn = footer.createEl("button", { text: "Cancel", attr: { type: "button" } });
-    cancelBtn.onclick = () => this.close();
-    const submitBtn = footer.createEl("button", {
-      cls: "mod-cta",
-      text: "Clip URL",
-      attr: { type: "button" },
-    });
-    submitBtn.onclick = () => submit();
-
     // Within the press that opened it, or iPadOS may keep the keyboard down.
-    inputEl.focus();
+    link.focus();
   }
 
   onClose(): void {

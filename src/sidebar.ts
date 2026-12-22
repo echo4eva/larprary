@@ -66,6 +66,10 @@ export interface SidebarHandlers {
   onDrop: (ids: string[], grid: string, folder?: string) => void;
   /** External URLs dragged from From Notes straight onto a category, nested category, or Library/Inbox. */
   onDropNoteLinks?: (urls: string[], grid: string, folder?: string) => void;
+  /** Clippings dropped onto the plus: a new category to put them in. */
+  onDropNew: (ids: string[]) => void;
+  /** The same for links dragged from From Notes. */
+  onDropNewNoteLinks: (urls: string[]) => void;
   /** A row dropped on another row: reordered, moved, or turned into the other kind. */
   onRailDrop: (drop: RailDrop) => void;
   /** A width the person dragged, to be remembered for this device. */
@@ -569,6 +573,7 @@ export class Sidebar {
       // and a screen reader.
       add.setAttribute("title", "New category");
       add.setAttribute("aria-label", "New category");
+      this.makeTarget(add, null);
       add.onclick = (event) => {
         event.stopPropagation();
         if (this.mode === "icons" && this.handlers.onOpenCreateGridModal) {
@@ -1051,9 +1056,10 @@ export class Sidebar {
     return row !== null;
   }
 
-  /** What a carried card let go here would be filed into, if anything. */
-  dropTargetAt(point: LiftPoint): { grid: string; folder: string } | null {
+  /** What a carried card let go here would be filed into, if anything: "new" is the plus. */
+  dropTargetAt(point: LiftPoint): { grid: string; folder: string } | "new" | null {
     const row = this.dropRowAt(point);
+    if (row?.hasClass("goko-sidebar-add")) return "new";
     const grid = row?.dataset.grid;
     if (!grid) return null;
     return { grid, folder: row.dataset.folder ?? "" };
@@ -1066,7 +1072,7 @@ export class Sidebar {
   }
 
   /**
-   * Rows that take a clipping: a grid or one of its folders.
+   * Rows that take a clipping: a grid, one of its folders, or the plus.
    *
    * "All clippings" is marked droppable too, but it is a way of looking at
    * the library rather than a place in it, and filing a card there means
@@ -1074,8 +1080,10 @@ export class Sidebar {
    * this.
    */
   private dropRows(): HTMLElement[] {
-    const rows = Array.from(this.list.querySelectorAll<HTMLElement>(".goko-sidebar-row.is-droppable"));
-    return rows.filter((row) => (row.dataset.grid ?? "") !== "");
+    const rows = Array.from(this.list.querySelectorAll<HTMLElement>(".is-droppable"));
+    return rows.filter(
+      (row) => (row.dataset.grid ?? "") !== "" || row.hasClass("goko-sidebar-add")
+    );
   }
 
   private movableRowAt(point: LiftPoint): HTMLElement | null {
@@ -1106,13 +1114,13 @@ export class Sidebar {
   }
 
   /**
-   * A row that takes clippings dragged off the wall.
+   * A row that takes clippings dragged off the wall. No grid is the plus.
    *
    * dragover has to cancel the event on every move rather than once, or the
    * browser goes back to refusing the drop halfway across the row — the same
    * rule the wall's own drop target is written against.
    */
-  private makeTarget(row: HTMLElement, grid: string, folder?: string): void {
+  private makeTarget(row: HTMLElement, grid: string | null, folder?: string): void {
     // Marked as well as wired: while a card is in flight every row that can
     // take it says so, rather than each one waiting to be found.
     row.addClass("is-droppable");
@@ -1130,7 +1138,7 @@ export class Sidebar {
       event.dataTransfer.dropEffect = "move";
       row.addClass("is-target");
       // Spring-loaded expand: hovering a dragged item over a folded parent category opens its subcategories after 450ms.
-      if (!folder && this.folded.has(grid) && this.springGrid !== grid) {
+      if (grid !== null && !folder && this.folded.has(grid) && this.springGrid !== grid) {
         clearSpring();
         this.springGrid = grid;
         this.springTimer = window.setTimeout(() => {
@@ -1153,7 +1161,9 @@ export class Sidebar {
         event.preventDefault();
         event.stopPropagation();
         const ids = clipRaw.split("\n").filter(Boolean);
-        if (ids.length > 0) this.handlers.onDrop(ids, grid, folder);
+        if (ids.length === 0) return;
+        if (grid === null) this.handlers.onDropNew(ids);
+        else this.handlers.onDrop(ids, grid, folder);
         return;
       }
       const noteRaw = event.dataTransfer?.getData(NOTE_LINK_DRAG_TYPE);
@@ -1161,7 +1171,9 @@ export class Sidebar {
         event.preventDefault();
         event.stopPropagation();
         const urls = noteRaw.split("\n").filter(Boolean);
-        if (urls.length > 0) this.handlers.onDropNoteLinks?.(urls, grid, folder);
+        if (urls.length === 0) return;
+        if (grid === null) this.handlers.onDropNewNoteLinks(urls);
+        else this.handlers.onDropNoteLinks?.(urls, grid, folder);
       }
     });
   }

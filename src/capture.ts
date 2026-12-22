@@ -420,14 +420,18 @@ export class CaptureService {
    * tabs, a thousand frontmatter writes for things that changed nothing. Per
    * call rather than a flag on the service, because both go through here.
    */
-  async capture(raw: string, grid?: string, options: CaptureOptions = {}): Promise<void> {
+  async capture(
+    raw: string,
+    grid?: string,
+    options: CaptureOptions = {}
+  ): Promise<string | null> {
     const url = cleanUrl(raw);
     if (!isHttpUrl(url)) {
       // Said plainly, because the common way here is a file copied in Finder:
       // that puts a path on the clipboard, not the picture, and "not a link"
       // sent people looking for a URL they never meant to paste.
       new Notice("Library: nothing to clip. Copy a link or an image (not a file), or drop the file onto the wall.");
-      return;
+      return null;
     }
 
     // A lookup rather than a walk: index.records() sorts the whole map, and
@@ -439,7 +443,7 @@ export class CaptureService {
     const existing = this.index.bySource(url) ?? (pin ? this.index.bySource(pin) : undefined);
     if (existing) {
       await this.answerDuplicate(existing.path, options.quiet);
-      return;
+      return existing.path;
     }
     const created = options.created ?? this.reserveCreated(1)[0];
     let finishedVisible = false;
@@ -455,13 +459,14 @@ export class CaptureService {
         const resolved = this.index.bySource(link.url);
         if (resolved) {
           await this.answerDuplicate(resolved.path, options.quiet);
-          return;
+          return resolved.path;
         }
       }
 
       if (!link || !hasMediaToArchive(link)) {
-        finishedVisible = await this.saveWithoutMedia(url, link, created, grid, options.quiet);
-        return;
+        const bare = await this.saveWithoutMedia(url, link, created, grid, options.quiet);
+        finishedVisible = bare !== null && !options.quiet;
+        return bare;
       }
 
       // Archive before writing the note, so the note can embed the files
@@ -505,15 +510,16 @@ export class CaptureService {
       // clip then goes the way it went before the video was known about, so
       // a refused or expired address leaves it no poorer than that.
       if (media.length === 0) {
-        finishedVisible = await this.saveWithoutMedia(url, link, created, grid, options.quiet);
-        return;
+        const bare = await this.saveWithoutMedia(url, link, created, grid, options.quiet);
+        finishedVisible = bare !== null && !options.quiet;
+        return bare;
       }
 
       this.report(0.85, "Creating clipping…");
       const file = await this.createNote({ ...link, media }, created, undefined, grid);
       if (!file) {
         this.onProgress?.(null);
-        return;
+        return null;
       }
 
       // handleModify, not ingest: ingest updates the index silently, so the
@@ -544,6 +550,7 @@ export class CaptureService {
         this.onFinished?.(link.title.slice(0, 40), file.path);
       }
       this.onCreated?.(file.path, options.quiet);
+      return file.path;
     } finally {
       if (!finishedVisible) this.onProgress?.(null);
     }
@@ -560,11 +567,11 @@ export class CaptureService {
     created: string,
     grid?: string,
     quiet = false
-  ): Promise<boolean> {
+  ): Promise<string | null> {
     const pin = canonicalPinUrl(url) ?? (link ? canonicalPinUrl(link.url) : null);
     if (scanAvailable() && !pin && !link?.withheld) {
       const outcome = await this.scanAndSave(url, created, grid, link?.article, quiet);
-      if (outcome.ok) return !quiet;
+      if (outcome.ok) return outcome.path;
       console.warn(`Library: scan of ${url} failed (${outcome.reason})`);
     }
     return this.saveBare(link ?? bareLink(url), bareNotice(link), created, grid, quiet);
@@ -609,12 +616,12 @@ export class CaptureService {
     created: string,
     grid?: string,
     quiet = false
-  ): Promise<boolean> {
+  ): Promise<string | null> {
     this.report(0.85, "Creating clipping…");
     const file = await this.createNote({ ...link, media: [] }, created, undefined, grid);
     if (!file) {
       this.onProgress?.(null);
-      return false;
+      return null;
     }
 
     await this.index.handleModify(file);
@@ -623,7 +630,7 @@ export class CaptureService {
       this.onFinished?.((link.title || domainOf(link.url) || link.url).slice(0, 40), file.path);
     }
     this.onCreated?.(file.path, quiet);
-    return !quiet;
+    return file.path;
   }
 
   private async resolve(url: string): Promise<ResolvedLink | null> {
@@ -934,7 +941,7 @@ export class CaptureService {
     grid?: string,
     article = "",
     quiet = false
-  ): Promise<{ ok: true } | { ok: false; reason: string }> {
+  ): Promise<{ ok: true; path: string } | { ok: false; reason: string }> {
     this.report(null, "Loading page…");
     let scanned;
     try {
@@ -1002,7 +1009,7 @@ export class CaptureService {
     await this.index.handleModify(file);
     if (!quiet) this.onFinished?.(link.title.slice(0, 40), file.path);
     this.onCreated?.(file.path, quiet);
-    return { ok: true };
+    return { ok: true, path: file.path };
   }
 
   /**

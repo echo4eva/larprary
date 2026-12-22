@@ -741,7 +741,8 @@ body.goko-resizing {
    than each waiting to be found under the pointer. Faint and dashed: an
    invitation, not a target yet. The row under the cursor lights properly,
    which is the rule below this one. */
-.goko-sidebar.is-dropping .goko-sidebar-row.is-droppable {
+.goko-sidebar.is-dropping .goko-sidebar-row.is-droppable,
+.goko-sidebar.is-dropping .goko-sidebar-add.is-droppable {
   outline: 1px dashed var(--goko-rule);
   outline-offset: -1px;
   border-radius: 8px;
@@ -8007,32 +8008,6 @@ button.hub-note-filter-btn svg {
   font-size: 13px !important;
 }
 
-/* Native Obsidian Edit Properties modal (consistent full-width fields, no divider lines) */
-.hub-props-modal .hub-props-field {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  margin-bottom: 14px;
-}
-
-.hub-props-label {
-  font-size: 13px;
-  font-weight: 500;
-  color: var(--text-normal);
-}
-
-.hub-props-input,
-.hub-props-textarea {
-  width: 100%;
-  box-sizing: border-box;
-  font-family: var(--font-interface);
-}
-
-.hub-props-textarea {
-  resize: vertical;
-  min-height: 72px;
-}
-
 .hub-props-footer {
   display: flex;
   justify-content: flex-end;
@@ -8241,6 +8216,247 @@ body:not(.is-phone) .goko-edit-modal {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* What was chosen, as text: the arrow says there is more. */
+.goko-edit button.goko-edit-pick {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  height: 32px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  box-shadow: none;
+  color: var(--text-normal);
+  font: inherit;
+  font-size: 15px;
+  cursor: pointer;
+}
+
+.goko-edit button.goko-edit-pick.is-blank {
+  color: var(--text-faint);
+}
+
+.goko-edit-pick-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.goko-edit-pick-arrow {
+  --icon-size: 15px;
+  display: inline-flex;
+  flex: none;
+  color: var(--text-faint);
+}
+
+.goko-edit-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.goko-edit button.goko-edit-pill {
+  --icon-size: 16px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  box-sizing: border-box;
+  height: 32px;
+  margin: 0;
+  padding: 0 14px;
+  border: 1px solid var(--background-modifier-border);
+  border-radius: 16px;
+  background: var(--background-secondary);
+  box-shadow: none;
+  color: var(--text-normal);
+  font-family: var(--font-interface);
+  font-size: 14px;
+  font-weight: 400;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+/* All one size, and a line of its own only for what cannot shrink to it. */
+.goko-edit-pills > button.goko-edit-pill {
+  flex: 0 0 calc((100% - (var(--goko-pills) - 1) * 8px) / var(--goko-pills));
+  min-width: max-content;
+  padding: 0 6px;
+}
+
+.goko-edit button.goko-edit-pill.is-on {
+  border-color: transparent;
+  background: var(--interactive-accent);
+  color: var(--text-on-accent);
+  font-weight: 600;
+}
+
+.goko-edit textarea.goko-edit-box {
+  min-height: 104px;
+  max-height: 32vh;
+  padding: 11px 14px;
+  border-radius: 14px;
+  background: var(--background-secondary);
+  font-size: 15px;
+  line-height: 1.5;
+  overflow-y: auto;
+}
+
+.goko-edit textarea.goko-edit-box:focus {
+  box-shadow: inset 0 0 0 1.5px var(--interactive-accent);
+}
+
+.goko-edit-file svg {
+  color: var(--text-muted);
+}
+
+.goko-edit-file {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.goko-edit .goko-edit-switch {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 32px;
+  font-size: 15px;
+}
+
+.goko-edit .hub-props-footer > button.goko-edit-apart {
+  margin-inline-end: auto;
+}
+
+/* ── Tags ── */
+.goko-tags-top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.goko-edit .goko-tags-top button.goko-edit-pill {
+  flex: none;
+  min-width: 96px;
+  height: 36px;
+  border-radius: 18px;
+}
+
+.goko-tags-search {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+}
+
+.goko-tags-search-icon {
+  --icon-size: 17px;
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 14px;
+  display: flex;
+  align-items: center;
+  color: var(--text-faint);
+  pointer-events: none;
+}
+
+.goko-edit .goko-tags-search input[type="search"] {
+  box-sizing: border-box;
+  width: 100%;
+  height: 36px;
+  margin: 0;
+  padding: 0 14px 0 39px;
+  border: 0;
+  border-radius: 18px;
+  background: var(--background-secondary);
+  font-size: 15px;
+}
+
+.goko-edit .goko-tags-search input[type="search"]:focus {
+  box-shadow: inset 0 0 0 1.5px var(--interactive-accent);
+}
+
+.goko-tags-list {
+  max-height: min(420px, 52vh);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.goko-tags-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 42px;
+}
+
+.goko-edit button.goko-tags-pick,
+.goko-edit button.goko-tags-more {
+  display: flex;
+  align-items: center;
+  height: 42px;
+  margin: 0;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  box-shadow: none;
+  color: var(--text-normal);
+  cursor: pointer;
+}
+
+.goko-edit button.goko-tags-pick {
+  flex: 1;
+  gap: 4px;
+  min-width: 0;
+  padding: 0 6px;
+  font-family: var(--font-interface);
+  font-size: 15px;
+  font-weight: 400;
+  text-align: start;
+}
+
+.goko-tags-pick > .goko-edit-faint {
+  font-size: inherit;
+}
+
+.goko-tags-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.goko-edit button.goko-tags-more {
+  --icon-size: 17px;
+  flex: none;
+  justify-content: center;
+  width: 42px;
+  padding: 0;
+  color: var(--text-muted);
+}
+
+@media (hover: hover) {
+  .goko-edit button.goko-tags-pick:hover,
+  .goko-edit button.goko-tags-more:hover {
+    background: var(--background-modifier-hover);
+  }
+}
+
+.goko-edit .goko-tags-row > input.goko-edit-input {
+  max-width: none;
+}
+
+.goko-tags-empty {
+  padding: 24px 8px;
+  color: var(--text-muted);
+  text-align: center;
 }
 
 .goko-edit button:focus-visible {
@@ -8631,6 +8847,7 @@ body:not(.is-phone) .goko-edit-modal {
 
 /* Strong Obsidian accent highlight when dragging an item over a category/nested category */
 .goko-sidebar button.goko-sidebar-row.is-target,
+.goko-sidebar button.goko-sidebar-add.is-target,
 .goko-sidebar button.goko-sidebar-row.is-drop-into {
   background: var(--interactive-accent) !important;
   color: var(--text-on-accent) !important;
@@ -8639,6 +8856,7 @@ body:not(.is-phone) .goko-edit-modal {
 }
 
 .goko-sidebar button.goko-sidebar-row.is-target .goko-sidebar-glyph,
+.goko-sidebar button.goko-sidebar-add.is-target .goko-sidebar-glyph,
 .goko-sidebar button.goko-sidebar-row.is-target .goko-sidebar-name,
 .goko-sidebar button.goko-sidebar-row.is-target .goko-sidebar-count,
 .goko-sidebar button.goko-sidebar-row.is-drop-into .goko-sidebar-glyph,
@@ -10623,191 +10841,6 @@ input.hub-bf-val-input:focus {
   justify-content: flex-end;
   gap: 8px;
   margin-top: 4px;
-}
-
-/* ── Tag Manager Modal ── */
-
-.hub-tag-mgr-modal .modal-content {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-
-.hub-tm-top {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.hub-tm-search {
-  flex: 1;
-  min-width: 0;
-}
-
-.hub-tm-sort-btn {
-  flex-shrink: 0;
-  font-size: 12px;
-}
-
-.hub-tm-list {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  max-height: 360px;
-  overflow-y: auto;
-}
-
-.hub-tm-row {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  min-height: 32px;
-  padding: 2px 4px;
-  border-radius: var(--radius-s);
-}
-
-.hub-tm-row:hover {
-  background: var(--background-modifier-hover);
-}
-
-.hub-tm-pick {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  align-items: center;
-  gap: 3px;
-  height: 28px;
-  padding: 0 6px;
-  border: 0;
-  background: transparent;
-  color: var(--text-normal);
-  font-size: 13px;
-  text-align: left;
-  cursor: pointer;
-  box-shadow: none;
-}
-
-.hub-tm-hash {
-  color: var(--text-faint);
-}
-
-.hub-tm-name {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.hub-tm-count {
-  font-size: 12px;
-  color: var(--text-muted);
-  margin-left: 6px;
-}
-
-.hub-tm-actions {
-  display: inline-flex;
-  align-items: center;
-  gap: 2px;
-  opacity: 0;
-  transition: opacity 100ms ease;
-}
-
-.hub-tm-row:hover .hub-tm-actions,
-.hub-tm-row:focus-within .hub-tm-actions {
-  opacity: 1;
-}
-
-.hub-tm-icon-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 26px;
-  height: 26px;
-  padding: 0;
-  border: 0;
-  border-radius: var(--radius-s);
-  background: transparent;
-  color: var(--text-muted);
-  cursor: pointer;
-  box-shadow: none;
-}
-
-.hub-tm-icon-btn:hover {
-  background: var(--background-primary);
-  color: var(--text-normal);
-}
-
-.hub-tm-icon-btn.is-danger:hover {
-  color: var(--text-error);
-}
-
-.hub-tm-icon-btn svg {
-  width: 14px;
-  height: 14px;
-}
-
-.hub-tm-rename-input {
-  flex: 1;
-  min-width: 0;
-  height: 28px;
-}
-
-.hub-tm-inline-btn {
-  height: 28px;
-  font-size: 12px;
-  flex-shrink: 0;
-}
-
-.hub-tm-empty {
-  padding: 18px 8px;
-  text-align: center;
-  font-size: 13px;
-  color: var(--text-muted);
-}
-
-/* ── Bulk Import / Export Modals ── */
-
-.hub-io-modal .modal-content {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-
-.hub-io-file-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  flex-wrap: wrap;
-}
-
-.hub-io-file-hidden {
-  display: none;
-}
-
-.hub-io-summary {
-  font-size: 12px;
-  color: var(--text-muted);
-}
-
-.hub-io-textarea {
-  width: 100%;
-  min-height: 120px;
-  padding: 8px 10px;
-  border-radius: var(--radius-s);
-  border: 1px solid var(--background-modifier-border);
-  background: var(--background-secondary);
-  color: var(--text-normal);
-  font-family: var(--font-monospace);
-  font-size: 12px;
-  line-height: 1.45;
-  resize: vertical;
-}
-
-.hub-io-textarea:focus {
-  border-color: var(--interactive-accent);
-  background: var(--background-primary);
 }
 
 /* ── Quick-open Fuzzy Modal rows ── */

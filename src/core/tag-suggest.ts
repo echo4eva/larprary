@@ -70,3 +70,17 @@ export function knownSpelling(known: readonly KnownValue[], typed: string): stri
   const query = typed.toLowerCase();
   return known.find((entry) => entry.value.toLowerCase() === query)?.value ?? typed;
 }
+
+/** A note's `tags` with more added: each once, however it was spelled or written. */
+export function withTags(held: unknown, more: readonly string[]): string[] {
+  const list = Array.isArray(held) ? held : typeof held === "string" ? [held] : [];
+  const bare = (tag: string): string => tag.replace(/^#+/, "").toLowerCase();
+  const tags = list.map((tag) => String(tag).trim()).filter(Boolean);
+  const seen = new Set(tags.map(bare));
+  for (const tag of more) {
+    if (seen.has(bare(tag))) continue;
+    seen.add(bare(tag));
+    tags.push(tag);
+  }
+  return tags;
+}

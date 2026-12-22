@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { knownSpelling, suggestValues, typedValues } from "../src/core/tag-suggest";
+import { knownSpelling, suggestValues, typedValues, withTags } from "../src/core/tag-suggest";
 
 const KNOWN = [
   { value: "archive", count: 4 },
@@ -49,5 +49,21 @@ describe("knownSpelling", () => {
   it("takes the spelling already in use", () => {
     expect(knownSpelling(KNOWN, "Clippings")).toBe("clippings");
     expect(knownSpelling(KNOWN, "New")).toBe("New");
+  });
+});
+
+describe("withTags", () => {
+  it("adds only what a note does not have, whatever its case or #", () => {
+    expect(withTags(["#Design", "clippings"], ["design", "video", "video"])).toEqual([
+      "#Design",
+      "clippings",
+      "video",
+    ]);
+  });
+
+  it("reads one tag written as plain text, and a note without any", () => {
+    expect(withTags("clippings", ["design"])).toEqual(["clippings", "design"]);
+    expect(withTags(undefined, ["design"])).toEqual(["design"]);
+    expect(withTags(null, [])).toEqual([]);
   });
 });

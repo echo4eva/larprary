@@ -64,6 +64,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - On a phone or a tablet `Clip URL` opens its window straight away. It used to
   read the clipboard first, which made iPadOS ask for a tap on Paste. A copied
   picture or video can be pasted into the window as well.
+- The `Clip URL` window can file the link in a category and tag it. Both start
+  blank; a link clipped without a category goes to the inbox.
+- The windows for clipping, importing, exporting and tags have the rows and
+  pills of the details. `Import links…` was `Import URLs or bookmarks…`.
+- In the Tags window, Rename and Remove are behind `⋯` on each tag; on a tablet
+  their buttons could not be seen. Removing a tag asks first, and undo takes
+  back a removal or a rename.
+- Items dragged from the wall or the table onto the plus in the sidebar ask for
+  a new category and go into it.
 - The handle of the progress bar in the tablet's inline details follows a finger
   that strays up or down. The page used to take that for a scroll and put the
   handle back.

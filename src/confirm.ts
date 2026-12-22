@@ -108,6 +108,34 @@ export class ConfirmSweepModal extends Modal {
   }
 }
 
+/** Taking a tag off everything that has it. */
+export class ConfirmRemoveTagModal extends Modal {
+  constructor(
+    app: App,
+    private tag: string,
+    private items: string,
+    private onConfirm: () => void
+  ) {
+    super(app);
+  }
+
+  onOpen(): void {
+    const { contentEl } = this;
+    this.setTitle(`Remove #${this.tag}?`);
+    contentEl.createEl("p", { text: `It comes off ${this.items}. No items are deleted.` });
+    const footer = contentEl.createDiv({ cls: "hub-props-footer" });
+    footer.createEl("button", { text: "Cancel" }).onclick = () => this.close();
+    footer.createEl("button", { cls: "mod-warning", text: "Remove tag" }).onclick = () => {
+      this.close();
+      this.onConfirm();
+    };
+  }
+
+  onClose(): void {
+    this.contentEl.empty();
+  }
+}
+
 /**
  * Deleting a category or removing a nested category, and whether its items go too.
  */

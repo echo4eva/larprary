@@ -5,6 +5,7 @@ import {
   Platform,
   Plugin,
   addIcon,
+  getAllTags,
   TAbstractFile,
   TFile,
   WorkspaceLeaf,
@@ -37,6 +38,7 @@ import { PlacementService } from "./placement-service";
 import { mergeByName, mergeFolders } from "./core/placement";
 import type { Retired } from "./core/placement";
 import type { GridSpace } from "./core/spaces";
+import { orderFoldersTree } from "./core/folders";
 import type { FolderSpace } from "./core/folders";
 import { mimeForPath, pathFromFileUrl, titleFromPath } from "./core/file-clip";
 import { nodeRequire } from "./core/system";
@@ -77,7 +79,12 @@ import { describeFiles, notesToReread, planFileDeletion } from "./core/media-ref
 import { pdfReadReport } from "./core/pdf";
 import { installRepair } from "./repair";
 import { ClipUrlModal } from "./clip-url-modal";
+import type { ClipOrder } from "./clip-url-modal";
+import type { Destination } from "./window-rows";
 import { cleanUrl, isHttpUrl, sharedHttpUrl } from "./core/resolve";
+import type { ReadingStatus } from "./core/reading";
+import { withTags } from "./core/tag-suggest";
+import type { KnownValue } from "./core/tag-suggest";
 import { adoptUsedGrids, isSmartGrid, sharedClipGrid } from "./core/spaces";
 import { LIBRARY_ICON_ID, LIBRARY_ICON_SVG } from "./core/icon";
 import { ConfirmSweepModal } from "./confirm";
@@ -561,7 +568,7 @@ export default class GokoPlugin extends Plugin {
 
     this.addCommand({
       id: "bulk-import",
-      name: "Import URLs or bookmarks",
+      name: "Import links or bookmarks",
       callback: () => {
         void this.activateView().then((view) => view?.openBulkImport());
       },
@@ -1128,9 +1135,83 @@ export default class GokoPlugin extends Plugin {
   private openClipWindow(): void {
     new ClipUrlModal(
       this.app,
-      (entered) => this.capture.capture(entered),
+      { destinations: this.destinations(), knownTags: this.knownTags() },
+      (order) => this.clipOrder(order),
       (media) => this.capture.captureMedia(media)
     ).open();
+  }
+
+  /** Clips a link, and files and tags it as asked. A link already saved is filed and tagged too. */
+  private async clipOrder({ url, destination, tags }: ClipOrder): Promise<void> {
+    const saved = Boolean(this.findClippingByUrl(url));
+    let path = await this.capture.capture(url, destination?.grid ?? "");
+    if (!path) return;
+    if (destination && (saved || destination.folder)) {
+      const moved = await this.placement.move([path], destination.grid, destination.folder);
+      path = moved.paths[0] ?? path;
+    }
+    await this.stampClipping(path, tags);
+    for (const leaf of this.app.workspace.getLeavesOfType(VIEW_TYPE_GRID)) {
+      if (leaf.view instanceof GokoView) leaf.view.refresh();
+    }
+  }
+
+  /** Adds tags to a clipping, and sets its status when there is one to set. */
+  async stampClipping(
+    path: string,
+    tags: readonly string[],
+    status: ReadingStatus = "none"
+  ): Promise<void> {
+    const file = this.app.vault.getAbstractFileByPath(normalizePath(path));
+    if (!(file instanceof TFile)) return;
+    if (tags.length > 0 || status !== "none") {
+      try {
+        await this.app.fileManager.processFrontMatter(file, (fm: Record<string, unknown>) => {
+          if (status !== "none") {
+            fm.status = status;
+            fm.progress = status === "done" ? 100 : 0;
+          }
+          if (tags.length > 0) fm.tags = withTags(fm.tags, tags);
+        });
+      } catch (error) {
+        new Notice(`Library: saved, but could not add its tags (${String(error)})`);
+      }
+    }
+    await this.index.handleModify(file);
+  }
+
+  /** Everywhere a clipping can be filed, the inbox first. */
+  destinations(): Destination[] {
+    const { homeGridName: home, grids, folders } = this.settings;
+    const all: Destination[] = [{ label: home, grid: home, folder: "" }];
+    for (const { name, rules } of grids) {
+      if (rules) continue;
+      all.push({ label: name, grid: name, folder: "" });
+      const inside = folders.filter((f) => f.grid === name).map((folder) => ({ folder }));
+      for (const { folder } of orderFoldersTree(inside)) {
+        all.push({ label: `${name} / ${folder.name}`, grid: name, folder: folder.name });
+      }
+    }
+    return all;
+  }
+
+  /** Every tag in the vault, without its #, and how many notes have it. */
+  vaultTags(): Map<string, number> {
+    const counts = new Map<string, number>();
+    for (const file of this.app.vault.getMarkdownFiles()) {
+      const cache = this.app.metadataCache.getFileCache(file);
+      const tags = cache ? getAllTags(cache) : null;
+      if (!tags) continue;
+      for (const tag of new Set(tags)) {
+        const name = tag.replace(/^#/, "");
+        counts.set(name, (counts.get(name) ?? 0) + 1);
+      }
+    }
+    return counts;
+  }
+
+  knownTags(): KnownValue[] {
+    return [...this.vaultTags()].map(([value, count]) => ({ value, count }));
   }
 
   /**

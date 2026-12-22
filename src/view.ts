@@ -1,5 +1,6 @@
 import { EditPropertiesModal } from "./properties-modal";
-import type { PropertiesModalResult, PropertySpec } from "./properties-modal";
+import type { PropertiesModalResult } from "./properties-modal";
+import type { PropertySpec } from "./window-rows";
 import { LIBRARY_ICON_ID } from "./core/icon";
 import { DEFAULT_COLUMN_ORDER, DEFAULT_TABLE_COLUMNS } from "./core/table";
 import {
@@ -20,7 +21,6 @@ import {
   normalizePath,
   requestUrl,
   setIcon,
-  getAllTags,
 } from "obsidian";
 import { absolutePath, droppedFilePath, vaultRoot } from "./convert";
 import { exportFiles } from "./core/export-files";
@@ -797,6 +797,9 @@ export class GokoView extends ItemView {
         onDrop: (ids, grid, folder) => void this.moveTo(ids, grid, folder),
         onDropNoteLinks: (urls, grid, folder) =>
           void this.fileNoteLinksToCategory(urls, grid, folder ?? ""),
+        onDropNew: (ids) => this.fileIntoNewCategory(ids),
+        onDropNewNoteLinks: (urls) =>
+          this.promptNewGrid((saved) => void this.fileNoteLinksToCategory(urls, saved.name, "")),
         onRailDrop: (drop) => void this.onRailDrop(drop),
         onResize: (width) => {
           this.plugin.settings.sidebarWidth = width;
@@ -2303,7 +2306,7 @@ export class GokoView extends ItemView {
       icon: "plus",
       label: "New category\u2026",
       divider: true,
-      onSelect: () => this.promptNewGrid((saved) => void this.moveTo(ids, saved.name)),
+      onSelect: () => this.fileIntoNewCategory(ids),
     });
     return rows;
   }
@@ -4568,7 +4571,7 @@ export class GokoView extends ItemView {
     const menu = new Menu();
     menu.addItem((item) =>
       item
-        .setTitle("Import URLs or bookmarks…")
+        .setTitle("Import links…")
         .setIcon("download")
         .onClick(() => this.openBulkImport())
     );
@@ -4715,12 +4718,13 @@ export class GokoView extends ItemView {
 
   private async renameOrDeleteTagAcrossLibrary(
     fromTag: string,
-    toTag: string | null
+    toTag: string | null,
+    record = true
   ): Promise<number> {
     const fromLower = fromTag.trim().replace(/^#+/, "").toLowerCase();
     const toClean = toTag ? toTag.trim().replace(/^#+/, "") : null;
-    const toLower = toClean ? toClean.toLowerCase() : null;
     let changed = 0;
+    const before: Array<{ path: string; tags: unknown; categories: unknown }> = [];
 
     for (const rec of this.plugin.index.records()) {
       const allTags = [...(rec.properties.tags ?? []), ...rec.categories];
@@ -4732,6 +4736,7 @@ export class GokoView extends ItemView {
       if (!(file instanceof TFile)) continue;
       try {
         await this.app.fileManager.processFrontMatter(file, (fm: Record<string, unknown>) => {
+          before.push({ path: rec.path, tags: fm.tags, categories: fm.categories });
           const rewriteKey = (key: string): void => {
             const raw = fm[key];
             if (!raw) return;
@@ -4757,46 +4762,42 @@ export class GokoView extends ItemView {
           };
           rewriteKey("tags");
           if (fm.categories) rewriteKey("categories");
-          if (toLower && fm.tags === undefined && fm.categories === undefined) {
-            // No tags left
-          }
         });
         changed++;
       } catch {
         // Ignore individual note write errors
       }
     }
+    if (record && changed > 0) {
+      this.history.push({
+        label: toClean ? `Rename #${fromTag}` : `Remove #${fromTag}`,
+        undo: async () => {
+          for (const was of before) {
+            const file = this.app.vault.getAbstractFileByPath(was.path);
+            if (!(file instanceof TFile)) continue;
+            await this.app.fileManager.processFrontMatter(file, (fm: Record<string, unknown>) => {
+              for (const key of ["tags", "categories"] as const) {
+                if (was[key] === undefined) delete fm[key];
+                else fm[key] = was[key];
+              }
+            });
+          }
+        },
+        redo: async () => void (await this.renameOrDeleteTagAcrossLibrary(fromTag, toTag, false)),
+      });
+    }
     return changed;
   }
 
   /** Opens the Bulk Import modal (URL lists, Bookmarks HTML, Pocket/Raindrop/Readwise CSV). */
   openBulkImport(): void {
-    const home = this.plugin.settings.homeGridName;
-    const destinations: Array<{ label: string; grid: string; folder: string }> = [
-      { label: home, grid: home, folder: "" },
-    ];
-    for (const g of this.plugin.settings.grids) {
-      if (g.rules) continue;
-      destinations.push({ label: g.name, grid: g.name, folder: "" });
-      const children = orderFoldersTree(
-        this.plugin.settings.folders
-          .filter((f) => f.grid === g.name)
-          .map((folder) => ({ folder }))
-      );
-      for (const { folder } of children) {
-        destinations.push({
-          label: `${g.name} / ${folder.name}`,
-          grid: g.name,
-          folder: folder.name,
-        });
-      }
-    }
     const existingKeys = new Set<string>();
     for (const rec of this.plugin.index.records()) {
       if (rec.source) existingKeys.add(canonicalLinkKey(rec.source));
     }
     new BulkImportModal(this.app, {
-      destinations,
+      destinations: this.plugin.destinations(),
+      knownTags: this.plugin.knownTags(),
       existingUrlKeys: existingKeys,
       onImport: async ({ urls, grid, folder, tags, status }) => {
         new Notice(`Library: importing ${urls.length} ${urls.length === 1 ? "link" : "links"} in the background…`);
@@ -4810,30 +4811,7 @@ export class GokoView extends ItemView {
               const rec =
                 this.plugin.index.bySource(url) ??
                 this.plugin.index.records().find((r) => r.source && canonicalLinkKey(r.source) === key);
-              const file = rec ? this.app.vault.getAbstractFileByPath(rec.path) : null;
-              if (file instanceof TFile) {
-                await this.app.fileManager
-                  .processFrontMatter(file, (fm: Record<string, unknown>) => {
-                    if (status !== "none") {
-                      fm.status = status;
-                      fm.progress = status === "done" ? 100 : 0;
-                    }
-                    if (tags.length > 0) {
-                      const existing: string[] = Array.isArray(fm.tags)
-                        ? fm.tags.map((t) => String(t).trim()).filter(Boolean)
-                        : [];
-                      const seen = new Set(existing.map((t) => t.replace(/^#+/, "").toLowerCase()));
-                      for (const t of tags) {
-                        if (!seen.has(t.toLowerCase())) {
-                          seen.add(t.toLowerCase());
-                          existing.push(t);
-                        }
-                      }
-                      fm.tags = existing;
-                    }
-                  })
-                  .catch(() => {});
-              }
+              if (rec) await this.plugin.stampClipping(rec.path, tags, status);
             }
           }
         }
@@ -5731,7 +5709,7 @@ export class GokoView extends ItemView {
       }
       // A tag belongs to the whole vault, so every note's are offered.
       if (key === "tags") {
-        for (const [tag, count] of this.vaultTags()) {
+        for (const [tag, count] of this.plugin.vaultTags()) {
           counts.set(tag, Math.max(count, counts.get(tag) ?? 0));
         }
       }
@@ -5742,21 +5720,6 @@ export class GokoView extends ItemView {
     new EditPropertiesModal(this.app, models, specs, focusKey, (result) =>
       this.applyPropertiesModalResult(models, result)
     ).open();
-  }
-
-  /** Every tag in the vault, without its #, and how many notes have it. */
-  private vaultTags(): Map<string, number> {
-    const counts = new Map<string, number>();
-    for (const file of this.app.vault.getMarkdownFiles()) {
-      const cache = this.app.metadataCache.getFileCache(file);
-      const tags = cache ? getAllTags(cache) : null;
-      if (!tags) continue;
-      for (const tag of new Set(tags)) {
-        const name = tag.replace(/^#/, "");
-        counts.set(name, (counts.get(name) ?? 0) + 1);
-      }
-    }
-    return counts;
   }
 
   private async applyPropertiesModalResult(
@@ -7728,6 +7691,11 @@ export class GokoView extends ItemView {
     return this.sidebar?.markLiftTarget(point) ?? false;
   }
 
+  /** Asks for a category, and files these in it once it is made. Cancelled, they stay. */
+  private fileIntoNewCategory(ids: string[]): void {
+    this.promptNewGrid((saved) => void this.moveTo(ids, saved.name));
+  }
+
   /**
    * The same reading of the same point at the moment the finger lets go.
    *
@@ -7737,7 +7705,8 @@ export class GokoView extends ItemView {
   private railLiftDrop(ids: string[], point: LiftPoint): boolean {
     const target = this.sidebar?.dropTargetAt(point);
     if (!target) return false;
-    void this.moveTo(ids, target.grid, target.folder);
+    if (target === "new") this.fileIntoNewCategory(ids);
+    else void this.moveTo(ids, target.grid, target.folder);
     return true;
   }
 
