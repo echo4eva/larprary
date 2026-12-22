@@ -16,7 +16,8 @@ import { segmentIndex, stepIndex } from "./core/carousel";
 import { setGlyph } from "./glyph";
 import { planDetailActions, planInlineOpen, planInlineRowMore } from "./core/detail-actions";
 import type { ActionFacts, ActionPlan, MoreRow } from "./core/detail-actions";
-import type { WallInspectorPaintMeta } from "./wall-inline-inspector";
+import { NotesPreview } from "./notes-preview";
+import type { WallInspectorPaintMeta, WallNotesHosts } from "./wall-inline-inspector";
 import {
   INLINE_LANE_PAD,
   READING_HANDLE,
@@ -533,7 +534,9 @@ export class Inspector {
    * Details. Notes and
    * Quotes go in the notes lane under the neighbour card, or below Details
    * when the wall is one column wide. A card with neither has no notes lane
-   * (`notesHost` is null and `meta.notesPlacement` is "none").
+   * (`notesHosts` is null and `meta.notesPlacement` is "none"). Only what fits
+   * beside the details shows until `Show all` (see NotesPreview); the function
+   * returned does that fitting once the details have been measured.
    *
    * A card too narrow for lanes gets one wide foot instead. It is the same
    * content in the same order, in one flow with Notes and Quotes at the end
@@ -542,12 +545,12 @@ export class Inspector {
    */
   paintInlineWall(
     detailHost: HTMLElement,
-    notesHost: HTMLElement | null,
+    notesHosts: WallNotesHosts | null,
     model: TileModel,
     meta: WallInspectorPaintMeta
-  ): void {
+  ): ((available: number) => void) | null {
     this.inlineHost = detailHost;
-    this.inlineNotesHost = notesHost;
+    this.inlineNotesHost = notesHosts?.lane ?? null;
     if (this.inlineModelId !== model.id) {
       this.inlineModelId = model.id;
       this.unfolded.delete("quotes");
@@ -555,7 +558,6 @@ export class Inspector {
     this.pillObserver?.disconnect();
     this.pillObserver = null;
     detailHost.empty();
-    notesHost?.empty();
 
     const makeActions = (parent: HTMLElement): HTMLElement => {
       const actions = parent.createDiv({ cls: "goko-wall-actions" });
@@ -602,8 +604,23 @@ export class Inspector {
     makeActions(detailHost);
     this.paintDetailRows(detailHost, model, meta.laneWidth);
 
-    if (meta.notesPlacement === "lane" && notesHost) this.paintAnnotations(notesHost, model);
-    else if (meta.notesPlacement === "below") this.paintAnnotations(detailHost, model);
+    if (meta.notesPlacement === "none") return null;
+    const preview = new NotesPreview(
+      notesHosts?.lane ?? detailHost,
+      notesHosts?.below ?? null,
+      model,
+      this.metaWrites(),
+      this.unfolded.has("quotes"),
+      (open) => {
+        if (open) this.unfolded.add("quotes");
+        else this.unfolded.delete("quotes");
+      }
+    );
+    if (!notesHosts) {
+      preview.update(null);
+      return null;
+    }
+    return (available) => preview.update(available);
   }
 
   /** Returns the current render signature for a model so callers can skip no-op repaints. */

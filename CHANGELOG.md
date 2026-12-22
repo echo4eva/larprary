@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- In the tablet wall inspector, `Show all` opens the rest of a card's notes and
+  quotes in two columns below its details, and `Show less` puts them away.
 - The All, Unread, Reading, Seen, Done and Reference buttons above the table and
   the wall can be hidden: `Status filters` in the wall's Display menu, in the
   table's Columns menu and in settings. They are shown by default. Hiding them
@@ -16,6 +18,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Notes and quotes in the tablet wall inspector no longer pull a card's details
+  apart. The details keep their own spacing, and beside them stands what fits:
+  the newest note and the first quote, cut if it is long, or more of them when
+  the details are tall enough.
 - The rail's New category button is a plus on its own, without the words, and
   there is no line above the tablet's fold button.
 - On a tablet, the Open button on a selected table row and in the wall inspector
@@ -65,8 +71,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   details (`Open` beside a 44 pt `More` button, title, source, tags
   and category, Status, Details) hang under the tapped card, and Notes and
   Quotes hang under the card beside it, in the last column's case the one on
-  its left. The shorter lane is stretched to the longer, and only the cards
-  under the lanes move down. A card with no notes or quotes gets just the
+  its left. Only the cards under
+  the lanes move down. A card with no notes or quotes gets just the
   details lane, one column wide, and the neighbouring column stays put. On a
   one-column wall the notes follow the details. Tapping the open card again
   closes it.

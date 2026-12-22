@@ -45,7 +45,7 @@ import {
 import { CategoryModal } from "./category-modal";
 import { DetailView } from "./detail";
 import { Inspector } from "./inspector";
-import type { WallInspectorPaintMeta } from "./wall-inline-inspector";
+import type { WallInspectorPaint } from "./wall-inline-inspector";
 import { archiveNoteLinkKeys, unarchiveNoteLinkKeys } from "./core/note-links";
 import type { NoteLinkEntry } from "./core/note-links";
 import { HubTableView } from "./table-view";
@@ -4249,14 +4249,8 @@ export class GokoView extends ItemView {
   };
 
   /** The tablet wall's joined-blob block, drawn by the same Inspector. */
-  private paintInlineWallInspector = (
-    detailHost: HTMLElement,
-    notesHost: HTMLElement | null,
-    model: TileModel,
-    meta: WallInspectorPaintMeta
-  ): void => {
-    this.inspector?.paintInlineWall(detailHost, notesHost, model, meta);
-  };
+  private paintInlineWallInspector: WallInspectorPaint = (detailHost, notesHosts, model, meta) =>
+    this.inspector?.paintInlineWall(detailHost, notesHosts, model, meta) ?? null;
 
   /**
    * The rail, redrawn for the wall as it now stands.

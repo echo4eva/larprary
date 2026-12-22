@@ -44,15 +44,21 @@ function oneColWall(): Position[] {
   ];
 }
 
-const withNotes = (detailH: number | null = null, notesH: number | null = null): WallLaneInput => ({
+const withNotes = (
+  detailH: number | null = null,
+  notesH: number | null = null,
+  moreH: number | null = null
+): WallLaneInput => ({
   hasNotes: true,
   detailH,
   notesH,
+  moreH,
 });
 const noNotes = (detailH: number | null = null): WallLaneInput => ({
   hasNotes: false,
   detailH,
   notesH: null,
+  moreH: null,
 });
 
 /** The visual top of a card, the edge the blob's gap is measured to. */
@@ -355,6 +361,32 @@ describe("planWallInspector lanes", () => {
   });
 });
 
+describe("planWallInspector with Show all open", () => {
+  it("opens the rest across both columns below the lanes, on either side", () => {
+    for (const id of ["r1c0", "r1c2"]) {
+      const closed = planWallInspector(threeColWall(), id, 3, W, G, withNotes(300, 100));
+      const open = planWallInspector(threeColWall(), id, 3, W, G, withNotes(300, 100, 500));
+      if (!closed || !open?.moreFrame || !open.notesFrame) throw new Error("no plan");
+      // Nothing above moves.
+      expect(open.detailFrame).toEqual(closed.detailFrame);
+      expect(open.notesFrame).toEqual(closed.notesFrame);
+      expect(open.moreFrame.y).toBe(closed.blobBottom);
+      expect(open.moreFrame.h).toBe(500);
+      expect(open.moreFrame.x).toBe(Math.min(open.detailFrame.x, open.notesFrame.x));
+      expect(open.moreFrame.w).toBe(open.viewBox.w);
+      expect(open.blobBottom).toBe(closed.blobBottom + 500);
+      expect(pathBounds(open.blobPath).maxY).toBe(open.blobBottom);
+      expect(open.totalHeight).toBeGreaterThanOrEqual(open.blobBottom);
+    }
+  });
+
+  it("has nothing to open for a card with no notes", () => {
+    const plan = planWallInspector(threeColWall(), "r1c0", 3, W, G, { ...noNotes(300), moreH: 500 });
+    expect(plan?.moreFrame).toBeNull();
+    expect(plan?.blobBottom).toBe(plan ? plan.detailFrame.y + 300 : 0);
+  });
+});
+
 describe("planWallInspector collapse", () => {
   it("is one column wide with no notes lane when there are no notes or quotes", () => {
     const positions = threeColWall();
@@ -638,6 +670,12 @@ describe("planWallInspector foot", () => {
     expect(one?.foot).toBe(false);
     expect(one?.span.side).toBe("full");
     expect(one?.notesPlacement).toBe("below");
+  });
+
+  it("has no room below the lanes to open: the foot's notes go on down the foot", () => {
+    const p = plan("r1c2", withNotes(300, 100, 400));
+    expect(p?.moreFrame).toBeNull();
+    expect(p?.blobBottom).toBe(p ? p.detailFrame.y + 300 : 0);
   });
 
   it("leaves Medium and Small on two lanes", () => {

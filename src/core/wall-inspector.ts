@@ -69,6 +69,8 @@ export interface WallLaneInput {
   detailH: number | null;
   /** Natural height of the notes lane's content. */
   notesH: number | null;
+  /** Natural height of the notes and quotes opened below both lanes; 0 while closed. */
+  moreH: number | null;
 }
 
 export interface WallInspectorPlan {
@@ -76,13 +78,15 @@ export interface WallInspectorPlan {
   span: WallSpan;
   tappedFrame: WallRect;
   /**
-   * Under the tapped card, from its bottom edge to `blobBottom`. In foot mode
-   * it is the one wide lane across the tapped column and its neighbour, from
-   * `footTop` to `blobBottom`.
+   * Under the tapped card, from its bottom edge to the lower lane's end. In foot
+   * mode it is the one wide lane across the tapped column and its neighbour,
+   * from `footTop` to `blobBottom`.
    */
   detailFrame: WallRect;
-  /** Under the neighbour card, from `notesTop` to `blobBottom`; null without a notes lane or in foot mode. */
+  /** Under the neighbour card, from `notesTop` to the lower lane's end; null without a notes lane or in foot mode. */
   notesFrame: WallRect | null;
+  /** Across both columns below the lanes, down to `blobBottom`; null without a notes lane. */
+  moreFrame: WallRect | null;
   notesPlacement: WallNotesPlacement;
   /**
    * The tapped card is too narrow for lanes of its own: its details and its
@@ -279,9 +283,9 @@ function columnRangeFor(pos: Position, columnWidth: number, gap: number, columns
  *
  * All coordinates are frame coordinates, inside each tile's `inset`.
  * `notesTop` is the lower of the neighbour card the notes lane hangs under
- * and the tapped card's own bottom edge; the blob ends at whichever lane runs
- * lower, and the shorter lane's box is stretched to meet it. The neighbour
- * column only moves when a notes lane exists.
+ * and the tapped card's own bottom edge. The lanes end at whichever runs lower,
+ * and the notes opened with `Show all` go below that across both columns, where
+ * the blob ends. The neighbour column only moves when a notes lane exists.
  *
  * A tapped card under `WALL_FOOT_MAX_W` wide has no room for a lane of its own
  * (Extra small). It gets one wide foot instead, across its own column and the
@@ -403,14 +407,16 @@ export function planWallInspector(
       : 0;
   // The foot's content is one flow starting at `notesTop`; the lanes' detail
   // content starts at the tapped card's bottom edge.
-  const blobBottom = Math.round(
+  const lanesBottom = Math.round(
     foot
       ? notesTop + detailH
       : Math.max(tappedBottom + detailH, notesPlacement === "lane" ? notesTop + notesH : 0)
   );
+  const moreH = notesPlacement === "lane" ? Math.max(0, Math.round(lanes.moreH ?? 0)) : 0;
+  const blobBottom = lanesBottom + moreH;
 
-  // The part of the outline under the neighbour column: its notes lane, or the
-  // foot's reach beyond the tapped column.
+  // The part of the outline under the neighbour column: its notes lane and what
+  // is opened below it, or the foot's reach beyond the tapped column.
   const neighbourPart: WallRect | null =
     (notesPlacement === "lane" || foot) && neighbourCol !== null
       ? {
@@ -421,12 +427,13 @@ export function planWallInspector(
           h: blobBottom - notesTop,
         }
       : null;
-  const notesFrame: WallRect | null = foot ? null : neighbourPart;
+  const notesFrame: WallRect | null =
+    foot || !neighbourPart ? null : { ...neighbourPart, h: lanesBottom - notesTop };
   let detailFrame: WallRect = {
     x: tappedFrame.x,
     y: tappedBottom,
     w: tappedFrame.w,
-    h: blobBottom - tappedBottom,
+    h: lanesBottom - tappedBottom,
   };
   if (foot && neighbourPart) {
     const footLeft = Math.min(tappedFrame.x, neighbourPart.x);
@@ -485,6 +492,7 @@ export function planWallInspector(
     tappedFrame,
     detailFrame,
     notesFrame,
+    moreFrame: notesFrame ? { x: left, y: lanesBottom, w: right - left, h: moreH } : null,
     notesPlacement,
     foot,
     blobBottom,

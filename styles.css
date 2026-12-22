@@ -11499,8 +11499,7 @@ body.is-tablet .hub-col-resizer.is-resizing::after {
 }
 
 /* A lane is a box the plan sizes: the shorter lane is stretched to the lower
-   one. The detail lane spreads the slack evenly between its sections; the notes
-   lane keeps its content at the top. */
+   one. Its content keeps its own spacing at the top, whatever stands beside it. */
 .goko-wall-lane {
   position: absolute;
   z-index: 3;
@@ -11513,24 +11512,73 @@ body.is-tablet .hub-col-resizer.is-resizing::after {
   touch-action: pan-y;
 }
 
-.goko-wall-lane-detail {
-  justify-content: space-between;
+/* The rest of the notes and quotes, across both columns below the lanes. The
+   lanes' own bottom padding is the space above it. */
+.goko-wall-lane-more {
+  padding-top: 0;
 }
 
-.goko-wall-lane-notes {
-  justify-content: flex-start;
-}
-
-/* The foot of an Extra small card is one wide lane across the tapped column and
-   its neighbour. It starts where its content does and is as tall as the content
-   measured, so there is no slack to spread: until the first measurement lands
-   the sections stay at the top instead of floating apart. */
-.goko-wall-lane-foot {
-  justify-content: flex-start;
-}
-
-.goko-wall-lane.is-hidden {
+.goko-wall-lane.is-hidden,
+.goko-wall-lane-more:empty {
   display: none;
+}
+
+.goko-notes-columns {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin-top: 6px;
+}
+
+.goko-notes-column {
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+/* A two-digit count beside Copy all and Add stays on the heading's one line. */
+.goko-wall-lane .hub-quotes-head {
+  gap: 2px;
+  white-space: nowrap;
+}
+
+/* A note beside the details rests as text, cut like a quote is; a tap turns it
+   into the text box it is everywhere else. */
+.goko-note-preview-text {
+  font-family: var(--font-interface);
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: var(--text-normal);
+  white-space: pre-wrap;
+  word-break: break-word;
+  cursor: text;
+}
+
+.is-cut > .goko-note-preview-text,
+.is-cut > .hub-quote-text {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: var(--goko-preview-lines, 2);
+  line-clamp: var(--goko-preview-lines, 2);
+  overflow: hidden;
+}
+
+/* One line of text, with a finger's room around it. */
+.goko-view button.goko-notes-toggle {
+  position: relative;
+  align-self: flex-start;
+  height: 18px;
+  min-height: 18px;
+  margin: 0;
+  padding: 0;
+}
+
+.goko-view button.goko-notes-toggle::after {
+  content: "";
+  position: absolute;
+  inset: -12px -14px -14px;
 }
 
 /* Sections keep their height: the lane's measured height is the sum of them. */

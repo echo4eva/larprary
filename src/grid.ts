@@ -51,7 +51,7 @@ import { retapClosesRow } from "./core/inline-block";
 import { hasNotesOrQuotes, planWallInspector } from "./core/wall-inspector";
 import type { WallInspectorPlan } from "./core/wall-inspector";
 import { WallInlineInspector } from "./wall-inline-inspector";
-import type { WallInspectorPaintMeta, WallLaneHeights } from "./wall-inline-inspector";
+import type { WallInspectorPaint, WallLaneHeights } from "./wall-inline-inspector";
 import type { PlaceChip } from "./core/places";
 import type { TileModel } from "./core/tile";
 import { mediaCount, noteText, noteTileHeight, previewOf, showsPlayMark } from "./core/tile";
@@ -301,14 +301,7 @@ export class GridRenderer {
   private spotlightTimer = 0;
   private layout: LayoutResult = { positions: [], totalHeight: 0 };
   private baseLayout: LayoutResult = { positions: [], totalHeight: 0 };
-  private wallInlinePaint:
-    | ((
-        detailHost: HTMLElement,
-        notesHost: HTMLElement | null,
-        model: TileModel,
-        meta: WallInspectorPaintMeta
-      ) => void)
-    | null = null;
+  private wallInlinePaint: WallInspectorPaint | null = null;
   private wallInspector: WallInlineInspector | null = null;
   private wallInspectorPlan: WallInspectorPlan | null = null;
   /** Each lane's natural content height as the DOM last measured it. */
@@ -2141,14 +2134,7 @@ export class GridRenderer {
   }
 
   setWallInlineInspector(
-    paint:
-      | ((
-          detailHost: HTMLElement,
-          notesHost: HTMLElement | null,
-          model: TileModel,
-          meta: WallInspectorPaintMeta
-        ) => void)
-      | null,
+    paint: WallInspectorPaint | null,
     options?: {
       isHidden?: () => boolean;
       signature?: (model: TileModel) => string;
@@ -2269,12 +2255,21 @@ export class GridRenderer {
 
     if (!this.wallInspector) {
       this.wallInspector = new WallInlineInspector(this.canvas, {
-        paint: (detail, notes, m, meta) => this.wallInlinePaint?.(detail, notes, m, meta),
+        paint: (detail, notes, m, meta) => this.wallInlinePaint?.(detail, notes, m, meta) ?? null,
         resize: (heights) => {
           if (!this.takeWallLaneHeights(heights)) return;
           this.applyWallInspectorLayout(false);
           this.render();
           this.applyCamera();
+        },
+        folded: () => {
+          // `Show less` sits at the end of what it takes away, so the card can
+          // be well above the screen by now.
+          const id = this.wallInspectorPlan?.tappedId;
+          const at = id ? this.positionById.get(id) : undefined;
+          if (id && at && at.y * this.camera.zoom + this.camera.y < 0) {
+            this.reveal(id, { fit: false, select: false });
+          }
         },
         release: (host) => this.onWallInspectorRelease?.(host),
       });
@@ -2311,6 +2306,7 @@ export class GridRenderer {
         hasNotes: hasNotesOrQuotes(model.record),
         detailH: this.wallLaneHeights?.detail || null,
         notesH: this.wallLaneHeights?.notes || null,
+        moreH: this.wallLaneHeights?.more ?? null,
       }
     );
   }
@@ -2324,14 +2320,15 @@ export class GridRenderer {
   }
 
   /**
-   * Keeps a measured height pair, unless neither lane moved by 2 px or more,
+   * Keeps the measured heights, unless no lane moved by 2 px or more,
    * which is layout jitter and not a change worth re-laying the wall for.
    */
   private takeWallLaneHeights(next: WallLaneHeights): boolean {
     const prev = this.wallLaneHeights;
     const moved =
       Math.abs((prev?.detail ?? 0) - next.detail) >= 2 ||
-      Math.abs((prev?.notes ?? 0) - next.notes) >= 2;
+      Math.abs((prev?.notes ?? 0) - next.notes) >= 2 ||
+      Math.abs((prev?.more ?? 0) - next.more) >= 2;
     if (!moved) return false;
     this.wallLaneHeights = next;
     return true;

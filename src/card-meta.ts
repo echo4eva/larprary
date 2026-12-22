@@ -484,20 +484,42 @@ export function paintCardAnnotations(
   quotesField(host, model, writes, options);
 }
 
+/** The card's notes, newest first, each with its index in the note file. */
+export function newestNotes(model: TileModel): Array<{ entry: NoteEntry; idx: number }> {
+  const entries: NoteEntry[] =
+    model.record.itemNoteEntries ?? (model.record.itemNotes ?? []).map((text) => ({ text }));
+  return entries.map((entry, idx) => ({ entry, idx })).reverse();
+}
+
+/** The card's saved quotes, in the note's order. */
+export function quotesOf(model: TileModel): QuoteEntry[] {
+  return model.record.quoteEntries ?? (model.record.quotes ?? []).map((text) => ({ text }));
+}
+
 /**
  * Standalone multi-note cards stored under `## Notes` (synced with Web Viewer's Notes tab).
  * Shows when there is 1+ note card, or offers a quiet "+ Add note" button right beside Note.
  */
 function itemNotesField(host: HTMLElement, model: TileModel, writes: MetaWrites): void {
-  const entries: NoteEntry[] =
-    model.record.itemNoteEntries ?? (model.record.itemNotes ?? []).map((text) => ({ text }));
-  if (entries.length === 0 && !writes.onAddItemNote) return;
+  const list = itemNotesSection(host, model, writes);
+  if (!list) return;
+  for (const { entry, idx } of newestNotes(model)) itemNoteCard(list, model, entry, idx, writes);
+}
+
+/** The Notes heading and its Add button; returns the box for the cards, if there are any. */
+export function itemNotesSection(
+  host: HTMLElement,
+  model: TileModel,
+  writes: MetaWrites
+): HTMLElement | null {
+  const count = newestNotes(model).length;
+  if (count === 0 && !writes.onAddItemNote) return null;
 
   const block = host.createDiv({ cls: "goko-detail-field goko-detail-item-notes" });
   const head = block.createDiv({ cls: "hub-quotes-head" });
   head.createDiv({
     cls: "goko-detail-label",
-    text: entries.length > 0 ? `Notes (${entries.length})` : "Notes",
+    text: count > 0 ? `Notes (${count})` : "Notes",
   });
 
   if (writes.onAddItemNote) {
@@ -542,93 +564,132 @@ function itemNotesField(host: HTMLElement, model: TileModel, writes: MetaWrites)
     };
   }
 
-  if (entries.length === 0) return;
-  const list = block.createDiv({ cls: "hub-item-notes-list" });
-  const ordered = entries.map((entry, idx) => ({ entry, idx })).reverse();
-  ordered.forEach(({ entry, idx }) => {
-    const card = list.createDiv({ cls: "hub-item-note-card" });
-    setIcon(card.createSpan({ cls: "hub-item-note-gutter-icon" }), "sticky-note");
-    const area = card.createEl("textarea", {
-      cls: "hub-item-note-input",
-      attr: { rows: "1", "aria-label": `Note ${idx + 1}` },
-    });
-    let held = entry.text;
-    area.value = held;
-    const fit = (): void => {
-      area.setCssProps({ height: "auto" });
-      area.style.height = `${Math.max(22, area.scrollHeight)}px`;
-    };
-    fit();
-    window.requestAnimationFrame(() => {
-      if (area.isConnected) fit();
-    });
-    const commit = (save: boolean): void => {
-      const next = area.value.replace(/\s+/g, " ").trim();
-      if (!save) {
-        area.value = held;
-        fit();
-        return;
-      }
-      if (next === held) {
-        fit();
-        return;
-      }
-      held = next;
-      area.value = next;
-      fit();
-      writes.onUpdateItemNote?.(model.id, idx, next);
-    };
-    area.oninput = () => fit();
-    area.onblur = () => commit(true);
-    area.onkeydown = (e: KeyboardEvent) => {
-      e.stopPropagation();
-      if (e.key === "Escape") {
-        e.preventDefault();
-        commit(false);
-        area.blur();
-      } else if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
-        e.preventDefault();
-        commit(true);
-        area.blur();
-      }
-    };
+  return count > 0 ? block.createDiv({ cls: "hub-item-notes-list" }) : null;
+}
 
-    const foot = card.createDiv({ cls: "hub-card-foot" });
-    const ts = formatAnnotationTime(entry.createdAt);
-    if (ts) {
-      foot.createSpan({ cls: "hub-card-time", text: ts.short, attr: { title: ts.full } });
-    }
-    const actions = foot.createDiv({ cls: "hub-card-icon-actions" });
-    const copyBtn = actions.createEl("button", {
-      cls: "hub-card-icon-btn",
-      attr: { type: "button", title: "Copy note" },
-    });
-    setIcon(copyBtn, "copy");
-    copyBtn.onclick = (e) => {
-      e.stopPropagation();
-      void navigator.clipboard.writeText(held).then(() => {
-        copyBtn.empty();
-        setIcon(copyBtn, "check");
-        window.setTimeout(() => {
-          if (copyBtn.isConnected) {
-            copyBtn.empty();
-            setIcon(copyBtn, "copy");
-          }
-        }, 1200);
-      });
-    };
-    if (writes.onRemoveItemNote) {
-      const rmBtn = actions.createEl("button", {
-        cls: "hub-card-icon-btn is-remove",
-        attr: { type: "button", title: "Remove note" },
-      });
-      setIcon(rmBtn, "trash-2");
-      rmBtn.onclick = (e) => {
-        e.stopPropagation();
-        writes.onRemoveItemNote?.(model.id, idx);
-      };
-    }
+/**
+ * One note, edited in place. With `preview` it rests as plain text, which can
+ * be cut to a few lines where a text box cannot, and a tap turns it into the
+ * text box.
+ */
+export function itemNoteCard(
+  list: HTMLElement,
+  model: TileModel,
+  entry: NoteEntry,
+  idx: number,
+  writes: MetaWrites,
+  preview = false
+): HTMLElement {
+  const card = list.createDiv({ cls: "hub-item-note-card" });
+  setIcon(card.createSpan({ cls: "hub-item-note-gutter-icon" }), "sticky-note");
+  const area = card.createEl("textarea", {
+    cls: "hub-item-note-input",
+    attr: { rows: "1", "aria-label": `Note ${idx + 1}` },
   });
+  let held = entry.text;
+  area.value = held;
+  const fit = (): void => {
+    area.setCssProps({ height: "auto" });
+    area.style.height = `${Math.max(22, area.scrollHeight)}px`;
+  };
+  fit();
+  window.requestAnimationFrame(() => {
+    if (area.isConnected) fit();
+  });
+  const commit = (save: boolean): void => {
+    const next = area.value.replace(/\s+/g, " ").trim();
+    if (!save) {
+      area.value = held;
+      fit();
+      return;
+    }
+    if (next === held) {
+      fit();
+      return;
+    }
+    held = next;
+    area.value = next;
+    fit();
+    writes.onUpdateItemNote?.(model.id, idx, next);
+  };
+  area.oninput = () => fit();
+  area.onblur = () => commit(true);
+  area.onkeydown = (e: KeyboardEvent) => {
+    e.stopPropagation();
+    if (e.key === "Escape") {
+      e.preventDefault();
+      commit(false);
+      area.blur();
+    } else if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
+      e.preventDefault();
+      commit(true);
+      area.blur();
+    }
+  };
+
+  if (preview) {
+    const text = card.createDiv({
+      cls: "goko-note-preview-text",
+      text: held,
+      attr: { tabindex: "0", role: "button", "aria-label": `Edit note: ${held}` },
+    });
+    area.hide();
+    const edit = (): void => {
+      text.hide();
+      area.show();
+      fit();
+      area.focus();
+    };
+    text.onclick = edit;
+    text.onkeydown = (e: KeyboardEvent) => {
+      if (e.key !== "Enter") return;
+      e.preventDefault();
+      e.stopPropagation();
+      edit();
+    };
+    area.addEventListener("blur", () => {
+      text.setText(held);
+      area.hide();
+      text.show();
+    });
+  }
+
+  const foot = card.createDiv({ cls: "hub-card-foot" });
+  const ts = formatAnnotationTime(entry.createdAt);
+  if (ts) {
+    foot.createSpan({ cls: "hub-card-time", text: ts.short, attr: { title: ts.full } });
+  }
+  const actions = foot.createDiv({ cls: "hub-card-icon-actions" });
+  const copyBtn = actions.createEl("button", {
+    cls: "hub-card-icon-btn",
+    attr: { type: "button", title: "Copy note" },
+  });
+  setIcon(copyBtn, "copy");
+  copyBtn.onclick = (e) => {
+    e.stopPropagation();
+    void navigator.clipboard.writeText(held).then(() => {
+      copyBtn.empty();
+      setIcon(copyBtn, "check");
+      window.setTimeout(() => {
+        if (copyBtn.isConnected) {
+          copyBtn.empty();
+          setIcon(copyBtn, "copy");
+        }
+      }, 1200);
+    });
+  };
+  if (writes.onRemoveItemNote) {
+    const rmBtn = actions.createEl("button", {
+      cls: "hub-card-icon-btn is-remove",
+      attr: { type: "button", title: "Remove note" },
+    });
+    setIcon(rmBtn, "trash-2");
+    rmBtn.onclick = (e) => {
+      e.stopPropagation();
+      writes.onRemoveItemNote?.(model.id, idx);
+    };
+  }
+  return card;
 }
 
 /**
@@ -641,10 +702,45 @@ function quotesField(
   writes: MetaWrites,
   options?: CardMetaOptions
 ): void {
-  const entries: QuoteEntry[] =
-    model.record.quoteEntries ?? (model.record.quotes ?? []).map((text) => ({ text }));
+  const entries = quotesOf(model);
   if (entries.length === 0) return;
 
+  const list = quotesSection(host, model, writes);
+  const truncate = Boolean(options?.truncateQuotes) && entries.length > 1;
+  let expanded = Boolean(options?.quotesExpanded);
+  let toggleBtn: HTMLButtonElement | null = null;
+
+  const paintList = (): void => {
+    list.empty();
+    const slice = truncate ? sliceInlineQuotes(entries, expanded) : null;
+    toggleBtn?.setText(slice?.toggleLabel ?? "");
+    (slice?.visible ?? entries).forEach((entry, idx) =>
+      quoteCard(list, model, entry, idx, writes, options)
+    );
+  };
+
+  if (truncate) {
+    toggleBtn = (list.parentElement ?? host).createEl("button", {
+      cls: "goko-row-quotes-toggle",
+      attr: { type: "button" },
+    });
+    toggleBtn.onclick = (e) => {
+      e.stopPropagation();
+      expanded = !expanded;
+      options?.onToggleQuotesExpanded?.(expanded);
+      paintList();
+    };
+  }
+  paintList();
+}
+
+/** The Quotes heading with Copy all and Add; returns the box for the cards. */
+export function quotesSection(
+  host: HTMLElement,
+  model: TileModel,
+  writes: MetaWrites
+): HTMLElement {
+  const entries = quotesOf(model);
   const block = host.createDiv({ cls: "goko-detail-field goko-detail-quotes" });
   const head = block.createDiv({ cls: "hub-quotes-head" });
   head.createDiv({ cls: "goko-detail-label", text: `Quotes (${entries.length})` });
@@ -711,186 +807,166 @@ function quotesField(
     };
   }
 
-  const list = block.createDiv({ cls: "hub-quotes-list" });
-  const cardCls = options?.quoteCardClass ?? "hub-quote-card";
-  const truncate = Boolean(options?.truncateQuotes);
-  let expanded = Boolean(options?.quotesExpanded);
-  let toggleBtn: HTMLButtonElement | null = null;
+  return block.createDiv({ cls: "hub-quotes-list" });
+}
 
-  const paintList = (): void => {
-    list.empty();
-    const slice = truncate
-      ? sliceInlineQuotes(entries, expanded)
-      : { visible: entries, hiddenCount: 0, toggleLabel: "" };
-    if (toggleBtn) toggleBtn.setText(slice.toggleLabel);
+/** One saved quote, with its note and its buttons. */
+export function quoteCard(
+  list: HTMLElement,
+  model: TileModel,
+  entry: QuoteEntry,
+  idx: number,
+  writes: MetaWrites,
+  options?: CardMetaOptions
+): HTMLElement {
+  const card = list.createDiv({ cls: options?.quoteCardClass ?? "hub-quote-card" });
+  card.style.setProperty("--hub-q-color", quoteColorCssVar(entry.color));
+  card.createDiv({ cls: "hub-quote-text", text: entry.text });
 
-    slice.visible.forEach((entry, idx) => {
-      const card = list.createDiv({ cls: cardCls });
-      card.style.setProperty("--hub-q-color", quoteColorCssVar(entry.color));
-      card.createDiv({ cls: "hub-quote-text", text: entry.text });
-
-      const noteHost = card.createDiv({ cls: "hub-quote-note-host" });
-      const mountInlineNote = (autoFocus: boolean): void => {
-        noteHost.empty();
-        const area = noteHost.createEl("textarea", {
-          cls: "hub-quote-note-input",
-          attr: { rows: "1", placeholder: "Add a note…", "aria-label": "Quote note" },
-        });
-        let held = entry.note ?? "";
+  const noteHost = card.createDiv({ cls: "hub-quote-note-host" });
+  const mountInlineNote = (autoFocus: boolean): void => {
+    noteHost.empty();
+    const area = noteHost.createEl("textarea", {
+      cls: "hub-quote-note-input",
+      attr: { rows: "1", placeholder: "Add a note…", "aria-label": "Quote note" },
+    });
+    let held = entry.note ?? "";
+    area.value = held;
+    const fit = (): void => {
+      area.setCssProps({ height: "auto" });
+      area.style.height = `${Math.max(22, area.scrollHeight)}px`;
+    };
+    fit();
+    window.requestAnimationFrame(() => {
+      if (area.isConnected) fit();
+    });
+    const commit = (save: boolean): void => {
+      const next = area.value.replace(/\s+/g, " ").trim();
+      if (!save) {
         area.value = held;
-        const fit = (): void => {
-          area.setCssProps({ height: "auto" });
-          area.style.height = `${Math.max(22, area.scrollHeight)}px`;
-        };
-        fit();
-        window.requestAnimationFrame(() => {
-          if (area.isConnected) fit();
-        });
-        const commit = (save: boolean): void => {
-          const next = area.value.replace(/\s+/g, " ").trim();
-          if (!save) {
-            area.value = held;
-            if (!held) noteHost.empty();
-            else fit();
-            return;
-          }
-          if (next === held) {
-            if (!held) noteHost.empty();
-            else fit();
-            return;
-          }
-          held = next;
-          area.value = next;
-          if (!next) noteHost.empty();
-          else fit();
-          writes.onUpdateQuote?.(model.id, idx, { note: next });
-        };
-        area.onclick = (e) => e.stopPropagation();
-        area.oninput = () => fit();
-        area.onblur = () => commit(true);
-        area.onkeydown = (e: KeyboardEvent) => {
-          e.stopPropagation();
-          if (e.key === "Escape") {
-            e.preventDefault();
-            commit(false);
-            area.blur();
-          } else if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
-            e.preventDefault();
-            commit(true);
-            area.blur();
-          }
-        };
-        if (autoFocus) area.focus();
-      };
-
-      if (entry.note) {
-        // Without the edit controls the note is read, not typed into.
-        if (options?.quoteEditControls === false) {
-          noteHost.createDiv({ cls: "goko-row-quote-note", text: entry.note });
-        } else {
-          mountInlineNote(false);
-        }
+        if (!held) noteHost.empty();
+        else fit();
+        return;
       }
-
-      const foot = card.createDiv({ cls: "hub-card-foot" });
-      const ts = formatAnnotationTime(entry.createdAt);
-      if (ts) {
-        foot.createSpan({ cls: "hub-card-time", text: ts.short, attr: { title: ts.full } });
+      if (next === held) {
+        if (!held) noteHost.empty();
+        else fit();
+        return;
       }
-      const actions = foot.createDiv({ cls: "hub-card-icon-actions" });
-
-      if (writes.onUpdateQuote && options?.quoteEditControls !== false) {
-        const noteBtn = actions.createEl("button", {
-          cls: "hub-card-icon-btn",
-          attr: {
-            type: "button",
-            title: entry.note ? "Edit note" : "Add note",
-          },
-        });
-        setIcon(noteBtn, entry.note ? "pencil" : "message-square-plus");
-        noteBtn.onclick = (e) => {
-          e.stopPropagation();
-          const existing = noteHost.querySelector<HTMLTextAreaElement>("textarea");
-          if (existing) existing.focus();
-          else mountInlineNote(true);
-        };
-
-        const colorBtn = actions.createEl("button", {
-          cls: "hub-card-icon-btn hub-card-color-btn",
-          attr: {
-            type: "button",
-            title: `Highlight color: ${quoteColorLabel(entry.color)}`,
-          },
-        });
-        const swatch = colorBtn.createSpan({ cls: "hub-card-color-swatch" });
-        swatch.style.backgroundColor = quoteColorCssVar(entry.color);
-        colorBtn.onclick = (e) => {
-          e.stopPropagation();
-          const menu = new Menu();
-          const current = entry.color ?? "accent";
-          for (const color of QUOTE_COLORS) {
-            menu.addItem((item) => {
-              item
-                .setTitle(quoteColorLabel(color))
-                .setIcon("circle")
-                .setChecked(current === color)
-                .onClick(() => writes.onUpdateQuote?.(model.id, idx, { color }));
-              const iconEl = (item as unknown as { iconEl?: HTMLElement }).iconEl;
-              if (iconEl) iconEl.style.color = quoteColorCssVar(color);
-            });
-          }
-          const rect = colorBtn.getBoundingClientRect();
-          menu.showAtPosition({ x: Math.round(rect.left), y: Math.round(rect.bottom + 4) });
-        };
+      held = next;
+      area.value = next;
+      if (!next) noteHost.empty();
+      else fit();
+      writes.onUpdateQuote?.(model.id, idx, { note: next });
+    };
+    area.onclick = (e) => e.stopPropagation();
+    area.oninput = () => fit();
+    area.onblur = () => commit(true);
+    area.onkeydown = (e: KeyboardEvent) => {
+      e.stopPropagation();
+      if (e.key === "Escape") {
+        e.preventDefault();
+        commit(false);
+        area.blur();
+      } else if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
+        e.preventDefault();
+        commit(true);
+        area.blur();
       }
+    };
+    if (autoFocus) area.focus();
+  };
 
-      const copyBtn = actions.createEl("button", {
-        cls: "hub-card-icon-btn",
-        attr: { type: "button", title: "Copy quote" },
-      });
-      setIcon(copyBtn, "copy");
-      copyBtn.onclick = (e) => {
-        e.stopPropagation();
-        void navigator.clipboard.writeText(entry.text).then(() => {
+  if (entry.note) {
+    // Without the edit controls the note is read, not typed into.
+    if (options?.quoteEditControls === false) {
+      noteHost.createDiv({ cls: "goko-row-quote-note", text: entry.note });
+    } else {
+      mountInlineNote(false);
+    }
+  }
+
+  const foot = card.createDiv({ cls: "hub-card-foot" });
+  const ts = formatAnnotationTime(entry.createdAt);
+  if (ts) {
+    foot.createSpan({ cls: "hub-card-time", text: ts.short, attr: { title: ts.full } });
+  }
+  const actions = foot.createDiv({ cls: "hub-card-icon-actions" });
+
+  if (writes.onUpdateQuote && options?.quoteEditControls !== false) {
+    const noteBtn = actions.createEl("button", {
+      cls: "hub-card-icon-btn",
+      attr: {
+        type: "button",
+        title: entry.note ? "Edit note" : "Add note",
+      },
+    });
+    setIcon(noteBtn, entry.note ? "pencil" : "message-square-plus");
+    noteBtn.onclick = (e) => {
+      e.stopPropagation();
+      const existing = noteHost.querySelector<HTMLTextAreaElement>("textarea");
+      if (existing) existing.focus();
+      else mountInlineNote(true);
+    };
+
+    const colorBtn = actions.createEl("button", {
+      cls: "hub-card-icon-btn hub-card-color-btn",
+      attr: {
+        type: "button",
+        title: `Highlight color: ${quoteColorLabel(entry.color)}`,
+      },
+    });
+    const swatch = colorBtn.createSpan({ cls: "hub-card-color-swatch" });
+    swatch.style.backgroundColor = quoteColorCssVar(entry.color);
+    colorBtn.onclick = (e) => {
+      e.stopPropagation();
+      const menu = new Menu();
+      const current = entry.color ?? "accent";
+      for (const color of QUOTE_COLORS) {
+        menu.addItem((item) => {
+          item
+            .setTitle(quoteColorLabel(color))
+            .setIcon("circle")
+            .setChecked(current === color)
+            .onClick(() => writes.onUpdateQuote?.(model.id, idx, { color }));
+          const iconEl = (item as unknown as { iconEl?: HTMLElement }).iconEl;
+          if (iconEl) iconEl.style.color = quoteColorCssVar(color);
+        });
+      }
+      const rect = colorBtn.getBoundingClientRect();
+      menu.showAtPosition({ x: Math.round(rect.left), y: Math.round(rect.bottom + 4) });
+    };
+  }
+
+  const copyBtn = actions.createEl("button", {
+    cls: "hub-card-icon-btn",
+    attr: { type: "button", title: "Copy quote" },
+  });
+  setIcon(copyBtn, "copy");
+  copyBtn.onclick = (e) => {
+    e.stopPropagation();
+    void navigator.clipboard.writeText(entry.text).then(() => {
+      copyBtn.empty();
+      setIcon(copyBtn, "check");
+      window.setTimeout(() => {
+        if (copyBtn.isConnected) {
           copyBtn.empty();
-          setIcon(copyBtn, "check");
-          window.setTimeout(() => {
-            if (copyBtn.isConnected) {
-              copyBtn.empty();
-              setIcon(copyBtn, "copy");
-            }
-          }, 1200);
-        });
-      };
-
-      if (writes.onRemoveQuote) {
-        const rmBtn = actions.createEl("button", {
-          cls: "hub-card-icon-btn is-remove",
-          attr: { type: "button", title: "Remove highlight" },
-        });
-        setIcon(rmBtn, "trash-2");
-        rmBtn.onclick = (e) => {
-          e.stopPropagation();
-          writes.onRemoveQuote?.(model.id, idx);
-        };
-      }
+          setIcon(copyBtn, "copy");
+        }
+      }, 1200);
     });
   };
 
-  paintList();
-
-  if (truncate && entries.length > 1) {
-    const initial = sliceInlineQuotes(entries, expanded);
-    toggleBtn = block.createEl("button", {
-      cls: "goko-row-quotes-toggle",
-      text: initial.toggleLabel,
-      attr: { type: "button" },
+  if (writes.onRemoveQuote) {
+    const rmBtn = actions.createEl("button", {
+      cls: "hub-card-icon-btn is-remove",
+      attr: { type: "button", title: "Remove highlight" },
     });
-    toggleBtn.onclick = (e) => {
+    setIcon(rmBtn, "trash-2");
+    rmBtn.onclick = (e) => {
       e.stopPropagation();
-      expanded = !expanded;
-      options?.onToggleQuotesExpanded?.(expanded);
-      paintList();
+      writes.onRemoveQuote?.(model.id, idx);
     };
   }
+  return card;
 }
