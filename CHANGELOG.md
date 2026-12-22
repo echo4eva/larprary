@@ -45,6 +45,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   details, on the wall and in the table, instead of the accent colour.
 - The rail's New category button is a plus on its own, without the words, and
   there is no line above the tablet's fold button or above Categories.
+- The tablet's fold button and the arrows beside categories are the same light
+  grey as the counts, and a tap no longer leaves them black.
 - A card with no category says `Inbox` in the details, as the rail does, instead
   of `Inbox…`.
 - On a tablet, the Open button on a selected table row and in the wall inspector

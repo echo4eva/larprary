@@ -439,7 +439,9 @@
   transition: opacity 100ms ease;
 }
 
-.goko-sidebar-twist:hover {
+/* Only for a real pointer: a tap leaves the hover on, which held the arrow
+   black until something else was tapped. */
+body:not(.is-mobile) .goko-sidebar-twist:hover {
   background: var(--background-modifier-border);
   color: var(--text-normal);
 }
@@ -11564,12 +11566,17 @@ body.is-mobile .hub-status-pill {
   border-radius: 6px;
   background: transparent;
   box-shadow: none;
-  color: var(--text-muted);
+  color: var(--text-faint);
 }
 
+/* The grey of the counts, pressed or not: a tap leaves the hover on. */
 .goko-sidebar button.goko-sidebar-fold:hover {
+  background: transparent;
+  color: var(--text-faint);
+}
+
+.goko-sidebar button.goko-sidebar-fold:active {
   background: var(--background-modifier-hover);
-  color: var(--text-normal);
 }
 
 .goko-sidebar button.goko-sidebar-fold svg {
