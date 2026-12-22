@@ -53,6 +53,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   not entered used to be lost on Save; it is kept. The Note box only shows on an
   item with something in it.
 - `Edit properties` is in the More menu beside Open.
+- On an Extra small wall, a tapped card that ends above its neighbour comes down
+  to its details, and the cards above it follow, so there is no empty space
+  between the picture and the Open button. They go back when it is closed.
 - A video in the tablet table's details plays like a GIF, silent and with no
   controls over it. Setting a frame as the cover is in the row's More menu.
 - On a phone or tablet, Open on an X post goes to the X app, or to the browser

@@ -279,6 +279,12 @@ function columnRangeFor(pos: Position, columnWidth: number, gap: number, columns
  * would (`notesTop`) and ends at its measured height; the outline is the same
  * shape as the two lanes', with the foot as the part under the neighbour. Only
  * the two spanned columns move.
+ *
+ * Beside a taller neighbour the foot starts below the tapped card, which would
+ * leave an empty stem between the picture and the Open button. So the card comes
+ * down to the foot, and the cards above it in its column come down with it: the
+ * space ends up at the top of the column, usually off screen, not around the
+ * card being read.
  */
 export function planWallInspector(
   positions: readonly Position[],
@@ -398,6 +404,23 @@ export function planWallInspector(
       : Math.max(tappedBottom + detailH, notesPlacement === "lane" ? notesTop + notesH : 0)
   );
 
+  // How far the card comes down to stand on its foot.
+  const drop = foot ? notesTop - tappedBottom : 0;
+  tappedFrame.y += drop;
+  const dropped = new Set<string>();
+  if (drop > 0) {
+    dropped.add(tappedId);
+    const over = fixed.filter((p) => {
+      const [pStart, pEnd] = columnRangeFor(p, columnWidth, gap, columns);
+      return p.y < tapped.y && pStart <= tappedStart && tappedStart <= pEnd;
+    });
+    // A card across several columns stays, and so does all that is above it.
+    const held = over
+      .filter((p) => p.w > tapped.w + gap)
+      .reduce((low, p) => Math.max(low, p.y + p.h), Number.NEGATIVE_INFINITY);
+    for (const p of over) if (p.y >= held) dropped.add(p.id);
+  }
+
   // The part of the outline under the neighbour column: its notes lane, or the
   // foot's reach beyond the tapped column.
   const neighbourPart: WallRect | null =
@@ -413,9 +436,9 @@ export function planWallInspector(
   const notesFrame: WallRect | null = foot ? null : neighbourPart;
   let detailFrame: WallRect = {
     x: tappedFrame.x,
-    y: tappedBottom,
+    y: tappedBottom + drop,
     w: tappedFrame.w,
-    h: blobBottom - tappedBottom,
+    h: blobBottom - tappedBottom - drop,
   };
   if (foot && neighbourPart) {
     const footLeft = Math.min(tappedFrame.x, neighbourPart.x);
@@ -451,7 +474,7 @@ export function planWallInspector(
   const baseMax = positions.reduce((m, p) => Math.max(m, p.y + p.h), 0);
   let totalHeight = Math.max(baseMax, blobBottom + inset);
   const shiftedPositions = positions.map((p) => {
-    const delta = deltaById.get(p.id) ?? 0;
+    const delta = dropped.has(p.id) ? drop : (deltaById.get(p.id) ?? 0);
     const next: Position = delta > 0 ? { ...p, y: Math.round(p.y + delta) } : p;
     totalHeight = Math.max(totalHeight, next.y + next.h);
     return next;

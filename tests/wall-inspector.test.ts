@@ -566,18 +566,44 @@ describe("planWallInspector foot", () => {
     expect(p?.detailFrame.y).toBe(frameBottom(170));
   });
 
-  it("starts the foot a gap below a taller neighbour and leaves a stem", () => {
+  it("starts the foot a gap below a taller neighbour and brings the card down to it", () => {
     // Tapped column 2 (150) beside column 3 (170): the foot hangs under the
     // neighbour card, below the tapped card's own bottom edge.
     const p = plan("r1c2");
     expect(p).not.toBeNull();
     if (!p) return;
     expect(p.detailFrame.y).toBe(frameBottom(170) + G);
-    expect(p.detailFrame.y).toBeGreaterThan(p.tappedFrame.y + p.tappedFrame.h);
+    expect(p.tappedFrame.y + p.tappedFrame.h).toBe(p.detailFrame.y);
+    const card = p.positions.find((q) => q.id === "r1c2")!;
+    expect(visualTop(card)).toBe(p.tappedFrame.y);
     // The outline still runs from the tapped card's top to the foot's bottom.
     const b = pathBounds(p.blobPath);
     expect(b.minY).toBe(p.tappedFrame.y);
     expect(b.maxY).toBe(p.blobBottom);
+  });
+
+  it("brings the cards above down with it, up to one that spans columns", () => {
+    // Column 0 is 100, 100 and then the tapped 60; column 1 beside it ends 40 lower.
+    const wall: Position[] = [
+      { id: "wide", x: 0, y: 0, w: NW * 2 + G, h: 100 },
+      { id: "above", x: 0, y: 100 + G, w: NW, h: 100 },
+      { id: "tapped", x: 0, y: 200 + 2 * G, w: NW, h: 60 },
+      { id: "beside", x: NSTEP, y: 100 + G, w: NW, h: 200 + G },
+      { id: "far", x: 2 * NSTEP, y: 0, w: NW, h: 700 },
+    ];
+    const p = planWallInspector(wall, "tapped", 3, NW, G, noNotes(300))!;
+    const moved = new Map(p.positions.map((q, i) => [q.id, q.y - wall[i].y]));
+    const drop = moved.get("tapped")!;
+    expect(drop).toBeGreaterThan(0);
+    expect(p.tappedFrame.y + p.tappedFrame.h).toBe(p.detailFrame.y);
+    expect(moved.get("above")).toBe(drop);
+    for (const id of ["wide", "beside", "far"]) expect(moved.get(id)).toBe(0);
+  });
+
+  it("moves no card above when the foot is right under the tapped one", () => {
+    const wall = narrowWall();
+    const p = plan("r1c3")!;
+    expect(p.positions.find((q) => q.id === "r1c3")).toEqual(wall.find((q) => q.id === "r1c3"));
   });
 
   it("moves only the two spanned columns, to one gap under the foot", () => {
@@ -591,7 +617,7 @@ describe("planWallInspector foot", () => {
     for (const c of [0, 1, 4, 5]) {
       expect(byId.get(`r2c${c}`)).toEqual(wall.find((q) => q.id === `r2c${c}`));
     }
-    for (let c = 0; c < 6; c++) {
+    for (const c of [0, 1, 3, 4, 5]) {
       expect(byId.get(`r1c${c}`)).toEqual(wall.find((q) => q.id === `r1c${c}`));
     }
   });
