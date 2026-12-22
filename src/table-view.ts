@@ -93,6 +93,8 @@ export interface TableViewHandlers {
   onSelect: (ids: string[]) => void;
   /** A row's note or quote count was tapped: show that kind in the details. */
   onOpenAnnotations?: (id: string, kind: "notes" | "quotes") => void;
+  /** Whether the item is a document read in the vault, link or no link. */
+  inVault: (model: TileModel) => boolean;
   onOpen: (model: TileModel, opts?: { preferMarkdown?: boolean; externalBrowser?: boolean }) => void;
   /** Which layout this pane is: a phone's, a tablet's or a desktop's, so
    * a plain open knows where it goes. Read per gesture, like the view reads
@@ -639,6 +641,7 @@ export class HubTableView {
 
   setReadingFilter(filter: ReadingFilter): void {
     this.readingFilter = filter;
+    this.dropHiddenPicks();
     this.renderStatusBar();
     this.renderBody();
   }
@@ -655,7 +658,7 @@ export class HubTableView {
     return openChoice(
       this.handlers.getLayoutTier(),
       { shift: e.shiftKey, modifier: e.metaKey || e.ctrlKey || e.altKey },
-      model?.isDocument === true
+      model ? this.handlers.inVault(model) : false
     );
   }
 
@@ -824,7 +827,7 @@ export class HubTableView {
     const open = planInlineOpen({
       tier: this.handlers.getLayoutTier(),
       source: rec.source ?? "",
-      inVault: Boolean(model.isDocument),
+      inVault: this.handlers.inVault(model),
     });
     if (
       this.rowBar?.isConnected &&
@@ -1171,7 +1174,7 @@ export class HubTableView {
     const modeChanged = this.mode !== "clippings";
     const sameHeading = this.headingEl.textContent === heading;
     const valid = new Set(models.map((m) => m.id));
-    const nextSel = new Set(selectedIds.filter((id) => valid.has(id)));
+    const nextSel = this.shownPicks(models, selectedIds.filter((id) => valid.has(id)));
     const sameSel =
       nextSel.size === this.selectedIds.size &&
       [...nextSel].every((id) => this.selectedIds.has(id));
@@ -1184,6 +1187,7 @@ export class HubTableView {
     this.lastNoteLinksRef = null;
     this.models = models;
     this.selectedIds = nextSel;
+    if (nextSel.size < selectedIds.length) this.handlers.onSelect([...nextSel]);
     if (!sameHeading) this.headingEl.setText(heading);
     if (modeChanged) this.scroller.scrollTop = 0;
     this.renderStatusBar();
@@ -1619,6 +1623,7 @@ export class HubTableView {
     const projected = this.models.map((m) => toTableRow(m));
     if (!list || !picking) {
       this.appendStatusPills(projected, () => {
+        this.dropHiddenPicks();
         this.renderStatusBar();
         this.renderBody();
       });
@@ -2487,6 +2492,22 @@ export class HubTableView {
     // After the list: the block needs the row height the table just settled
     // on, and the row it belongs to needs to be in `visibleIds` to be found.
     this.syncInline();
+  }
+
+  /** Those of the picked items the status pill leaves on screen. */
+  private shownPicks(models: TileModel[], ids: Iterable<string>): Set<string> {
+    const picked = new Set(ids);
+    if (this.readingFilter === "all" || picked.size === 0) return picked;
+    const rows = models.filter((model) => picked.has(model.id)).map((model) => toTableRow(model));
+    return new Set(filterByReadingStatus(rows, this.readingFilter).map((row) => row.id));
+  }
+
+  /** Nothing out of sight stays picked, or Delete would take it too. */
+  private dropHiddenPicks(): void {
+    const shown = this.shownPicks(this.models, this.selectedIds);
+    if (shown.size === this.selectedIds.size) return;
+    this.selectedIds = shown;
+    this.handlers.onSelect([...shown]);
   }
 
   /** Sorts by a column, or turns the order around when it already is. */

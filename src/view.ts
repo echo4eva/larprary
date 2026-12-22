@@ -1066,6 +1066,7 @@ export class GokoView extends ItemView {
       },
       onOpenFromNotes: () => this.showFromNotes(),
       onOpenGuide: () => void this.plugin.openGuide(),
+      inVault: (model) => this.inVault(model),
       getSidebarMode: () =>
         this.sidebar?.currentMode ??
         resolveSidebarMode(this.plugin.settings.sidebarMode, this.plugin.settings.sidebarHidden),
