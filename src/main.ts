@@ -1279,6 +1279,7 @@ export default class GokoPlugin extends Plugin {
    * and taken as a link.
    */
   async clipFromClipboard(): Promise<void> {
+    const grid = this.app.workspace.getActiveViewOfType(GokoView)?.clipTarget();
     let items: ClipboardItems = [];
     try {
       items = await navigator.clipboard.read();
@@ -1288,10 +1289,10 @@ export default class GokoPlugin extends Plugin {
     for (const item of items) {
       const type = item.types.find((t) => t.startsWith("image/") || t.startsWith("video/"));
       if (!type) continue;
-      await this.capture.captureMedia(await item.getType(type));
+      await this.capture.captureMedia(await item.getType(type), "", { grid });
       return;
     }
-    if (await this.clipCopiedFile()) return;
+    if (await this.clipCopiedFile(grid)) return;
 
     let text = "";
     try {
@@ -1301,7 +1302,7 @@ export default class GokoPlugin extends Plugin {
     }
     const url = cleanUrl(text);
     if (isHttpUrl(url)) {
-      await this.capture.capture(url);
+      await this.capture.capture(url, grid);
       return;
     }
 
@@ -1317,7 +1318,7 @@ export default class GokoPlugin extends Plugin {
    * and the wall gets it exactly as a drop would have delivered it. Desktop
    * only, by nature: there is no Finder and no pasteboard on a phone.
    */
-  private async clipCopiedFile(): Promise<boolean> {
+  private async clipCopiedFile(grid: string | undefined): Promise<boolean> {
     if (!Platform.isDesktopApp) return false;
     const electron = nodeRequire("electron") as {
       clipboard?: { read?: (format: string) => string; readText?: () => string };
@@ -1351,7 +1352,7 @@ export default class GokoPlugin extends Plugin {
     try {
       const data = fs.readFileSync(path);
       const bytes = new Uint8Array(data.buffer, data.byteOffset, data.byteLength);
-      await this.capture.captureMedia(new Blob([bytes], { type: mime }), titleFromPath(path));
+      await this.capture.captureMedia(new Blob([bytes], { type: mime }), titleFromPath(path), { grid });
     } catch (error) {
       new Notice(`Library: could not read ${titleFromPath(path)} (${String(error)})`);
     }

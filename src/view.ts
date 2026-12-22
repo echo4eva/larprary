@@ -1704,22 +1704,36 @@ export class GokoView extends ItemView {
         // shortest answer to "this one has no picture", and making a second
         // clipping out of it instead would be answering a question nobody
         // asked. Nothing selected, or several, and it is a clipping of its
-        // own, as it has always been.
-        const picked = this.grid?.selectionKind() === "clippings" ? this.grid.selectedIds() : [];
+        // own, as it has always been. From vault covers the wall, and a card
+        // still selected under it is not what the picture was meant for.
+        const picked =
+          !this.showingFromNotes && this.grid?.selectionKind() === "clippings"
+            ? this.grid.selectedIds()
+            : [];
         if (picked.length === 1) void this.setCoverFrom(picked[0], file);
-        else void this.plugin.capture.captureMedia(file);
+        else void this.plugin.capture.captureMedia(file, "", { grid: this.clipTarget() });
         return;
       }
 
       const text = data.getData("text/plain")?.trim();
       if (!text) return;
       event.preventDefault();
-      void this.plugin.capture.capture(text);
+      void this.plugin.capture.capture(text, this.clipTarget());
     });
 
     this.installDropTarget();
 
     this.refresh();
+  }
+
+  /**
+   * Which category something clipped onto this pane goes to: "" for the inbox
+   * while the whole Library or From vault is up, since neither is a place to
+   * file into and the category left open behind them is not on screen.
+   * Undefined with a category up, where a capture finds it for itself.
+   */
+  clipTarget(): string | undefined {
+    return this.showAll || this.showingFromNotes ? "" : undefined;
   }
 
   /**
@@ -1764,7 +1778,7 @@ export class GokoView extends ItemView {
       }
 
       if (plan.kind === "url") {
-        void this.plugin.capture.capture(plan.url);
+        void this.plugin.capture.capture(plan.url, this.clipTarget());
         return;
       }
 
@@ -1811,6 +1825,9 @@ export class GokoView extends ItemView {
       (file) => taking.has(file.name) || asNotes.has(file.name)
     );
     if (batch.length === 0) return;
+    // Taken once: a long batch goes where it was dropped, not where the wall
+    // has been taken since.
+    const target = this.clipTarget();
 
     // A markdown file is already a clipping in every way but where it lives,
     // so it is filed rather than archived. Which of the two a file is stays
@@ -1822,15 +1839,25 @@ export class GokoView extends ItemView {
         // itself as a second card.
         const own = this.ownClipping(file);
         if (own) {
+          // With no category on screen there is nowhere to move it to, and
+          // the inbox would take it out of the one it is filed in.
+          if (target !== undefined) {
+            if (!quiet) new Notice(`Library: ${titleForDropped(file.name)} is already in the Library`);
+            return;
+          }
           const settings = this.plugin.settings;
           const grid = fileableGrid(settings.activeGrid, settings.homeGridName, settings.grids);
           await this.moveTo([own], grid || settings.homeGridName);
           return;
         }
-        await this.plugin.capture.captureNote(await file.text(), file.name, undefined, { quiet, created });
+        await this.plugin.capture.captureNote(await file.text(), file.name, target, { quiet, created });
         return;
       }
-      await this.plugin.capture.captureMedia(file, titleForDropped(file.name), { quiet, created });
+      await this.plugin.capture.captureMedia(file, titleForDropped(file.name), {
+        grid: target,
+        quiet,
+        created,
+      });
     };
 
     if (batch.length === 1) {
@@ -2876,6 +2903,8 @@ export class GokoView extends ItemView {
    * word.
    */
   private reportCaptureHome(path: string): void {
+    // Nor does it apply where the smart category is not what is on screen.
+    if (this.clipTarget() !== undefined) return;
     const space = this.activeGrid();
     if (!isSmartGrid(space) || !space.rules) return;
 
