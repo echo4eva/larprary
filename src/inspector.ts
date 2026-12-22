@@ -23,6 +23,7 @@ import {
   inlineColumns,
   inlineHalf,
 } from "./core/inline-layout";
+import { opensMenu } from "./menu-button";
 import { paintNotesPeek } from "./notes-peek";
 import type { PeekKind } from "./notes-peek";
 import { NotesPreview } from "./notes-preview";
@@ -664,11 +665,10 @@ export class Inspector {
         attr: { type: "button", title: "More", "aria-label": "More actions" },
       });
       setIcon(moreBtn, "more-horizontal");
-      moreBtn.onclick = (e) => {
-        e.stopPropagation();
+      opensMenu(moreBtn, () => {
         const rect = moreBtn.getBoundingClientRect();
         this.showInlineMore(model, rect.right, rect.bottom + 4);
-      };
+      });
       return actions;
     };
 
@@ -985,10 +985,10 @@ export class Inspector {
     // Anchored to its own button, so a tap and a keyboard press land in the
     // same place rather than wherever the pointer happened to be.
     const more = button(foot, "is-quiet", "more-horizontal", "More");
-    more.onclick = () => {
+    opensMenu(more, () => {
       const rect = more.getBoundingClientRect();
       this.showMore(model, rect.left, rect.bottom + 4);
-    };
+    });
   }
 
   private actionFacts(model: TileModel): ActionFacts {
@@ -1361,10 +1361,10 @@ export class Inspector {
     chipLabel(chip, text);
     // With the label gone the button is all that names the field.
     if (bare) chip.setAttribute("aria-label", `Category: ${text}`);
-    chip.onclick = () => {
+    opensMenu(chip, () => {
       const rect = chip.getBoundingClientRect();
       this.handlers.onMoveToGrid(ids, rect.left, rect.bottom + 4);
-    };
+    });
   }
 
   /**

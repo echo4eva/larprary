@@ -28,6 +28,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   on a line. Tapping one opens that kind below in two columns. They used to
   stand under the picture, which left most of the block empty. A card with no
   notes or no quotes has only the word and a grey `+ Add` there.
+- Pressing a clipping's link in the details copies it, in every view. It used to
+  open the page, which is what the Open button is for. The copy symbol is part
+  of the link now, at its size and colour, instead of a button beside it.
+- Pressing Category again closes its list. The press used to close it and open
+  it straight back up. The same goes for the More buttons, a quote's highlight
+  colour, and Move and Status on a selection.
 - `+ Add` and `Copy all` over notes and quotes are grey in the tablet's inline
   details, on the wall and in the table, instead of the accent colour.
 - Notes and quotes in the tablet wall inspector no longer pull a card's details
@@ -60,7 +66,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   (link), Tags, Category (folder) and Status, then Details. The values line up
   in a column 28 pt in. Tags wrap onto as many lines as they need and the block
   grows with them; Source and Category stay on one line, cut with an ellipsis,
-  and the copy button follows the end of the address. Status is the icon and
+  and the copy symbol follows the end of the address. Status is the icon and
   the three pills with the drag bar under them, with no card around it, and the
   progress pill takes a little more of the row so `Reading 45%` still fits in a
   298 pt lane. The bar is the accent colour, as the lit pill is, with a grey

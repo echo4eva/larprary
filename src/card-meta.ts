@@ -9,6 +9,7 @@ import { isHttpUrl } from "./core/resolve";
 import { NOTE_KEY, SUMMARY_KEY } from "./core/scan";
 import { attachTip } from "./core/tip";
 import type { TileModel } from "./core/tile";
+import { opensMenu } from "./menu-button";
 
 /**
  * The rows that describe one clipping: its title, where it came from, its
@@ -196,12 +197,12 @@ function chipsField(
 }
 
 /**
- * The whole address, as a link out to the page, with a button that copies it.
+ * The whole address, which copies itself when pressed.
  *
- * It was shown as the domain with the URL on hover, and the hover is not
- * there on a phone; the value wraps anywhere, so a long one costs lines
- * rather than being clipped. The button is for not having to select it by
- * hand: a URL that wraps over three lines is a poor drag target.
+ * It does not lead to the page: every view that shows it has an Open button
+ * for that. The value wraps anywhere, so a long one costs lines rather than
+ * being clipped, and the copy glyph after its last letter is part of the same
+ * button, there to say what a press does.
  */
 export function sourceField(host: HTMLElement, source: string, bare = false): void {
   if (!isHttpUrl(source)) {
@@ -214,21 +215,19 @@ export function sourceField(host: HTMLElement, source: string, bare = false): vo
   // `goko-detail-source` is what the tablet's inline blocks style as one row.
   const value = block.createDiv({ cls: "goko-detail-value goko-detail-source" });
   // The title carries the whole address for the blocks that cut it short.
-  value.createEl("a", {
+  const copy = value.createEl("button", {
     cls: "goko-detail-link",
-    text: source,
-    href: source,
-    attr: { title: source },
+    attr: { type: "button", title: `Copy link\n${source}` },
   });
-
-  const copy = value.createEl("button", { cls: "goko-detail-copy" });
-  // The glyph lives in a holder of its own. setIcon appends rather than
-  // replaces, and the button also carries its tip and its hidden name, so
-  // neither emptying the button nor calling setIcon twice on it works: the
-  // first destroys the label, the second leaves both glyphs stacked.
-  const glyph = copy.createSpan({ cls: "goko-detail-copy-glyph" });
+  copy.createSpan({ cls: "goko-detail-link-text", text: source });
+  // setIcon appends rather than replaces, so the glyph has a holder of its own
+  // that can be emptied without taking the address with it.
+  const glyph = copy.createSpan({
+    cls: "goko-detail-link-glyph",
+    attr: { "aria-hidden": "true" },
+  });
   setIcon(glyph, "copy");
-  attachTip(copy, "Copy link");
+  copy.createSpan({ cls: "goko-sr-only", text: "Copy link" });
 
   let restore = 0;
   const showGlyph = (icon: string): void => {
@@ -236,8 +235,7 @@ export function sourceField(host: HTMLElement, source: string, bare = false): vo
     setIcon(glyph, icon);
   };
 
-  copy.onclick = (event) => {
-    event.preventDefault();
+  copy.onclick = () => {
     void navigator.clipboard
       .writeText(source)
       .then(() => {
@@ -889,8 +887,7 @@ export function quoteCard(
     });
     const swatch = colorBtn.createSpan({ cls: "hub-card-color-swatch" });
     swatch.style.backgroundColor = quoteColorCssVar(entry.color);
-    colorBtn.onclick = (e) => {
-      e.stopPropagation();
+    opensMenu(colorBtn, () => {
       const menu = new Menu();
       const current = entry.color ?? "accent";
       for (const color of QUOTE_COLORS) {
@@ -906,7 +903,7 @@ export function quoteCard(
       }
       const rect = colorBtn.getBoundingClientRect();
       menu.showAtPosition({ x: Math.round(rect.left), y: Math.round(rect.bottom + 4) });
-    };
+    });
   }
 
   const copyBtn = actions.createEl("button", {

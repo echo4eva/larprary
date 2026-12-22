@@ -19,6 +19,7 @@ import type { QuoteColor, QuoteEntry } from "./core/quotes";
 import type { GokoSettings } from "./core/settings";
 import type { ClippingIndex } from "./index-store";
 import type { ProgressTracker } from "./progress-tracker";
+import { opensMenu } from "./menu-button";
 import { ignoreSwipe } from "./tier";
 
 export interface ReaderAnnotationActions {
@@ -514,8 +515,7 @@ export class ReaderNotesSidebar {
     });
     const swatch = colorBtn.createSpan({ cls: "hub-card-color-swatch" });
     swatch.style.backgroundColor = quoteColorCssVar(entry.color);
-    colorBtn.onclick = (e) => {
-      e.stopPropagation();
+    opensMenu(colorBtn, () => {
       const menu = new Menu();
       const current = entry.color ?? "accent";
       for (const color of QUOTE_COLORS) {
@@ -533,7 +533,7 @@ export class ReaderNotesSidebar {
       }
       const rect = colorBtn.getBoundingClientRect();
       menu.showAtPosition({ x: Math.round(rect.left), y: Math.round(rect.bottom + 4) });
-    };
+    });
 
     const copyBtn = actions.createEl("button", {
       cls: "hub-card-icon-btn",

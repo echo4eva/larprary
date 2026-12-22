@@ -36,6 +36,7 @@ import {
   isCategorizableUrl,
 } from "./core/webviewer-category";
 import type { ClippingIndex } from "./index-store";
+import { opensMenu } from "./menu-button";
 
 interface ElectronWebviewEl extends HTMLElement {
   getURL?: () => string;
@@ -238,11 +239,10 @@ export class WebViewerCategoryBar {
 
     this.installSidebarResize(tab, resizeHandle);
 
-    button.onclick = (e: MouseEvent) => {
+    opensMenu(button, (e) => {
       e.preventDefault();
-      e.stopPropagation();
       this.handleClick(tab);
-    };
+    });
     quoteBtn.onclick = (e: MouseEvent) => {
       e.preventDefault();
       e.stopPropagation();
@@ -1255,8 +1255,7 @@ export class WebViewerCategoryBar {
       });
       const swatch = colorBtn.createSpan({ cls: "hub-card-color-swatch" });
       swatch.style.backgroundColor = quoteColorCssVar(entry.color);
-      colorBtn.onclick = (e) => {
-        e.stopPropagation();
+      opensMenu(colorBtn, () => {
         const menu = new Menu();
         const current = entry.color ?? "accent";
         for (const color of QUOTE_COLORS) {
@@ -1274,7 +1273,7 @@ export class WebViewerCategoryBar {
         }
         const rect = colorBtn.getBoundingClientRect();
         menu.showAtPosition({ x: Math.round(rect.left), y: Math.round(rect.bottom + 4) });
-      };
+      });
     }
 
     const copyBtn = actions.createEl("button", {

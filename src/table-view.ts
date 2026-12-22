@@ -61,6 +61,7 @@ import {
 } from "./core/virtual-window";
 import type { VirtualBlock } from "./core/virtual-window";
 import { InlineInspector } from "./inline-inspector";
+import { opensMenu } from "./menu-button";
 import { ignoreSwipe, paneTier } from "./tier";
 
 /** How narrow the table's own area must be before its rows carry a second line. */
@@ -321,11 +322,10 @@ export class HubTableView {
         attr: { type: "button", title: "More actions (Import, Export, Tags, Shortcuts)" },
       });
       setIcon(moreBtn, "more-horizontal");
-      moreBtn.onclick = (e) => {
-        e.stopPropagation();
+      opensMenu(moreBtn, () => {
         const rect = moreBtn.getBoundingClientRect();
         this.handlers.onOpenMoreMenu?.(rect.right, rect.bottom + 4);
-      };
+      });
     }
 
     // Secondary slim status filter bar
@@ -742,15 +742,14 @@ export class HubTableView {
       attr: { type: "button", title: "More", "aria-label": "More actions" },
     });
     setIcon(moreBtn, "more-horizontal");
-    moreBtn.onclick = (e) => {
-      e.stopPropagation();
+    opensMenu(moreBtn, () => {
       const rect = moreBtn.getBoundingClientRect();
       if (this.handlers.onInlineMore) {
         this.handlers.onInlineMore(model, rect.right, rect.bottom + 4);
       } else {
         this.handlers.onContextMenu([model.id], rect.right, rect.bottom + 4);
       }
-    };
+    });
 
     this.rowBar = bar;
     this.rowBarModelId = model.id;
@@ -1361,15 +1360,14 @@ export class HubTableView {
             });
             setIcon(catBtn.createSpan({ cls: "hub-filter-icon" }), "folder-input");
             catBtn.createSpan({ text: "Add to category" });
-            catBtn.onclick = (e) => {
-              e.stopPropagation();
+            opensMenu(catBtn, () => {
               const rect = catBtn.getBoundingClientRect();
               this.handlers.onBulkAddNoteLinks?.(
                 [...this.selectedNoteUrls],
                 rect.left,
                 rect.bottom + 4
               );
-            };
+            });
           }
           if (this.notesFilter === "archived") {
             const restoreBtn = this.statusBar.createEl("button", {
@@ -1621,11 +1619,10 @@ export class HubTableView {
       });
       setIcon(moveBtn.createSpan({ cls: "hub-filter-icon" }), "folder-input");
       moveBtn.createSpan({ text: "Move" });
-      moveBtn.onclick = (e) => {
-        e.stopPropagation();
+      opensMenu(moveBtn, () => {
         const rect = moveBtn.getBoundingClientRect();
         this.handlers.onBulkMove?.(ids, rect.left, rect.bottom + 4);
-      };
+      });
     }
 
     if (this.handlers.onBulkTag) {
@@ -1648,11 +1645,10 @@ export class HubTableView {
       });
       setIcon(statusBtn.createSpan({ cls: "hub-filter-icon" }), "check-circle-2");
       statusBtn.createSpan({ text: "Status" });
-      statusBtn.onclick = (e) => {
-        e.stopPropagation();
+      opensMenu(statusBtn, () => {
         const rect = statusBtn.getBoundingClientRect();
         this.handlers.onBulkStatus?.(ids, rect.left, rect.bottom + 4);
-      };
+      });
     }
 
     if (this.handlers.onBulkDelete) {
@@ -2767,15 +2763,14 @@ export class HubTableView {
               attr: { type: "button", title: "Item actions" },
             });
             setIcon(rowMoreBtn, "more-horizontal");
-            rowMoreBtn.onclick = (e) => {
-              e.stopPropagation();
+            opensMenu(rowMoreBtn, () => {
               const rect = rowMoreBtn.getBoundingClientRect();
               const targets =
                 this.selectedIds.has(row.id) && this.selectedIds.size > 1
                   ? [...this.selectedIds]
                   : [row.id];
               this.handlers.onContextMenu(targets, rect.right, rect.bottom + 4);
-            };
+            });
           }
           break;
         }
@@ -3444,15 +3439,14 @@ export class HubTableView {
       attr: { type: "button", title: "Link actions" },
     });
     setIcon(noteMoreBtn, "more-horizontal");
-    noteMoreBtn.onclick = (e) => {
-      e.stopPropagation();
+    opensMenu(noteMoreBtn, () => {
       const rect = noteMoreBtn.getBoundingClientRect();
       const targets =
         this.selectedNoteUrls.has(entry.url) && this.selectedNoteUrls.size > 1
           ? this.noteLinks.filter((n) => this.selectedNoteUrls.has(n.url))
           : [entry];
       this.handlers.onNoteLinksContextMenu?.(targets, rect.right, rect.bottom + 4);
-    };
+    });
 
     // 2. Domain (clickable to filter)
     const tdSrc = tr.createEl("td", { cls: "hub-col-source" });

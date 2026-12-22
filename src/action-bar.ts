@@ -1,5 +1,6 @@
 import { setGlyph } from "./glyph";
 import { attachTip, retip } from "./core/tip";
+import { opensMenu } from "./menu-button";
 
 /** Which kind of thing the bar is acting on. A selection is one or the other. */
 export type SelectionKind = "folders" | "clippings";
@@ -161,10 +162,7 @@ export class ActionBar {
     attachTip(button, label, shortcut);
     button.setAttribute("aria-label", label);
 
-    button.onclick = (event: MouseEvent) => {
-      event.stopPropagation();
-      onClick();
-    };
+    opensMenu(button, onClick);
     return button;
   }
 

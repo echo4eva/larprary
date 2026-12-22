@@ -2936,16 +2936,60 @@ body.goko-resizing {
   overflow-wrap: anywhere;
 }
 
-/* The source row's link out. Muted like its siblings until pointed at, so
-   the panel stays a description rather than a row of controls. */
-.goko-detail-link {
+/* The source row's address, a button that copies it. Drawn as the text it is,
+   and muted like its siblings until pointed at, so the panel stays a
+   description rather than a row of controls. */
+.goko-view button.goko-detail-link {
+  display: inline;
+  width: auto;
+  height: auto;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  box-shadow: none;
   color: var(--text-muted);
-  text-decoration: none;
+  font-family: inherit;
+  font-size: inherit;
+  font-weight: inherit;
+  line-height: inherit;
+  text-align: left;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  cursor: pointer;
 }
 
-.goko-detail-link:hover {
+.goko-view button.goko-detail-link:hover {
+  background: transparent;
+  box-shadow: none;
   color: var(--text-normal);
-  text-decoration: underline;
+}
+
+.goko-view button.goko-detail-link:focus-visible {
+  outline: 2px solid var(--interactive-accent);
+  outline-offset: 2px;
+}
+
+/* The copy glyph is one more letter of the address: its size and its colour. */
+.goko-detail-link-glyph {
+  display: inline-block;
+  flex: none;
+  margin-left: 0.4em;
+  line-height: 0;
+  vertical-align: -0.125em;
+}
+
+.goko-detail-link-glyph .svg-icon {
+  width: 1em;
+  height: 1em;
+}
+
+/* Green while the tick is up, so the confirmation reads without the icon
+   having to be looked at closely. */
+.goko-detail-link.is-copied .goko-detail-link-glyph {
+  color: var(--text-success, var(--text-accent));
 }
 
 /* The same box as the dock's bars, measure for measure: the full screen's
@@ -4520,49 +4564,8 @@ button.goko-detail-chip.is-empty:hover {
   color: var(--text-normal);
 }
 
-/* Sits with the domain on the source row rather than under it. */
-.goko-detail-copy {
-  display: inline-grid;
-  place-items: center;
-  width: 20px;
-  height: 20px;
-  margin-left: 6px;
-  padding: 0;
-  border: none;
-  border-radius: var(--goko-inner-radius, 6px);
-  background: transparent;
-  box-shadow: none;
-  color: var(--text-faint);
-  vertical-align: -5px;
-  cursor: pointer;
-  transition: background-color 120ms ease, color 120ms ease;
-}
-
-.goko-detail-copy:hover {
-  background: var(--background-modifier-hover);
-  color: var(--text-normal);
-}
-
-.goko-detail-copy-glyph {
-  display: inline-grid;
-  place-items: center;
-  line-height: 0;
-}
-
-.goko-detail-copy .svg-icon {
-  width: 13px;
-  height: 13px;
-}
-
-/* Green while the tick is up, so the confirmation reads without the icon
-   having to be looked at closely. */
-.goko-detail-copy.is-copied {
-  color: var(--text-success, var(--text-accent));
-}
-
 @media (prefers-reduced-motion: reduce) {
-  button.goko-detail-chip,
-  .goko-detail-copy {
+  button.goko-detail-chip {
     transition: none;
   }
 }
@@ -11919,30 +11922,39 @@ body.is-tablet .hub-col-resizer.is-resizing::after {
    cut off anything it draws outside its own box. */
 
 /* Source is one row: the address takes the width it needs, up to what is left,
-   and its copy button follows straight after it. The full address is the link's
-   title. */
+   and its copy glyph follows straight after it. The full address is the
+   button's title. */
 .goko-wall-lane .goko-detail-source,
 .goko-inline-meta .goko-detail-source {
   display: flex;
   align-items: center;
-  gap: 6px;
   min-width: 0;
 }
 
-.goko-wall-lane .goko-detail-source .goko-detail-link,
-.goko-inline-meta .goko-detail-source .goko-detail-link {
+.goko-wall-lane button.goko-detail-link,
+.goko-inline-meta button.goko-detail-link {
+  position: relative;
+  display: flex;
   flex: 0 1 auto;
+  align-items: center;
+  justify-content: flex-start;
+  min-width: 0;
+}
+
+/* A little more to press than a line of text, up to half the gap between rows. */
+.goko-wall-lane button.goko-detail-link::after,
+.goko-inline-meta button.goko-detail-link::after {
+  content: "";
+  position: absolute;
+  inset: -6px 0;
+}
+
+.goko-wall-lane .goko-detail-link-text,
+.goko-inline-meta .goko-detail-link-text {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-.goko-wall-lane .goko-detail-source .goko-detail-copy,
-.goko-inline-meta .goko-detail-source .goko-detail-copy {
-  flex: none;
-  margin-left: 0;
-  vertical-align: baseline;
 }
 
 /* The wall's lanes sit outside the panel that sets the interface font and its
