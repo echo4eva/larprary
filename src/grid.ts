@@ -58,6 +58,7 @@ import { mediaCount, noteText, noteTileHeight, previewOf, showsPlayMark } from "
 import { domainOf } from "./core/scan";
 import { extensionOf } from "./core/formats";
 import { segmentIndex } from "./core/carousel";
+import { isWallKey } from "./core/keys";
 
 /** The side of the small card a drag carries, matching .goko-drag-ghost. */
 /**
@@ -437,6 +438,12 @@ export class GridRenderer {
    * one that failed to load. See PendingSources.
    */
   onSourcePending: (id: string, signature: string) => void = () => {};
+  /**
+   * Whether the wall is what a key press is meant for. The listener is on the
+   * whole document, and only the view knows whether its wall is on screen, in
+   * the pane being used, with nothing open over it.
+   */
+  takesKeys: () => boolean = () => true;
   onSelectionChanged: (ids: string[]) => void = () => {};
   onDeleteRequested: (ids: string[]) => void = () => {};
   onPropertiesRequested: (ids: string[]) => void = () => {};
@@ -1716,8 +1723,7 @@ export class GridRenderer {
     );
 
     this.onKeyDown = (event: KeyboardEvent) => {
-      const target = event.target as HTMLElement | null;
-      if (target?.closest("input, textarea, [contenteditable='true']")) return;
+      if (!isWallKey(event, event.target as HTMLElement | null) || !this.takesKeys()) return;
 
       if (event.key === "Escape" && this.boardPress?.moved) {
         event.preventDefault();

@@ -541,6 +541,7 @@ export class GokoView extends ItemView {
     };
 
     this.grid = new GridRenderer(this.app, this.contentEl);
+    this.grid.takesKeys = () => this.wallTakesKeys();
     this.grid.setDensity(this.stage());
     this.grid.setTileSlots(this.tileSlots());
     this.grid.setTileCaption(this.plugin.settings.wallShowTitle !== false);
@@ -1170,6 +1171,9 @@ export class GokoView extends ItemView {
 
     this.onGridKey = (event: KeyboardEvent) => {
       if (this.app.workspace.getActiveViewOfType(GokoView) !== this) return;
+      // A window or a menu of Obsidian's leaves this view the active one, and
+      // a Delete pressed there is not for the rows behind it.
+      if (this.underObsidianOverlay()) return;
       // The detail view registers in the capture phase too and owns its keys
       // while it is up.
       if (this.detail?.isOpen) return;
@@ -5041,6 +5045,31 @@ export class GokoView extends ItemView {
       !this.showingFromNotes &&
       !this.showAll &&
       !isSmartGrid(this.activeGrid())
+    );
+  }
+
+  /** Whether one of Obsidian's own windows or menus is open over this pane. */
+  private underObsidianOverlay(): boolean {
+    return this.contentEl.doc.querySelector(".modal-container, .menu") !== null;
+  }
+
+  /** Whether the wall is on screen, in use, and has nothing open over it. */
+  private wallTakesKeys(): boolean {
+    if (this.showingFromNotes || this.plugin.settings.viewMode === "table") return false;
+    if (
+      this.detail?.isOpen ||
+      this.palette?.isOpen ||
+      this.sheet?.isOpen ||
+      this.menu?.isOpen ||
+      this.basesFilterPopover?.isOpen ||
+      this.underObsidianOverlay()
+    ) {
+      return false;
+    }
+    return (
+      this.contentEl.isShown() &&
+      (this.app.workspace.getActiveViewOfType(GokoView) === this ||
+        this.contentEl.contains(this.contentEl.doc.activeElement))
     );
   }
 
