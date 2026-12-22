@@ -40,7 +40,7 @@ import {
   statusPillTap,
 } from "./core/inline-block";
 import type { StatusPill } from "./core/inline-block";
-import { systemAvailable } from "./core/system";
+import { openInApp, systemAvailable } from "./core/system";
 import { domainOf } from "./core/scan";
 import { pictureOf } from "./core/tile";
 import { startsMuted } from "./core/video-sound";
@@ -487,7 +487,7 @@ export class Inspector {
 
     const band = host.createDiv({ cls: "goko-inline-row" });
     const cover = band.createDiv({ cls: "goko-inline-cover" });
-    this.paintPreview(cover, model);
+    this.paintPreview(cover, model, true);
     const meta = band.createDiv({ cls: "goko-inline-meta" });
     // The least the details can get, whatever the picture leaves them: the pill
     // words must not depend on a picture that has not loaded. A width that is
@@ -694,7 +694,7 @@ export class Inspector {
       openBtn.onclick = (e) => {
         e.stopPropagation();
         if (primary.kind === "app") {
-          this.handlers.onOpenBrowser?.(model.id, true);
+          openInApp(primary.app.address, model.record.source ?? "", detailHost.win);
         } else if (primary.kind === "browser") {
           const external = primary.external || e.metaKey || e.ctrlKey || e.altKey;
           if (this.handlers.onOpenBrowser) this.handlers.onOpenBrowser(model.id, external);
@@ -800,11 +800,11 @@ export class Inspector {
    * unless it was given a poster, and shows its format chip alone rather
    * than a hole.
    */
-  private paintPreview(host: HTMLElement, model: TileModel): void {
+  private paintPreview(host: HTMLElement, model: TileModel, bare = false): void {
     const frame = host.createDiv({ cls: "goko-inspector-frame" });
 
     if (model.kind === "video" && model.filePath) {
-      this.paintVideo(frame, model);
+      this.paintVideo(frame, model, bare);
       return;
     }
 
@@ -835,11 +835,22 @@ export class Inspector {
    * the pointer inside to watch is a panel you cannot scrub. So it plays on
    * arrival and carries a timeline, which is the thing the wall cannot give
    * a clip and the reason to open one card at all.
+   *
+   * `bare` is the tablet table's picture: it plays like a GIF, silent and with
+   * nothing drawn over it. iPadOS lays its controls across the whole picture
+   * from the first frame, and there is no pointer to leave and clear them.
+   * Setting the frame as the cover is in the row's More menu there.
    */
-  private paintVideo(frame: HTMLElement, model: TileModel): void {
+  private paintVideo(frame: HTMLElement, model: TileModel, bare: boolean): void {
     const video = frame.createEl("video", { cls: "goko-inspector-image goko-inspector-video" });
+    video.autoplay = true;
+    video.loop = true;
+    video.playsInline = true;
+    if (bare) video.muted = true;
     video.src = model.remote ? model.filePath : this.handlers.resource(model.filePath);
     if (model.posterPath) video.poster = this.handlers.resource(model.posterPath);
+    if (bare) return;
+
     video.controls = true;
     // Muting queues a volumechange that the listener below still receives,
     // as the event fires in a later task. It changes nothing: the handler
@@ -851,9 +862,6 @@ export class Inspector {
     video.addEventListener("volumechange", () => {
       if (video.isConnected) this.soundOn = !video.muted;
     });
-    video.autoplay = true;
-    video.loop = true;
-    video.playsInline = true;
 
     const grab = frame.createEl("button", { cls: "goko-inspector-grab" });
     setGlyph(grab.createSpan({ cls: "goko-bar-glyph" }), "image-plus", "image", "camera");
@@ -981,11 +989,9 @@ export class Inspector {
 
     const { primary } = plan;
     if (primary.kind === "app") {
-      // The link itself, handed to the system. Whether an https link reaches
-      // the app rather than a web view is the system's call, so this is the
-      // same call as Open in browser and the label is what has not been
-      // proven yet.
-      button(bar, "is-primary", "external-link", primary.label, () => openBrowser(true));
+      button(bar, "is-primary", "external-link", primary.label, () =>
+        openInApp(primary.app.address, model.record.source ?? "", host.win)
+      );
     } else if (primary.kind === "browser") {
       button(
         bar,
@@ -1057,11 +1063,21 @@ export class Inspector {
 
   /** The rows core/detail-actions keeps out of the big buttons. */
   private showMore(model: TileModel, x: number, y: number, includeDelete = false): void {
+    const video =
+      includeDelete && this.inlineModelId === model.id
+        ? (this.inlineHost?.querySelector<HTMLVideoElement>(".goko-inspector-video") ?? null)
+        : null;
     const rows: MoreRow[] = includeDelete
-      ? planInlineRowMore(this.actionFacts(model))
+      ? planInlineRowMore(this.actionFacts(model), video !== null)
       : this.actionPlan(model).more;
 
     const menu = new Menu();
+    if (video) {
+      // Held still while the menu is up, so the frame that is set is the one on
+      // screen when it was opened.
+      video.pause();
+      menu.onHide(() => void video.play().catch(() => undefined));
+    }
     for (const row of rows) {
       if (row.separatorBefore) menu.addSeparator();
       menu.addItem((item) => {
@@ -1074,6 +1090,10 @@ export class Inspector {
             this.render();
           } else if (row.id === "offline") {
             this.handlers.onSaveOfflineCopy?.(model.id);
+          } else if (row.id === "browser") {
+            this.handlers.onOpenBrowser?.(model.id, true);
+          } else if (row.id === "cover" && video) {
+            this.grabFrame(video, model.id);
           } else if (row.id === "move") {
             this.handlers.onMoveToGrid([model.id], x, y);
           } else if (row.id === "note") {

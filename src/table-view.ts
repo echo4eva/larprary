@@ -35,7 +35,8 @@ import type {
   TableSortDirection,
 } from "./core/table";
 import type { TileModel } from "./core/tile";
-import { planInlineOpen } from "./core/detail-actions";
+import { nativeAppFor, planInlineOpen } from "./core/detail-actions";
+import { openInApp } from "./core/system";
 import {
   TABLET_OPEN_ROW_HEIGHT,
   coveredCells,
@@ -556,6 +557,16 @@ export class HubTableView {
     );
   }
 
+  /** Opens a row, in the app its link belongs to when a touch screen has one. */
+  private openRow(e: MouseEvent, model: TileModel): void {
+    const choice = this.openChoiceFor(e, model);
+    const source = model.record.source ?? "";
+    const plain = !e.metaKey && !e.ctrlKey && !e.altKey;
+    const app = plain && choice.externalBrowser ? nativeAppFor(source) : null;
+    if (app) openInApp(app.address, source, this.scroller.win);
+    else this.handlers.onOpen(model, choice);
+  }
+
   setSelected(ids: string[]): void {
     const next = new Set(ids);
     const same =
@@ -734,7 +745,7 @@ export class HubTableView {
     openBtn.createSpan({ cls: "goko-row-open-label", text: open.text });
     openBtn.onclick = (e) => {
       e.stopPropagation();
-      this.handlers.onOpen(model, this.openChoiceFor(e, model));
+      this.openRow(e, model);
     };
 
     const moreBtn = actions.createEl("button", {
@@ -2639,7 +2650,7 @@ export class HubTableView {
     tr.ondblclick = (e) => {
       if (this.selectionMode) return;
       e.preventDefault();
-      this.handlers.onOpen(row.model, this.openChoiceFor(e, row.model));
+      this.openRow(e, row.model);
     };
 
     tr.oncontextmenu = (e) => {
@@ -2754,7 +2765,7 @@ export class HubTableView {
           });
           openBtn.onclick = (e) => {
             e.stopPropagation();
-            this.handlers.onOpen(row.model, this.openChoiceFor(e, row.model));
+            this.openRow(e, row.model);
           };
 
           if (!tabletOpen && showsRowMore(this.handlers.getLayoutTier(), isSelected)) {

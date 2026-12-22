@@ -18,13 +18,23 @@ function facts(over: Partial<ActionFacts> = {}): ActionFacts {
 describe("nativeAppFor", () => {
   it("names X for its hosts, with or without www or mobile", () => {
     for (const host of ["x.com", "www.x.com", "mobile.x.com", "twitter.com", "mobile.twitter.com"]) {
-      expect(nativeAppFor(`https://${host}/someone/status/123`)).toEqual({ id: "x", label: "X" });
+      expect(nativeAppFor(`https://${host}/someone/status/123`)).toEqual({
+        id: "x",
+        label: "X",
+        address: "twitter://status?id=123",
+      });
     }
   });
 
-  it("names Substack for substack.com and every subdomain of it", () => {
-    for (const host of ["substack.com", "open.substack.com", "someone.substack.com"]) {
-      expect(nativeAppFor(`https://${host}/p/a-post`)).toEqual({ id: "substack", label: "Substack" });
+  it("finds the post in every shape its address takes", () => {
+    for (const path of ["someone/status/123?s=20", "someone/status/123/photo/1", "i/web/status/123", "i/status/123"]) {
+      expect(nativeAppFor(`https://x.com/${path}`)?.address).toBe("twitter://status?id=123");
+    }
+  });
+
+  it("promises no app for a link it cannot address in one", () => {
+    for (const url of ["https://x.com/someone", "https://x.com/someone/status/", "https://someone.substack.com/p/a"]) {
+      expect(nativeAppFor(url)).toBeNull();
     }
   });
 
@@ -60,13 +70,11 @@ describe("planDetailActions: the big button", () => {
   it("puts the app first on a touch screen when the host has one, with the browser under it", () => {
     for (const tier of ["phone", "tablet"] as const) {
       const plan = planDetailActions(facts({ tier, source: "https://x.com/someone/status/123" }));
-      expect(plan.primary).toEqual({ kind: "app", app: { id: "x", label: "X" }, label: "Open in X" });
+      expect(plan.primary).toMatchObject({ kind: "app", app: { id: "x" }, label: "Open in X" });
       expect(plan.browser).toBe(true);
     }
-    const substack = planDetailActions(facts({ tier: "tablet", source: "https://www.avabear.xyz/p/a" }));
+    const substack = planDetailActions(facts({ tier: "tablet", source: "https://someone.substack.com/p/a" }));
     expect(substack.primary.kind).toBe("browser");
-    const real = planDetailActions(facts({ tier: "tablet", source: "https://someone.substack.com/p/a" }));
-    expect(real.primary).toMatchObject({ kind: "app", label: "Open in Substack" });
   });
 
   it("puts the browser first on a touch screen for a plain link, with nothing repeated under it", () => {
@@ -171,8 +179,8 @@ describe("planInlineOpen", () => {
     expect(plan("https://example.com/post")).toMatchObject({ icon: "globe", name: "Open in browser" });
     expect(plan("https://x.com/user/status/1")).toMatchObject({ icon: "external-link", name: "Open in X" });
     expect(plan("https://someone.substack.com/p/post")).toMatchObject({
-      icon: "external-link",
-      name: "Open in Substack",
+      icon: "globe",
+      name: "Open in browser",
     });
     expect(plan("https://example.com/post", true)).toMatchObject({ icon: "book-open", name: "Open" });
     expect(plan("")).toMatchObject({ icon: "book-open", name: "Open" });
@@ -185,6 +193,14 @@ describe("planInlineOpen", () => {
 });
 
 describe("planInlineRowMore", () => {
+  it("has the browser when Open goes to an app, and the cover when a video plays", () => {
+    const rows = planInlineRowMore(
+      facts({ tier: "tablet", canReveal: false, source: "https://x.com/someone/status/123" }),
+      true
+    );
+    expect(rows.map((row) => row.id)).toEqual(["note", "offline", "file", "browser", "cover", "move", "delete"]);
+  });
+
   it("puts Delete at the end of the More menu as destructive with a separator above it", () => {
     const rows = planInlineRowMore(facts({ tier: "tablet", canReveal: false }));
     expect(rows.map((row) => row.id)).toEqual(["note", "offline", "file", "move", "delete"]);

@@ -19,27 +19,26 @@ import { watchedOnYoutube } from "./youtube";
 
 /** An app that can take a link in place of the browser. */
 export interface NativeApp {
-  id: "x" | "substack";
+  id: "x";
   label: string;
+  /** The same thing in the app's own address, which no browser answers. */
+  address: string;
 }
 
 const X_HOSTS = new Set(["x.com", "twitter.com", "mobile.x.com", "mobile.twitter.com"]);
 
 /**
- * The app that owns this link's host, when there is one.
+ * The app that can be sent straight to this link, when there is one.
  *
- * X is its four hosts; Substack is substack.com and everything under it. A
- * publication on its own domain is not recognised: nothing in the address says
- * it is a Substack, so it takes the browser like any other link.
+ * Only a link with an address in the app's own scheme counts. The web address
+ * may open in an app or in a browser, as the system pleases, and the button
+ * must not promise an app it cannot reach: that is why Substack, and an X link
+ * that is not a post, take the browser like any other link.
  */
 export function nativeAppFor(url: string): NativeApp | null {
-  const host = domainOf(url);
-  if (!host) return null;
-  if (X_HOSTS.has(host)) return { id: "x", label: "X" };
-  if (host === "substack.com" || host.endsWith(".substack.com")) {
-    return { id: "substack", label: "Substack" };
-  }
-  return null;
+  if (!X_HOSTS.has(domainOf(url))) return null;
+  const post = /^https?:\/\/[^/]+\/(?:[^/?#]+|i\/web)\/status(?:es)?\/(\d+)/i.exec(url);
+  return post ? { id: "x", label: "X", address: `twitter://status?id=${post[1]}` } : null;
 }
 
 export interface ActionFacts {
@@ -66,7 +65,15 @@ export type PrimaryAction =
   | { kind: "browser"; label: string; external: boolean }
   | { kind: "open"; label: string };
 
-export type MoreRowId = "reader-mode" | "note" | "offline" | "file" | "move" | "delete";
+export type MoreRowId =
+  | "reader-mode"
+  | "note"
+  | "offline"
+  | "file"
+  | "browser"
+  | "cover"
+  | "move"
+  | "delete";
 
 export interface MoreRow {
   id: MoreRowId;
@@ -182,11 +189,18 @@ export function planInlineOpen(facts: PrimaryFacts): InlineOpen {
  *
  * The expanded block under the row carries details only, so Delete moves here
  * from the block's foot: it is the last row, behind a rule, and still asks to
- * confirm. Everything above it is the panel's own More menu unchanged.
+ * confirm. The panel's own More menu is above it, with the two things the
+ * inline details have no button for: the browser, when Open goes elsewhere, and
+ * the cover, when a video is `playing` there.
  */
-export function planInlineRowMore(facts: ActionFacts): MoreRow[] {
+export function planInlineRowMore(facts: ActionFacts, playing = false): MoreRow[] {
+  const plan = planDetailActions(facts);
+  const extra: MoreRow[] = [];
+  if (plan.browser) extra.push({ id: "browser", icon: "globe", label: "Open in browser" });
+  if (playing) extra.push({ id: "cover", icon: "image-plus", label: "Set frame as cover" });
   return [
-    ...planDetailActions(facts).more,
+    ...plan.more,
+    ...extra,
     // The Category row is only there where the place on screen does not say it.
     { id: "move", icon: "folder-input", label: "Move to category" },
     {

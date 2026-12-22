@@ -47,6 +47,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   there is no line above the tablet's fold button or above Categories.
 - The tablet's fold button and the arrows beside categories are the same light
   grey as the counts, and a tap no longer leaves them black.
+- A video in the tablet table's details plays like a GIF, silent and with no
+  controls over it. Setting a frame as the cover is in the row's More menu.
+- On a phone or tablet, Open on an X post goes to the X app, or to the browser
+  if it is not there; `Open in browser` is in the More menu. Other links open in
+  the default browser and have the globe, Substack's included: the app symbol is
+  only on links that open an app.
 - A card with no category says `Inbox` in the details, as the rail does, instead
   of `Inbox…`.
 - On a tablet, the Open button on a selected table row and in the wall inspector
