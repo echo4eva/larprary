@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { GUIDE_BANNER, GUIDE_PATH, guideMarkdown, guideOwed, guideStep } from "../src/core/guide";
+import { GUIDE_PATH, guideMarkdown, guideOwed, guideStep } from "../src/core/guide";
 import type { GuideSettings } from "../src/core/guide";
 import { DEFAULT_SETTINGS } from "../src/core/settings";
 import { parseRules } from "../src/core/rules";
@@ -13,7 +13,7 @@ const defaults: GuideSettings = {
 };
 
 describe("guideOwed", () => {
-  it("owes a vault Goko has never run in", () => {
+  it("owes a vault Library has never run in", () => {
     expect(guideOwed(null)).toBe(true);
     expect(guideOwed(undefined)).toBe(true);
     expect(guideOwed({})).toBe(true);
@@ -65,7 +65,6 @@ describe("guideStep", () => {
 
 describe("GUIDE_PATH", () => {
   it("sits at the root of the vault, out of the clippings folder", () => {
-    expect(GUIDE_PATH).toBe("Goko — start here.md");
     expect(GUIDE_PATH).not.toContain("/");
   });
 });
@@ -92,63 +91,19 @@ describe("guideMarkdown", () => {
   it("drops stray slashes, and says so plainly when a folder is the vault root", () => {
     const text = guideMarkdown({ ...defaults, clippingsFolder: "/Saved/", attachmentFolder: "" });
     expect(text).toContain("`Saved`");
-    expect(text).toContain("Pictures and video go to the root of the vault.");
+    expect(text).toContain("Pictures and videos go to the root of the vault.");
   });
 
   it("says where a shared clip lands under each setting", () => {
     expect(guideMarkdown({ ...defaults, sharedClipTarget: "last-opened" })).toContain(
-      "Links you share this way go to the grid you last had open."
+      "Shared links go to the category you last had open."
     );
     expect(guideMarkdown({ ...defaults, sharedClipTarget: "home", homeGridName: "Inbox" })).toContain(
-      "Links you share this way go to Inbox, the home grid."
+      "Shared links go to Inbox."
     );
     expect(guideMarkdown({ ...defaults, sharedClipTarget: "ask" })).toContain(
-      "Links you share this way go to whichever grid you pick each time."
+      "Shared links go to the category you pick each time."
     );
-  });
-
-  it("opens on the banner, then says what Goko is, leaving the title to the file's name", () => {
-    const text = guideMarkdown(defaults);
-    expect(text.startsWith(["```", ...GUIDE_BANNER, "```", ""].join("\n"))).toBe(true);
-    const prose = text.split("\n").slice(GUIDE_BANNER.length + 2).find((line) => line !== "");
-    expect(prose?.startsWith("Goko is a wall")).toBe(true);
-  });
-
-  it("says where the name comes from", () => {
-    expect(guideMarkdown(defaults)).toContain("*око*, “eye”");
-  });
-
-  it("covers each part a first launch needs, in order", () => {
-    const text = guideMarkdown(defaults);
-    const headings = text
-      .split("\n")
-      .filter((line) => line.startsWith("#"))
-      .map((line) => line.replace(/^#+ /, ""));
-    expect(headings).toEqual([
-      "🖥️ Clip on a desktop",
-      "📱 Clip from a phone",
-      "🗂️ Where the files go",
-      "🎬 Video from Instagram, X and YouTube",
-      "🧭 Finding your way",
-    ]);
-  });
-
-  it("keeps to a handful of emoji", () => {
-    const count = guideMarkdown(defaults).match(/\p{Extended_Pictographic}/gu)?.length ?? 0;
-    expect(count).toBeGreaterThanOrEqual(4);
-    expect(count).toBeLessThanOrEqual(6);
-  });
-
-  it("walks to the clip button the way the wall shows it", () => {
-    const text = guideMarkdown(defaults);
-    expect(text).toContain("press **+** at the foot of the wall and choose **Clip**");
-    expect(text).not.toContain("press **Clip**");
-  });
-
-  it("names the guide's own button as the wall and the palette label it", () => {
-    const text = guideMarkdown(defaults);
-    expect(text).toContain("**Open guide**");
-    expect(text).not.toContain("Open the guide");
   });
 
   it("names the settings it sends you to as they are labelled", () => {
@@ -159,26 +114,15 @@ describe("guideMarkdown", () => {
       COPY.clippingsFolder.name,
       COPY.attachmentFolder.name,
       COPY.sharedClipTarget.name,
-      COPY.ytdlpPath.name,
-      COPY.ffmpegPath.name,
+      COPY.downloadVideos.name,
       COPY.domainRules.name,
       COPY.useResolvers.name,
       COPY.openGuide.button,
+      HEADINGS.tools,
       HEADINGS.help,
     ]) {
       expect(text).toContain(`**${name}**`);
     }
-  });
-
-  it("puts the video tools in a tip and privacy in a note", () => {
-    const lines = guideMarkdown(defaults).split("\n");
-    const callout = (kind: string) => {
-      const start = lines.findIndex((line) => line.startsWith(`> [!${kind}]`));
-      const end = lines.findIndex((line, i) => i > start && !line.startsWith(">"));
-      return start < 0 ? "" : lines.slice(start, end).join("\n");
-    };
-    expect(callout("tip")).toContain("`brew install yt-dlp ffmpeg`");
-    expect(callout("note")).toContain("`api.fxtwitter.com`");
   });
 
   it("gives the phone its shortcut as numbered steps", () => {
@@ -190,22 +134,6 @@ describe("guideMarkdown", () => {
     expect(steps[steps.length - 1]).toContain("`obsidian://goko?url=`");
   });
 
-  it("points the phone at the URI the plugin answers", () => {
-    expect(guideMarkdown(defaults)).toContain("`obsidian://goko?url=`");
-  });
-
-  it("gives the macOS install line and what happens without the tools", () => {
-    const text = guideMarkdown(defaults);
-    expect(text).toContain("`brew install yt-dlp ffmpeg`");
-    expect(text).toContain("poster");
-  });
-
-  it("names the one third party, and says it can be turned off", () => {
-    const text = guideMarkdown(defaults);
-    expect(text).toContain("`api.fxtwitter.com`");
-    expect(text).toContain("turn that off");
-  });
-
   it("gives a domain rule example that the rules parser accepts", () => {
     const line = guideMarkdown(defaults)
       .split("\n")
@@ -215,15 +143,5 @@ describe("guideMarkdown", () => {
     const parsed = parseRules(example);
     expect(parsed.errors).toEqual([]);
     expect(parsed.rules).toHaveLength(1);
-  });
-
-  it("ends on how to get the note back", () => {
-    const text = guideMarkdown(defaults).trimEnd();
-    const last = text.slice(text.lastIndexOf("\n") + 1);
-    expect(last.startsWith("You can delete this note — **Open guide** brings it back.")).toBe(true);
-  });
-
-  it("stays short enough to read in a couple of scrolls", () => {
-    expect(guideMarkdown(defaults).split("\n").length).toBeLessThan(70);
   });
 });

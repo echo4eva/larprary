@@ -22,7 +22,7 @@ export type GuideSettings = Pick<
  * Whether this launch owes the vault the guide, from data.json as it was read,
  * before the defaults were laid over it.
  *
- * Nothing saved is a vault Goko has never run in. Saved settings with no
+ * Nothing saved is a vault Library has never run in. Saved settings with no
  * `guideShown` in them are a vault that ran a version from before the guide
  * existed, and someone already clipping does not need to be told how after an
  * update. Once this version has saved, the key is always there and says for
@@ -55,26 +55,13 @@ function folder(path: string): string {
 function sharedTarget(target: SharedClipTarget, home: string): string {
   switch (target) {
     case "home":
-      return `${home}, the home grid`;
+      return home;
     case "ask":
-      return "whichever grid you pick each time";
+      return "the category you pick each time";
     default:
-      return "the grid you last had open";
+      return "the category you last had open";
   }
 }
-
-/**
- * The banner the guide opens with. The O is an eye, which is what the name
- * means. The README opens on a drawing of the word instead, media/banner.svg:
- * a note in the vault cannot show a picture from the repository.
- */
-export const GUIDE_BANNER = [
-  " ██████     ██████    ██   ██   ██████",
-  "██        ██  ██  ██  ██  ██   ██    ██",
-  "██  ███  ██  ████  ██ █████    ██    ██",
-  "██   ██   ██  ██  ██  ██  ██   ██    ██",
-  " ██████     ██████    ██   ██   ██████",
-];
 
 /**
  * The guide itself, as markdown.
@@ -88,73 +75,69 @@ export const GUIDE_BANNER = [
  * labelled, so what the note says is what the eye finds on screen.
  */
 export function guideMarkdown(settings: GuideSettings): string {
+  const home = settings.homeGridName;
   // No heading of its own: Obsidian already shows the file's name as the
-  // note's title, and a second one under it reads as a mistake. The banner
-  // is a code block because nothing else keeps its columns lined up.
+  // note's title, and a second one under it reads as a mistake.
   return [
-    "```",
-    ...GUIDE_BANNER,
-    "```",
+    "Library keeps what you save from the web: links, posts, pictures, videos, PDFs and EPUBs. Each one is a note in this vault.",
     "",
-    "Goko is a wall for everything you clip from the web. The pictures and video come along too, saved into this vault, so they are still here long after the page is gone.",
+    "Open it from the Library icon in the ribbon, or run **Open library** from the command palette.",
     "",
-    "👀 *Goko* is *око*, “eye”, in a Ukrainian dialect. Hence the O.",
+    "## Save on a phone or tablet",
     "",
-    "Open the wall from the Goko icon in the ribbon, or run **Open the wall** from the command palette.",
+    "Press **Clip URL** at the top, paste the link, and press **Clip**. You can pick a category and tags first.",
     "",
-    "---",
+    "To save from another app, make a shortcut once in the iOS Shortcuts app:",
     "",
-    "## 🖥️ Clip on a desktop",
-    "",
-    "- **Paste** a link anywhere on the wall.",
-    "- **Drop** a link, a picture, a video or a PDF onto it.",
-    "- Or **copy** one, then press **+** at the foot of the wall and choose **Clip**. It takes whatever is on the clipboard.",
-    "",
-    "## 📱 Clip from a phone",
-    "",
-    "Goko takes links at `obsidian://goko?url=`. Set up an iOS Shortcut once:",
-    "",
-    "1. Turn on **Show in Share Sheet** and let it receive URLs.",
+    "1. Name it **Save to Library**, turn on **Show in Share Sheet**, and let it receive URLs.",
     "2. Add **Get URLs from Input**.",
     "3. Add **URL Encode** on the result.",
     "4. Add **Open URLs** with `obsidian://goko?url=` followed by the encoded text.",
     "",
-    "Now share from any app and pick the shortcut. A caption around the link is fine.",
+    "Then share from any app and pick **Save to Library**.",
     "",
-    `Links you share this way go to ${sharedTarget(settings.sharedClipTarget, settings.homeGridName)}. **${COPY.sharedClipTarget.name}** in Goko's settings changes that.`,
+    `Shared links go to ${sharedTarget(settings.sharedClipTarget, home)}. **${COPY.sharedClipTarget.name}** in Library's settings changes that.`,
     "",
-    "## 🗂️ Where the files go",
+    "## Save on a computer",
+    "",
+    "- Copy a link and press **Clip URL**, or paste it into Library.",
+    "- Drop a link, picture, video, PDF or EPUB onto Library.",
+    "",
+    "## Look around",
+    "",
+    "- **Table** and **Wall** show the same items, as rows or as cards.",
+    "- Tap an item to open its details in place. On a computer they open in a panel on the right. **Open** goes to the page or file itself.",
+    "- The search field looks through titles, tags, notes, quotes and the text of articles and PDFs.",
+    "- **Filter** narrows by tag, category, status and more. **Save view** keeps a filter in the sidebar.",
+    "",
+    "## Sort",
+    "",
+    "- The sidebar lists your categories. On a phone, the button at the top left opens it. The **+** under the categories makes a new one.",
+    "- A category can hold subcategories: **New subcategory…** in its menu.",
+    "- **Move to category** in an item's menu files it.",
+    `- Items without a category are in ${home}.`,
+    "- Tags are in an item's details. The **+** beside them adds one.",
+    "- A status says where you are with an item: **Unread**, **Reading**, **Seen**, **Done** or **Reference**. The buttons above the items show one status at a time.",
+    `- **Domain rules** give every clip from a site the same properties, such as \`dribbble.com categories: design\`. They are under **${COPY.domainRules.name}** in Library's settings.`,
+    "",
+    "## Read and quote",
+    "",
+    "PDFs and EPUBs open inside Obsidian. Open the notes sidebar there, select text and press **Highlight** to keep it as a quote, or press **Note** to write your own. On a computer, web pages in the Web Viewer have the same sidebar.",
+    "",
+    "Quotes and notes show in the item's details and are saved in its note.",
+    "",
+    "## Where the files are",
     "",
     `- Notes go to ${folder(settings.clippingsFolder)}.`,
-    `- Pictures and video go to ${folder(settings.attachmentFolder)}.`,
+    `- Pictures and videos go to ${folder(settings.attachmentFolder)}.`,
     "",
-    `Both are yours to choose: **${COPY.clippingsFolder.name}** and **${COPY.attachmentFolder.name}** in Goko's settings.`,
+    `**${COPY.clippingsFolder.name}** and **${COPY.attachmentFolder.name}** in Library's settings change that.`,
     "",
-    "## 🎬 Video from Instagram, X and YouTube",
+    `A video keeps only its picture until you turn on **${COPY.downloadVideos.name}**. Videos from sites like YouTube also need yt-dlp and ffmpeg on a computer, which are under **${HEADINGS.tools}** in the settings.`,
     "",
-    "Out of the box, a clip keeps the video's poster. Give Goko two free tools on a desktop and it keeps the video itself.",
+    `Library connects only to the sites you clip, to \`api.fxtwitter.com\` for posts on X, and to an AI provider if you set one up. **${COPY.useResolvers.name}** turns the X one off.`,
     "",
-    "> [!tip] yt-dlp and ffmpeg",
-    `> The quickest way is **${COPY.installTools.button}** under **${HEADINGS.tools}** in Goko's settings, which runs Homebrew on a Mac or winget on Windows for you. In a terminal instead:`,
-    "> - macOS: `brew install yt-dlp ffmpeg`",
-    "> - Windows: `winget install yt-dlp.yt-dlp` and `winget install Gyan.FFmpeg`",
-    "> - Linux: `sudo apt install yt-dlp ffmpeg`",
-    ">",
-    `> Goko looks for them on its own; if yours live somewhere unusual, point **${COPY.ytdlpPath.name}** and **${COPY.ffmpegPath.name}** in Goko's settings at them.`,
-    "",
-    "## 🧭 Finding your way",
-    "",
-    "- **Grids** are boards. The rail down the left lists them; make one from **+** → **New grid**.",
-    "- **Folders** are piles inside a grid. Make one from **+** → **New folder**, then drag cards onto its row in the rail to file them.",
-    "- **Filters** narrow the wall by a property: the funnel at the foot of the wall.",
-    `- **Domain rules** give every clip from a site the same properties, such as \`dribbble.com categories: design\`. Goko comes with a few; change them or write your own under **${COPY.domainRules.name}** in Goko's settings.`,
-    "",
-    "> [!note] Privacy",
-    `> Goko only talks to the sites you clip, and to \`api.fxtwitter.com\` for video on X. You can turn that off with **${COPY.useResolvers.name}** in Goko's settings.`,
-    "",
-    "---",
-    "",
-    `You can delete this note — **${COPY.openGuide.button}** brings it back. It is in the command palette, in Goko's settings under **${HEADINGS.help}**, and on the wall whenever the wall is empty.`,
+    `You can delete this note. **${COPY.openGuide.button}**, in the command palette and in Library's settings under **${HEADINGS.help}**, writes it again.`,
     "",
   ].join("\n");
 }
