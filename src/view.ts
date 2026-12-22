@@ -1,5 +1,6 @@
 import { EditPropertiesModal } from "./properties-modal";
 import type { PropertiesModalResult, PropertySpec } from "./properties-modal";
+import { LIBRARY_ICON_ID } from "./core/icon";
 import { DEFAULT_COLUMN_ORDER, DEFAULT_TABLE_COLUMNS } from "./core/table";
 import {
   EMPTY_WALL_EYES_PATH,
@@ -472,7 +473,7 @@ export class GokoView extends ItemView {
   }
 
   getIcon(): string {
-    return "library";
+    return LIBRARY_ICON_ID;
   }
 
   async onOpen(): Promise<void> {
@@ -5242,7 +5243,7 @@ export class GokoView extends ItemView {
         menu.addItem((item) =>
           item
             .setTitle("View in Library")
-            .setIcon("library")
+            .setIcon(LIBRARY_ICON_ID)
             .onClick(() => {
               this.showingFromNotes = false;
               this.showAll = true;

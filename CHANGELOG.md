@@ -53,6 +53,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   not entered used to be lost on Save; it is kept. The Note box only shows on an
   item with something in it.
 - `Edit properties` is in the More menu beside Open.
+- Library has its own icon, an L-shaped shelf with three books tipping over, in
+  the sidebar, on its tab and in `View in Library`.
 - On an Extra small wall, a tapped card that ends above its neighbour comes down
   to its details, and the cards above it follow, so there is no empty space
   between the picture and the Open button. They go back when it is closed.

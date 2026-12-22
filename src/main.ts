@@ -79,7 +79,7 @@ import { installRepair } from "./repair";
 import { ClipUrlModal } from "./clip-url-modal";
 import { cleanUrl, isHttpUrl, sharedHttpUrl } from "./core/resolve";
 import { adoptUsedGrids, isSmartGrid, sharedClipGrid } from "./core/spaces";
-import { GOKO_ICON_ID, GOKO_ICON_SVG } from "./core/icon";
+import { LIBRARY_ICON_ID, LIBRARY_ICON_SVG } from "./core/icon";
 import { ConfirmSweepModal } from "./confirm";
 import { findOrphans, removeMedia, staleKeys } from "./sweep";
 import { GokoSettingTab } from "./settings-tab";
@@ -247,7 +247,7 @@ export default class GokoPlugin extends Plugin {
   }
 
   async onload(): Promise<void> {
-    addIcon(GOKO_ICON_ID, GOKO_ICON_SVG);
+    addIcon(LIBRARY_ICON_ID, LIBRARY_ICON_SVG);
     this.register(() => window.clearTimeout(this.archiveTimer));
     await this.loadSettings();
     // After the settings, because it needs the clippings folder to know where
@@ -455,7 +455,7 @@ export default class GokoPlugin extends Plugin {
     this.addSettingTab(new GokoSettingTab(this.app, this));
     installRepair(this);
 
-    this.addRibbonIcon("library", "Open library", () => {
+    this.addRibbonIcon(LIBRARY_ICON_ID, "Open library", () => {
       void this.activateView();
     });
 
