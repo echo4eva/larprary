@@ -3,9 +3,15 @@ import { dragAxis, flickSpeed, glide } from "../src/core/sideways";
 
 describe("dragAxis", () => {
   it("waits, then goes by the larger direction", () => {
-    expect(dragAxis(5, 3)).toBeNull();
+    expect(dragAxis(2, 1)).toBeNull();
     expect(dragAxis(-9, 6)).toBe("sideways");
     expect(dragAxis(6, -9)).toBe("vertical");
+  });
+
+  it("takes an even diagonal for sideways, and settles before the browser does", () => {
+    expect(dragAxis(5, 5)).toBe("sideways");
+    expect(dragAxis(2, -9)).toBe("vertical");
+    expect(dragAxis(9, 0)).toBe("sideways");
   });
 });
 
@@ -42,6 +48,6 @@ describe("glide", () => {
     const at60 = run(16.7);
     const at120 = run(8.3);
     expect(Math.abs(at60.left - at120.left)).toBeLessThan(5);
-    expect(at60.frames).toBeLessThan(120);
+    expect(at60.frames).toBeLessThan(180);
   });
 });

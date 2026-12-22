@@ -59,8 +59,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A table wider than a tablet's pane moves sideways with a finger from anywhere
   on its rows, and the swipe no longer opens Obsidian's sidebars. It only did by
   its column names, and not at all on an upright iPad with the sidebar open,
-  where the columns were squeezed to fit instead. A swipe up or down still keeps
-  it from drifting sideways.
+  where the columns were squeezed to fit instead. The swipe need not be level,
+  and a swipe up or down still keeps the table from drifting sideways.
 - The handle of the progress bar in the tablet's inline details follows a finger
   that strays up or down. The page used to take that for a scroll and put the
   handle back.

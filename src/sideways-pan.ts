@@ -1,103 +1,122 @@
 import { LIFT_HOLD_MS } from "./core/lift";
-import { SIDEWAYS_SLOP, dragAxis, flickSpeed, glide } from "./core/sideways";
+import { dragAxis, flickSpeed, glide } from "./core/sideways";
 import type { DragSample } from "./core/sideways";
 
 /**
  * Moves a wide scroll box sideways with a finger from anywhere on its rows.
  *
- * The rows tell the browser to pan vertically only, so a swipe up never
- * carries the table sideways with it. What the browser leaves alone, a drag
- * that starts sideways, arrives here as pointer events and is scrolled by
- * hand. A drag the browser does take ends with a pointercancel.
+ * The rows let the browser pan vertically only, so a swipe up never carries
+ * the table sideways with it. A drag that starts sideways is scrolled by hand.
+ *
+ * Touch events and not pointer events: on a box that may pan vertically WebKit
+ * cancels the pointer as soon as a drag is off level by any amount, so only a
+ * perfectly level swipe would survive. A touchmove that is prevented before
+ * the browser has begun its own scroll keeps the whole touch.
  */
 export class SidewaysPan {
-  private pointer = -1;
+  private touch = -1;
+  private target: Element | null = null;
   private start = { x: 0, y: 0, t: 0, left: 0 };
   private panning = false;
+  /** The touch landed on a table still running on, and is there to stop it. */
+  private stopping = false;
   private samples: DragSample[] = [];
   private frame = 0;
 
   /**
    * `rows` says whether a touch began on what pans; the header does its own.
-   * `panned` is told when a drag has moved the table, which is then no tap.
+   * `began` is told when a drag is one, so a press on a row stops waiting.
    */
   constructor(
     private box: HTMLElement,
     private rows: (target: Element) => boolean,
-    private panned: () => void
+    private began: () => void
   ) {
-    box.addEventListener("pointerdown", this.onDown, true);
+    box.addEventListener("touchstart", this.onStart, { passive: true });
+    // WebKit asks a page about a touch only where a listener that may prevent
+    // it already stands when the finger lands.
+    box.addEventListener("touchmove", SidewaysPan.ask, { passive: false });
   }
 
   destroy(): void {
-    this.box.removeEventListener("pointerdown", this.onDown, true);
+    this.box.removeEventListener("touchstart", this.onStart);
+    this.box.removeEventListener("touchmove", SidewaysPan.ask);
     this.release();
     this.stopGlide();
   }
 
-  private onDown = (event: PointerEvent): void => {
-    this.stopGlide();
-    if (event.pointerType === "mouse") return;
-    // A second finger is not a pan.
-    if (this.pointer !== -1) {
-      this.release();
-      return;
-    }
-    const wide = this.box.scrollWidth - this.box.clientWidth > 1;
-    const target = event.target;
-    if (!wide || !(target instanceof Element) || !this.rows(target)) return;
+  private static ask(this: void): void {}
 
-    this.pointer = event.pointerId;
+  private onStart = (event: TouchEvent): void => {
+    this.stopping = this.stopGlide();
+    this.release();
+    const touch = event.touches[0];
+    const target = event.target;
+    // A second finger is not a pan.
+    if (event.touches.length !== 1 || !touch || !(target instanceof Element)) return;
+    if (this.box.scrollWidth - this.box.clientWidth <= 1 || !this.rows(target)) return;
+
+    this.touch = touch.identifier;
     this.start = {
-      x: event.clientX,
-      y: event.clientY,
+      x: touch.clientX,
+      y: touch.clientY,
       t: event.timeStamp,
       left: this.box.scrollLeft,
     };
-    const win = this.box.win;
-    win.addEventListener("pointermove", this.onMove, { passive: true });
-    win.addEventListener("pointerup", this.onUp);
-    win.addEventListener("pointercancel", this.onCancel);
+    // On what was touched, not on the box: the list replaces its rows as it
+    // scrolls, and a touch keeps reporting to its row after that has gone.
+    this.target = target;
+    target.addEventListener("touchmove", this.onMove, { passive: false });
+    target.addEventListener("touchend", this.onEnd, { passive: false });
+    target.addEventListener("touchcancel", this.onCancel);
   };
 
-  private onMove = (event: PointerEvent): void => {
-    if (event.pointerId !== this.pointer) return;
+  private onMove = (event: Event): void => {
+    const moved = event as TouchEvent;
+    const touch = this.mine(moved);
+    if (!touch) return;
     if (!this.panning) {
-      const dx = event.clientX - this.start.x;
-      const axis = dragAxis(dx, event.clientY - this.start.y);
+      const axis = dragAxis(touch.clientX - this.start.x, touch.clientY - this.start.y);
+      if (axis === null) return;
       // Held still first, the finger has picked the row up to carry it.
-      const held = event.timeStamp - this.start.t >= LIFT_HOLD_MS;
-      if (axis === "vertical" || held) this.release();
-      if (axis !== "sideways" || held) return;
+      const held = moved.timeStamp - this.start.t >= LIFT_HOLD_MS;
+      if (axis === "vertical" || held || !moved.cancelable) {
+        this.release();
+        return;
+      }
       this.panning = true;
-      // From where it was settled, or the table would jump by the slop.
-      this.start.x += Math.sign(dx) * SIDEWAYS_SLOP;
+      this.began();
     }
-    this.samples.push({ x: event.clientX, t: event.timeStamp });
+    if (moved.cancelable) moved.preventDefault();
+    this.samples.push({ x: touch.clientX, t: moved.timeStamp });
     if (this.samples.length > 12) this.samples.shift();
-    this.box.scrollLeft = this.start.left - (event.clientX - this.start.x);
+    this.box.scrollLeft = this.start.left - (touch.clientX - this.start.x);
   };
 
-  private onUp = (event: PointerEvent): void => {
-    if (event.pointerId !== this.pointer) return;
-    const speed = this.panning ? -flickSpeed(this.samples, event.timeStamp) : 0;
-    if (this.panning) this.panned();
+  private onEnd = (event: Event): void => {
+    const ended = event as TouchEvent;
+    if (!this.mine(ended)) return;
+    const speed = this.panning ? -flickSpeed(this.samples, ended.timeStamp) : 0;
+    // Neither a drag nor a touch that stopped the table is a tap on a row.
+    if ((this.panning || this.stopping) && ended.cancelable) ended.preventDefault();
     this.release();
     if (speed !== 0) this.runOn(speed);
   };
 
-  private onCancel = (event: PointerEvent): void => {
-    if (event.pointerId === this.pointer) this.release();
-  };
+  private onCancel = (): void => this.release();
+
+  private mine(event: TouchEvent): Touch | null {
+    return Array.from(event.changedTouches).find((t) => t.identifier === this.touch) ?? null;
+  }
 
   private release(): void {
-    this.pointer = -1;
+    this.target?.removeEventListener("touchmove", this.onMove);
+    this.target?.removeEventListener("touchend", this.onEnd);
+    this.target?.removeEventListener("touchcancel", this.onCancel);
+    this.target = null;
+    this.touch = -1;
     this.panning = false;
     this.samples = [];
-    const win = this.box.win;
-    win.removeEventListener("pointermove", this.onMove);
-    win.removeEventListener("pointerup", this.onUp);
-    win.removeEventListener("pointercancel", this.onCancel);
   }
 
   private runOn(from: number): void {
@@ -119,8 +138,11 @@ export class SidewaysPan {
     this.frame = win.requestAnimationFrame(step);
   }
 
-  private stopGlide(): void {
-    if (this.frame) this.box.win.cancelAnimationFrame(this.frame);
+  /** Whether there was a run-on to stop. */
+  private stopGlide(): boolean {
+    if (!this.frame) return false;
+    this.box.win.cancelAnimationFrame(this.frame);
     this.frame = 0;
+    return true;
   }
 }

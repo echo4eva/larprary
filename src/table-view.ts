@@ -369,7 +369,7 @@ export class HubTableView {
         (target) =>
           target.closest("thead, input, textarea, [contenteditable='true'], .goko-row-slider") ===
           null,
-        () => this.armClickSwallow()
+        () => this.liftGesture?.abort()
       );
     }
 

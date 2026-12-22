@@ -3,10 +3,18 @@
  * drag is going, and how the table runs on after the finger has left it.
  */
 
-/** How far a finger goes, in px, before its direction is settled. */
-export const SIDEWAYS_SLOP = 8;
-/** How quickly the run-on dies, in ms: WebKit's own scrolling feels like this. */
-const GLIDE_MS = 325;
+/**
+ * How far a finger goes, in px, before its direction is settled. Well short of
+ * the 10 at which iPadOS starts a scroll of its own, which cannot be undone.
+ */
+const SIDEWAYS_SLOP = 3;
+/**
+ * How much steeper than level a drag may start and still be sideways: up to
+ * about 51 degrees. A thumb swings in an arc, and a scroll starts far steeper.
+ */
+const SIDEWAYS_LEAN = 1.25;
+/** How quickly the run-on dies, in ms: iPadOS keeps 0.998 of the speed each ms. */
+const GLIDE_MS = 500;
 /** Below this speed, in px per ms, there is nothing left to see. */
 const GLIDE_STOP = 0.02;
 /** A finger that rested this long before lifting has stopped, not flicked. */
@@ -15,7 +23,7 @@ const REST_MS = 60;
 /** Settled once, at the start: a drag that began sideways stays sideways. */
 export function dragAxis(dx: number, dy: number): "sideways" | "vertical" | null {
   if (Math.hypot(dx, dy) < SIDEWAYS_SLOP) return null;
-  return Math.abs(dx) > Math.abs(dy) ? "sideways" : "vertical";
+  return Math.abs(dx) * SIDEWAYS_LEAN > Math.abs(dy) ? "sideways" : "vertical";
 }
 
 export interface DragSample {
