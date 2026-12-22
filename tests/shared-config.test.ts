@@ -117,6 +117,7 @@ describe("sharedOf and withShared", () => {
       statusColorMode: "accent" as const,
       itemIconColorMode: "custom" as const,
       showDetailedProgress: true,
+      showStatusFilters: false,
       wallGroupSubfolders: false,
       annotationExportStyle: "callout" as const,
       // Device-local settings must stay out of SharedConfig:
@@ -134,6 +135,7 @@ describe("sharedOf and withShared", () => {
     expect(shared.statusColorMode).toBe("accent");
     expect(shared.itemIconColorMode).toBe("custom");
     expect(shared.showDetailedProgress).toBe(true);
+    expect(shared.showStatusFilters).toBe(false);
     expect(shared.wallGroupSubfolders).toBe(false);
     expect(shared.annotationExportStyle).toBe("callout");
     expect(shared).not.toHaveProperty("sidebarWidth");

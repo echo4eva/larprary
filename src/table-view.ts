@@ -61,7 +61,7 @@ import {
 } from "./core/virtual-window";
 import type { VirtualBlock } from "./core/virtual-window";
 import { InlineInspector } from "./inline-inspector";
-import { paneTier } from "./tier";
+import { ignoreSwipe, paneTier } from "./tier";
 
 /** How narrow the table's own area must be before its rows carry a second line. */
 const NARROW_ROW_PANE = 680;
@@ -113,6 +113,8 @@ export interface TableViewHandlers {
   onSetTableColumnWidths: (widths: Partial<Record<TableColumnId, number>>) => void;
   getShowDetailedProgress?: () => boolean;
   onSetShowDetailedProgress?: (show: boolean) => void;
+  getShowStatusFilters?: () => boolean;
+  onSetShowStatusFilters?: (show: boolean) => void;
   getWallDisplay?: () => {
     title: boolean;
     tags: boolean;
@@ -1111,30 +1113,94 @@ export class HubTableView {
     this.renderBody();
   }
 
+  /**
+   * All, Unread, Reading, Seen, Done and Reference, with how many of each.
+   *
+   * They can be switched off, but a status that is narrowing the list keeps
+   * them up: hidden, there would be nothing to say why items are missing and no
+   * way back to All.
+   */
+  private appendStatusPills(rows: Parameters<typeof readingCounts>[0], onPick: () => void): void {
+    const shown = this.handlers.getShowStatusFilters?.() ?? true;
+    if (!shown && this.readingFilter === "all") return;
+    const counts = readingCounts(rows);
+    const pills: Array<{ id: ReadingFilter; label: string }> = [
+      { id: "all", label: `All (${rows.length})` },
+      { id: "unread", label: `Unread (${counts.unread})` },
+      { id: "reading", label: `Reading (${counts.reading})` },
+      { id: "seen", label: `Seen (${counts.seen})` },
+      { id: "done", label: `Done (${counts.done})` },
+      { id: "reference", label: `Reference (${counts.reference})` },
+    ];
+    for (const p of pills) {
+      const btn = this.statusBar.createEl("button", {
+        cls: `hub-filter-pill${this.readingFilter === p.id ? " is-active" : ""}`,
+        text: p.label,
+      });
+      btn.onclick = () => {
+        this.readingFilter = p.id;
+        onPick();
+      };
+    }
+  }
+
+  /** One labelled switch in the Display or the Columns menu. */
+  private appendSwitchRow(
+    host: HTMLElement,
+    label: string,
+    on: boolean,
+    commit: (on: boolean) => void,
+    icon?: string
+  ): void {
+    const row = host.createDiv({ cls: "hub-display-row" });
+    if (icon) setIcon(row.createSpan({ cls: "hub-display-icon" }), icon);
+    row.createSpan({ cls: "hub-display-label", text: label });
+    const toggle = row.createDiv({
+      cls: `checkbox-container hub-display-switch${on ? " is-enabled" : ""}`,
+    });
+    const input = toggle.createEl("input", { type: "checkbox", attr: { tabindex: "-1" } });
+    input.checked = on;
+    row.onclick = (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      on = !on;
+      input.checked = on;
+      toggle.toggleClass("is-enabled", on);
+      commit(on);
+    };
+  }
+
+  /** The switch for the status pills, the same one in both menus. */
+  private appendStatusFiltersSwitch(host: HTMLElement, icon?: string): void {
+    const save = this.handlers.onSetShowStatusFilters;
+    if (!save) return;
+    const on = this.handlers.getShowStatusFilters?.() ?? true;
+    this.appendSwitchRow(
+      host,
+      "Status filters",
+      on,
+      (next) => {
+        save(next);
+        // Hiding the pills drops the status they were narrowing to.
+        if (!next && this.readingFilter !== "all") {
+          this.readingFilter = "all";
+          if (this.layoutMode === "wall") this.handlers.onReadingFilterChanged?.("all");
+          else this.renderBody();
+        }
+        this.renderStatusBar();
+      },
+      icon
+    );
+  }
+
   private renderStatusBar(): void {
     this.statusBar.empty();
     if (this.layoutMode === "wall") {
       const projected = this.models.map((m) => toTableRow(m));
-      const counts = readingCounts(projected);
-      const pills: Array<{ id: ReadingFilter; label: string }> = [
-        { id: "all", label: `All (${projected.length})` },
-        { id: "unread", label: `Unread (${counts.unread})` },
-        { id: "reading", label: `Reading (${counts.reading})` },
-        { id: "seen", label: `Seen (${counts.seen})` },
-        { id: "done", label: `Done (${counts.done})` },
-        { id: "reference", label: `Reference (${counts.reference})` },
-      ];
-      for (const p of pills) {
-        const btn = this.statusBar.createEl("button", {
-          cls: `hub-filter-pill${this.readingFilter === p.id ? " is-active" : ""}`,
-          text: p.label,
-        });
-        btn.onclick = () => {
-          this.readingFilter = p.id;
-          this.handlers.onReadingFilterChanged?.(p.id);
-          this.renderStatusBar();
-        };
-      }
+      this.appendStatusPills(projected, () => {
+        this.handlers.onReadingFilterChanged?.(this.readingFilter);
+        this.renderStatusBar();
+      });
 
       const multiActive = this.wallSelectionMode || this.wallSelectedCount > 1;
       if (multiActive) {
@@ -1423,26 +1489,10 @@ export class HubTableView {
     this.closeFilterPopover();
 
     const projected = this.models.map((m) => toTableRow(m));
-    const counts = readingCounts(projected);
-    const pills: Array<{ id: ReadingFilter; label: string }> = [
-      { id: "all", label: `All (${projected.length})` },
-      { id: "unread", label: `Unread (${counts.unread})` },
-      { id: "reading", label: `Reading (${counts.reading})` },
-      { id: "seen", label: `Seen (${counts.seen})` },
-      { id: "done", label: `Done (${counts.done})` },
-      { id: "reference", label: `Reference (${counts.reference})` },
-    ];
-    for (const p of pills) {
-      const btn = this.statusBar.createEl("button", {
-        cls: `hub-filter-pill${this.readingFilter === p.id ? " is-active" : ""}`,
-        text: p.label,
-      });
-      btn.onclick = () => {
-        this.readingFilter = p.id;
-        this.renderStatusBar();
-        this.renderBody();
-      };
-    }
+    this.appendStatusPills(projected, () => {
+      this.renderStatusBar();
+      this.renderBody();
+    });
 
     const multiActive = this.selectionMode || this.selectedIds.size > 1;
     if (multiActive) {
@@ -1699,29 +1749,18 @@ export class HubTableView {
     ];
 
     for (const r of rows) {
-      const row = listEl.createDiv({ cls: "hub-display-row" });
-      const iconEl = row.createSpan({ cls: "hub-display-icon" });
-      setIcon(iconEl, r.icon);
-      row.createSpan({ cls: "hub-display-label", text: r.label });
-
-      const toggle = row.createDiv({
-        cls: `checkbox-container hub-display-switch${state[r.key] ? " is-enabled" : ""}`,
-      });
-      const input = toggle.createEl("input", { type: "checkbox", attr: { tabindex: "-1" } });
-      input.checked = state[r.key];
-
-      const commitToggle = (): void => {
-        state[r.key] = !state[r.key];
-        input.checked = state[r.key];
-        toggle.toggleClass("is-enabled", state[r.key]);
-        setDisplay({ ...state });
-      };
-      row.onclick = (e) => {
-        e.preventDefault();
-        e.stopPropagation();
-        commitToggle();
-      };
+      this.appendSwitchRow(
+        listEl,
+        r.label,
+        state[r.key],
+        (on) => {
+          state[r.key] = on;
+          setDisplay({ ...state });
+        },
+        r.icon
+      );
     }
+    this.appendStatusFiltersSwitch(listEl, "funnel");
 
     const place = (): void => {
       const vw = doc.documentElement.clientWidth;
@@ -1925,26 +1964,16 @@ export class HubTableView {
         };
       }
 
-      if (this.handlers.onSetShowDetailedProgress) {
-        const footer = listEl.createDiv({ cls: "hub-cols-sep" });
-        let enabled = Boolean(this.handlers.getShowDetailedProgress?.());
-        const toggleRow = footer.createDiv({ cls: "hub-display-row" });
-        toggleRow.createSpan({ cls: "hub-display-label", text: "Detailed progress" });
-        const sw = toggleRow.createDiv({
-          cls: `checkbox-container hub-display-switch${enabled ? " is-enabled" : ""}`,
-        });
-        const input = sw.createEl("input", { type: "checkbox", attr: { tabindex: "-1" } });
-        input.checked = enabled;
-        toggleRow.onclick = (e) => {
-          e.preventDefault();
-          e.stopPropagation();
-          enabled = !enabled;
-          input.checked = enabled;
-          sw.toggleClass("is-enabled", enabled);
-          this.handlers.onSetShowDetailedProgress?.(enabled);
+      const footer = listEl.createDiv({ cls: "hub-cols-sep" });
+      const saveDetailed = this.handlers.onSetShowDetailedProgress;
+      if (saveDetailed) {
+        const detailed = Boolean(this.handlers.getShowDetailedProgress?.());
+        this.appendSwitchRow(footer, "Detailed progress", detailed, (on) => {
+          saveDetailed(on);
           this.renderBody();
-        };
+        });
       }
+      this.appendStatusFiltersSwitch(footer);
     };
 
     paint();
@@ -2414,6 +2443,7 @@ export class HubTableView {
         cls: "hub-col-resizer",
         attr: { title: "Drag to resize column (double-click to reset widths)" },
       });
+      ignoreSwipe(resizer);
       resizer.onclick = (e) => e.stopPropagation();
       resizer.ondblclick = (e) => {
         e.stopPropagation();
@@ -3135,6 +3165,7 @@ export class HubTableView {
         cls: "hub-col-resizer",
         attr: { title: "Drag to resize column (double-click to reset widths)" },
       });
+      ignoreSwipe(resizer);
       resizer.onclick = (e) => e.stopPropagation();
       resizer.ondblclick = (e) => {
         e.stopPropagation();

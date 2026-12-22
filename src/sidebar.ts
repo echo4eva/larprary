@@ -17,7 +17,7 @@ import { liftTargetAt } from "./core/lift";
 import type { LiftPoint, LiftTarget } from "./core/lift";
 import { LiftGesture, LiftGhost, paintLiftPill, swallowLiftClicks } from "./lift-gesture";
 import { standsAside } from "./core/tier";
-import { paneTier } from "./tier";
+import { ignoreSwipe, paneTier } from "./tier";
 import { HOME_TINT, gridColorVar, gridTint } from "./core/spaces";
 import { folderDepth, folderLeafName, orderFoldersTree } from "./core/folders";
 
@@ -186,6 +186,7 @@ export class Sidebar {
     };
     this.handle = this.root.createDiv({ cls: "goko-sidebar-handle" });
     this.handle.setAttribute("aria-hidden", "true");
+    ignoreSwipe(this.handle);
     this.installResize();
     this.installDrawerSwipe();
     this.installLift();
@@ -539,13 +540,13 @@ export class Sidebar {
    */
   private addRow(): void {
     const add = this.list.createEl("button", { cls: "goko-sidebar-add" });
-    if (this.mode === "icons") {
-      add.setAttribute("title", "New category");
-    }
     const glyph = add.createSpan({ cls: "goko-sidebar-glyph" });
     setIcon(glyph, "plus");
     if (!this.creating || this.mode === "icons") {
-      add.createSpan({ cls: "goko-sidebar-name", text: "New category" });
+      // The plus says enough on screen; its name is for a pointer's tooltip
+      // and a screen reader.
+      add.setAttribute("title", "New category");
+      add.setAttribute("aria-label", "New category");
       add.onclick = (event) => {
         event.stopPropagation();
         if (this.mode === "icons" && this.handlers.onOpenCreateGridModal) {

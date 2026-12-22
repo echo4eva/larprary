@@ -15,6 +15,7 @@ import { resourceUrl } from "./convert";
 import type { Camera, Size } from "./core/camera";
 import { indexOfTile, reelLabel, stepIndex, swipeDirection } from "./core/carousel";
 import { paintCardMeta } from "./card-meta";
+import { ignoreSwipe } from "./tier";
 import { flightMidpoint, flipTransform } from "./core/layout";
 import { visibilityAction } from "./core/playback";
 import { isHttpUrl } from "./core/resolve";
@@ -395,6 +396,8 @@ export class DetailView {
     }
 
     this.stage = this.root.createDiv({ cls: "goko-detail-stage" });
+    // Panning a picture and swiping the reel are both sideways drags.
+    ignoreSwipe(this.stage);
     this.stage.addEventListener("contextmenu", (event: MouseEvent) => {
       event.preventDefault();
       event.stopPropagation();

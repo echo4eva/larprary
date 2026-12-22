@@ -1,6 +1,7 @@
 import { Menu, Notice, Platform, TFile, setIcon } from "obsidian";
 import type { App, View, WorkspaceLeaf } from "obsidian";
 import { CategoryModal } from "./category-modal";
+import { ignoreSwipe } from "./tier";
 import {
   WEBVIEW_SIDEBAR_DEFAULT,
   buildAnnotationStream,
@@ -728,6 +729,7 @@ export class WebViewerCategoryBar {
   }
 
   private installSidebarResize(tab: AttachedTab, handle: HTMLElement): void {
+    ignoreSwipe(handle);
     handle.addEventListener("pointerdown", (event: PointerEvent) => {
       if (event.button !== 0) return;
       event.preventDefault();

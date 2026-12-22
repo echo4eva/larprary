@@ -617,6 +617,11 @@ export class GokoSettingTab extends PluginSettingTab {
             control: { type: "toggle", key: "showDetailedProgress" },
           },
           {
+            name: "Status filters",
+            desc: "Show the All, Unread, Reading, Seen, Done and Reference buttons above the table and the wall.",
+            control: { type: "toggle", key: "showStatusFilters" },
+          },
+          {
             name: "Status colors",
             desc: "Color scheme for status pills and progress bars across Table and Inspector.",
             control: {
@@ -1166,6 +1171,7 @@ export class GokoSettingTab extends PluginSettingTab {
         });
       }
       case "showDetailedProgress":
+      case "showStatusFilters":
       case "wallShowTitle":
       case "wallShowTags":
       case "wallShowCategory":

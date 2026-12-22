@@ -67,6 +67,7 @@ export interface SharedConfig {
   itemIconColors?: ItemIconColorMap;
   /** Vault-wide display & export preferences. */
   showDetailedProgress?: boolean;
+  showStatusFilters?: boolean;
   wallShowTitle?: boolean;
   wallShowTags?: boolean;
   wallShowCategory?: boolean;
@@ -96,6 +97,7 @@ export const SHARED_CONFIG_KEYS: readonly (keyof SharedConfig)[] = [
   "itemIconColorMode",
   "itemIconColors",
   "showDetailedProgress",
+  "showStatusFilters",
   "wallShowTitle",
   "wallShowTags",
   "wallShowCategory",
@@ -183,6 +185,9 @@ export function sharedOf(settings: GokoSettings): SharedConfig {
   if (settings.showDetailedProgress !== DEFAULT_SETTINGS.showDetailedProgress) {
     out.showDetailedProgress = settings.showDetailedProgress;
   }
+  if (settings.showStatusFilters !== DEFAULT_SETTINGS.showStatusFilters) {
+    out.showStatusFilters = settings.showStatusFilters;
+  }
   if (settings.wallShowTitle !== DEFAULT_SETTINGS.wallShowTitle) {
     out.wallShowTitle = settings.wallShowTitle;
   }
@@ -236,6 +241,7 @@ export function isDefaultShared(shared: SharedConfig): boolean {
     shared.itemIconColorMode === undefined &&
     shared.itemIconColors === undefined &&
     shared.showDetailedProgress === undefined &&
+    shared.showStatusFilters === undefined &&
     shared.wallShowTitle === undefined &&
     shared.wallShowTags === undefined &&
     shared.wallShowCategory === undefined &&
@@ -274,6 +280,7 @@ export function withShared(
       ? normalizeItemIconColors(shared.itemIconColors)
       : { ...DEFAULT_ITEM_ICON_COLORS },
     showDetailedProgress: shared.showDetailedProgress ?? DEFAULT_SETTINGS.showDetailedProgress,
+    showStatusFilters: shared.showStatusFilters ?? DEFAULT_SETTINGS.showStatusFilters,
     wallShowTitle: shared.wallShowTitle ?? DEFAULT_SETTINGS.wallShowTitle,
     wallShowTags: shared.wallShowTags ?? DEFAULT_SETTINGS.wallShowTags,
     wallShowCategory: shared.wallShowCategory ?? DEFAULT_SETTINGS.wallShowCategory,
@@ -542,6 +549,9 @@ export function parseShared(raw: unknown, fallback: SharedConfig): SharedConfig 
   if (typeof from.showDetailedProgress === "boolean" && from.showDetailedProgress !== DEFAULT_SETTINGS.showDetailedProgress) {
     out.showDetailedProgress = from.showDetailedProgress;
   }
+  if (typeof from.showStatusFilters === "boolean" && from.showStatusFilters !== DEFAULT_SETTINGS.showStatusFilters) {
+    out.showStatusFilters = from.showStatusFilters;
+  }
   if (typeof from.wallShowTitle === "boolean" && from.wallShowTitle !== DEFAULT_SETTINGS.wallShowTitle) {
     out.wallShowTitle = from.wallShowTitle;
   }
@@ -614,6 +624,10 @@ export function extractLegacyLocalShared(raw: unknown): Partial<SharedConfig> | 
   }
   if (parsed.showDetailedProgress !== undefined) {
     legacy.showDetailedProgress = parsed.showDetailedProgress;
+    hasAny = true;
+  }
+  if (parsed.showStatusFilters !== undefined) {
+    legacy.showStatusFilters = parsed.showStatusFilters;
     hasAny = true;
   }
   if (parsed.wallShowTitle !== undefined) {
@@ -692,6 +706,9 @@ export function mergeLegacyLocalShared(
   }
   if (merged.showDetailedProgress === undefined && legacy.showDetailedProgress !== undefined) {
     merged.showDetailedProgress = legacy.showDetailedProgress;
+  }
+  if (merged.showStatusFilters === undefined && legacy.showStatusFilters !== undefined) {
+    merged.showStatusFilters = legacy.showStatusFilters;
   }
   if (merged.wallShowTitle === undefined && legacy.wallShowTitle !== undefined) {
     merged.wallShowTitle = legacy.wallShowTitle;

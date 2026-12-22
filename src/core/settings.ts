@@ -292,6 +292,8 @@ export interface GokoSettings {
   tableColumnWidths: Partial<Record<TableColumnId, number>>;
   /** Show percentage/status text next to progress bars (off by default for bar-only progress). */
   showDetailedProgress: boolean;
+  /** Show the All / Unread / Reading… filters above the table and the wall (on by default). */
+  showStatusFilters: boolean;
   /** Show item title in the Wall card hover bar (on by default). */
   wallShowTitle: boolean;
   /** Show tags in the Wall card hover bar (off by default). */
@@ -376,6 +378,7 @@ export const DEFAULT_SETTINGS: GokoSettings = {
   tableColumnOrder: [...DEFAULT_COLUMN_ORDER],
   tableColumnWidths: {},
   showDetailedProgress: false,
+  showStatusFilters: true,
   wallShowTitle: true,
   wallShowTags: false,
   wallShowCategory: false,

@@ -6270,9 +6270,9 @@ body.is-mobile .goko-actionbar button.goko-bar-button {
   white-space: nowrap;
 }
 
-/* Held to the right by its own margin as well as the toolbar's spacing: when
-   the two groups do not fit on one line this one drops to a line of its own,
-   and a lone item under `space-between` would start at the left. */
+/* Takes the rest of the heading's line, or a whole line of its own when the two
+   do not fit on one. Either way the search field starts it and the buttons end
+   it: the field's right margin takes the space between them. */
 .hub-toolbar-right {
   display: flex;
   flex: 1 1 auto;
@@ -6280,7 +6280,6 @@ body.is-mobile .goko-actionbar button.goko-bar-button {
   justify-content: flex-end;
   gap: 8px;
   flex-wrap: wrap;
-  margin-left: auto;
 }
 
 .hub-search-wrap {
@@ -6295,6 +6294,7 @@ body.is-mobile .goko-actionbar button.goko-bar-button {
   width: 220px;
   max-width: 270px;
   min-width: 0;
+  margin-right: auto;
 }
 
 .hub-search-icon {
@@ -11379,7 +11379,6 @@ body.is-mobile .hub-status-pill {
   display: none;
   flex: 0 0 auto;
   padding: 6px;
-  border-top: 1px solid var(--background-modifier-border);
 }
 
 /* An icon on its own, at the rail's right edge; the compact rail is only as

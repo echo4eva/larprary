@@ -19,6 +19,7 @@ import type { QuoteColor, QuoteEntry } from "./core/quotes";
 import type { GokoSettings } from "./core/settings";
 import type { ClippingIndex } from "./index-store";
 import type { ProgressTracker } from "./progress-tracker";
+import { ignoreSwipe } from "./tier";
 
 export interface ReaderAnnotationActions {
   getSettings: () => GokoSettings;
@@ -639,6 +640,7 @@ export class ReaderNotesSidebar {
   }
 
   private bindResize(handle: HTMLElement): void {
+    ignoreSwipe(handle);
     handle.addEventListener("pointerdown", (event: PointerEvent) => {
       if (event.button !== 0) return;
       event.preventDefault();

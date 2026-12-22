@@ -11,7 +11,7 @@ import {
   selectionLabel,
 } from "./core/inspector";
 import { standsAside } from "./core/tier";
-import { paneTier } from "./tier";
+import { ignoreSwipe, paneTier } from "./tier";
 import { segmentIndex, stepIndex } from "./core/carousel";
 import { setGlyph } from "./glyph";
 import { planDetailActions, planInlineOpen, planInlineRowMore } from "./core/detail-actions";
@@ -189,6 +189,7 @@ export class Inspector {
     this.body = this.root.createDiv({ cls: "goko-inspector-body" });
     this.handle = this.root.createDiv({ cls: "goko-inspector-handle" });
     this.handle.setAttribute("aria-hidden", "true");
+    ignoreSwipe(this.handle);
     this.installResize();
     this.installSheetSwipe();
     this.apply();
@@ -1023,6 +1024,7 @@ export class Inspector {
         "aria-valuemax": "100",
       },
     });
+    ignoreSwipe(slider);
     const bar = slider.createDiv({ cls: "goko-row-progress" });
     const fill = bar.createDiv({ cls: "goko-row-progress-fill" });
     const handle = slider.createDiv({ cls: "goko-row-slider-handle" });
@@ -1166,6 +1168,7 @@ export class Inspector {
           title: `${progress}%`,
         },
       });
+      ignoreSwipe(track);
       const fill = track.createDiv({ cls: "hub-progress-slider-fill" });
       const thumb = track.createDiv({ cls: "hub-progress-slider-thumb" });
 

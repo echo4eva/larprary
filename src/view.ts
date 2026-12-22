@@ -974,6 +974,11 @@ export class GokoView extends ItemView {
         void this.plugin.saveSettings();
         this.refresh();
       },
+      getShowStatusFilters: () => this.plugin.settings.showStatusFilters,
+      onSetShowStatusFilters: (show) => {
+        this.plugin.settings.showStatusFilters = show;
+        void this.plugin.saveSettings();
+      },
       getWallDisplay: () => ({
         title: this.plugin.settings.wallShowTitle !== false,
         tags: Boolean(this.plugin.settings.wallShowTags),

@@ -7,8 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- The All, Unread, Reading, Seen, Done and Reference buttons above the table and
+  the wall can be hidden: `Status filters` in the wall's Display menu, in the
+  table's Columns menu and in settings. They are shown by default. Hiding them
+  goes back to All.
+
 ### Changed
 
+- The rail's New category button is a plus on its own, without the words, and
+  there is no line above the tablet's fold button.
 - On a tablet, the Open button on a selected table row and in the wall inspector
   reads `Open` at every card size. `Open in browser` ran past the button on a
   Small card. Its icon says where it goes (a globe for the browser, an arrow for
@@ -19,9 +28,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - In From vault the Wall button is greyed out. From vault only has a table, and
   Wall, Table and the shortcut that switches between them used to leave it for
   the library.
-- The toolbar fits on one line on an upright iPad again: the search field gives
-  up its extra width before the buttons beside it drop to a second line. Where
-  they still do, they stay at the right instead of jumping to the left.
+- Dragging the progress bar on a tablet or a phone no longer pulls out
+  Obsidian's sidebars. The same goes for resizing a column, a panel or the
+  rail, and for swiping between pictures in the full-screen viewer.
+- The toolbar's search field sits at the left, and Clip URL, Table / Wall and
+  the More button at the right. They fit on the heading's line on an upright
+  iPad again: the field gives up its extra width before they drop to a second
+  line, which keeps the same two sides.
 - In the tablet's inline details, on the wall and in the table alike, each field
   is its own row with an icon instead of a label: Title (no icon), Source
   (link), Tags, Category (folder) and Status, then Details. The values line up
