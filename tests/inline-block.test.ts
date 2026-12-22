@@ -15,8 +15,8 @@ import {
   statusForProgress,
   statusPillTap,
   statusPillWords,
-  WALL_NARROW_LANE_WIDTH,
-  wallPillWidths,
+  NARROW_LANE_WIDTH,
+  inlinePillWidths,
 } from "../src/core/inline-block";
 
 const ONE_ROW = {
@@ -122,9 +122,9 @@ describe("progressPillLabel", () => {
     expect(progressPillLabel(0.2)).toBe("Unread");
   });
 
-  it("drops the word Reading in a lane narrower than 280 and keeps it from 280", () => {
-    expect(progressPillLabel(45, 279)).toBe("45%");
-    expect(progressPillLabel(45, 280)).toBe("Reading 45%");
+  it("drops the word Reading in a lane narrower than 296 and keeps it from 296", () => {
+    expect(progressPillLabel(45, 295)).toBe("45%");
+    expect(progressPillLabel(45, 296)).toBe("Reading 45%");
     expect(progressPillLabel(45, 298)).toBe("Reading 45%");
     expect(progressPillLabel(45, 223)).toBe("45%");
     expect(progressPillLabel(45, 91)).toBe("45%");
@@ -133,7 +133,7 @@ describe("progressPillLabel", () => {
   });
 
   it("leaves Unread and Done as they are at any width", () => {
-    for (const width of [91, 223, 279, 280, 298]) {
+    for (const width of [91, 223, 295, 296, 298]) {
       expect(progressPillLabel(0, width)).toBe("Unread");
       expect(progressPillLabel(100, width)).toBe("Done");
     }
@@ -148,16 +148,9 @@ describe("progressPillLabel", () => {
 });
 
 describe("statusPillWords", () => {
-  it("writes Ref. in a lane narrower than 280 and the full word from 280", () => {
-    expect(statusPillWords(279).reference).toBe("Ref.");
-    expect(statusPillWords(280).reference).toBe("Reference");
-  });
-
-  it("takes the wall's own cut when it is given one", () => {
-    expect(statusPillWords(295, WALL_NARROW_LANE_WIDTH).reference).toBe("Ref.");
-    expect(statusPillWords(296, WALL_NARROW_LANE_WIDTH).reference).toBe("Reference");
-    expect(progressPillLabel(45, 295, WALL_NARROW_LANE_WIDTH)).toBe("45%");
-    expect(progressPillLabel(45, 296, WALL_NARROW_LANE_WIDTH)).toBe("Reading 45%");
+  it("writes Ref. in a lane narrower than 296 and the full word from 296", () => {
+    expect(statusPillWords(295).reference).toBe("Ref.");
+    expect(statusPillWords(296).reference).toBe("Reference");
   });
 
   it("keeps the word in Medium's 298 lane and shortens it in Small's 251 and Extra small's 127", () => {
@@ -340,31 +333,31 @@ const PILL_CHROME = 10;
 const READING_99_WORD = 76;
 const REFERENCE_WORD = 58;
 
-describe("wallPillWidths", () => {
+describe("inlinePillWidths", () => {
   it("shares what the icon column and gaps leave over, 1 : 1.25 : 1", () => {
-    const w = wallPillWidths(298);
+    const w = inlinePillWidths(298);
     // 298 - 28 padding - 28 icon column - 12 gaps = 230.
     expect(w.seen + w.progress + w.reference).toBeCloseTo(230, 5);
     expect(w.progress / w.seen).toBeCloseTo(1.25, 5);
   });
 
   it("gives Medium's pills room for the long words", () => {
-    const w = wallPillWidths(298);
+    const w = inlinePillWidths(298);
     expect(w.progress).toBeGreaterThanOrEqual(READING_99_WORD + PILL_CHROME);
     expect(w.reference).toBeGreaterThanOrEqual(REFERENCE_WORD + PILL_CHROME);
   });
 
   it("holds the same room at the narrow threshold, which is where the words stop being used", () => {
-    const w = wallPillWidths(WALL_NARROW_LANE_WIDTH);
+    const w = inlinePillWidths(NARROW_LANE_WIDTH);
     expect(w.progress).toBeGreaterThanOrEqual(READING_99_WORD + PILL_CHROME);
     expect(w.reference).toBeGreaterThanOrEqual(REFERENCE_WORD + PILL_CHROME);
   });
 
   it("is too tight for the word Reading in Small's 251 lane, which writes 45%", () => {
-    expect(wallPillWidths(251).progress).toBeLessThan(READING_99_WORD + PILL_CHROME);
+    expect(inlinePillWidths(251).progress).toBeLessThan(READING_99_WORD + PILL_CHROME);
   });
 
   it("never goes negative in a lane narrower than its own furniture", () => {
-    expect(wallPillWidths(40).progress).toBe(0);
+    expect(inlinePillWidths(40).progress).toBe(0);
   });
 });

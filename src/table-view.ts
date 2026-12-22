@@ -489,6 +489,13 @@ export class HubTableView {
     this.syncInline();
   }
 
+  /** Greys the Wall button out where there is no wall to switch to. */
+  setWallAvailable(available: boolean): void {
+    this.wallSegBtn.disabled = !available;
+    if (available) this.wallSegBtn.removeAttribute("title");
+    else this.wallSegBtn.setAttribute("title", "From vault only has a table");
+  }
+
   get isVisible(): boolean {
     return this.shown && this.layoutMode === "table";
   }

@@ -126,67 +126,52 @@ export function showsInlineReadingBar(status: ReadingStatus): boolean {
  * percentage. A status with no progress (Seen, Reference, unset) rests on
  * `Unread`, which is what tapping the pill would set.
  */
-export function progressPillLabel(
-  progress: number,
-  laneWidth?: number | null,
-  narrowBelow: number = NARROW_LANE_WIDTH
-): string {
+export function progressPillLabel(progress: number, laneWidth?: number | null): string {
   const pct = Math.max(0, Math.min(100, Math.round(progress)));
   if (pct >= 100) return "Done";
   if (pct <= 0) return "Unread";
   // In a narrow lane the pill is too small for the word, and the number says as
   // much: it sits on the Reading scale between Unread and Done.
-  return isNarrowLane(laneWidth, narrowBelow) ? `${pct}%` : `Reading ${pct}%`;
+  return isNarrowLane(laneWidth) ? `${pct}%` : `Reading ${pct}%`;
 }
 
 /**
  * A lane narrower than this (in pt) writes `Ref.` for `Reference` and a bare
- * percentage for `Reading 45%`. It is the table block's measure, and the wall's
- * rows before the icon column.
+ * percentage for `Reading 45%`, in the wall's lanes and the table's block alike.
  *
- * Three pills share the lane's width after its padding and the Status box's
- * own: at 280 each pill is about 73 pt, which is what `Reference` needs at
- * 11.5 pt type. Medium's 298 pt lane has room for the word; Small's 257 pt does
- * not.
+ * From `inlinePillWidths` the long words first fit at about 292 pt (the
+ * progress pill needs about 86 pt and `Reference` about 68); 296 keeps four
+ * points of margin for a wider font. The wall's 298 pt Medium lane keeps the
+ * words; a Small lane does not.
  */
-export const NARROW_LANE_WIDTH = 280;
-
-/**
- * The same cut for the wall's icon rows, which take 28 pt of the row for the
- * icon column and give some of it back by dropping the Status card. From
- * `wallPillWidths` the long words first fit at about 292 pt (the progress pill
- * needs about 86 pt and `Reference` about 68); 296 keeps four points of margin
- * for a wider font. Medium's 298 pt lane keeps the words; Small's 251 pt does
- * not.
- */
-export const WALL_NARROW_LANE_WIDTH = 296;
+export const NARROW_LANE_WIDTH = 296;
 
 /** Padding of a wall lane on each side, in pt. */
-export const WALL_LANE_PAD = 14;
-/** The wall's icon column: 18 pt of icon and a 10 pt gap, in pt. */
-export const WALL_ICON_COLUMN = 28;
+export const INLINE_LANE_PAD = 14;
+/** The icon column: 18 pt of icon and a 10 pt gap, in pt. */
+export const INLINE_ICON_COLUMN = 28;
 /** The gap between the three Status pills, in pt. */
 export const STATUS_PILL_GAP = 6;
 /**
  * How much of the pills' width the progress pill takes against 1 for each of
- * the others. It has to match `flex-grow` on `goko-row-status-pill` under
- * `goko-wall-lane` in styles.css.
+ * the others. It has to match `flex-grow` on the progress
+ * `goko-row-status-pill` in styles.css.
  */
-export const WALL_PROGRESS_PILL_GROW = 1.25;
+export const PROGRESS_PILL_GROW = 1.25;
 
 /**
- * The outer widths, in pt, of the Seen, progress and Reference pills in a wall
- * lane `laneWidth` pt wide: what is left of the lane after its padding, the
- * icon column and the two gaps, shared 1 : 1.25 : 1.
+ * The outer widths, in pt, of the Seen, progress and Reference pills in a lane
+ * `laneWidth` pt wide: what is left of the lane after its padding, the icon
+ * column and the two gaps, shared 1 : 1.25 : 1.
  */
-export function wallPillWidths(laneWidth: number): {
+export function inlinePillWidths(laneWidth: number): {
   seen: number;
   progress: number;
   reference: number;
 } {
-  const row = laneWidth - 2 * WALL_LANE_PAD - WALL_ICON_COLUMN - 2 * STATUS_PILL_GAP;
-  const unit = Math.max(0, row) / (2 + WALL_PROGRESS_PILL_GROW);
-  return { seen: unit, progress: unit * WALL_PROGRESS_PILL_GROW, reference: unit };
+  const row = laneWidth - 2 * INLINE_LANE_PAD - INLINE_ICON_COLUMN - 2 * STATUS_PILL_GAP;
+  const unit = Math.max(0, row) / (2 + PROGRESS_PILL_GROW);
+  return { seen: unit, progress: unit * PROGRESS_PILL_GROW, reference: unit };
 }
 
 /**
@@ -195,9 +180,9 @@ export function wallPillWidths(laneWidth: number): {
  * hidden) is not narrow: the long form is what a pill then clips with an
  * ellipsis, rather than guessing short.
  */
-function isNarrowLane(laneWidth: number | null | undefined, narrowBelow: number): boolean {
+function isNarrowLane(laneWidth: number | null | undefined): boolean {
   return typeof laneWidth === "number" && Number.isFinite(laneWidth) && laneWidth > 0
-    ? laneWidth < narrowBelow
+    ? laneWidth < NARROW_LANE_WIDTH
     : false;
 }
 
@@ -205,14 +190,11 @@ function isNarrowLane(laneWidth: number | null | undefined, narrowBelow: number)
  * The words of the two pills whose label does not follow the progress, for a
  * lane `laneWidth` pt wide.
  *
- * `laneWidth` is the lane the Status box sits in: the wall's detail lane, or
- * the table block's metadata column.
+ * `laneWidth` is the lane the Status row sits in: the wall's detail lane, or
+ * the table block's metadata column with the same padding counted in.
  */
-export function statusPillWords(
-  laneWidth?: number | null,
-  narrowBelow: number = NARROW_LANE_WIDTH
-): { seen: string; reference: string } {
-  return { seen: "Seen", reference: isNarrowLane(laneWidth, narrowBelow) ? "Ref." : "Reference" };
+export function statusPillWords(laneWidth?: number | null): { seen: string; reference: string } {
+  return { seen: "Seen", reference: isNarrowLane(laneWidth) ? "Ref." : "Reference" };
 }
 
 /** The three pills of the Status row, in the order they are drawn. */

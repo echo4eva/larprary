@@ -79,8 +79,6 @@ export interface CardMetaOptions {
   omitNotesAndQuotes?: boolean;
   /** Leave Title out when the host renders it elsewhere (e.g. uneven wall pocket). */
   omitTitle?: boolean;
-  /** Omit specific frontmatter keys when the host renders them in a custom row. */
-  omitKeys?: readonly string[];
   /** Class name for each quote card (defaults to "hub-quote-card"). */
   quoteCardClass?: string;
   /** Collapse quotes past the first card behind a "Show all N" button. */
@@ -94,9 +92,10 @@ export interface CardMetaOptions {
    */
   quoteEditControls?: boolean;
   /**
-   * Draw Title without its label and put Source in a row that leads with an
-   * icon instead of one. Only the tablet wall's inspector asks for this; the
-   * desktop panel, the phone sheet and the table's block keep their labels.
+   * Draw Title without its label and every other field in a row that leads
+   * with an icon instead of one. The tablet's inline blocks, the wall's lanes
+   * and the table's row, ask for this; the desktop panel and the phone sheet
+   * keep their labels.
    */
   iconRows?: boolean;
 }
@@ -110,16 +109,24 @@ function field(host: HTMLElement, label: string, value: string, bare = false): v
 }
 
 /**
- * One row of the wall inspector's detail lane: an icon in a column every row
- * shares, then the value beside it. The row says what it is through `name`
- * instead of a visible label, so it is a named group and the icon, which only
- * repeats that, is hidden from a screen reader.
+ * One row of a tablet's inline block: an icon in a column every row shares,
+ * then the value beside it. The row says what it is through `name` instead of
+ * a visible label, so it is a named group and the icon, which only repeats
+ * that, is hidden from a screen reader.
+ *
+ * `kind` is the row's class. A property the reader chose to show is named by
+ * its own key, which could be the name of a built-in row, so those pass one.
  *
  * Returns the value's box for the caller to paint the field into.
  */
-export function detailRow(host: HTMLElement, icon: string, name: string): HTMLElement {
+export function detailRow(
+  host: HTMLElement,
+  icon: string,
+  name: string,
+  kind = name.toLowerCase()
+): HTMLElement {
   const row = host.createDiv({
-    cls: `goko-detail-row goko-detail-row-${name.toLowerCase()}`,
+    cls: `goko-detail-row goko-detail-row-${kind}`,
     attr: { role: "group", "aria-label": name },
   });
   setIcon(row.createSpan({ cls: "goko-detail-row-icon", attr: { "aria-hidden": "true" } }), icon);
@@ -433,26 +440,31 @@ export function paintCardMeta(
     sourceField(detailRow(host, "link", "Source"), model.record.source, true);
   }
 
-  const shownKeys = new Set<string>(options?.omitKeys ?? []);
+  const shownKeys = new Set<string>();
   const propKeys = ["tags", ...source.properties()];
   for (const rawKey of propKeys) {
     const key = rawKey === "categories" ? "tags" : rawKey;
     if (shownKeys.has(key) || INTRINSIC.has(key) || key === NOTE_KEY || key === SUMMARY_KEY) continue;
     shownKeys.add(key);
-    chipsField(
-      host,
-      model.id,
-      key,
-      facetLabel(key),
-      model.record.properties[key] ?? [],
-      source.editable(key),
-      writes
-    );
+    const values = model.record.properties[key] ?? [];
+    const editable = source.editable(key);
+    // A row with nothing to show and nothing to add would be an icon alone.
+    if (iconRows && !editable && values.length === 0) continue;
+    const label = facetLabel(key);
+    const box = !iconRows
+      ? host
+      : key === "tags"
+        ? detailRow(host, "tags", label, "tags")
+        : detailRow(host, "list", label, "property");
+    chipsField(box, model.id, key, label, values, editable, writes, iconRows);
   }
 
   // The model's summary, read-only here: it is regenerated, not edited, and a
   // hand-edited summary would be overwritten by the next run anyway.
-  field(host, "Summary", (model.record.properties[SUMMARY_KEY] ?? []).join(" "));
+  const summary = (model.record.properties[SUMMARY_KEY] ?? []).join(" ");
+  if (summary) {
+    field(iconRows ? detailRow(host, "file-text", "Summary") : host, "Summary", summary, iconRows);
+  }
 
   if (!options?.omitNotesAndQuotes) {
     paintCardAnnotations(host, model, writes, options);

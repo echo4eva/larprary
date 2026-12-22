@@ -4923,16 +4923,19 @@ export class GokoView extends ItemView {
    * The wall and the board are one renderer drawing the same cards, so
    * moving between them keeps the selection where it is; only a move to or
    * from the table has to carry it across.
+   *
+   * From vault is a list of links and has no wall, so there the mode stays as
+   * it is: switching it would have to leave From vault to show anything.
    */
   setViewMode(mode: ViewMode): void {
+    if (this.showingFromNotes) return;
     const prevMode = this.plugin.settings.viewMode;
-    const wasFromNotes = this.showingFromNotes;
     const toWall = mode !== "table";
     const fromWall = prevMode !== "table";
 
     let carriedIds: string[] = [];
     let carriedSelectMode = false;
-    if (!wasFromNotes && toWall !== fromWall) {
+    if (toWall !== fromWall) {
       if (toWall) {
         carriedIds = [...this.tableSelectedIds];
         carriedSelectMode = this.tableView?.isSelecting ?? false;
@@ -4943,13 +4946,12 @@ export class GokoView extends ItemView {
       }
     }
 
-    this.showingFromNotes = false;
     if (prevMode !== mode) {
       this.plugin.settings.viewMode = mode;
       void this.plugin.saveSettings();
     }
 
-    if (!toWall && !wasFromNotes && fromWall) {
+    if (!toWall && fromWall) {
       this.tableSelectedIds = carriedIds;
       this.tableView?.setSelectionMode(carriedSelectMode);
     }
@@ -4958,7 +4960,7 @@ export class GokoView extends ItemView {
     this.refresh({ replace: true });
 
     if (toWall) {
-      if (!wasFromNotes && !fromWall) {
+      if (!fromWall) {
         this.grid?.setSelectionMode(carriedSelectMode);
         if (carriedIds.length > 0) {
           this.grid?.setSelectedIds(carriedIds);
@@ -4974,6 +4976,11 @@ export class GokoView extends ItemView {
       this.grid?.relayout();
       window.requestAnimationFrame(() => this.grid?.relayout());
     }
+  }
+
+  /** Whether what is on screen can be shown as a wall as well as a table. */
+  get canSwitchMode(): boolean {
+    return !this.showingFromNotes;
   }
 
   toggleViewMode(): void {
@@ -5018,6 +5025,7 @@ export class GokoView extends ItemView {
     this.contentEl.toggleClass("is-hub-table", tableActive);
     this.tableView?.setVisible(true);
     this.tableView?.setLayoutMode(tableActive ? "table" : this.plugin.settings.viewMode);
+    this.tableView?.setWallAvailable(this.canSwitchMode);
     this.contentEl.toggleClass("is-board-mode", this.boardOn());
     this.syncInlineInspector();
   }

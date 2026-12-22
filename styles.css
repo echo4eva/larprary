@@ -6246,9 +6246,6 @@ body.is-mobile .goko-actionbar button.goko-bar-button {
   border-bottom: 1px solid var(--background-modifier-border);
   background: var(--background-primary);
   flex-shrink: 0;
-  /* The search field is sized from the toolbar's own width, not the window's:
-     a split pane or the rail leaves the table narrower than the viewport. */
-  container-type: inline-size;
 }
 
 .hub-toolbar-left {
@@ -6273,23 +6270,30 @@ body.is-mobile .goko-actionbar button.goko-bar-button {
   white-space: nowrap;
 }
 
+/* Held to the right by its own margin as well as the toolbar's spacing: when
+   the two groups do not fit on one line this one drops to a line of its own,
+   and a lone item under `space-between` would start at the left. */
 .hub-toolbar-right {
   display: flex;
+  flex: 1 1 auto;
   align-items: center;
+  justify-content: flex-end;
   gap: 8px;
   flex-wrap: wrap;
+  margin-left: auto;
 }
 
 .hub-search-wrap {
   position: relative;
   display: flex;
   align-items: center;
-  flex: 0 0 auto;
-  /* Fluid with the toolbar: 220px is the narrowest that still fits the
-     buttons beside it on a tablet pane, and 270px keeps it from looming on a
-     desktop. The fallback covers a renderer without container units. */
-  width: 236px;
-  width: clamp(220px, 34cqw, 270px);
+  /* Starts at 220px and grows into spare room up to 270px, which keeps it from
+     looming on a desktop. The line is broken by the 220, so the field gives up
+     its extra width before the buttons drop under the heading: a wider start
+     put them on a second line on an upright iPad. */
+  flex: 1 1 auto;
+  width: 220px;
+  max-width: 270px;
   min-width: 0;
 }
 
@@ -6368,6 +6372,11 @@ body.is-mobile .goko-actionbar button.goko-bar-button {
   color: var(--text-muted);
   cursor: pointer;
   box-shadow: none;
+}
+
+.hub-seg-btn:disabled {
+  opacity: 0.4;
+  cursor: default;
 }
 
 .hub-seg-btn.is-active {
@@ -6689,8 +6698,17 @@ tr.hub-inline-slot td {
   object-fit: cover;
 }
 
+/* The same rows, 12 pt apart, as the wall's detail lane. */
 .goko-inline-meta {
   grid-area: meta;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+
+.goko-inline-meta > * {
+  flex: none;
   min-width: 0;
 }
 
@@ -6816,25 +6834,9 @@ tr.hub-inline-slot td {
   height: 18px;
 }
 
-/* Tablet inline Status card, shared by the table block and the wall inspector:
-   one row of three equal pills (Seen, the progress pill, Reference), each 24 high
-   with a 44 pt tap area, and a 4 pt progress bar under the row while the
-   progress pill is lit. */
-.goko-row-reading {
-  margin: 0 0 12px;
-  padding: 10px;
-  border-radius: 6px;
-  border: 1px solid var(--background-modifier-border);
-  background: var(--background-primary);
-}
-
-.goko-row-reading-label {
-  font-size: 12px;
-  font-weight: 500;
-  color: var(--text-muted);
-  margin-bottom: 6px;
-}
-
+/* Tablet inline Status row, shared by the table block and the wall inspector:
+   three pills (Seen, the progress pill, Reference), each 24 high with a 44 pt
+   tap area, and a 4 pt progress bar under them while the progress pill is lit. */
 .goko-row-reading-track-wrap {
   display: flex;
   flex-direction: column;
@@ -6920,7 +6922,7 @@ tr.hub-inline-slot td {
 }
 
 .goko-row-slider:focus-visible {
-  outline: 2px solid var(--hub-st-reading-fill, var(--color-orange));
+  outline: 2px solid var(--interactive-accent);
   outline-offset: 2px;
 }
 
@@ -6937,26 +6939,28 @@ tr.hub-inline-slot td {
 }
 
 /* A small solid square, 12 pt, centred on the 4 pt bar. Its width is
-   READING_HANDLE in src/core/inline-block.ts: the two must change together. */
+   READING_HANDLE in src/core/inline-block.ts: the two must change together.
+   Grey, so it stands out from the accent bar it slides along. */
 .goko-row-slider-handle {
   position: absolute;
   top: 4px;
   width: 12px;
   height: 12px;
   border-radius: 2px;
-  background: var(--hub-st-reading-fill, var(--color-orange));
+  background: var(--text-muted);
   box-sizing: border-box;
   pointer-events: none;
 }
 
 .goko-row-slider.is-dragging .goko-row-slider-handle {
-  box-shadow: 0 0 0 4px color-mix(in srgb, var(--hub-st-reading-fill, var(--color-orange)) 25%, transparent);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--text-muted) 25%, transparent);
 }
 
+/* The accent, as the lit pill above it is: the two are one control. */
 .goko-row-progress-fill {
   height: 100%;
   border-radius: 2px;
-  background: var(--hub-st-reading-fill, var(--color-orange));
+  background: var(--interactive-accent);
 }
 
 .goko-view button.goko-row-quotes-toggle {
@@ -11548,12 +11552,13 @@ body.is-tablet .hub-col-resizer.is-resizing::after {
   flex: 0 0 var(--touch-size-m, 44px);
 }
 
-.goko-wall-lane .goko-detail-field {
+.goko-wall-lane .goko-detail-field,
+.goko-inline-meta .goko-detail-field {
   margin: 0;
 }
 
 /* One row per field. Every row but Title leads with an 18 pt icon in a column of
-   its own (18 pt and a 10 pt gap, 28 pt in all, `WALL_ICON_COLUMN` in
+   its own (18 pt and a 10 pt gap, 28 pt in all, `INLINE_ICON_COLUMN` in
    src/core/inline-block.ts), so the values line up whatever the icon. A row is a
    direct child of the lane, which is what the lane's height is measured from: a
    Tags row that wraps onto a third line makes the lane taller. */
@@ -11604,7 +11609,8 @@ body.is-tablet .hub-col-resizer.is-resizing::after {
 }
 
 /* Title has no icon and is the one row that can run to three lines. */
-.goko-wall-lane .goko-detail-field.is-title .goko-detail-title-text {
+.goko-wall-lane .goko-detail-field.is-title .goko-detail-title-text,
+.goko-inline-meta .goko-detail-field.is-title .goko-detail-title-text {
   display: -webkit-box;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 3;
@@ -11615,16 +11621,16 @@ body.is-tablet .hub-col-resizer.is-resizing::after {
 /* Obsidian's focus ring is a box-shadow, which the buttons in a lane reset
    (the title, the add chip, the status pills), so a hardware keyboard on an
    iPad would lose track of where it is. An outline is not reset. */
-.goko-wall-lane button:focus-visible {
+.goko-wall-lane button:focus-visible,
+.goko-inline-meta button:focus-visible {
   outline: 2px solid var(--interactive-accent);
   outline-offset: 2px;
 }
 
-/* Status in the wall has no card around it: the pills fill the value column and
-   the bar under them starts where they do. The progress pill takes a larger
-   share (`WALL_PROGRESS_PILL_GROW`) because `Reading 45%` is the longest word,
-   and the pill's own padding is the table's. */
-.goko-wall-lane .goko-detail-row-status .goko-row-status-pill[data-status="progress"] {
+/* The pills fill the value column and the bar under them starts where they do.
+   The progress pill takes a larger share (`PROGRESS_PILL_GROW`) because
+   `Reading 45%` is the longest word. */
+.goko-detail-row-status button.goko-row-status-pill[data-status="progress"] {
   flex-grow: 1.25;
 }
 
@@ -11634,9 +11640,9 @@ body.is-tablet .hub-col-resizer.is-resizing::after {
    It is always the inner span that clips: an overflow on a button would also
    cut off anything it draws outside its own box. */
 
-/* Source is one row: the address takes what is left and its copy button sits at
-   the far end, where it used to wrap under a five-line URL. The full address is
-   the link's title. */
+/* Source is one row: the address takes the width it needs, up to what is left,
+   and its copy button follows straight after it. The full address is the link's
+   title. */
 .goko-wall-lane .goko-detail-source,
 .goko-inline-meta .goko-detail-source {
   display: flex;
@@ -11647,7 +11653,7 @@ body.is-tablet .hub-col-resizer.is-resizing::after {
 
 .goko-wall-lane .goko-detail-source .goko-detail-link,
 .goko-inline-meta .goko-detail-source .goko-detail-link {
-  flex: 1 1 auto;
+  flex: 0 1 auto;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -11737,7 +11743,8 @@ body.is-tablet .hub-col-resizer.is-resizing::after {
   outline-offset: 2px;
 }
 
-.goko-wall-lane .goko-inspector-fold {
+.goko-wall-lane .goko-inspector-fold,
+.goko-inline-meta .goko-inspector-fold {
   margin: 0;
   border-top: 0;
   padding-top: 0;

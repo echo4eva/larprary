@@ -9,19 +9,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- In the tablet wall inspector each field is its own row with an icon instead
-  of a label: Title (no icon), Source (link), Tags, Category (folder) and
-  Status, then Details. The values line up in a column 28 pt in. Tags wrap onto
-  as many lines as they need and the blob grows with them; Source and Category
-  stay on one line, cut with an ellipsis. Status is the icon and the three
-  pills with the drag bar under them, with no card around it, and the progress
-  pill takes a little more of the row so `Reading 45%` still fits in a 298 pt
-  lane. A lane narrower than 296 pt writes `45%` and `Ref.`. The table's block,
-  the desktop panel and the phone sheet are unchanged.
+- In From vault the Wall button is greyed out. From vault only has a table, and
+  Wall, Table and the shortcut that switches between them used to leave it for
+  the library.
+- The toolbar fits on one line on an upright iPad again: the search field gives
+  up its extra width before the buttons beside it drop to a second line. Where
+  they still do, they stay at the right instead of jumping to the left.
+- In the tablet's inline details, on the wall and in the table alike, each field
+  is its own row with an icon instead of a label: Title (no icon), Source
+  (link), Tags, Category (folder) and Status, then Details. The values line up
+  in a column 28 pt in. Tags wrap onto as many lines as they need and the block
+  grows with them; Source and Category stay on one line, cut with an ellipsis,
+  and the copy button follows the end of the address. Status is the icon and
+  the three pills with the drag bar under them, with no card around it, and the
+  progress pill takes a little more of the row so `Reading 45%` still fits in a
+  298 pt lane. The bar is the accent colour, as the lit pill is, with a grey
+  handle. The desktop panel and the phone sheet are unchanged.
 - On a tablet, the Category in the wall inspector and in the table's block is
   plain text instead of a pill, cut with an ellipsis when it outgrows its half
   of the row. Tapping it still opens the move menu. Tags stay pills.
-- In a Status row narrower than 280 pt, the middle pill reads `45%` instead of
+- In a Status row narrower than 296 pt, the middle pill reads `45%` instead of
   `Reading 45%`, as `Reference` already reads `Ref.` there. `Unread` and `Done`
   are unchanged, and the pill's tooltip and spoken name keep the long form.
 - On a tablet wall of narrow cards (Extra small, about 119 pt), tapping a card
@@ -43,7 +50,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   details lane, one column wide, and the neighbouring column stays put. On a
   one-column wall the notes follow the details. Tapping the open card again
   closes it.
-- Status is one row of three equal pills, `Seen`, a progress pill and
+- Status is one row of three pills, `Seen`, a progress pill and
   `Reference`, in the table's block on a tablet and in the wall inspector. The
   middle pill reads `Unread`, `Reading 45%` or `Done` with the progress, and
   the drag bar sits under the row whenever it is lit, not only while Reading.

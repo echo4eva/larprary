@@ -470,7 +470,7 @@ export default class GokoPlugin extends Plugin {
       name: "Toggle Table / Wall view",
       checkCallback: (checking: boolean) => {
         const view = this.app.workspace.getActiveViewOfType(GokoView);
-        if (!view) return false;
+        if (!view?.canSwitchMode) return false;
         if (!checking) view.toggleViewMode();
         return true;
       },

@@ -1,7 +1,6 @@
 import { Menu, Notice, Platform, setIcon } from "obsidian";
-import { chipLabel, chipsField, detailRow, paintCardAnnotations, paintCardMeta } from "./card-meta";
+import { chipLabel, detailRow, paintCardAnnotations, paintCardMeta } from "./card-meta";
 import type { CardMetaOptions } from "./card-meta";
-import { facetLabel } from "./core/filter";
 import {
   INSPECTOR_MAX,
   INSPECTOR_MIN,
@@ -19,9 +18,8 @@ import { inlineRowOpenLabel, planDetailActions, planInlineRowMore } from "./core
 import type { ActionFacts, ActionPlan, MoreRow } from "./core/detail-actions";
 import type { WallInspectorPaintMeta } from "./wall-inline-inspector";
 import {
-  NARROW_LANE_WIDTH,
+  INLINE_LANE_PAD,
   READING_HANDLE,
-  WALL_NARROW_LANE_WIDTH,
   progressFromPointer,
   progressPillLabel,
   statusPillWords,
@@ -440,8 +438,8 @@ export class Inspector {
    * The same controls, laid out for the table's own row.
    *
    * On a tablet the expanded block is two columns and details-only: thumbnail,
-   * notes and quotes on the left, and status + properties on the right. Open
-   * and More live on the selected row above it.
+   * notes and quotes on the left, and the same icon rows as the wall's detail
+   * lane on the right. Open and More live on the selected row above it.
    */
   paintInline(host: HTMLElement, model: TileModel): void {
     this.inlineHost = host;
@@ -464,14 +462,25 @@ export class Inspector {
     const meta = row.createDiv({ cls: "goko-inline-meta" });
     // The column's own width, read now that it is in the block: a width that is
     // not laid out yet reads 0 and gets the full word. The wall hands over its
-    // lane's outer width, which includes 14 pt of padding on each side, and the
-    // narrow threshold is meant for that, so the column's content width is
-    // brought up to the same measure.
-    const laneWidth = meta.clientWidth > 0 ? meta.clientWidth + 28 : 0;
-    if (this.handlers.onSetReading) this.paintInlineReading(meta, model, laneWidth);
-    this.paintMeta(meta, model, { omitNotesAndQuotes: true });
-    this.paintPlace(meta, [model]);
-    this.paintFacts(meta, model);
+    // lane's outer width, padding included, and the narrow threshold is meant
+    // for that, so the column's content width is brought up to the same measure.
+    const laneWidth = meta.clientWidth > 0 ? meta.clientWidth + 2 * INLINE_LANE_PAD : 0;
+    this.paintDetailRows(meta, model, laneWidth);
+  }
+
+  /**
+   * What a card is, as the tablet's two inline blocks both show it: Title, then
+   * Source, Tags, Category and Status as one icon row each, then Details.
+   *
+   * Each row is a direct child of `host`. In the wall that is what
+   * `measureLanes` adds up and the resize observer watches, so a Tags row that
+   * wraps onto another line makes the lane taller and the blob follows.
+   */
+  private paintDetailRows(host: HTMLElement, model: TileModel, laneWidth: number): void {
+    this.paintMeta(host, model, { omitNotesAndQuotes: true, iconRows: true });
+    this.paintPlace(detailRow(host, "folder", "Category"), [model], true);
+    if (this.handlers.onSetReading) this.paintInlineReading(host, model, laneWidth);
+    this.paintFacts(host, model);
   }
 
   private metaWrites() {
@@ -593,37 +602,7 @@ export class Inspector {
     };
 
     makeActions(detailHost);
-    // One row per field, each leading with an icon in a column of its own. Each
-    // row is a direct child of the lane, which is what `measureLanes` adds up
-    // and the resize observer watches, so a Tags row that wraps onto another
-    // line makes the lane taller and the blob follows.
-    this.paintMeta(detailHost, model, {
-      omitNotesAndQuotes: true,
-      omitKeys: ["tags"],
-      iconRows: true,
-    });
-
-    const tagsEditable = this.handlers.editable("tags");
-    const tags = model.record.properties.tags ?? [];
-    // A row with nothing to show and nothing to add would be an icon alone.
-    if (tagsEditable || tags.length > 0) {
-      chipsField(
-        detailRow(detailHost, "tags", "Tags"),
-        model.id,
-        "tags",
-        facetLabel("tags"),
-        tags,
-        tagsEditable,
-        this.metaWrites(),
-        true
-      );
-    }
-    this.paintPlace(detailRow(detailHost, "folder", "Category"), [model], true);
-
-    if (this.handlers.onSetReading) {
-      this.paintInlineReading(detailHost, model, meta.laneWidth, true);
-    }
-    this.paintFacts(detailHost, model);
+    this.paintDetailRows(detailHost, model, meta.laneWidth);
 
     if (meta.notesPlacement === "lane" && notesHost) this.paintAnnotations(notesHost, model);
     else if (meta.notesPlacement === "below") this.paintAnnotations(detailHost, model);
@@ -970,49 +949,32 @@ export class Inspector {
   }
 
   /**
-   * The Status section of the tablet's table block and wall inspector: one row
-   * of three equal pills, `Seen`, the progress pill and `Reference`, with the
-   * 4 pt Reading bar under the row whenever the progress pill is lit.
+   * The Status row of the tablet's table block and wall inspector: three pills,
+   * `Seen`, the progress pill and `Reference`, with the 4 pt Reading bar under
+   * them whenever the progress pill is lit.
    *
    * The middle pill says where the item is on the progress scale (Unread,
    * Reading 45%, Done). Tapping a pill that is not lit selects it; tapping the
    * lit one clears the status. What each tap saves is `statusPillTap`.
    *
-   * `laneWidth` is the width of the lane the box sits in. A narrow lane writes
+   * `laneWidth` is the width of the lane the row sits in. A narrow lane writes
    * `Ref.` for `Reference` and `45%` for `Reading 45%`; the pill's tooltip and
    * its spoken name keep the long words.
-   *
-   * `iconRow` is the wall's form: an icon row with no card and no label.
    */
-  private paintInlineReading(
-    host: HTMLElement,
-    model: TileModel,
-    laneWidth?: number,
-    iconRow = false
-  ): void {
+  private paintInlineReading(host: HTMLElement, model: TileModel, laneWidth: number): void {
     const status = readStatus(model.record, model.kind, model.isDocument);
     const progress = readProgress(model.record, status);
     const saved = savedProgress(model.record);
-    // The wall's row has no card around it and no label: the icon says what it
-    // is, and the bar under the pills lines up with them in the value column.
-    // The table's block keeps its bordered card and its label.
-    let box: HTMLElement;
-    if (iconRow) {
-      box = detailRow(host, "circle-check", "Status");
-    } else {
-      box = host.createDiv({ cls: "goko-row-reading" });
-      box.createDiv({ cls: "goko-row-reading-label", text: "Status" });
-    }
-
+    // The bar goes in the value column with the pills, so the two line up.
+    const box = detailRow(host, "circle-check", "Status");
     const trackWrap = box.createDiv({ cls: "goko-row-reading-track-wrap" });
     const pillRow = trackWrap.createDiv({ cls: "goko-row-pills" });
-    const narrowBelow = iconRow ? WALL_NARROW_LANE_WIDTH : NARROW_LANE_WIDTH;
-    const words = statusPillWords(laneWidth, narrowBelow);
+    const words = statusPillWords(laneWidth);
     const choices: Array<{ id: StatusPill; label: string; full: string; active: boolean }> = [
       { id: "seen", label: words.seen, full: "Seen", active: status === "seen" },
       {
         id: "progress",
-        label: progressPillLabel(progress, laneWidth, narrowBelow),
+        label: progressPillLabel(progress, laneWidth),
         full: progressPillLabel(progress),
         active: showsInlineReadingBar(status),
       },
