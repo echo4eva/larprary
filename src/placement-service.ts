@@ -80,24 +80,24 @@ export class PlacementService {
    * The two keys are written in one call so they can never disagree after a
    * move: a folder belongs to one grid, and moving to a grid without naming
    * a folder takes the clipping out of whichever folder it was in.
+   *
+   * `arriving` is false when it is the category that was renamed or moved,
+   * with its clippings in it. They have not come to it from anywhere, so the
+   * status and the tags it gives what arrives are not written over theirs.
    */
-  async move(paths: readonly string[], grid: string, folder = ""): Promise<MoveResult> {
+  async move(
+    paths: readonly string[],
+    grid: string,
+    folder = "",
+    arriving = true
+  ): Promise<MoveResult> {
     const s = this.settings();
     const placement: Placement = { grid: this.folderName(grid), folder };
-    const autoRef = isAutoReferenceDestination(
-      grid,
-      folder,
-      s.grids,
-      s.folders,
-      s.homeGridName
-    );
-    const defaultTags = defaultTagsForDestination(
-      grid,
-      folder,
-      s.grids,
-      s.folders,
-      s.homeGridName
-    );
+    const autoRef =
+      arriving && isAutoReferenceDestination(grid, folder, s.grids, s.folders, s.homeGridName);
+    const defaultTags = arriving
+      ? defaultTagsForDestination(grid, folder, s.grids, s.folders, s.homeGridName)
+      : [];
     if (this.byFolders) return this.moveFiles(paths, placement, autoRef, defaultTags);
     return { moved: await this.writeKeys(paths, placement, autoRef, defaultTags), paths: [...paths] };
   }

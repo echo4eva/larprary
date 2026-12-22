@@ -115,7 +115,7 @@ import {
   type SavedBasesView,
   type ViewPlace,
 } from "./core/bases-filter";
-import { repointViews, standingPlace } from "./core/saved-views";
+import { carriedPlace, repointViews, standingPlace } from "./core/saved-views";
 import { FilterModal } from "./bases-filter";
 import { BulkTagModal } from "./bulk-tag-modal";
 import { formatItemAnnotationsMarkdown } from "./core/export-annotations";
@@ -3868,8 +3868,13 @@ export class GokoView extends ItemView {
    * move: a folder belongs to one grid, and moving to a grid without naming
    * a folder takes the clipping out of whichever folder it was in.
    */
-  private async assign(paths: string[], target: string, folder = ""): Promise<MoveResult> {
-    const result = await this.plugin.placement.move(paths, target, folder);
+  private async assign(
+    paths: string[],
+    target: string,
+    folder = "",
+    arriving = true
+  ): Promise<MoveResult> {
+    const result = await this.plugin.placement.move(paths, target, folder, arriving);
     for (const movedPath of result.paths) {
       const file = this.app.vault.getAbstractFileByPath(normalizePath(movedPath));
       if (file instanceof TFile) await this.plugin.index.handleModify(file);
@@ -4060,10 +4065,62 @@ export class GokoView extends ItemView {
     return place.folder ? here.filter((record) => record.folder.trim() === place.folder) : here;
   }
 
-  /** Has the views saved in a category follow it where a rename or a move took it. */
-  private repointSavedViews(from: ViewPlace, to: ViewPlace): void {
+  /**
+   * Has everything that names a category or a subcategory follow it where a
+   * rename or a move took it: the subcategories in it, the views saved in it
+   * and the one that is open.
+   */
+  private carryPlaces(from: ViewPlace, to: ViewPlace): void {
     const settings = this.plugin.settings;
+    for (const entry of settings.folders) {
+      const next = carriedPlace({ grid: entry.grid, folder: entry.name }, from, to);
+      if (!next) continue;
+      entry.grid = next.grid;
+      entry.name = next.folder;
+    }
     settings.savedFilters = repointViews(settings.savedFilters ?? [], from, to);
+    // On another category than the wall's it is no longer here to be open,
+    // and the repaint shows the category whole.
+    if (!this.openFolder || to.grid !== from.grid) return;
+    const open = carriedPlace({ grid: this.gridKey(), folder: this.openFolder }, from, to);
+    if (!open) return;
+    this.openFolder = open.folder;
+    this.spaceBar?.setFolder(open.folder);
+  }
+
+  /**
+   * Writes the new place into the clippings of a category or a subcategory
+   * that was renamed or moved, each staying in the subcategory it was in.
+   * Only by frontmatter: a directory takes its notes with it.
+   */
+  private async refile(
+    members: readonly ClippingRecord[],
+    from: ViewPlace,
+    to: ViewPlace
+  ): Promise<void> {
+    const byFolder = new Map<string, string[]>();
+    for (const record of members) {
+      const place = carriedPlace({ grid: from.grid, folder: record.folder.trim() }, from, to);
+      const folder = place?.folder ?? to.folder;
+      const paths = byFolder.get(folder);
+      if (paths) paths.push(record.path);
+      else byFolder.set(folder, [record.path]);
+    }
+    for (const [folder, paths] of byFolder) {
+      await this.assign(paths, this.gridNameFor(to.grid), folder, false);
+    }
+  }
+
+  /** The clippings in a subcategory and in those nested in it. */
+  private clippingsWithin(place: ViewPlace): ClippingRecord[] {
+    return filterByGrid(
+      this.plugin.index.records(),
+      this.gridNameFor(place.grid),
+      this.plugin.settings.homeGridName,
+      this.registered()
+    ).filter((record) =>
+      carriedPlace({ grid: place.grid, folder: record.folder.trim() }, place, place)
+    );
   }
 
   /**
@@ -6427,7 +6484,7 @@ export class GokoView extends ItemView {
     }
     const idx = settings.folders.indexOf(entry);
     if (idx !== -1) settings.folders.splice(idx, 1);
-    this.repointSavedViews({ grid: oldGridKey, folder: entry.name }, { grid: leaf, folder: "" });
+    this.carryPlaces({ grid: oldGridKey, folder: entry.name }, { grid: leaf, folder: "" });
 
     await this.plugin.saveSettings();
 
@@ -6484,7 +6541,7 @@ export class GokoView extends ItemView {
       child.name = to;
       pairs.push({ from, to });
     }
-    this.repointSavedViews(
+    this.carryPlaces(
       { grid: oldGridKey, folder: oldPath },
       { grid: targetGridKey, folder: nextPath }
     );
@@ -7962,7 +8019,7 @@ export class GokoView extends ItemView {
       for (const { name, origin, members } of carried) {
         const entry = settings.folders.find((f) => f.grid === origin && f.name === name);
         if (entry) entry.grid = key;
-        this.repointSavedViews({ grid: origin, folder: name }, { grid: key, folder: name });
+        this.carryPlaces({ grid: origin, folder: name }, { grid: key, folder: name });
         // In folder mode the directory goes whole. Moving its notes one by
         // one left it behind empty, and the registry, which reads the tree,
         // put the folder straight back on the grid it had just left.
@@ -7991,7 +8048,7 @@ export class GokoView extends ItemView {
           for (const { name, origin } of carried) {
             const entry = settings.folders.find((f) => f.grid === key && f.name === name);
             if (entry) entry.grid = origin;
-            this.repointSavedViews({ grid: key, folder: name }, { grid: origin, folder: name });
+            this.carryPlaces({ grid: key, folder: name }, { grid: origin, folder: name });
             if (this.byFolders) {
               await this.plugin.placement.relocate(
                 { grid: target, folder: name },
@@ -8309,21 +8366,11 @@ export class GokoView extends ItemView {
     const entry = this.plugin.settings.folders.find((f) => f.grid === key && f.name === from);
     if (!entry) return;
     const was: FolderSpace = { ...entry };
-    const gridName = this.gridNameFor(key);
-    const members = next.name !== from ? this.membersIn(gridName, from) : [];
-    const oldPrefix = `${from}/`;
-    const childRenames: Array<{ child: FolderSpace; prev: string; nextName: string }> =
-      next.name !== from
-        ? this.plugin.settings.folders
-            .filter((f) => f.grid === key && f.name.startsWith(oldPrefix))
-            .map((child) => ({
-              child,
-              prev: child.name,
-              nextName: `${next.name}/${child.name.slice(oldPrefix.length)}`,
-            }))
-        : [];
+    const before = { grid: key, folder: from };
+    const after = { grid: key, folder: next.name };
+    const renamed = next.name !== from;
+    const members = renamed && !this.byFolders ? this.clippingsWithin(before) : [];
 
-    entry.name = next.name;
     entry.icon = next.icon;
     if (next.color) entry.color = next.color;
     else delete entry.color;
@@ -8332,32 +8379,17 @@ export class GokoView extends ItemView {
     if (next.defaultTags) entry.defaultTags = next.defaultTags;
     else delete entry.defaultTags;
 
-    for (const c of childRenames) c.child.name = c.nextName;
-    if (next.name !== from) {
-      this.repointSavedViews({ grid: key, folder: from }, { grid: key, folder: next.name });
-    }
-
-    if (this.openFolder === from) {
-      this.openFolder = next.name;
-      this.spaceBar?.setFolder(next.name);
-    } else if (this.openFolder && this.openFolder.startsWith(oldPrefix) && next.name !== from) {
-      this.openFolder = `${next.name}/${this.openFolder.slice(oldPrefix.length)}`;
-      this.spaceBar?.setFolder(this.openFolder);
-    }
+    // The renamed one is among the folders this carries.
+    if (renamed) this.carryPlaces(before, after);
     await this.plugin.saveSettings();
-    if (next.name !== from && this.byFolders) {
-      await this.plugin.placement.renameFolder(gridName, from, next.name);
-    } else {
-      if (members.length > 0) await this.assign(members, gridName, next.name);
-      for (const c of childRenames) {
-        const cm = this.membersIn(gridName, c.prev);
-        if (cm.length > 0) await this.assign(cm, gridName, c.nextName);
-      }
+    if (renamed && this.byFolders) {
+      await this.plugin.placement.renameFolder(this.gridNameFor(key), from, next.name);
     }
+    await this.refile(members, before, after);
     this.refresh();
     if (!record) return;
     this.remember({
-      label: next.name !== from ? `Rename ${from}` : `Edit ${from}`,
+      label: renamed ? `Rename ${from}` : `Edit ${from}`,
       undo: () => this.renameFolderDef(next.name, was, false),
       redo: () => this.renameFolderDef(from, next, false),
     });
@@ -8395,13 +8427,15 @@ export class GokoView extends ItemView {
 
   private async renameGridDef(from: string, next: GridSpace, record = true): Promise<void> {
     const settings = this.plugin.settings;
-    const members = membersOf(this.plugin.index.records(), from).map((r) => r.path);
+    const members = membersOf(this.plugin.index.records(), from);
     let was: GridSpace;
     // Read before the branch below moves it. Home's key is "" whatever it is
     // called, so a home rename has no tile size to carry.
     const renamingHome = from === settings.homeGridName;
+    const before = { grid: renamingHome ? "" : from, folder: "" };
+    const after = { grid: renamingHome ? "" : next.name, folder: "" };
 
-    if (from === settings.homeGridName) {
+    if (renamingHome) {
       was = { name: settings.homeGridName, icon: settings.homeGridIcon };
       settings.homeGridName = next.name;
       settings.homeGridIcon = next.icon;
@@ -8423,9 +8457,7 @@ export class GokoView extends ItemView {
       if (next.defaultTags) entry.defaultTags = next.defaultTags;
       else delete entry.defaultTags;
       if (next.rules !== undefined) entry.rules = next.rules;
-      if (next.name !== from) {
-        this.repointSavedViews({ grid: from, folder: "" }, { grid: next.name, folder: "" });
-      }
+      if (next.name !== from) this.carryPlaces(before, after);
     }
     if (settings.activeGrid === from) settings.activeGrid = next.name;
     this.sidebar?.moveFold(from, next.name);
@@ -8451,11 +8483,11 @@ export class GokoView extends ItemView {
         // than a grid: renaming it renames the label, not the directory, and
         // the service leaves it alone.
         await this.plugin.placement.renameGrid(from, next.name);
-      } else if (members.length > 0) {
+      } else {
         // Renaming home rewrites only the notes that spell it out; the rest
         // belong to it by absence and need no touching. assign() then drops
         // their key entirely, since the target is home.
-        await this.assign(members, next.name);
+        await this.refile(members, before, after);
       }
     }
 
@@ -8573,13 +8605,13 @@ export class GokoView extends ItemView {
     settings.folders.splice(settings.folders.indexOf(folder), 1);
     const asFolder = { grid: gridKey, folder: name };
     const asGrid = { grid: name, folder: "" };
-    this.repointSavedViews(asFolder, asGrid);
+    this.carryPlaces(asFolder, asGrid);
     await this.plugin.saveSettings();
 
     if (this.byFolders) {
       const moved = await this.plugin.placement.relocate({ grid: this.gridNameFor(gridKey), folder: name }, { grid: name });
       if (!moved) {
-        this.repointSavedViews(asGrid, asFolder);
+        this.carryPlaces(asGrid, asFolder);
         settings.grids.splice(0, settings.grids.length, ...wasGrids);
         settings.folders.splice(0, settings.folders.length, ...wasFolders);
         await this.plugin.saveSettings();
@@ -8599,7 +8631,7 @@ export class GokoView extends ItemView {
         undo: async () => {
           settings.grids.splice(0, settings.grids.length, ...wasGrids);
           settings.folders.splice(0, settings.folders.length, ...wasFolders);
-          this.repointSavedViews(asGrid, asFolder);
+          this.carryPlaces(asGrid, asFolder);
           const following = settings.activeGrid === name;
           if (following) settings.activeGrid = this.gridNameFor(gridKey);
           await this.plugin.saveSettings();
@@ -8665,13 +8697,13 @@ export class GokoView extends ItemView {
     if (inside) settings.activeGrid = into;
     const asGrid = { grid: name, folder: "" };
     const asFolder = { grid: into, folder: name };
-    this.repointSavedViews(asGrid, asFolder);
+    this.carryPlaces(asGrid, asFolder);
     await this.plugin.saveSettings();
 
     if (this.byFolders) {
       const moved = await this.plugin.placement.relocate({ grid: name }, { grid: into, folder: name });
       if (!moved) {
-        this.repointSavedViews(asFolder, asGrid);
+        this.carryPlaces(asFolder, asGrid);
         settings.grids.splice(0, settings.grids.length, ...wasGrids);
         settings.folders.splice(0, settings.folders.length, ...wasFolders);
         if (wasStage !== undefined) settings.gridTileSizes[name] = wasStage;
@@ -8697,7 +8729,7 @@ export class GokoView extends ItemView {
           settings.grids.splice(0, settings.grids.length, ...wasGrids);
           settings.folders.splice(0, settings.folders.length, ...wasFolders);
           if (wasStage !== undefined) settings.gridTileSizes[name] = wasStage;
-          this.repointSavedViews(asFolder, asGrid);
+          this.carryPlaces(asFolder, asGrid);
           // Back onto the grid itself if the wall had followed it into the
           // folder it became, rather than left inside a folder that is gone.
           const following = settings.activeGrid === into && this.openFolder === name;

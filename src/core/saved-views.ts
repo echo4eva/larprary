@@ -35,25 +35,28 @@ export function standingPlace(
 }
 
 /**
- * The views after a category or a subcategory went from one place to another,
- * by a rename or a move. What was below it went along, so views there follow.
+ * Where a place is after a category or a subcategory went from `from` to
+ * `to`, by a rename or a move. What is below it goes along. Null for a place
+ * that is elsewhere and stays as it is.
  */
+export function carriedPlace(place: ViewPlace, from: ViewPlace, to: ViewPlace): ViewPlace | null {
+  if (place.grid !== from.grid) return null;
+  let below = place.folder;
+  if (from.folder !== "") {
+    if (place.folder !== from.folder && !place.folder.startsWith(`${from.folder}/`)) return null;
+    below = place.folder.slice(from.folder.length + 1);
+  }
+  return { grid: to.grid, folder: [to.folder, below].filter(Boolean).join("/") };
+}
+
+/** The views with those in a place that went elsewhere taken along. */
 export function repointViews(
   views: readonly SavedBasesView[],
   from: ViewPlace,
   to: ViewPlace
 ): SavedBasesView[] {
   return views.map((view) => {
-    const place = view.place;
-    if (!place || place.grid !== from.grid) return view;
-    let below = place.folder;
-    if (from.folder !== "") {
-      if (place.folder !== from.folder && !place.folder.startsWith(`${from.folder}/`)) return view;
-      below = place.folder.slice(from.folder.length + 1);
-    }
-    return {
-      ...view,
-      place: { grid: to.grid, folder: [to.folder, below].filter(Boolean).join("/") },
-    };
+    const place = view.place && carriedPlace(view.place, from, to);
+    return place ? { ...view, place } : view;
   });
 }

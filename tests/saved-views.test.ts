@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import type { SavedBasesView, ViewPlace } from "../src/core/bases-filter";
 import type { FolderSpace } from "../src/core/folders";
-import { repointViews, standingPlace } from "../src/core/saved-views";
+import { carriedPlace, repointViews, standingPlace } from "../src/core/saved-views";
 
 const view = (place?: ViewPlace): SavedBasesView => ({
   id: "sv",
@@ -31,6 +31,20 @@ describe("standingPlace", () => {
 
   it("opens the category when the subcategory has gone or is another category's", () => {
     expect(of(at("Craft", "Drafts"))).toEqual(at("Craft"));
+  });
+});
+
+describe("carriedPlace", () => {
+  it("takes every subcategory of a renamed category along under its own name", () => {
+    const go = (place: ViewPlace): ViewPlace | null => carriedPlace(place, at("Craft"), at("Making"));
+    expect(go(at("Craft", "Papers"))).toEqual(at("Making", "Papers"));
+    expect(go(at("Craft", "Papers/AI"))).toEqual(at("Making", "Papers/AI"));
+    expect(go(at("Craft"))).toEqual(at("Making"));
+  });
+
+  it("answers null for a place elsewhere", () => {
+    expect(carriedPlace(at("Work", "Papers"), at("Craft"), at("Making"))).toBeNull();
+    expect(carriedPlace(at("Craft"), at("Craft", "Papers"), at("Papers"))).toBeNull();
   });
 });
 
