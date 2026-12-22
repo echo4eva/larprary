@@ -6742,19 +6742,21 @@ tr.hub-inline-slot td {
 /* Notes and Quotes, half the block each: symbol, count, the first of them on
    one line. The edges line up with the block's own halves above. */
 .goko-peek-row {
-  display: flex;
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  align-items: center;
   gap: 15px;
   margin-top: 12px;
 }
 
 .goko-inline-inspector[data-inline-cols="one"] .goko-peek-row {
-  flex-direction: column;
+  grid-auto-flow: row;
   gap: 8px;
 }
 
 .goko-view button.goko-peek {
   display: flex;
-  flex: 1 1 0;
   align-items: center;
   justify-content: flex-start;
   gap: 8px;
@@ -6775,10 +6777,6 @@ tr.hub-inline-slot td {
   font-weight: 400;
   text-align: left;
   cursor: pointer;
-}
-
-.goko-inline-inspector[data-inline-cols="one"] button.goko-peek {
-  flex: none;
 }
 
 .goko-view button.goko-peek:hover,
@@ -6835,8 +6833,51 @@ tr.hub-inline-slot td {
   white-space: nowrap;
 }
 
-.goko-peek-text.is-add {
-  color: var(--text-accent);
+/* None yet: plain grey text on the block's own background, level with a filled
+   half beside it. With neither, the row is only as tall as the words. */
+.goko-view button.goko-peek-add {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 10px;
+  min-width: 0;
+  height: auto;
+  min-height: 20px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+  color: var(--text-faint);
+  font-family: var(--font-interface);
+  font-size: 12px;
+  font-weight: 400;
+  cursor: pointer;
+}
+
+/* A finger's worth of room around words that small. */
+.goko-view button.goko-peek-add::after {
+  content: "";
+  position: absolute;
+  inset: -12px 0;
+}
+
+.goko-peek-add-name {
+  color: var(--text-muted);
+}
+
+.goko-view button.goko-peek-add:hover {
+  color: var(--text-normal);
+}
+
+.goko-view button.goko-peek-add:focus-visible {
+  outline: 2px solid var(--interactive-accent);
+  outline-offset: 2px;
+}
+
+.goko-peek-open.is-first .hub-quotes-head {
+  display: none;
 }
 
 .goko-peek-open .goko-detail-field {

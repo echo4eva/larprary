@@ -26,8 +26,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   cropped or stretched, and as tall as they are; and Notes and Quotes are a slim
   half each underneath, with their symbol, how many there are and the first one
   on a line. Tapping one opens that kind below in two columns. They used to
-  stand under the picture, which left most of the block empty. The first note or
-  quote can be added here too.
+  stand under the picture, which left most of the block empty. A card with no
+  notes or no quotes has only the word and a grey `+ Add` there.
 - Notes and quotes in the tablet wall inspector no longer pull a card's details
   apart. The details keep their own spacing, and beside them stands what fits:
   the newest note and the first quote, cut if it is long, or more of them when
