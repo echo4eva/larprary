@@ -21,21 +21,27 @@ export function paintNotesLine(
   model: TileModel,
   writes: MetaWrites,
   open: NotesKind | null,
-  onOpen: (kind: NotesKind | null, byKey: boolean) => void
+  onOpen: (kind: NotesKind | null, byKey: boolean) => void,
+  onWritten: () => void
 ): (kind: NotesKind | null) => void {
   const line = host.createDiv({ cls: "goko-notes-line" });
   const counted = new Map<NotesKind, HTMLElement>();
+  let writing: NotesKind | null = null;
 
   /** The text box for the first note or quote, right under the line. It goes once it is left. */
   const compose = (kind: NotesKind): void => {
     const box = host.createDiv({ cls: "goko-notes-compose" });
     line.after(box);
+    writing = kind;
     if (kind === "notes") itemNotesSection(box, model, writes);
     else quotesSection(box, model, writes);
     box.querySelector<HTMLElement>(".hub-quotes-add-btn")?.click();
     const area = box.querySelector("textarea");
     const done = (): void => {
-      if (!area?.isConnected) box.remove();
+      if (area?.isConnected || !box.isConnected) return;
+      box.remove();
+      writing = null;
+      onWritten();
     };
     area?.addEventListener("blur", done);
     area?.addEventListener("keydown", done);
@@ -58,12 +64,13 @@ export function paintNotesLine(
     if (count > 0) counted.set(kind, button);
     button.onclick = (e) => {
       e.stopPropagation();
+      const wasWriting = writing;
       // On iOS a tap on a button can leave a text box focused. Leaving it is
       // what saves the text, so that has to happen before the box goes.
       const active = line.doc.activeElement;
       if (active?.instanceOf(HTMLElement) && active !== button) active.blur();
       if (count > 0) onOpen(open === kind ? null : kind, e.detail === 0);
-      else compose(kind);
+      else if (wasWriting !== kind) compose(kind);
     };
   };
 

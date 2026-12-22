@@ -854,11 +854,14 @@ export class GokoView extends ItemView {
         onSetReading: (id, status, progress) => void this.setReadingState(id, status, progress),
         showDetailedProgress: () => Boolean(this.plugin.settings.showDetailedProgress),
         homeName: () => this.plugin.settings.homeGridName,
+        // A frame later, when it is known whether the caret went to another field.
+        onNoteWritten: () => window.requestAnimationFrame(() => this.refresh()),
         placeToShow: (model) =>
           placeToShow(
             model.record,
             this.plugin.settings.homeGridName,
             this.registered(),
+            this.plugin.settings.folders,
             this.showAll || this.showingFromNotes || this.activeSavedViewId
               ? null
               : { grid: this.activeGrid().name, folder: this.openFolder }

@@ -136,6 +136,8 @@ export interface InspectorHandlers {
   reelFor: (model: TileModel) => TileModel[];
   /** A frame grabbed off a playing video, to stand as the card's cover. */
   onSetCoverFrame: (id: string, frame: Blob) => void;
+  /** The box for a first note or quote closed, so a refresh it held off can happen. */
+  onNoteWritten: () => void;
   /** What the inbox is called, which is where a card with no category is. */
   homeName: () => string;
   /** The card's category where the place on screen does not say it already, else null. */
@@ -495,6 +497,11 @@ export class Inspector {
     const least = inlineColumns(width) === "one" ? width : inlineHalf(width);
     const below = host.createDiv({ cls: "goko-notes-open" });
     const show = (kind: NotesKind | null): void => {
+      // A badge on a row opens these too. A box that goes while it still has the
+      // caret never blurs, and leaving it is what saves the text.
+      const active = below.doc.activeElement;
+      if (active?.instanceOf(HTMLElement) && below.contains(active)) active.blur();
+      if (kind && countOf(kind, model) === 0) kind = null;
       this.openNotes = kind;
       mark(kind);
       below.empty();
@@ -601,7 +608,8 @@ export class Inspector {
       model,
       this.metaWrites(),
       this.notesOpenFor(model),
-      onOpenNotes
+      onOpenNotes,
+      () => this.handlers.onNoteWritten()
     );
     this.paintFacts(host, model);
     return mark;
@@ -662,6 +670,8 @@ export class Inspector {
       this.inlineModelId = model.id;
       this.openNotes = null;
     }
+    // Forgotten once the last one is deleted, or the next would open by itself.
+    this.openNotes = this.notesOpenFor(model);
     this.showNotes = null;
     this.pillObserver?.disconnect();
     this.pillObserver = null;

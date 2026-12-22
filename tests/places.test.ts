@@ -11,10 +11,15 @@ const GRIDS = [PAYMENTS];
 
 describe("placeToShow", () => {
   const known = new Set(["Payments"]);
+  const folders = [
+    folder("Checkout", "Payments"),
+    folder("Checkout/Forms", "Payments"),
+    folder("Career", ""),
+  ];
   const show = (
     over: Partial<ClippingRecord>,
     here: { grid: string; folder: string | null } | null
-  ): string | null => placeToShow(record(over), "Inbox", known, here);
+  ): string | null => placeToShow(record(over), "Inbox", known, folders, here);
 
   it("names the whole place in the library", () => {
     expect(show({ grid: "Payments", folder: "Checkout" }, null)).toBe("Payments / Checkout");
@@ -32,6 +37,12 @@ describe("placeToShow", () => {
     const here = { grid: "Payments", folder: "Checkout" };
     expect(show({ grid: "Payments", folder: "Checkout" }, here)).toBeNull();
     expect(show({ grid: "Payments", folder: "Checkout/Forms" }, here)).toBe("Checkout/Forms");
+  });
+
+  it("does not name a folder that was deleted", () => {
+    const gone = { grid: "Payments", folder: "Gone" };
+    expect(show(gone, null)).toBe("Payments");
+    expect(show(gone, { grid: "Payments", folder: null })).toBeNull();
   });
 
   it("names the whole place in a category that gathers by rule", () => {

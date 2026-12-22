@@ -300,6 +300,10 @@ export class WallInlineInspector {
     this.notesDrop = plan.notesFrame ? plan.notesFrame.y - plan.detailFrame.y : 0;
     if (this.notesEl) {
       const f = plan.notesFrame;
+      // The last note can go while another is being written here. Leaving the
+      // box saves it; hiding the lane around it would not.
+      const active = this.notesEl.doc.activeElement;
+      if (!f && active?.instanceOf(HTMLElement) && this.notesEl.contains(active)) active.blur();
       this.notesEl.toggleClass("is-hidden", !f);
       if (f) {
         this.notesEl.style.left = `${f.x}px`;

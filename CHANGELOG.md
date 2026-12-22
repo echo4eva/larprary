@@ -80,22 +80,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - On a tablet wall of narrow cards (Extra small, about 119 pt), tapping a card
   no longer squeezes the details into its own column. They sit in one wide foot
   under the card and the card beside it, on whichever side leaves the shorter
-  stem, with Notes and Quotes at the end of the same flow. The outline is the
+  stem, with open notes or quotes at the end of the same flow. The outline is the
   same joined shape as before, and only those two columns move down. Medium and
   Small keep their two lanes.
 - The toolbar no longer has a Board button, and a category's default layout no
   longer offers Whiteboard unless it already has it: the whiteboard view is
   being retired. Existing whiteboard categories and notes are not touched.
 - On a tablet, tapping a card on the wall now opens a joined-blob inspector
-  beneath it instead of opening the 320 pt side panel. It is two lanes: the
-  details (`Open` beside a 44 pt `More` button, title, source, tags
-  and category, Status, Details) hang under the tapped card, and Notes and
-  Quotes hang under the card beside it, in the last column's case the one on
-  its left. Only the cards under
-  the lanes move down. A card with no notes or quotes gets just the
-  details lane, one column wide, and the neighbouring column stays put. On a
-  one-column wall the notes follow the details. Tapping the open card again
-  closes it.
+  beneath it instead of opening the 320 pt side panel. The details (`Open`
+  beside a 44 pt `More` button, title, source, tags, Status, Details) hang under
+  the tapped card, and only the cards under them move down. Notes or quotes that
+  are opened run in two columns, one under the card beside it and one under the
+  details; in the last column the card beside it is the one on its left. On a
+  one-column wall they follow the details. Tapping the open card again closes
+  it.
 - Status is one row of three pills, `Seen`, a progress pill and
   `Reference`, in the table's block on a tablet and in the wall inspector. The
   middle pill reads `Unread`, `Reading 45%` or `Done` with the progress, and

@@ -552,9 +552,8 @@ export function itemNotesSection(
 }
 
 /**
- * One note, edited in place. With `preview` it rests as plain text, which can
- * be cut to a few lines where a text box cannot, and a tap turns it into the
- * text box.
+ * One note, edited in place. With `preview` it rests as plain text, and a tap
+ * turns it into the text box.
  */
 export function itemNoteCard(
   list: HTMLElement,
