@@ -268,6 +268,13 @@ export function updateQuoteInMarkdown(
   return writeQuotesSection(markdown, entries);
 }
 
+/** Puts a removed quote back at `index`, or last where the list is shorter now. */
+export function insertQuoteInMarkdown(markdown: string, index: number, entry: QuoteEntry): string {
+  const entries = extractQuoteEntriesFromMarkdown(markdown);
+  entries.splice(index, 0, entry);
+  return writeQuotesSection(markdown, entries);
+}
+
 /**
  * Removes the quote at `index` (0-based) from `## Quotes`. Removes the empty
  * `## Quotes` heading automatically when the last quote is deleted.

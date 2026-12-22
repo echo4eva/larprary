@@ -862,10 +862,12 @@ export class GokoView extends ItemView {
         onEditTitle: (id, title) => void this.setTitle(id, title),
         onAddQuote: (id, quote, color, note) => void this.plugin.addQuoteToItem(id, quote, false, color, note),
         onUpdateQuote: (id, index, patch) => void this.plugin.updateQuoteOnItem(id, index, patch),
-        onRemoveQuote: (id, index) => void this.plugin.removeQuoteFromItem(id, index),
+        onRemoveQuote: (id, index) =>
+          void this.removeAnnotation("quote", () => this.plugin.removeQuoteFromItem(id, index)),
         onAddItemNote: (id, note) => void this.plugin.addNoteToItem(id, note),
         onUpdateItemNote: (id, index, note) => void this.plugin.updateNoteOnItem(id, index, note),
-        onRemoveItemNote: (id, index) => void this.plugin.removeNoteFromItem(id, index),
+        onRemoveItemNote: (id, index) =>
+          void this.removeAnnotation("note", () => this.plugin.removeNoteFromItem(id, index)),
         isReaderModeForDomain: (host) =>
           (this.plugin.settings.readerModeDomains ?? []).includes(host),
         onToggleReaderMode: (host) => this.toggleReaderModeDomain(host),
@@ -5776,6 +5778,27 @@ export class GokoView extends ItemView {
     } catch {
       new Notice("Library: could not update title");
     }
+  }
+
+  /** Deletes a note or a quote of a card; `remove` returns what puts it back. */
+  private async removeAnnotation(
+    kind: "note" | "quote",
+    remove: () => Promise<(() => Promise<unknown>) | null>
+  ): Promise<void> {
+    let putBack = await remove();
+    if (!putBack) return;
+    this.remember(
+      {
+        label: `Delete ${kind}`,
+        undo: async () => {
+          await putBack?.();
+        },
+        redo: async () => {
+          putBack = await remove();
+        },
+      },
+      `Library: deleted 1 ${kind}`
+    );
   }
 
   private openNativePropertiesModal(ids: string[], focusKey: string | null = null): void {

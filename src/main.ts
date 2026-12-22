@@ -19,12 +19,16 @@ import { splitFrontmatter } from "./core/scan";
 import {
   appendNoteToMarkdown,
   normalizeItemNote,
+  extractNoteEntriesFromMarkdown,
+  insertNoteInMarkdown,
   removeNoteFromMarkdown,
   updateNoteInMarkdown,
 } from "./core/notes";
 import {
   appendQuoteToMarkdown,
   normalizeQuoteText,
+  extractQuoteEntriesFromMarkdown,
+  insertQuoteInMarkdown,
   removeQuoteFromMarkdown,
   updateQuoteInMarkdown,
 } from "./core/quotes";
@@ -1698,26 +1702,47 @@ export default class GokoPlugin extends Plugin {
     index: number,
     patch: { color?: QuoteColor; note?: string }
   ): Promise<boolean> {
-    const file = this.app.vault.getAbstractFileByPath(normalizePath(id));
-    if (!(file instanceof TFile)) return false;
-    const existing = await this.app.vault.read(file);
-    const updated = updateQuoteInMarkdown(existing, index, patch);
-    if (updated === existing) return false;
-    await this.app.vault.modify(file, updated);
-    await this.index.handleModify(file);
-    for (const leaf of this.app.workspace.getLeavesOfType(VIEW_TYPE_GRID)) {
-      if (leaf.view instanceof GokoView) leaf.view.refresh({ immediate: true });
-    }
-    this.webViewerCategoryBar.refreshStates();
-    return true;
+    return this.rewriteItem(id, (text) => updateQuoteInMarkdown(text, index, patch));
   }
 
-  /** Removes a saved quote by index from a clipping note. */
-  async removeQuoteFromItem(id: string, index: number): Promise<boolean> {
+  /** Removes a saved quote by index. Returns what puts it back, or null if nothing went. */
+  async removeQuoteFromItem(id: string, index: number): Promise<(() => Promise<unknown>) | null> {
+    return this.removeFromItem(
+      id,
+      (text) => removeQuoteFromMarkdown(text, index),
+      (text, was) => insertQuoteInMarkdown(text, index, extractQuoteEntriesFromMarkdown(was)[index])
+    );
+  }
+
+  /**
+   * Takes something out of a clipping's text, and returns what puts it back.
+   *
+   * The whole text goes back while the note still says what this left there,
+   * which returns a heading that went with its last entry to where it was. An
+   * edit made since is kept, and only the entry is put back into it.
+   */
+  private async removeFromItem(
+    id: string,
+    remove: (text: string) => string,
+    insert: (text: string, was: string) => string
+  ): Promise<(() => Promise<unknown>) | null> {
+    let was = "";
+    let left = "";
+    const removed = await this.rewriteItem(id, (text) => {
+      was = text;
+      left = remove(text);
+      return left;
+    });
+    if (!removed) return null;
+    return () => this.rewriteItem(id, (text) => (text === left ? was : insert(text, was)));
+  }
+
+  /** Rewrites a clipping's text and repaints what shows it. False when nothing changed. */
+  private async rewriteItem(id: string, edit: (text: string) => string): Promise<boolean> {
     const file = this.app.vault.getAbstractFileByPath(normalizePath(id));
     if (!(file instanceof TFile)) return false;
     const existing = await this.app.vault.read(file);
-    const updated = removeQuoteFromMarkdown(existing, index);
+    const updated = edit(existing);
     if (updated === existing) return false;
     await this.app.vault.modify(file, updated);
     await this.index.handleModify(file);
@@ -1755,7 +1780,7 @@ export default class GokoPlugin extends Plugin {
   async removeQuoteForUrl(url: string, index: number): Promise<boolean> {
     const rec = this.findClippingByUrl(url);
     if (!rec) return false;
-    return this.removeQuoteFromItem(rec.path, index);
+    return (await this.removeQuoteFromItem(rec.path, index)) !== null;
   }
 
   /** Appends a standalone note card under `## Notes` in a clipping note by path. */
@@ -1777,34 +1802,16 @@ export default class GokoPlugin extends Plugin {
 
   /** Updates a standalone note card under `## Notes` by index. */
   async updateNoteOnItem(id: string, index: number, rawNote: string): Promise<boolean> {
-    const file = this.app.vault.getAbstractFileByPath(normalizePath(id));
-    if (!(file instanceof TFile)) return false;
-    const existing = await this.app.vault.read(file);
-    const updated = updateNoteInMarkdown(existing, index, rawNote);
-    if (updated === existing) return false;
-    await this.app.vault.modify(file, updated);
-    await this.index.handleModify(file);
-    for (const leaf of this.app.workspace.getLeavesOfType(VIEW_TYPE_GRID)) {
-      if (leaf.view instanceof GokoView) leaf.view.refresh({ immediate: true });
-    }
-    this.webViewerCategoryBar.refreshStates();
-    return true;
+    return this.rewriteItem(id, (text) => updateNoteInMarkdown(text, index, rawNote));
   }
 
-  /** Removes a standalone note card under `## Notes` by index. */
-  async removeNoteFromItem(id: string, index: number): Promise<boolean> {
-    const file = this.app.vault.getAbstractFileByPath(normalizePath(id));
-    if (!(file instanceof TFile)) return false;
-    const existing = await this.app.vault.read(file);
-    const updated = removeNoteFromMarkdown(existing, index);
-    if (updated === existing) return false;
-    await this.app.vault.modify(file, updated);
-    await this.index.handleModify(file);
-    for (const leaf of this.app.workspace.getLeavesOfType(VIEW_TYPE_GRID)) {
-      if (leaf.view instanceof GokoView) leaf.view.refresh({ immediate: true });
-    }
-    this.webViewerCategoryBar.refreshStates();
-    return true;
+  /** Removes a note card by index. Returns what puts it back, or null if nothing went. */
+  async removeNoteFromItem(id: string, index: number): Promise<(() => Promise<unknown>) | null> {
+    return this.removeFromItem(
+      id,
+      (text) => removeNoteFromMarkdown(text, index),
+      (text, was) => insertNoteInMarkdown(text, index, extractNoteEntriesFromMarkdown(was)[index])
+    );
   }
 
   async addNoteForUrl(url: string, rawNote: string): Promise<boolean> {
@@ -1822,7 +1829,7 @@ export default class GokoPlugin extends Plugin {
   async removeNoteForUrl(url: string, index: number): Promise<boolean> {
     const rec = this.findClippingByUrl(url);
     if (!rec) return false;
-    return this.removeNoteFromItem(rec.path, index);
+    return (await this.removeNoteFromItem(rec.path, index)) !== null;
   }
 
   /**

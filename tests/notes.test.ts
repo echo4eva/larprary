@@ -8,6 +8,7 @@ import {
   appendNoteToMarkdown,
   extractNoteEntriesFromMarkdown,
   extractNotesFromMarkdown,
+  insertNoteInMarkdown,
   removeNoteFromMarkdown,
   updateNoteInMarkdown,
 } from "../src/core/notes";
@@ -18,6 +19,25 @@ import {
 } from "../src/core/web-highlights";
 
 describe("standalone item notes markdown store", () => {
+  it("puts a removed note back where it was, with its date", () => {
+    let md = "---\ntitle: T\n---\n";
+    ["One", "Two", "Three"].forEach((text, i) => {
+      md = appendNoteToMarkdown(md, text, 1734158000000 + i);
+    });
+    const entry = extractNoteEntriesFromMarkdown(md)[1];
+    expect(insertNoteInMarkdown(removeNoteFromMarkdown(md, 1), 1, entry)).toBe(md);
+  });
+
+  it("puts a note back at the end of a list that has become shorter, and into one that is gone", () => {
+    const two = appendNoteToMarkdown("---\ntitle: T\n---\n", "Left");
+    expect(extractNotesFromMarkdown(insertNoteInMarkdown(two, 5, { text: "Back" }))).toEqual([
+      "Left",
+      "Back",
+    ]);
+    const none = removeNoteFromMarkdown(two, 0);
+    expect(extractNotesFromMarkdown(insertNoteInMarkdown(none, 0, { text: "Back" }))).toEqual(["Back"]);
+  });
+
   it("appends, updates, and removes multiple notes under ## Notes without disturbing ## Quotes or offline copy", () => {
     const base = `---
 title: Deep Reading
