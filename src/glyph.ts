@@ -24,6 +24,6 @@ export function setGlyph(element: HTMLElement, ...names: string[]): string {
     if (element.querySelector("svg")) return name;
   }
   element.empty();
-  console.warn("Goko: no icon drew for any of", names);
+  console.warn("Library: no icon drew for any of", names);
   return "";
 }

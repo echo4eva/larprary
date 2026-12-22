@@ -109,12 +109,12 @@ export function shareNotice(outcome: ShareOutcome): string | null {
     case "cancelled":
       return null;
     case "empty":
-      return "Goko: nothing archived to save yet";
+      return "Library: nothing archived to save yet";
     case "unsupported":
-      return "Goko: this device cannot hand these files to another app";
+      return "Library: this device cannot hand these files to another app";
     case "blocked":
-      return `Goko: the files are ready, tap ${SAVE_A_COPY} again`;
+      return `Library: the files are ready, tap ${SAVE_A_COPY} again`;
     case "failed":
-      return "Goko: could not save a copy";
+      return "Library: could not save a copy";
   }
 }

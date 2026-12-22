@@ -41,7 +41,7 @@ export function videoProblem(failed: string): Pick<VideoProblem, "kind" | "bytes
 }
 
 const TITLE_LENGTH = 40;
-const ARCHIVE_ALL = '"Download all clipping media" in Search';
+const ARCHIVE_ALL = '"Download all clipping media" in the command palette';
 
 /**
  * One message per kind of problem, so a pass over a whole library says each
@@ -54,7 +54,7 @@ export function describeVideoProblems(problems: VideoProblem[], maxBytes: number
   if (refused.length > 0) {
     // The site leads the sentence, so the subject never names it again.
     messages.push(
-      `Goko: ${sitesOf(refused)} refused to let yt-dlp download ${subject(refused, false)}. ` +
+      `Library: ${sitesOf(refused)} refused to let yt-dlp download ${subject(refused, false)}. ` +
         `yt-dlp is probably out of date: update it, then pick ${ARCHIVE_ALL}.`
     );
   }
@@ -62,7 +62,7 @@ export function describeVideoProblems(problems: VideoProblem[], maxBytes: number
   const timedOut = problems.filter((p) => p.kind === "timed-out");
   if (timedOut.length > 0) {
     messages.push(
-      `Goko: gave up on ${subject(timedOut, true)}${pause(timedOut)} after ${duration(DOWNLOAD_TIMEOUT_MS)}. ` +
+      `Library: gave up on ${subject(timedOut, true)}${pause(timedOut)} after ${duration(DOWNLOAD_TIMEOUT_MS)}. ` +
         `A long video can take longer than that to download, and ${ARCHIVE_ALL} tries again.`
     );
   }
@@ -73,9 +73,9 @@ export function describeVideoProblems(problems: VideoProblem[], maxBytes: number
     const bytes = tooLarge[0].bytes;
     const size = several ? "they're" : bytes !== undefined ? `at ${megabytes(bytes)} it's` : "it's";
     messages.push(
-      `Goko: skipped ${subject(tooLarge, true)}${pause(tooLarge)} because ${size} over your ` +
+      `Library: skipped ${subject(tooLarge, true)}${pause(tooLarge)} because ${size} over your ` +
         `${megabytes(maxBytes)} limit. To keep ${several ? "them" : "it"}, raise Maximum file size ` +
-        `under Settings → Goko → Downloads, then pick ${ARCHIVE_ALL}.`
+        `under Settings → Library → Downloads, then pick ${ARCHIVE_ALL}.`
     );
   }
 

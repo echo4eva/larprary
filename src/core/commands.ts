@@ -18,7 +18,7 @@ import { SAVE_A_COPY } from "./share";
  * the same view method its menu row calls.
  */
 
-export type PaletteSection = "Actions" | "Grids" | "Filters" | "Capture";
+export type PaletteSection = "Actions" | "Categories" | "Filters" | "Capture";
 
 export interface PaletteStage {
   /** Shown as a chip in the input while the stage is open. */
@@ -257,13 +257,13 @@ function selectionCommands(context: PaletteContext): PaletteCommand[] {
   if (targets.length > 0) {
     items.push({
       id: "selection:move",
-      label: "Move to grid",
+      label: "Move to category",
       icon: "corner-up-right",
       section: "Actions",
       detail: one ? undefined : count,
       keywords: "file assign wall board send",
       stage: {
-        title: "Move to grid",
+        title: "Move to category",
         placeholder: "Move to…",
         items: () =>
           targets.map((grid) => ({
@@ -288,7 +288,7 @@ function selectionCommands(context: PaletteContext): PaletteCommand[] {
       })),
       {
         id: "selection:folder:new",
-        label: "New folder…",
+        label: "New subcategory…",
         icon: "folder-plus",
         section: "Actions" as const,
         divider: context.folders.length > 0,
@@ -297,13 +297,13 @@ function selectionCommands(context: PaletteContext): PaletteCommand[] {
     ];
     items.push({
       id: "selection:folder",
-      label: "Move to folder",
+      label: "Move to subcategory",
       icon: "folder",
       section: "Actions",
       detail: one ? undefined : count,
       keywords: "file put pile collect group",
       stage: {
-        title: "Move to folder",
+        title: "Move to subcategory",
         placeholder: "Move to…",
         items: folderRows,
       },
@@ -335,7 +335,7 @@ function gridCommands(context: PaletteContext): PaletteCommand[] {
       id: `grid:switch:${grid.name}`,
       label: grid.name,
       icon: grid.icon,
-      section: "Grids",
+      section: "Categories",
       detail: gridHotkey(position),
       keywords: "switch go to grid wall open",
       run: () => actions.switchGrid(grid.name),
@@ -344,9 +344,9 @@ function gridCommands(context: PaletteContext): PaletteCommand[] {
 
   items.push({
     id: "grid:new",
-    label: "New grid",
+    label: "New category",
     icon: "layers",
-    section: "Grids",
+    section: "Categories",
     keywords: "create add wall board",
     run: () => actions.newGrid(),
   });
@@ -357,17 +357,17 @@ function gridCommands(context: PaletteContext): PaletteCommand[] {
         id: `folder:open:${folder.name}`,
         label: folder.name,
         icon: folder.icon,
-        section: "Grids",
-        detail: "Folder",
+        section: "Categories",
+        detail: "Subcategory",
         keywords: "open folder pile go to",
         run: () => actions.openFolder(folder.name),
       });
     }
     items.push({
       id: "folder:new",
-      label: "New folder",
+      label: "New subcategory",
       icon: "folder-plus",
-      section: "Grids",
+      section: "Categories",
       keywords: "create add pile collect group",
       run: () => actions.newFolder([]),
     });
@@ -375,9 +375,9 @@ function gridCommands(context: PaletteContext): PaletteCommand[] {
 
   items.push({
     id: "grid:edit",
-    label: "Edit this grid",
+    label: "Edit this category",
     icon: "pencil",
-    section: "Grids",
+    section: "Categories",
     detail: context.activeGrid,
     keywords: "rename icon name",
     run: () => actions.editGrid(),
@@ -387,9 +387,9 @@ function gridCommands(context: PaletteContext): PaletteCommand[] {
   if (context.activeGrid !== context.homeGrid) {
     items.push({
       id: "grid:delete",
-      label: "Delete this grid",
+      label: "Delete this category",
       icon: "trash-2",
-      section: "Grids",
+      section: "Categories",
       detail: context.activeGrid,
       destructive: true,
       keywords: "remove wall board",
@@ -399,10 +399,10 @@ function gridCommands(context: PaletteContext): PaletteCommand[] {
 
   items.push({
     id: "grid:manage",
-    label: "Manage grids",
+    label: "Manage categories",
     icon: "layers",
-    section: "Grids",
-    detail: `${context.grids.length} grids`,
+    section: "Categories",
+    detail: `${context.grids.length} categories`,
     keywords: "reorder rename all",
     run: () => actions.manageGrids(),
   });

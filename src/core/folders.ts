@@ -241,14 +241,14 @@ export function validateFolderName(
   self?: string
 ): string | null {
   const trimmed = name.trim();
-  if (!trimmed) return "A folder needs a name";
+  if (!trimmed) return "A subcategory needs a name";
 
   const taken = existingOnGrid
     .filter((other) => !self || other.toLowerCase() !== self.toLowerCase())
     .map((other) => other.toLowerCase());
 
   if (taken.includes(trimmed.toLowerCase())) {
-    return `A folder called ${trimmed} already exists here`;
+    return `A subcategory called ${trimmed} already exists here`;
   }
   return null;
 }
@@ -318,13 +318,13 @@ export function planFolderMove(
 }
 
 /**
- * A name for a folder made before it is named, "New folder" or the first
- * of "New folder 2", "New folder 3" free on this grid, compared as the disk
+ * A name for a folder made before it is named, "New subcategory" or the first
+ * of "New subcategory 2", "New subcategory 3" free on this grid, compared as the disk
  * compares, without case.
  */
 export function newFolderName(taken: readonly string[]): string {
   const used = new Set(taken.map((name) => name.trim().toLowerCase()));
-  let name = "New folder";
-  for (let n = 2; used.has(name.toLowerCase()); n++) name = `New folder ${n}`;
+  let name = "New subcategory";
+  for (let n = 2; used.has(name.toLowerCase()); n++) name = `New subcategory ${n}`;
   return name;
 }

@@ -166,7 +166,7 @@ describe("scoreGrid: one signal at a time", () => {
     const profile = gridProfile("Typography", [], TAG_KEYS);
     const out = scoreGrid(tagged(["typography"]), profile);
     expect(out.score).toBeGreaterThanOrEqual(THRESHOLD);
-    expect(out.why).toBe("tagged typography, which names the grid");
+    expect(out.why).toBe("tagged typography, which names the category");
   });
 
   it("counts a tag with the name inside it for less than the name itself", () => {
@@ -300,7 +300,7 @@ describe("proposeGrids: folders", () => {
     const card = tagged(["portfolio"], { title: "c" });
     const out = proposeGrids([card], [empty, folder]);
     expect(out.placed.get(card.path)).toMatchObject({ grid: "Design", folder: "Portfolios" });
-    expect(out.placed.get(card.path)?.why).toBe("tagged portfolio, which names the folder");
+    expect(out.placed.get(card.path)?.why).toBe("tagged portfolio, which names the subcategory");
   });
 
   it("lets a rule name a folder", () => {

@@ -623,7 +623,7 @@ export class GokoSettingTab extends PluginSettingTab {
           },
           {
             name: "Status colors",
-            desc: "Color scheme for status pills and progress bars across Table and Inspector.",
+            desc: "Color scheme for status pills and progress bars in the table and the details.",
             control: {
               type: "dropdown",
               key: "statusColorMode",
@@ -670,23 +670,23 @@ export class GokoSettingTab extends PluginSettingTab {
             },
           },
           {
-            name: "Wall: show title on hover",
-            desc: "Display the item's title bar when hovering over a card in Wall view.",
+            name: "Title on hover",
+            desc: "Show an item's title when hovering over its card on the wall.",
             control: { type: "toggle", key: "wallShowTitle" },
           },
           {
-            name: "Wall: show tags on hover",
-            desc: "Display tag pills above the title when hovering over a card in Wall view.",
+            name: "Tags on hover",
+            desc: "Show an item's tags when hovering over its card on the wall.",
             control: { type: "toggle", key: "wallShowTags" },
           },
           {
-            name: "Wall: show category badge",
-            desc: "Display a category chip over cards in Wall view.",
+            name: "Category badge",
+            desc: "Show an item's category on its card on the wall.",
             control: { type: "toggle", key: "wallShowCategory" },
           },
           {
-            name: "Wall: group subfolders",
-            desc: "Encapsulate subfolder items inside folder collage cards on the Wall. Turn off to disperse subfolder items directly onto the parent category wall.",
+            name: "Group subcategories",
+            desc: "Show each subcategory as one card on the wall. Turn off to show its items on the category's wall instead.",
             control: { type: "toggle", key: "wallGroupSubfolders" },
           },
           {

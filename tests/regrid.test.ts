@@ -20,8 +20,8 @@ describe("promotionRefusal", () => {
   });
 
   it("refuses a name a grid or the inbox already answers to, whatever its case", () => {
-    expect(promotionRefusal({ ...leather, name: "tabletop" }, [craft, tabletop], "Inbox")).toMatch(/already a grid/);
-    expect(promotionRefusal({ ...leather, name: "Inbox" }, [craft], "Inbox")).toMatch(/already a grid/);
+    expect(promotionRefusal({ ...leather, name: "tabletop" }, [craft, tabletop], "Inbox")).toMatch(/already a category/);
+    expect(promotionRefusal({ ...leather, name: "Inbox" }, [craft], "Inbox")).toMatch(/already a category/);
   });
 });
 
@@ -45,9 +45,9 @@ describe("demotionRefusal", () => {
     expect(demotionRefusal(tabletop, craft, [leather])).toBeNull();
   });
 
-  it("refuses a grid that has folders of its own, and says which", () => {
+  it("refuses a grid that has subcategories of its own, and says which", () => {
     const reason = demotionRefusal(craft, tabletop, [leather, { ...leather, name: "Metal" }]);
-    expect(reason).toMatch(/Craft has folders of its own \(Leather, Metal\)/);
+    expect(reason).toMatch(/Craft has subcategories of its own \(Leather, Metal\)/);
   });
 
   it("refuses views, either way round", () => {
@@ -56,11 +56,11 @@ describe("demotionRefusal", () => {
   });
 
   it("refuses itself, no target, and a name the target's folders already use", () => {
-    expect(demotionRefusal(tabletop, tabletop, [])).toMatch(/on itself/);
-    expect(demotionRefusal(tabletop, undefined, [])).toMatch(/pick a grid/);
+    expect(demotionRefusal(tabletop, tabletop, [])).toMatch(/of itself/);
+    expect(demotionRefusal(tabletop, undefined, [])).toMatch(/pick a category/);
     expect(
       demotionRefusal(tabletop, craft, [{ ...leather, name: "TABLETOP" }])
-    ).toMatch(/already has a folder called Tabletop/);
+    ).toMatch(/already has a subcategory called Tabletop/);
   });
 });
 

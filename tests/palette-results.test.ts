@@ -12,7 +12,7 @@ const command = (id: string, label: string, section: PaletteCommand["section"]):
 
 const commands: PaletteCommand[] = [
   command("selection:delete", "Delete", "Actions"),
-  command("grid:switch:Demo", "Demo", "Grids"),
+  command("grid:switch:Demo", "Demo", "Categories"),
   command("capture:link", "Clip link from clipboard", "Capture"),
 ];
 
@@ -70,7 +70,7 @@ const rowsOf = (query: string, section: string) =>
 
 describe("searchPalette", () => {
   it("opens on the commands, in section order, with clippings last", () => {
-    expect(sections("")).toEqual(["Actions", "Grids", "Capture", "Clippings"]);
+    expect(sections("")).toEqual(["Actions", "Categories", "Capture", "Clippings"]);
   });
 
   it("leads with the section holding the best match", () => {

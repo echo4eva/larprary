@@ -91,7 +91,7 @@ const DOMAIN_FACET: FacetDef = {
 
 const GRID_FACET: FacetDef = {
   id: "grid",
-  label: "Grid",
+  label: "Category",
   icon: "layout-grid",
   keywords: "grid wall board filed where missing orphan narrow",
   source: "grid",
@@ -99,7 +99,7 @@ const GRID_FACET: FacetDef = {
 
 const FOLDER_FACET: FacetDef = {
   id: "folder",
-  label: "Folder",
+  label: "Subcategory",
   icon: "folder",
   keywords: "folder pile stack inside loose narrow",
   source: "folder",

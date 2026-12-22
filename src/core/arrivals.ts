@@ -153,6 +153,6 @@ export function arrivalNotification(count: number): NotificationDraft {
 /** What the automatic path says as it starts. */
 export function describingNotice(count: number): string {
   return count === 1
-    ? "Goko: describing 1 clipping that arrived while this computer was away"
-    : `Goko: describing ${count} clippings that arrived while this computer was away`;
+    ? "Library: describing 1 clipping that arrived while this computer was away"
+    : `Library: describing ${count} clippings that arrived while this computer was away`;
 }

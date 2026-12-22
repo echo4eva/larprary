@@ -18,7 +18,7 @@ import { isEditable } from "../src/core/editable";
 const entries = Object.entries(COPY) as Array<[string, SettingCopy]>;
 
 // Words that keep their capitals mid-name: products, services and acronyms.
-const PROPER = new Set(["Goko", "YouTube", "AI", "API", "ID", "MB"]);
+const PROPER = new Set(["Library", "YouTube", "AI", "API", "ID", "MB"]);
 
 function sentenceCase(text: string): boolean {
   const [first, ...rest] = text.split(" ");
@@ -144,9 +144,9 @@ describe("settings copy", () => {
     expect(finds("twitter")).toEqual(["useResolvers"]);
     expect(finds("rules")).toEqual(expect.arrayContaining(["domainRules", "applyRules"]));
     expect(finds("tags")).toEqual(
-      expect.arrayContaining(["tileProperty", "allowEditingTags", "tagProperty"])
+      expect.arrayContaining(["allowEditingTags", "tagProperty"])
     );
-    expect(finds("card")).toEqual(expect.arrayContaining(["tileProperty", "cardProperties"]));
+    expect(finds("card")).toEqual(expect.arrayContaining(["cardProperties"]));
     expect(finds("share sheet")).toEqual(["sharedClipTarget"]);
     expect(finds("privacy")).toEqual(expect.arrayContaining(["privacy", "useResolvers"]));
   });
@@ -224,7 +224,7 @@ describe("toolStatus", () => {
   it("says so when a typed path is wrong but the tool is elsewhere", () => {
     const status = toolStatus("yt-dlp", "macos", "/nowhere/yt-dlp", "/usr/local/bin/yt-dlp");
     expect(status.found).toBe(true);
-    expect(status.text).toBe("Nothing at /nowhere/yt-dlp, so Goko uses /usr/local/bin/yt-dlp.");
+    expect(status.text).toBe("Nothing at /nowhere/yt-dlp, so Library uses /usr/local/bin/yt-dlp.");
     expect(status.install).toBeUndefined();
   });
 

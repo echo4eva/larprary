@@ -689,7 +689,7 @@ export default class GokoPlugin extends Plugin {
 
     this.addCommand({
       id: "migrate-grids-to-folders",
-      name: "Move clippings into their grid folders",
+      name: "Move clippings into their category folders",
       checkCallback: (checking: boolean) => {
         if (!this.placement.byFolders) return false;
         if (!checking) void this.migratePlacement();
@@ -718,7 +718,7 @@ export default class GokoPlugin extends Plugin {
     // so a phone can answer "why is this tile missing" by pasting.
     this.addCommand({
       id: "copy-diagnostics",
-      name: "Copy grid diagnostics",
+      name: "Copy diagnostics",
       callback: async () => {
         const leaf = this.app.workspace.getLeavesOfType(VIEW_TYPE_GRID)[0];
         const view = leaf?.view instanceof GokoView ? leaf.view : null;
@@ -959,7 +959,7 @@ export default class GokoPlugin extends Plugin {
         for (const key of stale) this.archiver.cache.delete(key);
         await this.archiver.saveCache();
         new Notice(
-          `Goko: ${removed} media file${removed === 1 ? "" : "s"} moved to trash`
+          `Library: ${removed} media file${removed === 1 ? "" : "s"} moved to trash`
         );
       })();
     }).open();
@@ -1092,7 +1092,7 @@ export default class GokoPlugin extends Plugin {
   async migratePlacement(): Promise<void> {
     const pending = this.placement.pendingMigration(this.index.records());
     if (pending.length === 0) {
-      new Notice("Library: every clipping is already in its grid's folder");
+      new Notice("Library: every clipping is already in its category's folder");
       return;
     }
 
@@ -1108,7 +1108,7 @@ export default class GokoPlugin extends Plugin {
     await this.syncRegistry();
     await this.index.rebuild();
     const notes = moved === 1 ? "1 clipping" : `${moved} clippings`;
-    new Notice(`Library: moved ${notes} into their grid folders`);
+    new Notice(`Library: moved ${notes} into their category folders`);
   }
 
   /**
@@ -1355,11 +1355,13 @@ export default class GokoPlugin extends Plugin {
   }
 
   /**
-   * Opens the start-here note on the launch that owes it, once.
+   * Opens the Library on the launch that owes the guide, once, with the
+   * start-here note in a tab behind it.
    *
    * Marked as shown before the note is written, so a vault where the write
    * fails is not asked again on every launch; Open guide is always there
-   * to try once more.
+   * to try once more. The Library is opened last because the tab opened last
+   * is the one in front, whatever Obsidian does with a tab opened quietly.
    */
   private async handOverGuide(): Promise<void> {
     const exists = this.app.vault.getFileByPath(normalizePath(GUIDE_PATH)) !== null;
@@ -1368,6 +1370,7 @@ export default class GokoPlugin extends Plugin {
     this.settings.guideShown = true;
     await this.saveSettings();
     await this.openGuide();
+    await this.activateView();
   }
 
   /**
@@ -2015,7 +2018,7 @@ export default class GokoPlugin extends Plugin {
       if (!readOk) {
         // Unreadable, or half-written by a sync still in flight. What this
         // device already has beats nothing, and the next save republishes it.
-        new Notice("Library: could not read the shared grid configuration.");
+        new Notice("Library: could not read the shared categories.");
         return;
       }
       await this.migrateLegacyLocalShared();

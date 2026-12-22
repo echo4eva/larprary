@@ -128,19 +128,19 @@ export class VisionService {
       if (quiet) return;
       new Notice(
         !v
-          ? "Goko: pick a provider under Settings → Goko → AI descriptions first"
+          ? "Library: pick a provider under Settings → Library → AI descriptions first"
           : v.provider === "claude-cli"
             ? Platform.isDesktopApp
-              ? "Goko: pick a model under Settings → Goko → AI descriptions first"
-              : "Goko: Claude Code runs on the desktop only — pick a provider with an API key here"
-            : "Goko: add an API key and a model under Settings → Goko → AI descriptions first"
+              ? "Library: pick a model under Settings → Library → AI descriptions first"
+              : "Library: Claude Code runs on the desktop only — pick a provider with an API key here"
+            : "Library: add an API key and a model under Settings → Library → AI descriptions first"
       );
       return;
     }
     // One check for the whole batch, so a missing program is one message
     // and not one per picture.
     if (v.provider === "claude-cli" && !claudePath(v.cliPath ?? "")) {
-      if (!quiet) new Notice("Goko: Claude Code was not found — install it, or set its path under Settings → Goko → AI descriptions");
+      if (!quiet) new Notice("Library: Claude Code was not found — install it, or set its path under Settings → Library → AI descriptions");
       return;
     }
 
@@ -156,11 +156,11 @@ export class VisionService {
     }
 
     if (added === 0) {
-      if (!quiet) new Notice(force ? "Goko: nothing to describe" : "Goko: everything selected is already described");
+      if (!quiet) new Notice(force ? "Library: nothing to describe" : "Library: everything selected is already described");
       return;
     }
     if (v.provider === "claude-cli" && added >= QUOTA_WARNING_AT) {
-      new Notice(`Goko: ${added} clippings queued — each one counts against your Claude subscription`);
+      new Notice(`Library: ${added} clippings queued — each one counts against your Claude subscription`);
     }
     void this.run();
   }
@@ -182,7 +182,7 @@ export class VisionService {
   describeUndescribed(): void {
     const paths = this.index.records().filter((r) => !isDescribed(r)).map((r) => r.path);
     if (paths.length === 0) {
-      new Notice("Goko: every clipping already has a summary");
+      new Notice("Library: every clipping already has a summary");
       return;
     }
     this.describe(paths, false);
@@ -235,14 +235,14 @@ export class VisionService {
 
     const notes = written === 1 ? "1 clipping" : `${written} clippings`;
     if (this.stopped) {
-      new Notice(`Goko: stopped after describing ${notes}`);
+      new Notice(`Library: stopped after describing ${notes}`);
     } else if (limit) {
       const left = this.queue.length;
       this.queue = [];
       this.queued.clear();
-      new Notice(`Goko: described ${notes}, then stopped: ${limit}. ${left} not described yet — run it again once the limit resets.`);
-    } else if (failed === 0) new Notice(`Goko: described ${notes}`);
-    else new Notice(`Goko: described ${notes}, ${failed} failed (${lastFailure})`);
+      new Notice(`Library: described ${notes}, then stopped: ${limit}. ${left} not described yet — run it again once the limit resets.`);
+    } else if (failed === 0) new Notice(`Library: described ${notes}`);
+    else new Notice(`Library: described ${notes}, ${failed} failed (${lastFailure})`);
   }
 
   /**
@@ -293,7 +293,7 @@ export class VisionService {
     const outcome = await this.annotator.annotate(record.path, toAnnotation(answer, settings.tagProperty));
     if (!outcome) return false;
     if (outcome.refused.length > 0 && outcome.written.length === 0) {
-      return `${outcome.refused.join(", ")} is not editable — see Settings → Goko → Properties`;
+      return `${outcome.refused.join(", ")} is not editable — see Settings → Library → Properties`;
     }
     return outcome.changed;
   }

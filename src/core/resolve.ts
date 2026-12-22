@@ -873,11 +873,11 @@ export function bareLink(url: string): ResolvedLink {
  * notice names both rather than guessing.
  */
 export function bareNotice(link: ResolvedLink | null): string {
-  if (!link) return "Goko: saved as a link — the page could not be read";
+  if (!link) return "Library: saved as a link — the page could not be read";
   if (link.withheld) {
-    return `Goko: saved as a link — ${link.withheld} would not show this post. It is private, or it was removed.`;
+    return `Library: saved as a link — ${link.withheld} would not show this post. It is private, or it was removed.`;
   }
-  return "Goko: saved without a picture";
+  return "Library: saved without a picture";
 }
 
 /**

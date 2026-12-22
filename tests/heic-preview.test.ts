@@ -219,19 +219,19 @@ describe("previewNotice", () => {
 
   it("tells a phone that cannot show a HEIC where it will appear", () => {
     expect(previewNotice(HEIC, "unsupported")).toBe(
-      "Goko: saved the picture, but this device can't show HEIC — it will appear once Goko on a Mac converts it"
+      "Library: saved the picture, but this device can't show HEIC — it will appear once Library on a Mac converts it"
     );
   });
 
   it("says when the file itself could not be read", () => {
     expect(previewNotice(HEIC, "failed")).toBe(
-      "Goko: saved the picture, but this HEIC could not be converted to show it"
+      "Library: saved the picture, but this HEIC could not be converted to show it"
     );
   });
 
   it("points a video at ffmpeg rather than at a Mac", () => {
     expect(previewNotice(`${FOLDER}/pasted-2031-04-07 081522.avi`, "unsupported")).toBe(
-      "Goko: saved the video, but this device can't show AVI — it will appear once Goko on a desktop with ffmpeg converts it"
+      "Library: saved the video, but this device can't show AVI — it will appear once Library on a desktop with ffmpeg converts it"
     );
   });
 

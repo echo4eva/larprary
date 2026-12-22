@@ -397,13 +397,13 @@ export function validateGridName(
   self?: string
 ): string | null {
   const trimmed = name.trim();
-  if (!trimmed) return "A grid needs a name";
+  if (!trimmed) return "A category needs a name";
 
   const taken = [home, ...existing]
     .filter((other) => !self || other.toLowerCase() !== self.toLowerCase())
     .map((other) => other.toLowerCase());
 
-  if (taken.includes(trimmed.toLowerCase())) return `A grid called ${trimmed} already exists`;
+  if (taken.includes(trimmed.toLowerCase())) return `A category called ${trimmed} already exists`;
   return null;
 }
 

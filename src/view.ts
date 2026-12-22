@@ -482,7 +482,7 @@ export class GokoView extends ItemView {
    * read, rather than a band laid over the top row of cards.
    */
   getDisplayText(): string {
-    if (!this.plugin?.settings) return "Goko";
+    if (!this.plugin?.settings) return "Library";
     if (this.showAll) return "Library";
     const grid = this.activeGrid().name;
     return this.openFolder ? `${grid} / ${this.openFolder}` : grid;
@@ -1941,7 +1941,7 @@ export class GokoView extends ItemView {
       // A palette that fails to build fails on a keystroke, where nothing on
       // screen would say so. Reported as text: "⌘K does nothing" is not a
       // report anyone can act on, the exception is.
-      console.error("Goko: palette failed", error);
+      console.error("Library: palette failed", error);
       new Notice(`Library: the palette failed to open (${String(error)})`, 8000);
     }
   }
@@ -2186,7 +2186,7 @@ export class GokoView extends ItemView {
     if (this.canFile()) {
       file.push({
         icon: "folder",
-        label: "Move to folder",
+        label: "Move to subcategory",
         submenu: this.folderMoveRows(ids),
       });
     }
@@ -2331,7 +2331,7 @@ export class GokoView extends ItemView {
       })),
       {
         icon: "folder-plus",
-        label: "New folder…",
+        label: "New subcategory…",
         divider: folders.length > 0,
         onSelect: () => this.promptNewFolder(ids),
       },
@@ -2868,7 +2868,7 @@ export class GokoView extends ItemView {
     if (matchesFilter(tile, space.rules, this.allDefs(this.facets))) return;
 
     new Notice(
-      `Goko: saved to ${home}. It does not match ${space.name}, so it is not on this wall.`
+      `Library: saved to ${home}. It does not match ${space.name}, so it is not on this wall.`
     );
   }
 
@@ -6169,7 +6169,7 @@ export class GokoView extends ItemView {
     if (!smart) {
       items.push({
         icon: "folder-plus",
-        label: "New nested category\u2026",
+        label: "New subcategory\u2026",
         divider: true,
         onSelect: () => this.openNestedCategoryModal(gridKey, ""),
       });
@@ -6266,7 +6266,7 @@ export class GokoView extends ItemView {
         onSelect: () => this.openCategoryModal(grid),
       },
     ];
-    items.push({ icon: "palette", label: "Colour", submenu: colours });
+    items.push({ icon: "palette", label: "Color", submenu: colours });
     items.push({
       icon: "bookmark",
       label: "Mark new items as Reference",
@@ -6366,7 +6366,7 @@ export class GokoView extends ItemView {
       },
       {
         icon: "folder-plus",
-        label: "New nested category\u2026",
+        label: "New subcategory\u2026",
         divider: true,
         onSelect: () => this.openNestedCategoryModal(gridKey, entry.name),
       },
@@ -6394,12 +6394,12 @@ export class GokoView extends ItemView {
       },
       {
         icon: "sliders-horizontal",
-        label: "Edit category\u2026",
+        label: "Edit subcategory\u2026",
         onSelect: () => this.openNestedCategoryModal(gridKey, folderParentPath(entry.name), entry),
       },
       {
         icon: "palette",
-        label: "Colour",
+        label: "Color",
         submenu: colours,
       },
       {
@@ -6414,7 +6414,7 @@ export class GokoView extends ItemView {
       },
       {
         icon: "trash-2",
-        label: "Delete category",
+        label: "Delete subcategory",
         divider: true,
         destructive: true,
         onSelect: () => this.confirmRemoveFolders([entry]),
@@ -7259,7 +7259,7 @@ export class GokoView extends ItemView {
         },
         {
           icon: "folder-plus",
-          label: "New folder",
+          label: "New subcategory",
           divider: true,
           // Inert on a smart grid, so the row does not come and go by where
           // you are; a folder needs a grid that can be filed into.
@@ -8094,8 +8094,8 @@ export class GokoView extends ItemView {
     if (blocked.length > 0) {
       new Notice(
         blocked.length === 1
-          ? `Library: ${target} already has a folder called ${blocked[0]}`
-          : `Library: ${target} already has folders called ${blocked.join(", ")}`
+          ? `Library: ${target} already has a subcategory called ${blocked[0]}`
+          : `Library: ${target} already has subcategories called ${blocked.join(", ")}`
       );
     }
     if (moved.length === 0) return;
@@ -8148,7 +8148,7 @@ export class GokoView extends ItemView {
     this.grid?.clearSelection();
     this.remember(
       {
-        label: moved.length === 1 ? `Move ${moved[0].name}` : `Move ${moved.length} folders`,
+        label: moved.length === 1 ? `Move ${moved[0].name}` : `Move ${moved.length} subcategories`,
         undo: async () => {
           for (const { name, origin } of carried) {
             const entry = settings.folders.find((f) => f.grid === key && f.name === name);
@@ -8176,7 +8176,7 @@ export class GokoView extends ItemView {
       },
       moved.length === 1
         ? `Library: ${moved[0].name} moved to ${target}`
-        : `Library: ${moved.length} folders moved to ${target}`
+        : `Library: ${moved.length} subcategories moved to ${target}`
     );
   }
 
@@ -8198,7 +8198,7 @@ export class GokoView extends ItemView {
   private confirmRemoveFolders(folders: FolderSpace[]): void {
     const members = folders.flatMap((folder) => this.membersOfFolder(folder.grid, folder.name));
     const media = members.length > 0 ? this.doomedMedia(members) : null;
-    const name = folders.length === 1 ? folders[0].name : `${folders.length} folders`;
+    const name = folders.length === 1 ? folders[0].name : `${folders.length} subcategories`;
     new ConfirmRemovePlaceModal(
       this.app,
       {
@@ -8262,7 +8262,7 @@ export class GokoView extends ItemView {
     this.remember(
       {
         label:
-          removed.length === 1 ? `Remove ${removed[0].folder.name}` : `Remove ${removed.length} folders`,
+          removed.length === 1 ? `Remove ${removed[0].folder.name}` : `Remove ${removed.length} subcategories`,
         undo: async () => {
           for (const { folder, index } of [...removed].reverse()) {
             settings.folders.splice(Math.min(index, settings.folders.length), 0, folder);
@@ -8274,7 +8274,7 @@ export class GokoView extends ItemView {
       },
       removed.length === 1
         ? `Library: removed ${removed[0].folder.name}`
-        : `Library: removed ${removed.length} folders`
+        : `Library: removed ${removed.length} subcategories`
     );
   }
 
@@ -8431,7 +8431,7 @@ export class GokoView extends ItemView {
       },
       {
         icon: "corner-up-right",
-        label: many ? `Move ${batch.length} folders to category` : "Move to category",
+        label: many ? `Move ${batch.length} subcategories to category` : "Move to category",
         submenu: this.folderGridMoveRows(batch),
       },
       {
@@ -8455,7 +8455,7 @@ export class GokoView extends ItemView {
       },
       {
         icon: "trash-2",
-        label: many ? `Remove ${batch.length} folders` : "Remove folder",
+        label: many ? `Remove ${batch.length} subcategories` : "Remove subcategory",
         divider: true,
         destructive: true,
         // One question for one folder or several: what happens to the
@@ -8491,7 +8491,7 @@ export class GokoView extends ItemView {
     await this.plugin.saveSettings();
     if (!record) return;
     this.remember({
-      label: `New folder ${folder.name}`,
+      label: `New subcategory ${folder.name}`,
       undo: () => this.removeFolderDef(folder.name, false, folder.grid),
       redo: () => this.createFolderDef(folder, false),
     });
@@ -8949,7 +8949,7 @@ export class GokoView extends ItemView {
     if (!record) return;
     this.remember(
       {
-        label: `Make ${name} a folder`,
+        label: `Make ${name} a subcategory`,
         undo: async () => {
           settings.grids.splice(0, settings.grids.length, ...wasGrids);
           settings.folders.splice(0, settings.folders.length, ...wasFolders);
@@ -8973,7 +8973,7 @@ export class GokoView extends ItemView {
         },
         redo: () => this.demoteGrid(name, into, beside, false),
       },
-      `Library: ${name} is a folder on ${into} now`
+      `Library: ${name} is a subcategory of ${into} now`
     );
   }
 

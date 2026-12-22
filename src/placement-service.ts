@@ -260,7 +260,7 @@ export class PlacementService {
     try {
       await this.app.fileManager.renameFile(source, target);
     } catch (error) {
-      new Notice(`Goko: could not rename the ${from} folder (${String(error)})`);
+      new Notice(`Library: could not rename the ${from} folder (${String(error)})`);
     }
   }
 
@@ -274,7 +274,7 @@ export class PlacementService {
     try {
       await this.app.fileManager.renameFile(source, target);
     } catch (error) {
-      new Notice(`Goko: could not rename the ${from} folder (${String(error)})`);
+      new Notice(`Library: could not rename the ${from} folder (${String(error)})`);
     }
   }
 
@@ -294,14 +294,14 @@ export class PlacementService {
     if (!source) return false;
     const target = this.folderFor(to.grid, to.folder ?? "");
     if (await this.app.vault.adapter.exists(target)) {
-      new Notice(`Goko: there is already a folder at ${target}`);
+      new Notice(`Library: there is already a folder at ${target}`);
       return false;
     }
     try {
       await this.app.fileManager.renameFile(source, target);
       return true;
     } catch (error) {
-      new Notice(`Goko: could not move ${source.path} (${String(error)})`);
+      new Notice(`Library: could not move ${source.path} (${String(error)})`);
       return false;
     }
   }
@@ -345,14 +345,14 @@ export class PlacementService {
         await this.app.fileManager.renameFile(note, target);
         landed.push(target);
       } catch (error) {
-        new Notice(`Goko: could not move ${note.name} out of ${grid} (${String(error)})`);
+        new Notice(`Library: could not move ${note.name} out of ${grid} (${String(error)})`);
       }
     }
 
     try {
       await this.app.fileManager.trashFile(source);
     } catch (error) {
-      new Notice(`Goko: could not remove the ${grid} folder (${String(error)})`);
+      new Notice(`Library: could not remove the ${grid} folder (${String(error)})`);
     }
     return landed;
   }

@@ -206,11 +206,11 @@ export function previewNotice(file: string, outcome: PreviewOutcome): string | n
   const video = kindForExtension(ext) === "video";
   const what = video ? "the video" : "the picture";
   const format = ext.toUpperCase();
-  if (outcome === "failed") return `Goko: saved ${what}, but this ${format} could not be converted to show it`;
+  if (outcome === "failed") return `Library: saved ${what}, but this ${format} could not be converted to show it`;
   // Only sips converts a picture, and only macOS has sips; ffmpeg runs on
   // any desktop that has it installed.
   const converter = video ? "on a desktop with ffmpeg" : "on a Mac";
-  return `Goko: saved ${what}, but this device can't show ${format} — it will appear once Goko ${converter} converts it`;
+  return `Library: saved ${what}, but this device can't show ${format} — it will appear once Library ${converter} converts it`;
 }
 
 /**

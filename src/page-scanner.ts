@@ -169,7 +169,7 @@ export async function scanPage(
 
     const full = encode(await view.capturePage());
     // Left in: a scan that comes out wrong is diagnosed from these numbers.
-    console.debug("Goko scan", {
+    console.debug("Library: scan", {
       url,
       probed: probe.height,
       planned: plan.height,

@@ -238,8 +238,8 @@ describe("a post Instagram will not show", () => {
   });
 
   it("leaves the other bare clippings as they were", () => {
-    expect(bareNotice(null)).toBe("Goko: saved as a link — the page could not be read");
-    expect(bareNotice(bareLink("https://example.com/"))).toBe("Goko: saved without a picture");
+    expect(bareNotice(null)).toBe("Library: saved as a link — the page could not be read");
+    expect(bareNotice(bareLink("https://example.com/"))).toBe("Library: saved without a picture");
   });
 
   it("is titled by what the address says it is", () => {

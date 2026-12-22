@@ -377,7 +377,7 @@ describe("extractShared", () => {
 
   it("writes a note, not a blob, so every sync carries it", () => {
     const written = serializeShared(shared);
-    expect(written.startsWith("# Goko")).toBe(true);
+    expect(written.startsWith("# Library")).toBe(true);
     expect(written).toContain("```json");
   });
 

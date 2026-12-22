@@ -21,11 +21,11 @@
 export type BorrowedLibrary = "pdfjs" | "readability" | "turndown";
 
 const NOTICES: Record<BorrowedLibrary, string> = {
-  pdfjs: "Goko: could not load Obsidian's built-in PDF reader, so PDF covers and text will not be read",
+  pdfjs: "Library: could not load Obsidian's built-in PDF reader, so PDF covers and text will not be read",
   readability:
-    "Goko: could not load Obsidian's built-in article reader, so clipped articles will be saved without their text",
+    "Library: could not load Obsidian's built-in article reader, so clipped articles will be saved without their text",
   turndown:
-    "Goko: could not find Obsidian's built-in markdown converter, so clipped articles will be saved without their text",
+    "Library: could not find Obsidian's built-in markdown converter, so clipped articles will be saved without their text",
 };
 
 /**

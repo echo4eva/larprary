@@ -812,9 +812,9 @@ const FENCE = "```";
 export function serializeShared(shared: SharedConfig, lineage: readonly string[] = []): string {
   const body = lineage.length === 0 ? shared : { ...shared, lineage };
   return [
-    "# Goko",
+    "# Library",
     "",
-    "The grids and folders in this vault, shared by every device that opens it. Written by the Goko plugin; change them in the app rather than here.",
+    "The categories and subcategories in this vault, shared by every device that opens it. Written by the Library plugin; change them in the app rather than here.",
     "",
     `${FENCE}json`,
     JSON.stringify(body, null, 2),

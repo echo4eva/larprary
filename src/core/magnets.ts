@@ -257,7 +257,7 @@ export function scoreGrid(
   ignore: ReadonlySet<string> = new Set()
 ): Score {
   const host = domainOf(record.source);
-  const place = profile.folder ? "folder" : "grid";
+  const place = profile.folder ? "subcategory" : "category";
 
   const ruled = applyRules([...rules], record.source);
   const ruledGrid = ruled[GRID_KEY]?.[0]?.trim() ?? "";

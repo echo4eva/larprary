@@ -65,15 +65,10 @@ export const ARRIVAL_LABELS: Record<ArrivalMode, string> = {
   off: "Don't describe",
 };
 
-/** How the choices for where grid settings apply read in the dropdown. */
+/** How the choices for where the Display menu's settings apply read in the dropdown. */
 export const SCOPE_LABELS = {
-  all: "All grids",
-  grid: "Per grid",
-} as const;
-
-export const DETAIL_STYLE_LABELS = {
-  panel: "Side panel",
-  sheet: "Sheet",
+  all: "All categories",
+  grid: "Per category",
 } as const;
 
 const copy = <T extends Record<string, SettingCopy>>(entries: T): T => entries;
@@ -88,7 +83,7 @@ export const COPY = copy({
   // Clippings
   clippingsFolder: {
     name: "Clippings folder",
-    desc: "Every note in this folder is a clipping on the wall.",
+    desc: "Every note in this folder is a clipping in Library.",
     aliases: ["location", "notes", "web clipper", "path"],
   },
   attachmentFolder: {
@@ -98,7 +93,7 @@ export const COPY = copy({
   },
   sharedClipTarget: {
     name: "Shared links go to",
-    desc: "The grid that gets links you share from other apps. A link pasted or dropped on the wall goes to the grid you're on.",
+    desc: "The category that gets links you share from other apps. A link pasted or dropped goes to the category you're in.",
     aliases: ["share", "share sheet", "phone", "inbox", "clip"],
   },
   watchClippings: {
@@ -144,60 +139,39 @@ export const COPY = copy({
     desc: "Videos you open start without sound. Unmute one and the next ones you move to keep the sound until you close the panel or full screen.",
     aliases: ["mute", "sound", "audio", "volume"],
   },
-  detailStyle: {
-    name: "Card details",
-    lines: [
-      { label: "Side panel", text: "A click picks a card and the panel on the right says what it is. Open shows it full screen." },
-      { label: "Sheet", text: "A click opens the card in a sheet over the wall, the picture beside its details." },
-    ],
-    aliases: ["inspector", "panel", "sheet", "details", "open", "full screen", "overlay"],
-  },
-  tileTitle: {
-    name: "Title on hover",
-    lines: onOff(
-      "The clipping's title appears along the bottom of its tile when you hover over it.",
-      "Only the tags are shown."
-    ),
-    aliases: ["name", "caption", "label", "card"],
-  },
-  tileProperty: {
-    name: "Tile tags",
-    desc: "The property a tile shows as tags when you hover over it. After three tags, the rest show as a count.",
-    aliases: ["card tags", "badges", "pills", "labels", "hover"],
-  },
   gridsFollowFolders: {
-    name: "Grids follow folders",
+    name: "Categories follow folders",
     lines: onOff(
-      "Each folder inside the clippings folder is a grid. Moving a card to another grid moves its note.",
-      "Grids exist only in Goko. Moving a card doesn't move its note."
+      "Each folder in the clippings folder is a category. Moving a card to another category moves its note.",
+      "Categories exist only in Library. Moving a card doesn't move its note."
     ),
     aliases: ["folders", "structure", "mirror", "subfolders", "file explorer"],
   },
   migrate: {
-    name: "Move clippings into grid folders",
-    desc: 'Moves each clipping\'s note into its grid\'s folder. Turning on "Grids follow folders" doesn\'t do this by itself.',
+    name: "Move clippings into category folders",
+    desc: 'Moves each note into its category\'s folder. Turning on "Categories follow folders" doesn\'t do this by itself.',
     aliases: ["migrate", "organize", "sort", "move notes"],
     button: "Move",
   },
   gridLookScope: {
-    name: "Grid settings apply to",
+    name: "Tile size and autoplay apply to",
     lines: [
-      { label: SCOPE_LABELS.all, text: "Every wall uses the settings on this page." },
+      { label: SCOPE_LABELS.all, text: "Every wall has the same tile size and autoplay." },
       {
         label: SCOPE_LABELS.grid,
-        text: 'Each grid can set its own tile size, tile tags, filters and autoplay in "Grid settings" on its wall.',
+        text: "Each category keeps the tile size and autoplay set in Display on its wall.",
       },
     ],
-    aliases: ["per grid", "scope", "shared", "look", "all grids"],
+    aliases: ["per category", "scope", "shared", "look", "all categories", "display"],
   },
 
   // Downloads
   archiveOnCreate: {
     name: "Download media automatically",
-    desc: "Clipping in Goko always saves its pictures and videos. This is for notes from the Web Clipper or another device.",
+    desc: "Links clipped in Library save their pictures either way. This is for notes from the Web Clipper or another device.",
     lines: onOff(
       "Their media is saved too, and anything missing is fetched each time Obsidian starts.",
-      'Their pictures load from the web. To save them, pick "Download all clipping media" in Search.'
+      'Their pictures load from the web. To save them, run "Download all clipping media".'
     ),
     aliases: ["archive", "offline", "save media", "copy", "web clipper"],
   },
@@ -260,22 +234,17 @@ export const COPY = copy({
 
   // Properties
   allowEditingTags: {
-    name: "Let Goko edit tags",
-    desc: "Tags are the one Web Clipper property that holds your own labels. Title, source, author, dates and description are never edited.",
+    name: "Let Library edit tags",
+    desc: "Tags are the one Web Clipper property that holds your own labels. Source, author, dates and description are never edited.",
     lines: onOff(
       "You can add and remove tags in the details panel and the property menus.",
       "Tags can be read and filtered by, but not changed."
     ),
     aliases: ["tags", "web clipper", "frontmatter", "read-only"],
   },
-  filterProperties: {
-    name: "Filter properties",
-    desc: "The properties the filter menu offers, besides media type and source.",
-    aliases: ["facets", "filter menu", "smart views"],
-  },
   cardProperties: {
     name: "Card properties",
-    desc: "The properties the details panel lists under the title and source. Summary and note always show.",
+    desc: "The properties the details panel lists under the title and source. Summary, notes and quotes always show.",
     aliases: ["details panel", "inspector", "fields"],
   },
   addProperty: {
@@ -359,7 +328,7 @@ export const COPY = copy({
   },
   tagProperty: {
     name: "Write tags to",
-    desc: 'The property the AI\'s tags go into. To write to tags itself, turn on "Let Goko edit tags" first.',
+    desc: 'The property the AI\'s tags go into. To write to tags itself, turn on "Let Library edit tags" first.',
     aliases: ["tag property", "categories"],
   },
   autoDescribe: {
@@ -383,7 +352,7 @@ export const COPY = copy({
     desc: "For clippings that arrived from your phone or another computer while this one was closed.",
     lines: [
       { label: ARRIVAL_LABELS.describe, text: "They're described as soon as you open Obsidian. Each one is a paid request." },
-      { label: ARRIVAL_LABELS.notify, text: "The bell on the wall says how many arrived, and you decide." },
+      { label: ARRIVAL_LABELS.notify, text: "They wait for you to describe them." },
       { label: ARRIVAL_LABELS.off, text: "They stay without a description until you describe them." },
     ],
     aliases: ["phone", "sync", "other computer", "away", "notifications", "bell"],
@@ -396,7 +365,7 @@ export const COPY = copy({
         label: ARRIVAL_LABELS.describe,
         text: "They're described as soon as you open Obsidian, using your Claude subscription.",
       },
-      { label: ARRIVAL_LABELS.notify, text: "The bell on the wall says how many arrived, and you decide." },
+      { label: ARRIVAL_LABELS.notify, text: "They wait for you to describe them." },
       { label: ARRIVAL_LABELS.off, text: "They stay without a description until you describe them." },
     ],
     aliases: ["phone", "sync", "other computer", "away", "notifications", "bell"],
@@ -405,13 +374,13 @@ export const COPY = copy({
   // Help
   openGuide: {
     name: "Guide",
-    desc: "A short note on clipping, grids and where the files go. It's written again if you deleted it.",
+    desc: "A short note on clipping, categories and where the files go. It's written again if you deleted it.",
     aliases: ["open guide", "help", "start here", "onboarding", "tutorial"],
     button: "Open guide",
   },
   privacy: {
     name: "Privacy",
-    desc: "Goko connects only to the sites you clip, the X service under Downloads, and an AI provider if you set one up. No analytics.",
+    desc: "Library connects only to the sites you clip, the X service under Downloads, and an AI provider if you set one up. No analytics.",
     aliases: ["data", "tracking", "telemetry", "network"],
   },
 });
@@ -453,8 +422,7 @@ export const RULES_PLACEHOLDER = [
 
 /** What an empty list of properties says instead. */
 export const PROPERTY_LIST_EMPTY = {
-  filter: "None. The menu still offers media type and source.",
-  card: "None. The details panel shows the title, source, summary and your note.",
+  card: "None. The details panel shows the title, source, summary, notes and quotes.",
 } as const;
 
 /**
@@ -521,7 +489,7 @@ export function toolStatus(
   const typed = override.trim();
   if (found) {
     if (typed && found !== typed) {
-      return { found: true, text: `Nothing at ${typed}, so Goko uses ${found}.` };
+      return { found: true, text: `Nothing at ${typed}, so Library uses ${found}.` };
     }
     return { found: true, text: `Found at ${found}.` };
   }

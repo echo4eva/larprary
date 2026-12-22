@@ -2,7 +2,7 @@
  * What a tile shows about its clipping on hover, as a handful of small
  * pills. Pure: grid.ts renders what this returns.
  *
- * One slot, chosen in Settings → Goko → Wall: a property, a pill per
+ * One slot, chosen in Settings → Library → Wall: a property, a pill per
  * value with the overflow folded into a count. One property, not a list of
  * them — a tile has room for a glance, and a row of mixed properties reads as
  * noise at that size.

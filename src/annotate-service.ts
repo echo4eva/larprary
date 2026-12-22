@@ -101,11 +101,11 @@ export class AnnotateService {
     const { rules, errors } = parseRules(this.settings().domainRules);
     if (errors.length > 0) {
       new Notice(
-        `Goko: ${errors.length} rule${errors.length === 1 ? "" : "s"} could not be read — see settings`
+        `Library: ${errors.length} rule${errors.length === 1 ? "" : "s"} could not be read — see settings`
       );
     }
     if (rules.length === 0) {
-      new Notice("Goko: no domain rules to apply");
+      new Notice("Library: no domain rules to apply");
       return written;
     }
 
@@ -127,9 +127,9 @@ export class AnnotateService {
     const notes = touched === 1 ? "1 clipping" : `${touched} clippings`;
     const where = written.size > 0 ? ` — see ${[...written].join(", ")} in the filters` : "";
     const held = refused.size > 0 ? ` (${[...refused].join(", ")} not editable)` : "";
-    if (matched === 0) new Notice("Goko: no clipping's source matches a rule");
-    else if (touched === 0) new Notice(`Goko: ${matched} matched, all already up to date${held}`);
-    else new Notice(`Goko: domain rules updated ${notes}${where}${held}`);
+    if (matched === 0) new Notice("Library: no clipping's source matches a rule");
+    else if (touched === 0) new Notice(`Library: ${matched} matched, all already up to date${held}`);
+    else new Notice(`Library: domain rules updated ${notes}${where}${held}`);
     return written;
   }
 }

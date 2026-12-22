@@ -123,12 +123,12 @@ describe("fileableFolder", () => {
 
 describe("validateFolderName", () => {
   it("refuses an empty name", () => {
-    expect(validateFolderName("  ", [])).toBe("A folder needs a name");
+    expect(validateFolderName("  ", [])).toBe("A subcategory needs a name");
   });
 
   it("refuses a name already used on this grid, ignoring case", () => {
     expect(validateFolderName("kitchen", ["Kitchen"])).toBe(
-      "A folder called kitchen already exists here"
+      "A subcategory called kitchen already exists here"
     );
   });
 
@@ -287,9 +287,9 @@ describe("planFolderMove", () => {
 
 describe("newFolderName", () => {
   it("is New folder, or the first number after it that is free", () => {
-    expect(newFolderName([])).toBe("New folder");
-    expect(newFolderName(["Brass", "new folder"])).toBe("New folder 2");
-    expect(newFolderName(["New folder", "New folder 2"])).toBe("New folder 3");
+    expect(newFolderName([])).toBe("New subcategory");
+    expect(newFolderName(["Brass", "new subcategory"])).toBe("New subcategory 2");
+    expect(newFolderName(["New subcategory", "New subcategory 2"])).toBe("New subcategory 3");
   });
 });
 

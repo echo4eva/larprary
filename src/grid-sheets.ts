@@ -274,7 +274,7 @@ function rulesScreen(
       if (isFilterEmpty(current)) {
         // Without a rule it would hold the whole wall, which is home under a
         // second name. Refused here rather than hidden, so the reason is said.
-        new Notice("Goko: a smart view needs at least one rule");
+        new Notice("Library: a smart view needs at least one rule");
         return;
       }
 
@@ -337,7 +337,7 @@ function gridEditorScreen(
       if (reason) {
         // A Notice rather than an inline line: this surface has no room for
         // one that does not push the rows about as it appears and goes.
-        new Notice(`Goko: ${reason}`);
+        new Notice(`Library: ${reason}`);
         return;
       }
 
@@ -587,7 +587,7 @@ function gridActionsScreen(
     const targets = grids.grids().filter((g) => !isSmartGrid(g) && g.name !== grid.name);
     if (grids.demote && !isSmartGrid(grid) && targets.length > 0) {
       rows.push({
-        label: "Make it a folder",
+        label: "Make it a subcategory",
         icon: "folder-input",
         onChoose: () => sheet.push(demoteScreen(sheet, grids, grid, targets)),
       });
@@ -623,7 +623,7 @@ function demoteScreen(
   targets: readonly GridSpace[]
 ): SheetScreen {
   return {
-    title: `Make ${grid.name} a folder on`,
+    title: `Make ${grid.name} a subcategory of`,
     placeholder: "Search categories…",
     filters: true,
     hints: PICK_HINTS,
@@ -894,22 +894,22 @@ function folderEditorScreen(
     .filter((name) => creating || name !== folder.name);
 
   return {
-    title: creating ? "New folder" : `Edit ${folder.name}`,
-    placeholder: "Folder name",
+    title: creating ? "New subcategory" : `Edit ${folder.name}`,
+    placeholder: "Subcategory name",
     value: folder.name,
     filters: false,
     active: iconIndex(folder.icon),
     hints: EDIT_HINTS,
     layout: "swatches",
     columns: SWATCH_COLUMNS,
-    cta: creating ? "Create folder" : "Save",
+    cta: creating ? "Create subcategory" : "Save",
     rows: () => iconRows(folder.icon),
     onSubmit: (name, active) => {
       const reason =
         validateFolderName(name, others, creating ? undefined : folder.name) ??
-        (folders.byFolders?.() ? validatePathName(name, [], "folder name") : null);
+        (folders.byFolders?.() ? validatePathName(name, [], "subcategory name") : null);
       if (reason) {
-        new Notice(`Goko: ${reason}`);
+        new Notice(`Library: ${reason}`);
         return;
       }
 
@@ -932,7 +932,7 @@ function folderEditorScreen(
       if (renamed && members > 0) {
         confirm(sheet, {
           title: `Rename to ${next.name}?`,
-          note: `${members} ${plural(members, "clipping carries", "clippings carry")} this folder and will be updated.`,
+          note: `${members} ${plural(members, "clipping carries", "clippings carry")} this subcategory and will be updated.`,
           cta: "Rename",
           onConfirm: apply,
         });

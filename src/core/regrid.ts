@@ -24,7 +24,7 @@ export function promotionRefusal(
 ): string | null {
   const name = folder.name.trim().toLowerCase();
   if (name === homeName.trim().toLowerCase() || grids.some((g) => g.name.trim().toLowerCase() === name)) {
-    return `there is already a grid called ${folder.name}`;
+    return `there is already a category called ${folder.name}`;
   }
   return null;
 }
@@ -60,18 +60,18 @@ export function demotionRefusal(
   into: GridSpace | undefined,
   folders: readonly FolderSpace[]
 ): string | null {
-  if (isSmartGrid(grid)) return `${grid.name} is a view, and a view cannot be a folder`;
-  if (!into) return "pick a grid to put it on";
-  if (into.name === grid.name) return `${grid.name} cannot be a folder on itself`;
+  if (isSmartGrid(grid)) return `${grid.name} is a view, and a view cannot be a subcategory`;
+  if (!into) return "pick a category to put it in";
+  if (into.name === grid.name) return `${grid.name} cannot be a subcategory of itself`;
   if (isSmartGrid(into)) return `${into.name} is a view, and nothing is filed on a view`;
   const own = folders.filter((folder) => folder.grid === grid.name);
   if (own.length > 0) {
     const names = own.map((folder) => folder.name).join(", ");
-    return `${grid.name} has folders of its own (${names}). Move them out or remove them first`;
+    return `${grid.name} has subcategories of its own (${names}). Move them out or remove them first`;
   }
   const name = grid.name.trim().toLowerCase();
   if (folders.some((folder) => folder.grid === into.name && folder.name.trim().toLowerCase() === name)) {
-    return `${into.name} already has a folder called ${grid.name}`;
+    return `${into.name} already has a subcategory called ${grid.name}`;
   }
   return null;
 }

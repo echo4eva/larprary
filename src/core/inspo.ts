@@ -189,11 +189,11 @@ export const INSPO_DEFAULT_VAULT = "~/Documents/small";
 export const INSPO_DEFAULT_BOARD = "inspiration";
 
 export const INSPO_USAGE = [
-  "Usage: bin/inspo [vault] [--board <grid>] [--limit N] [--json]",
+  "Usage: bin/inspo [vault] [--board <category>] [--limit N] [--json]",
   "",
-  `Reads the vault's clippings folder and prints every note on the board.`,
+  `Reads the vault's clippings folder and prints every note in one category.`,
   `Vault: $INSPO_VAULT, else the first argument, else ${INSPO_DEFAULT_VAULT}.`,
-  `Board: ${INSPO_DEFAULT_BOARD} unless --board names another grid.`,
+  `Category: ${INSPO_DEFAULT_BOARD} unless --board names another.`,
 ].join("\n");
 
 /**
@@ -221,7 +221,7 @@ export function parseInspoArgs(
     const [flag, inline] = arg.startsWith("--") ? splitFlag(arg) : ["", ""];
     if (flag === "--board") {
       const value = inline || argv[++i] || "";
-      if (!value) args.error = "--board needs a grid name";
+      if (!value) args.error = "--board needs a category name";
       args.board = value;
     } else if (flag === "--limit") {
       const value = inline || argv[++i] || "";

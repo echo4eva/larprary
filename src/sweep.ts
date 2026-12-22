@@ -105,7 +105,7 @@ export async function removeMedia(
       await app.fileManager.trashFile(file);
       removed++;
     } catch (error) {
-      new Notice(`Goko: could not remove ${file.name} (${String(error)})`);
+      new Notice(`Library: could not remove ${file.name} (${String(error)})`);
     }
   }
 

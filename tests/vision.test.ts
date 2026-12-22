@@ -438,7 +438,7 @@ describe("describeCliFailure", () => {
   });
 
   it("says where to look when the program is missing or slow", () => {
-    expect(describeCliFailure(run({ missing: true }), null)).toContain("Settings → Goko → AI");
+    expect(describeCliFailure(run({ missing: true }), null)).toContain("Settings → Library → AI");
     expect(describeCliFailure(run({ timedOut: true }), null)).toContain("too long");
   });
 

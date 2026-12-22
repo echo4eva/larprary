@@ -32,15 +32,15 @@ export function buildDiagnostics(input: DiagnosticsInput): string {
   const failed = new Map(input.unloadable);
   const lines: string[] = [];
 
-  lines.push(`Goko ${input.version} on ${input.platform}`);
-  lines.push(`grid "${input.activeGrid}" (home "${input.home}")`);
+  lines.push(`Library ${input.version} on ${input.platform}`);
+  lines.push(`category "${input.activeGrid}" (home "${input.home}")`);
   lines.push(`registered: ${input.registered.join(", ") || "(none)"}`);
   if (input.filtered) lines.push(`NOTE: an ad-hoc filter is active on this wall`);
 
   const inGrid = filterByGrid(input.records, input.activeGrid, input.home, registered);
   const tiles = buildTiles(inGrid, input.cache, failed);
   lines.push(
-    `records: ${input.records.length} scanned, ${inGrid.length} in this grid, ${tiles.length} tiled`
+    `records: ${input.records.length} scanned, ${inGrid.length} in this category, ${tiles.length} tiled`
   );
 
   // A grid: value naming no registered grid falls back to home silently; on
@@ -49,7 +49,7 @@ export function buildDiagnostics(input: DiagnosticsInput): string {
   for (const record of input.records) {
     const named = record.grid.trim();
     if (named && effectiveGrid(record, input.home, registered) !== named) {
-      lines.push(`FALLBACK: "${record.path}" names unregistered grid "${named}" -> home`);
+      lines.push(`FALLBACK: "${record.path}" names unregistered category "${named}" -> home`);
     }
   }
 
