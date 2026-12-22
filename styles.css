@@ -515,6 +515,9 @@
 
 /* The row that makes another, at the icons' own indent. */
 .goko-sidebar button.goko-sidebar-add {
+  /* A lone plus, lined up with the icons above it: a button centres what it
+     holds, and there is no name here to fill the row. */
+  justify-content: flex-start;
   margin-top: 6px;
   color: var(--text-faint);
 }
