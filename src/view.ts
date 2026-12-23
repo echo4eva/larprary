@@ -754,27 +754,12 @@ export class GokoView extends ItemView {
       this.contentEl,
       {
         onPick: (grid, folder) => {
-          this.showingFromNotes = false;
-          if (this.activeSavedViewId) {
-            this.activeSavedViewId = null;
-            this.basesFilter = emptyBasesFilter();
-          }
-          // Picking the grid you are already on, from inside one of its
-          // folders, means "show me the grid whole" — activate() returns
-          // early when the name has not changed, so the folder has to be
-          // left here or the row does nothing at all.
-          const staying = this.activeGrid().name === grid;
-          this.showAll = false;
           this.activate(grid);
-          // Entering the folder that is already open does nothing, but From
-          // vault or a saved view may be what is on screen over it.
-          if (folder && staying && this.openFolder === folder) this.refresh({ replace: true });
-          else if (folder) this.enterFolder(folder);
-          else if (staying && this.openFolder) this.leaveFolder();
-          else if (staying) this.refresh({ replace: true });
-          // A search narrowed from the library onto the grid it started on
-          // is a different set of cards, and starts from the top of it.
-          if (staying && !folder && this.search) this.grid?.resetView(false);
+          // Picking the grid you are already on, from inside one of its
+          // folders, means "show me the grid whole", which activate() leaves
+          // as it is when the name has not changed.
+          if (folder) this.enterFolder(folder);
+          else this.leaveFolder();
         },
         onPickAll: () => this.showLibrary(),
         onPickFromNotes: () => this.showFromNotes(),
@@ -3576,8 +3561,19 @@ export class GokoView extends ItemView {
 
   private activate(name: string): void {
     this.noteMoved();
+    // The library, From vault or a saved view may be on screen over the
+    // category it was opened from, which then has to be shown again.
+    const covered = this.showAll || this.showingFromNotes || this.activeSavedViewId !== null;
     this.showAll = false;
-    if (this.plugin.settings.activeGrid === name) return;
+    this.showingFromNotes = false;
+    this.leaveSavedView();
+    if (this.plugin.settings.activeGrid === name) {
+      if (!covered) return;
+      this.grid?.clearSelection();
+      this.refresh({ replace: true });
+      this.grid?.resetView(false);
+      return;
+    }
     this.plugin.settings.activeGrid = name;
 
     // Selection, filter and camera all describe tiles that are about to be
@@ -4217,10 +4213,9 @@ export class GokoView extends ItemView {
    */
   private showLibrary(): void {
     const wasFromNotes = this.showingFromNotes;
-    const wasSaved = Boolean(this.activeSavedViewId);
+    const wasSaved = this.activeSavedViewId !== null;
     this.showingFromNotes = false;
-    this.activeSavedViewId = null;
-    if (wasSaved) this.basesFilter = emptyBasesFilter();
+    this.leaveSavedView();
     if (this.showAll && !wasFromNotes && !wasSaved) return;
     this.noteMoved();
     this.showAll = true;
@@ -4232,10 +4227,17 @@ export class GokoView extends ItemView {
     this.grid?.resetView(false);
   }
 
+  /** A saved view is left with its filter, which means nothing without it. */
+  private leaveSavedView(): void {
+    if (this.activeSavedViewId === null) return;
+    this.activeSavedViewId = null;
+    this.basesFilter = emptyBasesFilter();
+  }
+
   /** Switches to the virtual "From Notes" feed of external links pasted in daily notes. */
   showFromNotes(): void {
     this.showingFromNotes = true;
-    this.activeSavedViewId = null;
+    this.leaveSavedView();
     this.tableSelectedIds = [];
     this.inspector?.show([]);
     this.syncViewMode();
@@ -4359,10 +4361,7 @@ export class GokoView extends ItemView {
     if (index === -1) return;
     const removed = views[index];
     this.plugin.settings.savedFilters = views.filter((v) => v.id !== id);
-    if (this.activeSavedViewId === id) {
-      this.activeSavedViewId = null;
-      this.basesFilter = emptyBasesFilter();
-    }
+    if (this.activeSavedViewId === id) this.leaveSavedView();
     await this.plugin.saveSettings();
     this.refresh({ replace: true });
     if (!record) return;
@@ -6536,9 +6535,8 @@ export class GokoView extends ItemView {
 
   /** The wall onto a grid chosen in the rail, as a click on its row does. */
   private openGridFromRail(name: string): void {
-    this.showAll = false;
     this.activate(name);
-    if (this.openFolder) this.leaveFolder();
+    this.leaveFolder();
   }
 
   /**
@@ -8707,6 +8705,7 @@ export class GokoView extends ItemView {
       settings.activeGrid = settings.homeGridName;
       // Home arrives whole, as it would through activate().
       this.filter = emptyFilter();
+      this.leaveSavedView();
       this.openFolder = null;
       this.spaceBar?.setFolder(null);
     }
