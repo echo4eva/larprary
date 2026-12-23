@@ -12,15 +12,12 @@ import {
   isFilterEmpty,
   gridValueOf,
   matchesFilter,
-  propertyVocabulary,
-  heldFirst,
   pruneFilter,
-  withHeldValues,
   toggleFacet,
   typedFacets,
   valueLabel,
 } from "../src/core/filter";
-import type { FilterState, PropertyVocabulary } from "../src/core/filter";
+import type { FilterState } from "../src/core/filter";
 import type { TileModel } from "../src/core/tile";
 
 function tile(
@@ -373,121 +370,6 @@ describe("date facets", () => {
   });
 });
 
-describe("propertyVocabulary", () => {
-  function holding(id: string, key: string, values: string[]): TileModel {
-    const t = tile(id);
-    t.record.properties[key] = values;
-    return t;
-  }
-
-  it("lists the raw values, most used first", () => {
-    const tiles = [
-      holding("a", "medium", ["photo", "video"]),
-      holding("b", "medium", ["photo"]),
-    ];
-    expect(propertyVocabulary(tiles, "medium").values).toEqual([
-      { value: "photo", count: 2 },
-      { value: "video", count: 1 },
-    ]);
-  });
-
-  it("reads as a set when any clipping holds more than one", () => {
-    const tiles = [holding("a", "medium", ["photo", "video"])];
-    expect(propertyVocabulary(tiles, "medium").single).toBe(false);
-  });
-
-  it("reads as a choice when no clipping holds more than one", () => {
-    const tiles = [holding("a", "status", ["unread"]), holding("b", "status", ["read"])];
-    expect(propertyVocabulary(tiles, "status").single).toBe(true);
-  });
-
-  it("gives raw dates, not the buckets a date facet would offer", () => {
-    // Editing sets a value, so the vocabulary has to be values you could
-    // actually write, not the groups they happen to fall into.
-    const tiles = [holding("a", "reviewed", ["2026-08-19"])];
-    expect(propertyVocabulary(tiles, "reviewed").values).toEqual([
-      { value: "2026-08-19", count: 1 },
-    ]);
-  });
-
-  it("offers nothing for a key no clipping carries", () => {
-    expect(propertyVocabulary([tile("a")], "nothing")).toEqual({ values: [], single: true });
-  });
-});
-
-describe("heldFirst", () => {
-  const values = [
-    { value: "design", count: 3 },
-    { value: "manga", count: 2 },
-    { value: "cli", count: 1 },
-  ];
-
-  it("lifts the values already applied to the top", () => {
-    expect(heldFirst(values, [["manga"]]).map((entry) => entry.value)).toEqual([
-      "manga",
-      "design",
-      "cli",
-    ]);
-  });
-
-  it("keeps the wall's order within each group", () => {
-    expect(heldFirst(values, [["cli", "design"]]).map((entry) => entry.value)).toEqual([
-      "design",
-      "cli",
-      "manga",
-    ]);
-  });
-
-  it("lifts a value only some of the selection holds", () => {
-    // A dash is still an answer to "is this applied", so it belongs up top
-    // with the ticks rather than down among the ones that are simply not set.
-    expect(heldFirst(values, [["cli"], []]).map((entry) => entry.value)).toEqual([
-      "cli",
-      "design",
-      "manga",
-    ]);
-  });
-
-  it("leaves the order alone when nothing is held", () => {
-    expect(heldFirst(values, [[]])).toEqual(values);
-  });
-});
-
-describe("withHeldValues", () => {
-  const wall: PropertyVocabulary = {
-    values: [
-      { value: "design", count: 3 },
-      { value: "manga", count: 1 },
-    ],
-    single: false,
-  };
-
-  it("puts a value the wall has not seen at the top, counted by who holds it", () => {
-    // The point of the whole function: a value created a moment ago is held
-    // by the clipping but not yet on the wall, and has to show up anyway. It
-    // leads because it is held, which is the order the rest of the list is in.
-    expect(withHeldValues(wall, [["design", "shopping"], ["shopping"]]).values).toEqual([
-      { value: "shopping", count: 2 },
-      { value: "design", count: 3 },
-      { value: "manga", count: 1 },
-    ]);
-  });
-
-  it("leaves the wall's own counts alone", () => {
-    expect(withHeldValues(wall, [["design"]]).values).toEqual(wall.values);
-  });
-
-  it("keeps the wall's reading of whether the property is a choice", () => {
-    // Flipping this mid-menu would turn the next toggle from a replace into
-    // an add halfway through the same list.
-    expect(withHeldValues({ values: [], single: true }, [["a", "b"]]).single).toBe(true);
-  });
-
-  it("returns the vocabulary untouched when nothing is new", () => {
-    expect(withHeldValues(wall, [["design"], ["manga"]])).toBe(wall);
-  });
-});
-
 describe("smartMembers", () => {
   it("admits the tiles the rules name", () => {
     expect(smartMembers(tiles, { categories: ["design"] }, DEFS).map((t) => t.id)).toEqual([
@@ -539,11 +421,6 @@ describe("is empty on a property facet", () => {
     const published = { ...facetDefs(["published"])[0], shape: "date" as const, now: 0 };
     expect(valueLabel(published, "empty")).toBe("Is empty");
     expect(valueLabel(published, "before:2026-01-01")).toBe("Before 2026-01-01");
-  });
-
-  it("does not leak into the editing vocabulary", () => {
-    const { values } = propertyVocabulary(tiles, "categories");
-    expect(values.some((entry) => entry.value === EMPTY_VALUE)).toBe(false);
   });
 });
 

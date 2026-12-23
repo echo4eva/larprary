@@ -3,7 +3,9 @@
  * the Library, and exporting items as Markdown, CSV, BibTeX, or CSL JSON.
  */
 
-import { App, Modal, Notice, Setting } from "obsidian";
+import { appName } from "./core/app-name";
+import { App, Modal, Notice, Platform, ToggleComponent, setIcon } from "obsidian";
+import { detailRow } from "./card-meta";
 import type { AnnotationExportStyle } from "./core/export-annotations";
 import {
   exportLibraryAsBibtex,
@@ -14,15 +16,13 @@ import {
 } from "./core/import-export";
 import type { ReadingStatus } from "./core/reading";
 import type { ClippingRecord } from "./core/scan";
-
-export interface BulkImportDestination {
-  label: string;
-  grid: string;
-  folder: string;
-}
+import type { KnownValue } from "./core/tag-suggest";
+import { categoryRow, newTagsRow, pillsRow } from "./window-rows";
+import type { Destination } from "./window-rows";
 
 export interface BulkImportModalOptions {
-  destinations: BulkImportDestination[];
+  destinations: Destination[];
+  knownTags: KnownValue[];
   existingUrlKeys: ReadonlySet<string>;
   onImport: (payload: {
     urls: string[];
@@ -36,8 +36,6 @@ export interface BulkImportModalOptions {
 export class BulkImportModal extends Modal {
   private readonly opts: BulkImportModalOptions;
   private rawText = "";
-  private destIdx = 0;
-  private tagsText = "";
   private status: ReadingStatus = "none";
 
   constructor(app: App, opts: BulkImportModalOptions) {
@@ -48,28 +46,28 @@ export class BulkImportModal extends Modal {
   onOpen(): void {
     const { contentEl } = this;
     contentEl.empty();
-    this.modalEl.addClass("hub-io-modal");
-    this.setTitle("Import URLs or bookmarks");
-
-    const fileRow = contentEl.createDiv({ cls: "hub-io-file-row" });
-    const fileInput = fileRow.createEl("input", {
-      type: "file",
-      cls: "hub-io-file-hidden",
-      attr: { accept: ".html,.htm,.csv,.txt,.md" },
-    });
-    const pickFileBtn = fileRow.createEl("button", {
-      text: "Choose Bookmarks HTML / CSV…",
-      attr: { type: "button" },
-    });
-    const summaryEl = fileRow.createSpan({ cls: "hub-io-summary" });
+    contentEl.addClass("goko-edit");
+    this.modalEl.addClass("goko-edit-modal");
+    this.setTitle("Import links");
 
     const area = contentEl.createEl("textarea", {
-      cls: "hub-io-textarea",
-      attr: {
-        rows: "6",
-        placeholder: "Paste URLs (one per line), Markdown links, or choose a Bookmarks HTML / Pocket / Raindrop CSV file…",
-      },
+      cls: "goko-edit-box",
+      attr: { rows: "4", placeholder: "Paste links, one on each line", "aria-label": "Links" },
     });
+
+    const fileRow = contentEl.createDiv({ cls: "goko-edit-file" });
+    const fileInput = fileRow.createEl("input", {
+      type: "file",
+      attr: { accept: ".html,.htm,.csv,.txt,.md" },
+    });
+    fileInput.hide();
+    const pickFileBtn = fileRow.createEl("button", {
+      cls: "goko-edit-pill",
+      attr: { type: "button" },
+    });
+    setIcon(pickFileBtn, "file-up");
+    pickFileBtn.createSpan({ text: "Choose a file" });
+    const summaryEl = fileRow.createSpan({ cls: "goko-edit-count" });
 
     const getNewUrls = (): { fresh: string[]; dupes: number } => {
       const parsed = extractImportUrls(this.rawText);
@@ -86,9 +84,9 @@ export class BulkImportModal extends Modal {
     const syncSummary = (): void => {
       const { fresh, dupes } = getNewUrls();
       if (fresh.length === 0 && dupes === 0) {
-        summaryEl.setText("");
+        summaryEl.setText("Bookmarks or CSV");
       } else if (dupes > 0) {
-        summaryEl.setText(`${fresh.length} new · ${dupes} already in Library`);
+        summaryEl.setText(`${fresh.length} new, ${dupes} already saved`);
       } else {
         summaryEl.setText(`${fresh.length} ${fresh.length === 1 ? "link" : "links"} ready`);
       }
@@ -113,44 +111,27 @@ export class BulkImportModal extends Modal {
       syncSummary();
     };
 
-    new Setting(contentEl)
-      .setClass("hub-cat-toggle-row")
-      .setName("Category")
-      .addDropdown((dd) => {
-        this.opts.destinations.forEach((d, idx) => {
-          dd.addOption(String(idx), d.label);
-        });
-        dd.setValue("0").onChange((v) => {
-          this.destIdx = Number(v) || 0;
-        });
-      });
+    const category = categoryRow(contentEl, this.opts.destinations);
+    const tags = newTagsRow(contentEl, this.opts.knownTags);
+    pillsRow<ReadingStatus>(
+      contentEl,
+      "circle-check",
+      "Status",
+      [
+        { value: "unread", label: "Unread" },
+        { value: "reading", label: "Reading" },
+        { value: "seen", label: "Seen" },
+        { value: "done", label: "Done" },
+        { value: "reference", label: "Ref.", name: "Reference" },
+      ],
+      null,
+      (status) => {
+        this.status = status ?? "none";
+      },
+      true
+    );
 
-    new Setting(contentEl)
-      .setClass("hub-cat-toggle-row")
-      .setName("Tags")
-      .addText((text) => {
-        text.setPlaceholder("optional, comma-separated").onChange((v) => {
-          this.tagsText = v;
-        });
-      });
-
-    new Setting(contentEl)
-      .setClass("hub-cat-toggle-row")
-      .setName("Status")
-      .addDropdown((dd) => {
-        dd.addOption("none", "Default")
-          .addOption("unread", "Unread")
-          .addOption("reading", "Reading")
-          .addOption("seen", "Seen")
-          .addOption("done", "Done")
-          .addOption("reference", "Reference")
-          .setValue("none")
-          .onChange((v) => {
-            this.status = v as ReadingStatus;
-          });
-      });
-
-    const foot = contentEl.createDiv({ cls: "hub-bt-foot" });
+    const foot = contentEl.createDiv({ cls: "hub-props-footer" });
     const cancelBtn = foot.createEl("button", { text: "Cancel", attr: { type: "button" } });
     cancelBtn.onclick = () => this.close();
 
@@ -163,23 +144,16 @@ export class BulkImportModal extends Modal {
     importBtnEl.onclick = () => {
       const { fresh } = getNewUrls();
       if (fresh.length === 0) return;
-      const dest = this.opts.destinations[this.destIdx] ?? this.opts.destinations[0];
-      const tags = this.tagsText
-        .split(",")
-        .map((t) => t.trim().replace(/^#+/, ""))
-        .filter(Boolean);
+      // The first is the inbox, where what nobody filed goes.
+      const { grid, folder } = category.value ?? this.opts.destinations[0];
+      const payload = { urls: fresh, grid, folder, tags: tags.take(), status: this.status };
       this.close();
-      void this.opts.onImport({
-        urls: fresh,
-        grid: dest?.grid ?? "",
-        folder: dest?.folder ?? "",
-        tags,
-        status: this.status,
-      });
+      void this.opts.onImport(payload);
     };
 
     syncSummary();
-    window.setTimeout(() => area.focus(), 20);
+    // On a tablet the keyboard would cover the file button and the rest.
+    if (!Platform.isMobile) window.setTimeout(() => area.focus(), 20);
   }
 
   onClose(): void {
@@ -230,7 +204,7 @@ export class BulkExportModal extends Modal {
         ? `Selected items (${records.length})`
         : this.exportScope === "view"
           ? this.opts.viewLabel
-          : "Library";
+          : appName();
     switch (this.format) {
       case "markdown":
         return {
@@ -263,51 +237,56 @@ export class BulkExportModal extends Modal {
   onOpen(): void {
     const { contentEl } = this;
     contentEl.empty();
-    this.modalEl.addClass("hub-io-modal");
-    this.setTitle("Export Library");
+    contentEl.addClass("goko-edit");
+    this.modalEl.addClass("goko-edit-modal");
+    this.setTitle(`Export ${appName()}`);
 
-    let annRow: Setting | null = null;
+    const { selectedRecords, viewRecords, allRecords } = this.opts;
+    pillsRow<ExportScope>(
+      contentEl,
+      "layers",
+      "Items",
+      [
+        ...(selectedRecords.length > 0
+          ? [{ value: "selected" as const, label: `Selected ${selectedRecords.length}` }]
+          : []),
+        { value: "view", label: `This view ${viewRecords.length}` },
+        { value: "all", label: `Everything ${allRecords.length}` },
+      ],
+      this.exportScope,
+      (scope) => {
+        if (scope) this.exportScope = scope;
+      }
+    );
 
-    new Setting(contentEl)
-      .setClass("hub-cat-toggle-row")
-      .setName("Items")
-      .addDropdown((dd) => {
-        if (this.opts.selectedRecords.length > 0) {
-          dd.addOption("selected", `Selected (${this.opts.selectedRecords.length})`);
-        }
-        dd.addOption("view", `Current view (${this.opts.viewRecords.length})`);
-        dd.addOption("all", `Entire Library (${this.opts.allRecords.length})`);
-        dd.setValue(this.exportScope).onChange((v) => {
-          this.exportScope = v as ExportScope;
-        });
-      });
+    pillsRow<ExportFormat>(
+      contentEl,
+      "file-text",
+      "Format",
+      [
+        { value: "markdown", label: "Markdown" },
+        { value: "csv", label: "CSV" },
+        { value: "bibtex", label: "BibTeX" },
+        { value: "csl-json", label: "Zotero", name: "Zotero, as CSL JSON" },
+      ],
+      this.format,
+      (format) => {
+        if (format) this.format = format;
+        annotations.toggle(this.format === "markdown");
+      }
+    );
 
-    new Setting(contentEl)
-      .setClass("hub-cat-toggle-row")
-      .setName("Format")
-      .addDropdown((dd) => {
-        dd.addOption("markdown", "Markdown reading list")
-          .addOption("csv", "CSV spreadsheet")
-          .addOption("bibtex", "BibTeX (.bib)")
-          .addOption("csl-json", "CSL JSON (Zotero)")
-          .setValue(this.format)
-          .onChange((v) => {
-            this.format = v as ExportFormat;
-            annRow?.settingEl.toggle(this.format === "markdown");
-          });
-      });
+    const annotations = contentEl.createDiv();
+    const quotes = detailRow(annotations, "quote", "Quotes and notes");
+    quotes.addClass("goko-edit-switch");
+    quotes.createSpan({ text: "Include quotes and notes" });
+    new ToggleComponent(quotes).setValue(this.includeAnnotations).onChange((on) => {
+      this.includeAnnotations = on;
+    });
 
-    annRow = new Setting(contentEl)
-      .setClass("hub-cat-toggle-row")
-      .setName("Include quotes & notes")
-      .addToggle((toggle) => {
-        toggle.setValue(this.includeAnnotations).onChange((v) => {
-          this.includeAnnotations = v;
-        });
-      });
-
-    const foot = contentEl.createDiv({ cls: "hub-bt-foot" });
+    const foot = contentEl.createDiv({ cls: "hub-props-footer" });
     const cancelBtn = foot.createEl("button", { text: "Cancel", attr: { type: "button" } });
+    cancelBtn.addClass("goko-edit-apart");
     cancelBtn.onclick = () => this.close();
 
     const saveBtn = foot.createEl("button", {
@@ -317,21 +296,21 @@ export class BulkExportModal extends Modal {
     saveBtn.onclick = async () => {
       const { text, ext } = this.buildPayload();
       const stamp = new Date().toISOString().slice(0, 10);
-      const filename = `Library export ${stamp}.${ext}`;
+      const filename = `${appName()} export ${stamp}.${ext}`;
       this.close();
       await this.opts.onSaveToVault(filename, text);
     };
 
     const copyBtn = foot.createEl("button", {
       cls: "mod-cta",
-      text: "Copy to clipboard",
+      text: "Copy",
       attr: { type: "button" },
     });
     copyBtn.onclick = async () => {
       const { text } = this.buildPayload();
       await navigator.clipboard.writeText(text);
       const count = this.targetRecords().length;
-      new Notice(`Library: copied ${count} ${count === 1 ? "item" : "items"} to clipboard`);
+      new Notice(`${appName()}: copied ${count} ${count === 1 ? "item" : "items"} to clipboard`);
       this.close();
     };
   }

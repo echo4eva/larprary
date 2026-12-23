@@ -31,10 +31,11 @@ function updatedOf(record: ClippingRecord): string {
 /**
  * Newest first, by `created`, then by title.
  *
- * A clipping made in Goko carries the time it was made, so a day's clippings
- * stand in the order they came and the one just taken is the first card. A
- * note with only the day, as every note had before, stands under that day's
- * timed ones, and among its own kind by title. One with no `created` at all
+ * A clipping made in Goko carries the time it was made, and one from the Web
+ * Clipper gets its file's (`withFileTime`), so a day's clippings stand in the
+ * order they came and the one just taken is the first card. A note whose time
+ * nothing knows stands under that day's timed ones, and among its own kind by
+ * title. One with no `created` at all
  * goes to the end.
  */
 export function newestFirst(a: ClippingRecord, b: ClippingRecord): number {

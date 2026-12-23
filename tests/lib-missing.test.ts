@@ -75,17 +75,17 @@ describe("what reading every PDF reports", () => {
 
   it("counts the ones read already apart from the ones left waiting", () => {
     expect(pdfReadReport({ read: 2, waiting: 1, total: 5 })).toBe(
-      "Goko: read 2 of 5 PDFs (2 read already); 1 is left for a later run, " +
+      "Larprary: read 2 of 5 PDFs (2 read already); 1 is left for a later run, " +
         "because Obsidian's built-in PDF reader would not load"
     );
   });
 
   it("says what it said before when the reader is there", () => {
-    expect(pdfReadReport({ read: 3, waiting: 0, total: 3 })).toBe("Goko: read 3 of 3 PDFs");
+    expect(pdfReadReport({ read: 3, waiting: 0, total: 3 })).toBe("Larprary: read 3 of 3 PDFs");
     expect(pdfReadReport({ read: 1, waiting: 0, total: 3 })).toBe(
-      "Goko: read 1 of 3 PDFs (the rest were read already)"
+      "Larprary: read 1 of 3 PDFs (the rest were read already)"
     );
-    expect(pdfReadReport({ read: 0, waiting: 0, total: 0 })).toBe("Goko: no PDFs in the library");
+    expect(pdfReadReport({ read: 0, waiting: 0, total: 0 })).toBe("Larprary: no PDFs in the library");
   });
 });
 
@@ -129,9 +129,9 @@ describe("Turndown going missing", () => {
   it("has a notice of its own, in the words of the other two", () => {
     const notice = new LibraryNotices().failed("turndown") ?? "";
     expect(notice).toBe(
-      "Goko: could not find Obsidian's built-in markdown converter, so clipped articles will be saved without their text"
+      "Larprary: could not find Obsidian's built-in markdown converter, so clipped articles will be saved without their text"
     );
-    const words = notice.slice("Goko: ".length).split(" ");
+    const words = notice.slice("Larprary: ".length).split(" ");
     expect(words.filter((word) => /^[A-Z]/.test(word))).toEqual(["Obsidian's"]);
   });
 

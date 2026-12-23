@@ -109,6 +109,7 @@ describe("sharedOf and withShared", () => {
             match: "all" as const,
             rules: [{ id: "r1", field: "status" as const, op: "is" as const, value: "unread" }],
           },
+          place: { grid: "Craft", folder: "Papers" },
         },
       ],
       archivedNoteLinks: ["https://example.com/old"],
@@ -117,6 +118,7 @@ describe("sharedOf and withShared", () => {
       statusColorMode: "accent" as const,
       itemIconColorMode: "custom" as const,
       showDetailedProgress: true,
+      showStatusFilters: false,
       wallGroupSubfolders: false,
       annotationExportStyle: "callout" as const,
       // Device-local settings must stay out of SharedConfig:
@@ -127,13 +129,15 @@ describe("sharedOf and withShared", () => {
 
     const shared = sharedOf(settings);
     expect(isDefaultShared(shared)).toBe(false);
-    expect(shared.savedFilters).toHaveLength(1);
+    expect(shared.savedFilters).toEqual(settings.savedFilters);
+    expect(withShared(DEFAULT_SETTINGS, shared).savedFilters).toEqual(settings.savedFilters);
     expect(shared.archivedNoteLinks).toEqual(["https://example.com/old"]);
     expect(shared.noteLinkFolders).toEqual(["Daily"]);
     expect(shared.readerModeDomains).toEqual(["paulgraham.com"]);
     expect(shared.statusColorMode).toBe("accent");
     expect(shared.itemIconColorMode).toBe("custom");
     expect(shared.showDetailedProgress).toBe(true);
+    expect(shared.showStatusFilters).toBe(false);
     expect(shared.wallGroupSubfolders).toBe(false);
     expect(shared.annotationExportStyle).toBe("callout");
     expect(shared).not.toHaveProperty("sidebarWidth");
@@ -240,20 +244,6 @@ describe("parseShared", () => {
     const rules = { kind: ["image"], categories: ["ios"] };
     const parsed = parseShared({ grids: [{ name: "Shots", icon: "image", rules }] }, fallback);
     expect(parsed.grids[0].rules).toEqual(rules);
-  });
-
-  it("keeps a grid's whiteboard default and drops a layout it has never heard of", () => {
-    const parsed = parseShared(
-      {
-        grids: [
-          { name: "inspiration", icon: "layout-grid", defaultViewMode: "board" },
-          { name: "Sites", icon: "bookmark", defaultViewMode: "carousel" },
-        ],
-      },
-      fallback
-    );
-    expect(parsed.grids[0].defaultViewMode).toBe("board");
-    expect(parsed.grids[1].defaultViewMode).toBeUndefined();
   });
 
   it("falls back on anything that is not an object", () => {
@@ -389,7 +379,7 @@ describe("extractShared", () => {
 
   it("writes a note, not a blob, so every sync carries it", () => {
     const written = serializeShared(shared);
-    expect(written.startsWith("# Goko")).toBe(true);
+    expect(written.startsWith("# Library")).toBe(true);
     expect(written).toContain("```json");
   });
 

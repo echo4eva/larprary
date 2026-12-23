@@ -1,3 +1,4 @@
+import { createdKey } from "./dates";
 import {
   formatProgressBadge,
   itemKindBadge,
@@ -200,6 +201,23 @@ export function toTableRow(model: TileModel, nowYear?: number): TableRowView {
   };
 }
 
+/**
+ * The words of a list row's second line: the columns that are switched on, in
+ * their order, leaving out the empty ones. The title, the status and the date
+ * have places of their own in the row.
+ */
+export function listRowFacts(row: TableRowView, columns: readonly TableColumnId[]): string[] {
+  const facts: string[] = [];
+  for (const id of columns) {
+    if (id === "source") facts.push(row.source);
+    else if (id === "category") facts.push(row.category || "Inbox");
+    else if (id === "author") facts.push(row.author);
+    else if (id === "note") facts.push(row.note);
+    else if (id === "tags") facts.push(row.tags.map((tag) => `#${tag.replace(/^#/, "")}`).join(" "));
+  }
+  return facts.filter((fact) => fact.trim().length > 0);
+}
+
 /** Filters rows by the quick reading status filter bar. */
 export function filterByReadingStatus(
   rows: TableRowView[],
@@ -252,9 +270,12 @@ export function sortTableRows(
         break;
       }
       case "created":
-      default:
-        cmp = a.createdRaw.localeCompare(b.createdRaw);
+      default: {
+        const left = createdKey(a.createdRaw);
+        const right = createdKey(b.createdRaw);
+        cmp = left === right ? 0 : left < right ? -1 : 1;
         break;
+      }
     }
     if (cmp !== 0) return cmp * sign;
     return a.title.localeCompare(b.title, undefined, { sensitivity: "base" });
@@ -262,7 +283,7 @@ export function sortTableRows(
 }
 
 /** Counts items by reading status for sidebar and toolbar badges. */
-export function readingCounts(rows: TableRowView[]): Record<ReadingStatus, number> {
+export function readingCounts(rows: ReadonlyArray<Pick<TableRowView, "status">>): Record<ReadingStatus, number> {
   const counts: Record<ReadingStatus, number> = {
     none: 0,
     unread: 0,

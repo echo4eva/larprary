@@ -3,8 +3,70 @@
  * standalone notes for the Web Viewer sidebar.
  */
 
+import { appendNoteToMarkdown, extractNoteEntriesFromMarkdown, updateNoteInMarkdown } from "./notes";
 import type { NoteEntry } from "./notes";
+import { extractQuoteEntriesFromMarkdown, updateQuoteInMarkdown } from "./quotes";
 import type { QuoteColor, QuoteEntry } from "./quotes";
+
+/**
+ * Where a quote or a note that was painted a while ago is now, or -1 once it is
+ * gone.
+ *
+ * Both are written by their place in the note, and that place moves when
+ * another device adds or removes one while a card is still being edited.
+ * Trusting the old number would write the edit over somebody else's words.
+ */
+export function locateEntry(
+  entries: ReadonlyArray<{ text: string; createdAt?: number }>,
+  held: { text: string; createdAt?: number },
+  index: number
+): number {
+  const same = (entry: { text: string; createdAt?: number } | undefined): boolean =>
+    entry?.text === held.text && entry.createdAt === held.createdAt;
+  return same(entries[index]) ? index : entries.findIndex(same);
+}
+
+/** A quote or a note as a card holds it: what it said, and where it was then. */
+export interface HeldEntry {
+  text: string;
+  createdAt?: number;
+  index: number;
+}
+
+/** Which quote or note is meant: as a card holds it, or its place where that was just looked up. */
+export type EntryPlace = HeldEntry | number;
+
+/** Where that entry is in the list as it is now, or -1 once it is gone. */
+export function entryAt(
+  entries: ReadonlyArray<{ text: string; createdAt?: number }>,
+  place: EntryPlace
+): number {
+  return typeof place === "number" ? place : locateEntry(entries, place, place.index);
+}
+
+/** Rewrites a note. One that is gone by now keeps its new words, as a new note. */
+export function editNoteInMarkdown(
+  markdown: string,
+  place: EntryPlace,
+  note: string,
+  now: number
+): string {
+  const at = entryAt(extractNoteEntriesFromMarkdown(markdown), place);
+  return at < 0 ? appendNoteToMarkdown(markdown, note, now) : updateNoteInMarkdown(markdown, at, note);
+}
+
+/** Changes a quote's color or note. What was written about one that is gone is kept as a note. */
+export function editQuoteInMarkdown(
+  markdown: string,
+  place: EntryPlace,
+  patch: { color?: QuoteColor; note?: string },
+  now: number
+): string {
+  const at = entryAt(extractQuoteEntriesFromMarkdown(markdown), place);
+  return at < 0 && patch.note
+    ? appendNoteToMarkdown(markdown, patch.note, now)
+    : updateQuoteInMarkdown(markdown, at, patch);
+}
 
 export const WEBVIEW_SIDEBAR_MIN = 256;
 export const WEBVIEW_SIDEBAR_MAX = 520;

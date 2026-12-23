@@ -23,7 +23,7 @@ export default defineConfig([
       "obsidianmd/ui/sentence-case": [
         "warn",
         // Names, not sentences: two products and the shape of an API key.
-        { brands: ["Goko", "Claude Code", "Settings", "claude-sonnet-5", "sk-"] },
+        { brands: ["Library", "Claude Code", "Settings", "claude-sonnet-5", "sk-"] },
       ],
     },
   },

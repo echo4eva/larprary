@@ -2,7 +2,11 @@ import type { App, TFile } from "obsidian";
 import type { Placement } from "./core/placement";
 import { ClippingRecord, scanClipping, splitFrontmatter } from "./core/scan";
 import { cleanUrl } from "./core/resolve";
+import { withFileTime } from "./core/dates";
 import { newestFirst } from "./core/order";
+
+/** How many notes are read at once as the library is opened. */
+const READ_AT_ONCE = 32;
 
 export function isInFolder(path: string, folder: string): boolean {
   if (!path.toLowerCase().endsWith(".md")) return false;
@@ -113,7 +117,22 @@ export class ClippingIndex {
     const files = this.app.vault
       .getMarkdownFiles()
       .filter((f) => isInFolder(f.path, this.folder()));
-    for (const file of files) await this.ingest(file);
+    // Several at once: on a phone each read is a trip to the app and back, and
+    // one after another they are most of what opening a large library takes.
+    // Taken in order still, since of two notes with one address the last wins.
+    for (let at = 0; at < files.length; at += READ_AT_ONCE) {
+      const some = files.slice(at, at + READ_AT_ONCE);
+      const read = await Promise.all(
+        some.map(async (file) => ({ file, mtime: file.stat?.mtime, body: await this.app.vault.cachedRead(file) }))
+      );
+      for (const { file, mtime, body } of read) {
+        // Deleted or moved away meanwhile, which has been answered already.
+        if (this.app.vault.getFileByPath(file.path) !== file || !isInFolder(file.path, this.folder())) continue;
+        // One saved while its neighbours were read is read again.
+        if (file.stat?.mtime === mtime) this.take(file, body);
+        else await this.ingest(file);
+      }
+    }
     this.emit();
   }
 
@@ -123,6 +142,11 @@ export class ClippingIndex {
       fresh && typeof this.app.vault.read === "function"
         ? await this.app.vault.read(file)
         : await this.app.vault.cachedRead(file);
+    return this.take(file, body);
+  }
+
+  /** Files what a note says. False when it says what it did before. */
+  private take(file: TFile, body: string): boolean {
     const record = scanClipping(
       file.path,
       this.frontmatterOf(file, body),
@@ -134,29 +158,28 @@ export class ClippingIndex {
     // back exactly as it was, and a key nothing reads is harmless.
     const placement = this.placementOf?.(file.path);
     const next = placement ? { ...record, grid: placement.grid, folder: placement.folder } : record;
+    if (file.stat) next.created = withFileTime(next.created, [file.stat.ctime, file.stat.mtime]);
     const prev = this.byPath.get(file.path);
     if (prev && JSON.stringify(prev) === JSON.stringify(next)) return false;
     this.byPath.set(file.path, next);
-    this.rememberSource(file.path, next.source);
+    if (prev) this.forgetSource(prev);
+    const key = cleanUrl(next.source);
+    if (key) this.pathBySource.set(key, file.path);
     this.sorted = null;
     return true;
   }
 
   /**
-   * Files the note under its address, dropping the address it had before.
+   * Drops the address a note was filed under, once it has another or is gone.
    *
-   * A note's source can change — the frontmatter is editable — so the old
-   * key has to go or a stale address would keep answering for it. Two notes
-   * clipped from one address is a duplicate the wall tolerates; the last one
-   * ingested wins the key, which is the same answer a scan of the folder
-   * would have given.
+   * A note's source can change, since the frontmatter is editable, and a
+   * stale address would keep answering for it. Two notes clipped from one
+   * address is a duplicate the wall tolerates; the last one ingested holds
+   * the key, and the other leaving does not take it away.
    */
-  private rememberSource(path: string, source: string): void {
-    for (const [key, held] of this.pathBySource) {
-      if (held === path) this.pathBySource.delete(key);
-    }
-    const key = cleanUrl(source);
-    if (key) this.pathBySource.set(key, path);
+  private forgetSource(record: ClippingRecord): void {
+    const key = cleanUrl(record.source);
+    if (this.pathBySource.get(key) === record.path) this.pathBySource.delete(key);
   }
 
   /**
@@ -198,18 +221,19 @@ export class ClippingIndex {
   }
 
   handleDelete(path: string): void {
-    if (!this.byPath.delete(path)) return;
-    for (const [key, held] of this.pathBySource) {
-      if (held === path) this.pathBySource.delete(key);
-    }
+    const gone = this.byPath.get(path);
+    if (!gone) return;
+    this.byPath.delete(path);
+    this.forgetSource(gone);
     this.sorted = null;
     this.emit();
   }
 
   async handleRename(file: TFile, oldPath: string): Promise<void> {
-    const had = this.byPath.delete(oldPath);
-    for (const [key, held] of this.pathBySource) {
-      if (held === oldPath) this.pathBySource.delete(key);
+    const had = this.byPath.get(oldPath);
+    if (had) {
+      this.byPath.delete(oldPath);
+      this.forgetSource(had);
     }
     this.sorted = null;
     await this.ingest(file);

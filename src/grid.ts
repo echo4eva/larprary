@@ -1,3 +1,5 @@
+import { SmallCopies } from "./small-copies";
+import { copyStands, wantsCopy } from "./core/small-copy";
 import { App, Platform, setIcon } from "obsidian";
 import { resourceUrl } from "./convert";
 import {
@@ -36,7 +38,7 @@ import {
   shouldMountAll,
   visibleRange,
 } from "./core/layout";
-import type { Box, LayoutResult, Position } from "./core/layout";
+import type { LayoutResult, Position } from "./core/layout";
 import {
   MARQUEE_SLOP,
   idsInRect,
@@ -47,12 +49,22 @@ import {
 } from "./core/selection";
 import type { Rect } from "./core/selection";
 import { setGlyph } from "./glyph";
+import { retapClosesRow, revealOpened, TAPPED_KEPT } from "./core/inline-block";
+import { bottomInset } from "./core/insets";
+import { planWallInspector } from "./core/wall-inspector";
+import type { WallInspectorPlan } from "./core/wall-inspector";
+import { WallInlineInspector } from "./wall-inline-inspector";
+import type { WallInspectorPaint, WallLaneHeights } from "./wall-inline-inspector";
 import type { PlaceChip } from "./core/places";
 import type { TileModel } from "./core/tile";
-import { mediaCount, noteText, noteTileHeight, previewOf, showsPlayMark } from "./core/tile";
+import { mediaCount, noteText, postTileHeight, previewOf, quotedOnCard, showsPlayMark } from "./core/tile";
+import { retryDelay } from "./core/playback";
 import { domainOf } from "./core/scan";
+import type { QuotingPost } from "./core/quoted-post";
+import { paintWho } from "./card-meta";
 import { extensionOf } from "./core/formats";
 import { segmentIndex } from "./core/carousel";
+import { isWallKey } from "./core/keys";
 
 /** The side of the small card a drag carries, matching .goko-drag-ghost. */
 /**
@@ -111,6 +123,10 @@ export interface IslandPocketModel {
 }
 
 const GAP = 6;
+/** Of an opened card's picture, what stays on screen above its details. */
+const DETAILS_PICTURE_KEPT = 140;
+/** Details growing this soon after a tap grew because of it. */
+const GROWN_BY_TAP_MS = 600;
 
 /**
  * How tall an island's heading is, in content units.
@@ -173,6 +189,10 @@ const ENTER_STAGGER_MS = 0;
 const ENTER_STAGGER_CAP = 0;
 const OVERSCAN = 600;
 const MAX_OVERSCAN = 1500;
+/** The same on touch, where a flick covers more than a wheel does before the next frame. */
+const TOUCH_OVERSCAN = 1200;
+/** On touch, how many screens away a picture may be to have its small copy drawn ahead. */
+const COPY_SCREENS = 20;
 /**
  * At or below this many tiles the whole wall is mounted and never recycled.
  * See shouldMountAll in layout.ts for why, and why the figure is deliberately
@@ -295,6 +315,20 @@ export class GridRenderer {
   private spotlightId: string | null = null;
   private spotlightTimer = 0;
   private layout: LayoutResult = { positions: [], totalHeight: 0 };
+  private baseLayout: LayoutResult = { positions: [], totalHeight: 0 };
+  private wallInlinePaint: WallInspectorPaint | null = null;
+  private wallInspector: WallInlineInspector | null = null;
+  private wallInspectorPlan: WallInspectorPlan | null = null;
+  /** Each lane's natural content height as the DOM last measured it. */
+  private wallLaneHeights: WallLaneHeights | null = null;
+  private wallInspectorModelId = "";
+  private wallInspectorSig = "";
+  private wallNotesOpen: (model: TileModel) => boolean = () => false;
+  private wallInspectorOpenedAt = 0;
+  private wallInspectorHidden: () => boolean = () => false;
+  private wallInspectorSignature: ((model: TileModel) => string) | null = null;
+  private onWallInspectorRelease: ((host?: HTMLElement) => void) | null = null;
+  private onWallInspectorActiveChanged: ((active: boolean) => void) | null = null;
   private mounted = new Map<string, TileElement>();
   /** Fires as a drag off the wall begins, with what it carries. */
   onDragStarted: ((ids: string[]) => void) | null = null;
@@ -367,6 +401,9 @@ export class GridRenderer {
   /** What the carried card is over on the wall itself, for painting and drops. */
   private liftDrop: WallDrop | null = null;
   private readonly nativeScroll: boolean;
+  /** Lighter copies of the pictures, on a phone or a tablet. */
+  private readonly copies: SmallCopies | null;
+  private topInset = 0;
   /** Sized to the scaled wall, so the browser has something to scroll over. */
   private scroller: HTMLElement | null = null;
   private onScroll: (() => void) | null = null;
@@ -400,13 +437,13 @@ export class GridRenderer {
   onHoverMedia:
     | ((media: HTMLVideoElement | HTMLImageElement | Array<HTMLVideoElement | HTMLImageElement> | null) => void)
     | null = null;
+  /** Videos are being read, which comes before drawing small copies. */
+  mediaBusy: () => boolean = () => false;
   /** A card's picture was swapped for another file in place. Set by the
       view, so playback can say whether a GIF swapped onto its still should
       be moving. */
-  onMediaSwapped: ((media: HTMLImageElement) => void) | null = null;
+  onMediaSwapped: ((media: HTMLVideoElement | HTMLImageElement) => void) | null = null;
 
-  /** The card currently open in the detail view, hidden while it is. */
-  private focusedId: string | null = null;
   private clickSelectionMode = false;
 
   onRendered: () => void = () => {};
@@ -417,6 +454,18 @@ export class GridRenderer {
    * one that failed to load. See PendingSources.
    */
   onSourcePending: (id: string, signature: string) => void = () => {};
+  /**
+   * Whether the wall is what a key press is meant for. The listener is on the
+   * whole document, and only the view knows whether its wall is on screen, in
+   * the pane being used, with nothing open over it.
+   */
+  takesKeys: () => boolean = () => true;
+  /** Asks the bars over the top to go with the scroll that follows; false when they stay. */
+  letBarsPass: () => boolean = () => false;
+  barsAway: () => boolean = () => false;
+  /** When the wall was last tapped, and where on it when that was in the open details. */
+  private pressedAt = 0;
+  private pressedY: number | null = null;
   onSelectionChanged: (ids: string[]) => void = () => {};
   onDeleteRequested: (ids: string[]) => void = () => {};
   onPropertiesRequested: (ids: string[]) => void = () => {};
@@ -475,10 +524,7 @@ export class GridRenderer {
   onSpaceContextRequested: (x: number, y: number) => void = () => {};
   /** A corner drag ended on a different width. The caller persists it. */
   onFolderResized: (name: string, width: FolderWidth) => void = () => {};
-  onOpenDetail: (
-    model: TileModel,
-    origin: { rect: { x: number; y: number; w: number; h: number }; at: { x: number; y: number } }
-  ) => void = () => {};
+  onOpenDetail: (model: TileModel) => void = () => {};
   /**
    * Whether a plain click opens the card as well as selecting it. Asked on
    * each click, so the setting that decides it takes effect without the wall
@@ -513,15 +559,39 @@ export class GridRenderer {
      * marquee, none of which a scroll box would improve.
      */
     this.nativeScroll = Platform.isMobile;
+    this.copies = this.nativeScroll ? new SmallCopies(app, () => this.mediaBusy(), (known) => this.nextCopy(known)) : null;
     if (this.nativeScroll) {
       this.viewport.addClass("is-native-scroll");
       this.scroller = this.viewport.createDiv({ cls: "goko-scroll" });
       this.canvas = this.scroller.createDiv({ cls: "goko-canvas" });
       this.onScroll = () => this.readScroll();
       this.viewport.addEventListener("scroll", this.onScroll, { passive: true });
+      const moved = () => this.copies?.moved();
+      this.viewport.addEventListener("scroll", moved, { passive: true });
+      this.viewport.addEventListener("pointerdown", moved, { passive: true, capture: true });
     } else {
       this.canvas = this.viewport.createDiv({ cls: "goko-canvas" });
+      // The browser scrolls a clipped box to keep a caret in sight, which would
+      // leave the wall that much off its camera. The camera takes it instead.
+      this.onScroll = () => {
+        const { scrollLeft, scrollTop } = this.viewport;
+        if (scrollLeft === 0 && scrollTop === 0) return;
+        this.viewport.scrollTo(0, 0);
+        const at = this.getCamera();
+        this.setCamera({ ...at, y: at.y - scrollTop });
+      };
+      this.viewport.addEventListener("scroll", this.onScroll, { passive: true });
     }
+
+    this.canvas.addEventListener(
+      "click",
+      (event) => {
+        this.pressedAt = Date.now();
+        const inDetails = event.target instanceof Element && event.target.closest(".goko-wall-lane");
+        this.pressedY = inDetails ? event.clientY - this.canvas.getBoundingClientRect().top : null;
+      },
+      { capture: true }
+    );
 
     this.coverLayer = container.createDiv({ cls: "goko-cover-layer" });
     this.coverBandEl = this.coverLayer.createDiv({
@@ -825,7 +895,7 @@ export class GridRenderer {
     else meta.style.removeProperty("--hub-cat-color");
     // The title says the one thing a wall of pictures cannot say for itself.
     // A card of words already says it, in its own type on its own sheet.
-    const titled = this.tileTitle && model.kind !== "note";
+    const titled = this.tileTitle && model.kind !== "note" && !model.record.post;
     meta.toggleClass("has-fade", titled || badges.length > 0);
     if (badges.length === 0 && !titled) return;
 
@@ -901,11 +971,31 @@ export class GridRenderer {
     this.viewport.toggleClass("is-small", stage === "s");
   }
 
+  /** The wall's window: what is under the bars laid over its top is not in it. */
   private viewportSize(): { width: number; height: number } {
     return {
       width: this.viewport.clientWidth || 800,
-      height: this.viewport.clientHeight || 600,
+      height: (this.viewport.clientHeight || 600) - this.topInset,
     };
+  }
+
+  /**
+   * On touch the library's bars lie over the top of the wall, so that sliding
+   * them away moves no card. The wall starts this far down, which the
+   * stylesheet does with a margin, and the camera is measured from there.
+   */
+  setTopInset(px: number): void {
+    const inset = this.nativeScroll ? px : 0;
+    if (inset === this.topInset) return;
+    this.topInset = inset;
+    this.schedule();
+  }
+
+  /** The stretch of wall on screen, with what shows once the bars are away. */
+  private visibleBand(): { top: number; height: number } {
+    const band = visibleContentBand(this.camera, this.viewportSize());
+    const over = this.topInset / this.camera.zoom;
+    return { top: band.top - over, height: band.height + over };
   }
 
   private contentSize(): { width: number; height: number } {
@@ -1033,6 +1123,9 @@ export class GridRenderer {
     if (this.nativeScroll) {
       this.camera = target;
       this.applyCamera(true);
+      // Where the wall is, not where it is going: the cards on screen stay
+      // while the scroller travels, and each step of it reports itself.
+      this.readScroll();
       return;
     }
     const start = { ...this.camera };
@@ -1131,6 +1224,7 @@ export class GridRenderer {
       }
     }
     this.relayout();
+    this.copies?.moved();
     if (!options.replace) this.repaintMetas();
   }
 
@@ -1270,10 +1364,13 @@ export class GridRenderer {
         return {
           id: t.id,
           width: this.columnWidth,
-          height: noteTileHeight(t.record, this.columnWidth),
+          height: postTileHeight(t, this.columnWidth),
         };
       }
       const learned = t.provisional ? this.measured.get(t.id) : undefined;
+      if (t.record.post) {
+        return { id: t.id, width: this.columnWidth, height: postTileHeight(t, this.columnWidth, learned) };
+      }
       return { id: t.id, width: learned?.w ?? t.width, height: learned?.h ?? t.height };
     });
 
@@ -1332,6 +1429,8 @@ export class GridRenderer {
     for (const position of this.layout.positions) {
       this.positionById.set(position.id, position);
     }
+    this.baseLayout = this.layout;
+    this.applyWallInspectorLayout(false);
 
     if (!this.placed && this.tiles.length > 0) {
       this.placed = true;
@@ -1341,8 +1440,11 @@ export class GridRenderer {
       // under the pointer several times a second, and following the anchor
       // tile through each reflow moved the wall while the hand was still.
       // Adding a clipping inserts at the top and pushes everything down;
-      // shift the camera by the same amount so the view does not jump.
-      for (const anchor of anchors) {
+      // shift the camera by the same amount so the view does not jump. Not
+      // from the very top, which is where what was just added is looked for:
+      // a card there that grew as its picture came in was carried off it.
+      const atTop = this.camera.y >= 0 && this.wallInspectorPlan === null;
+      for (const anchor of atTop ? [] : anchors) {
         const moved = this.positionById.get(anchor.id);
         if (!moved) continue;
         this.camera = preserveAnchor(this.camera, anchor.y, moved.y);
@@ -1674,8 +1776,7 @@ export class GridRenderer {
     );
 
     this.onKeyDown = (event: KeyboardEvent) => {
-      const target = event.target as HTMLElement | null;
-      if (target?.closest("input, textarea, [contenteditable='true']")) return;
+      if (!isWallKey(event, event.target as HTMLElement | null) || !this.takesKeys()) return;
 
       if (event.key === "Escape" && this.boardPress?.moved) {
         event.preventDefault();
@@ -1992,7 +2093,7 @@ export class GridRenderer {
     const rect = this.viewport.getBoundingClientRect();
     return {
       x: (clientX - rect.left - this.camera.x) / this.camera.zoom,
-      y: (clientY - rect.top - this.camera.y) / this.camera.zoom,
+      y: (clientY - rect.top - this.topInset - this.camera.y) / this.camera.zoom,
     };
   }
 
@@ -2073,7 +2174,7 @@ export class GridRenderer {
       // empty space on it: a menu offering to make something there would be
       // answering a click that was aimed at the group under it.
       const target = event.target as HTMLElement | null;
-      if (target?.closest(".goko-tile, .goko-island, .goko-pocket")) return;
+      if (target?.closest(".goko-tile, .goko-island, .goko-pocket, .goko-wall-lane")) return;
       event.preventDefault();
       this.onSpaceContextRequested(event.clientX, event.clientY);
     });
@@ -2084,7 +2185,7 @@ export class GridRenderer {
     // Drawn in screen space so its border stays 1px at any zoom.
     this.marquee.style.transform = `translate3d(${
       rect.x * this.camera.zoom + this.camera.x
-    }px, ${rect.y * this.camera.zoom + this.camera.y}px, 0)`;
+    }px, ${rect.y * this.camera.zoom + this.camera.y + this.topInset}px, 0)`;
     this.marquee.style.width = `${rect.w * this.camera.zoom}px`;
     this.marquee.style.height = `${rect.h * this.camera.zoom}px`;
   }
@@ -2113,6 +2214,206 @@ export class GridRenderer {
     return current === null || current === kind ? this.selection : new Set<string>();
   }
 
+  setWallInlineInspector(
+    paint: WallInspectorPaint | null,
+    options?: {
+      isHidden?: () => boolean;
+      signature?: (model: TileModel) => string;
+      /** Whether the card's notes or quotes are open, which is what earns them a lane. */
+      notesOpen?: (model: TileModel) => boolean;
+      onRelease?: (host?: HTMLElement) => void;
+      onActiveChanged?: (active: boolean) => void;
+    }
+  ): void {
+    const changed = this.wallInlinePaint !== paint;
+    this.wallInlinePaint = paint;
+    this.wallInspectorHidden = options?.isHidden ?? (() => false);
+    this.wallInspectorSignature = options?.signature ?? null;
+    this.wallNotesOpen = options?.notesOpen ?? (() => false);
+    this.onWallInspectorRelease = options?.onRelease ?? null;
+    this.onWallInspectorActiveChanged = options?.onActiveChanged ?? null;
+    if (!paint && this.wallInspector) {
+      this.wallInspector.close();
+      this.wallInspector = null;
+      this.wallInspectorPlan = null;
+      this.wallLaneHeights = null;
+      this.wallInspectorModelId = "";
+      this.wallInspectorSig = "";
+      this.applyBaseLayout();
+      this.render();
+      this.applyCamera();
+      return;
+    }
+    if (changed && this.baseLayout.positions.length > 0) {
+      this.applyWallInspectorLayout(true);
+      this.render();
+      this.applyCamera();
+    }
+  }
+
+  /** Whether the wall inline inspector currently owns the selected tile. */
+  get hasWallInlineInspector(): boolean {
+    return this.wallInspectorPlan !== null;
+  }
+
+  refreshWallInspector(): void {
+    if (!this.wallInlinePaint) return;
+    if (this.baseLayout.positions.length === 0) {
+      // A filter that matches nothing leaves no card to hang the blob from.
+      if (this.wallInspectorPlan || this.wallInspector) this.applyWallInspectorLayout(true);
+      return;
+    }
+    if (this.selection.size === 1 && !this.wallInspectorHidden()) {
+      const id = [...this.selection][0];
+      const model = this.byId.get(id);
+      if (model && this.wallInspectorSignature && id === this.wallInspectorModelId) {
+        const nextSig = this.wallInspectorSignature(model);
+        if (nextSig === this.wallInspectorSig) return;
+      }
+    }
+    this.applyWallInspectorLayout(true);
+    this.render();
+    this.applyCamera();
+  }
+
+  private applyBaseLayout(): void {
+    this.layout = this.baseLayout;
+    this.positionById.clear();
+    for (const p of this.layout.positions) this.positionById.set(p.id, p);
+  }
+
+  private applyWallInspectorLayout(forceRepaint: boolean): void {
+    const prevActive = this.wallInspectorPlan !== null;
+    if (this.baseLayout.positions.length === 0) {
+      if (prevActive || this.wallInspector) {
+        this.wallInspectorPlan = null;
+        this.wallLaneHeights = null;
+        this.wallInspectorModelId = "";
+        this.wallInspectorSig = "";
+        this.wallInspector?.close();
+        this.applyBaseLayout();
+        if (prevActive) this.onWallInspectorActiveChanged?.(false);
+      }
+      return;
+    }
+    const singleId =
+      this.wallInlinePaint &&
+      !this.clickSelectionMode &&
+      !this.touchSelecting &&
+      !this.board &&
+      !this.islands &&
+      !this.wallInspectorHidden() &&
+      this.selection.size === 1
+        ? [...this.selection][0]
+        : null;
+    const model = singleId ? this.byId.get(singleId) : undefined;
+    if (!model || !this.wallInlinePaint) {
+      this.wallInspectorPlan = null;
+      this.wallLaneHeights = null;
+      this.wallInspectorModelId = "";
+      this.wallInspectorSig = "";
+      this.wallInspector?.close();
+      this.applyBaseLayout();
+      if (prevActive) this.onWallInspectorActiveChanged?.(false);
+      return;
+    }
+
+    if (this.wallInspectorModelId !== model.id) {
+      this.wallInspectorModelId = model.id;
+      this.wallLaneHeights = null;
+      this.wallInspectorSig = "";
+      this.wallInspectorOpenedAt = Date.now();
+    }
+
+    const plan = this.planWallLanes(model);
+    if (!plan) {
+      this.wallInspectorPlan = null;
+      this.wallInspectorSig = "";
+      this.wallInspector?.close();
+      this.applyBaseLayout();
+      if (prevActive) this.onWallInspectorActiveChanged?.(false);
+      return;
+    }
+
+    this.adoptWallPlan(plan);
+
+    if (!this.wallInspector) {
+      this.wallInspector = new WallInlineInspector(this.canvas, {
+        paint: (detail, notes, m, meta) => this.wallInlinePaint?.(detail, notes, m, meta) ?? null,
+        resize: (heights) => {
+          if (!this.takeWallLaneHeights(heights)) return;
+          this.applyWallInspectorLayout(false);
+          this.render();
+          this.applyCamera();
+          this.revealGrown();
+        },
+        notesToggled: () => {
+          this.applyWallInspectorLayout(true);
+          this.render();
+          this.applyCamera();
+          this.revealGrown();
+        },
+        release: (host) => this.onWallInspectorRelease?.(host),
+      });
+    }
+    const painted = this.wallInspector.show(model, plan, forceRepaint);
+    // Remember what was painted only when something was: a skipped repaint leaves
+    // the old content up, and the next refresh must see that it is out of date.
+    if (painted && this.wallInspectorSignature) {
+      this.wallInspectorSig = this.wallInspectorSignature(model);
+    }
+    // Always sync the measured lane heights right after paint (even on forced
+    // repaints) so adding a note, showing the Reading bar or folding quotes
+    // never leaves the blob shell or shifted cards stale.
+    const measured = this.wallInspector.measureLanes();
+    if (measured.detail > 0 && this.takeWallLaneHeights(measured)) {
+      const resized = this.planWallLanes(model);
+      if (resized) {
+        this.adoptWallPlan(resized);
+        this.wallInspector.updateGeometry(resized);
+      }
+    }
+    if (!prevActive) this.onWallInspectorActiveChanged?.(true);
+  }
+
+  /** The blob for `model` on the base layout, with the lane heights known so far. */
+  private planWallLanes(model: TileModel): WallInspectorPlan | null {
+    return planWallInspector(
+      this.baseLayout.positions,
+      model.id,
+      this.columns,
+      this.columnWidth,
+      GAP,
+      {
+        hasNotes: this.wallNotesOpen(model),
+        detailH: this.wallLaneHeights?.detail || null,
+        notesH: this.wallLaneHeights?.notes || null,
+      }
+    );
+  }
+
+  /** Lays the wall out as the plan has it: the cards below the blob moved down. */
+  private adoptWallPlan(plan: WallInspectorPlan): void {
+    this.wallInspectorPlan = plan;
+    this.layout = { positions: plan.positions, totalHeight: plan.totalHeight };
+    this.positionById.clear();
+    for (const p of this.layout.positions) this.positionById.set(p.id, p);
+  }
+
+  /**
+   * Keeps the measured heights, unless no lane moved by 2 px or more,
+   * which is layout jitter and not a change worth re-laying the wall for.
+   */
+  private takeWallLaneHeights(next: WallLaneHeights): boolean {
+    const prev = this.wallLaneHeights;
+    const moved =
+      Math.abs((prev?.detail ?? 0) - next.detail) >= 2 ||
+      Math.abs((prev?.notes ?? 0) - next.notes) >= 2;
+    if (!moved) return false;
+    this.wallLaneHeights = next;
+    return true;
+  }
+
   private applySelection(next: Set<string>): void {
     const changed =
       next.size !== this.selection.size || [...next].some((id) => !this.selection.has(id));
@@ -2120,13 +2421,54 @@ export class GridRenderer {
     // Nothing selected is the way out of touch selection mode, so a tap on
     // the last selected card leaves taps opening cards again.
     if (next.size === 0) this.touchSelecting = false;
-    this.paintSelection();
+    if (changed && this.wallInlinePaint && this.baseLayout.positions.length > 0) {
+      const before = this.wallInspectorPlan?.tappedId;
+      this.applyWallInspectorLayout(false);
+      this.render();
+      this.applyCamera();
+      if (this.wallInspectorPlan && this.wallInspectorPlan.tappedId !== before) this.revealDetails();
+    } else {
+      this.paintSelection();
+    }
     if (changed) this.onSelectionChanged([...next]);
   }
 
+  /** Details that grew under a tap, by a fold or a status with its bar, are followed down. */
+  private revealGrown(): void {
+    const editing = this.wallInspector?.isEditing() ?? false;
+    // A touch keyboard brings the caret into view by itself. With a mouse the
+    // wall follows the box, as it opens and as lines are added to it.
+    if (editing ? this.nativeScroll : Date.now() - this.pressedAt > GROWN_BY_TAP_MS) return;
+    this.revealDetails(this.pressedY);
+  }
+
+  /** Scrolls the wall until the card that was just opened, and its details, are on screen. */
+  private revealDetails(tapped: number | null = null): void {
+    const plan = this.wallInspectorPlan;
+    if (!plan) return;
+    const { y, zoom } = this.getCamera();
+    const by = revealOpened(
+      {
+        top: -this.topInset,
+        bars: this.barsAway() ? 0 : this.topInset,
+        barsGo: () => this.letBarsPass(),
+        passed: -y > this.topInset,
+        bottom: this.viewportSize().height - bottomInset(this.viewport),
+      },
+      // Enough of the picture stays above them to say whose they are. A fold
+      // opened in them may take it off the top, but not itself.
+      tapped === null ? (plan.detailFrame.y - DETAILS_PICTURE_KEPT) * zoom + y : tapped - TAPPED_KEPT + y,
+      plan.blobBottom * zoom + y,
+      tapped === null ? plan.tappedFrame.y * zoom + y : undefined
+    );
+    if (by !== 0) this.animateCamera({ ...this.getCamera(), y: y - by });
+  }
+
   private paintSelection(): void {
+    const blobId = this.wallInspectorPlan?.tappedId ?? null;
     for (const [id, element] of this.mounted) {
       element.root.toggleClass("is-selected", this.selection.has(id));
+      element.root.toggleClass("has-wall-inspector", id === blobId);
     }
     // Folder cards are not pooled and so live in their own map, but they
     // wear the same ring. Painted on every render pass, which is what
@@ -2171,11 +2513,25 @@ export class GridRenderer {
     return this.clickSelectionMode;
   }
 
+  /**
+   * Whether clicks are picking cards rather than opening them: the toolbar's
+   * Select mode or a touch selection begun from a card's menu. Neither shows a
+   * card's details, so the wall's blob and the side panel both stand down.
+   */
+  get isPickingCards(): boolean {
+    return this.clickSelectionMode || this.touchSelecting;
+  }
+
   setSelectionMode(enabled: boolean): void {
     if (this.clickSelectionMode === enabled) return;
     this.clickSelectionMode = enabled;
     this.viewport.toggleClass("is-select-mode", enabled);
     if (!enabled) this.clearSelection();
+    else if (this.wallInlinePaint) {
+      this.applyWallInspectorLayout(false);
+      this.render();
+      this.applyCamera();
+    }
     this.onSelectionModeChanged(enabled);
   }
 
@@ -2668,8 +3024,7 @@ export class GridRenderer {
    * The playable inside the card the pointer is over, or null.
    *
    * Reported from the hover pass, which already tracks which card that is and
-   * already stands down for Reduce Motion, a pan, a selection and a held
-   * space. Every one of those is a moment the wall should not also start
+   * already stands down for a pan, a selection and a held space. Every one of those is a moment the wall should not also start
    * playing something, so following it is the answer rather than a
    * coincidence.
    */
@@ -2695,9 +3050,7 @@ export class GridRenderer {
    * of invisible segments.
    *
    * Kept apart from applyHover because the two answer to different rules:
-   * that one drives playback and stands down for Reduce Motion, while this
-   * is the only way
-   * to see a post's other pictures without opening it. Turning it off with
+   * that one drives playback, while this is the only way to see a post's other pictures without opening it. Turning it off with
    * animations would hide content, not restraint.
    */
   private applyScrub(): void {
@@ -2844,10 +3197,6 @@ export class GridRenderer {
       this.clearHover();
       return;
     }
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
-      this.clearHover();
-      return;
-    }
 
     const point = this.toContentPoint(this.pointer.x, this.pointer.y);
 
@@ -2870,17 +3219,6 @@ export class GridRenderer {
     }
 
     this.clearHover();
-  }
-
-  /**
-   * Hides the card that is open in the detail view.
-   *
-   * Hiding it is what makes the return read as one motion: leave it in
-   * place and the flight lands on top of a duplicate of itself.
-   */
-  focusTile(id: string | null): void {
-    this.focusedId = id;
-    this.render();
   }
 
   private endPan(): void {
@@ -3087,9 +3425,15 @@ export class GridRenderer {
           return { src: media.currentSrc, letter: "" };
         }
         const tile = this.tiles.find((candidate) => candidate.id === id);
-        if (!tile || tile.kind !== "note") return null;
-        const name = domainOf(tile.record.source) || tile.record.title;
-        return { src: "", letter: (name[0] ?? "\u2014").toUpperCase() };
+        if (!tile) return null;
+        if (tile.kind === "note") {
+          const name = domainOf(tile.record.source) || tile.record.title;
+          return { src: "", letter: (name[0] ?? "\u2014").toUpperCase() };
+        }
+        // A video, or a card picked and then scrolled away from.
+        const path = tile.posterPath || (tile.kind === "image" ? tile.filePath : "");
+        const remote = tile.remote && !tile.posterPath;
+        return path ? { src: this.copies?.ready(path) || this.sourceFor(path, remote), letter: "" } : null;
       })
       .filter((face): face is { src: string; letter: string } => face !== null);
 
@@ -3116,6 +3460,13 @@ export class GridRenderer {
   private release(tile: TileElement): void {
     if (this.leaving.has(tile)) return;
     if (this.hoveredId === tile.id) this.hoveredId = null;
+    // Not used again on touch. The webview of iOS keeps a layer of what an
+    // element showed before, and drew a card's old picture over the details
+    // of the one that had taken its element.
+    if (this.nativeScroll) {
+      tile.root.remove();
+      return;
+    }
     tile.root.setCssStyles({ display: "none" });
     tile.root.removeClass("is-gliding");
     tile.root.removeClass("is-entering");
@@ -3221,6 +3572,29 @@ export class GridRenderer {
   }
 
   /**
+   * A post that quotes another: who wrote it, what they said, and the post
+   * it quotes in a box of its own. Returns where the picture goes: in that
+   * box when it is the quoted post's, over the words when it is the post's.
+   */
+  private paintPost(frame: HTMLElement, model: TileModel, post: QuotingPost): HTMLElement {
+    const beside = model.kind !== "note" && !model.isQuoted;
+    const over = beside ? frame.createDiv({ cls: "goko-post-picture" }) : null;
+    const sheet = frame.createDiv({ cls: `goko-sheet goko-post ${beside ? "is-beside" : model.isQuoted ? "is-pictured" : "is-words"}` });
+    const head = sheet.createDiv({ cls: "goko-sheet-head" });
+    const host = domainOf(model.record.source);
+    if (host) this.paintFavicon(head, host);
+    paintWho(head, post);
+    // The tiniest size has room for a name alone, as on any card of words.
+    if (model.kind === "note") sheet.createDiv({ cls: "goko-sheet-title", text: model.record.title });
+    if (post.text) sheet.createDiv({ cls: "goko-post-text", text: post.text });
+    const box = sheet.createDiv({ cls: "goko-post-quote" });
+    paintWho(box, post.quoted);
+    if (post.quoted.text) box.createDiv({ cls: "goko-post-quoted", text: quotedOnCard(post) });
+    if (!post.text) sheet.addClass("is-silent");
+    return over ?? (model.isQuoted ? box.createDiv({ cls: "goko-post-picture" }) : frame);
+  }
+
+  /**
    * The site's own mark, or the letter it starts with.
    *
    * Fetched straight from the host rather than archived: a favicon is a
@@ -3236,6 +3610,74 @@ export class GridRenderer {
     icon.addEventListener("load", () => mark.addClass("has-icon"), { once: true });
     icon.addEventListener("error", () => icon.remove(), { once: true });
     icon.src = `https://${host}/favicon.ico`;
+  }
+
+  /**
+   * Gives a picture its source: the file itself, or on a phone or a tablet a
+   * copy no larger than the card needs (see SmallCopies). With no copy kept
+   * yet the file is painted, and the copy takes over once it is drawn.
+   *
+   * `path` is "" for a picture that has to be the file, and `width` the
+   * file's own in pixels, 0 when it is not known.
+   */
+  private paintPicture(image: HTMLImageElement, original: string, path: string, width: number, cardWidth: number): void {
+    const copies = this.copies;
+    if (!copies || !path || !wantsCopy(width) || !copyStands(cardWidth, window.devicePixelRatio)) {
+      // Small enough to be opened as its card is drawn. Left to be opened
+      // when the browser gets to it, a picture is an empty card until then.
+      if (copies && path && !wantsCopy(width)) image.decoding = "sync";
+      image.src = original;
+      this.revealWhenDecoded(image);
+      return;
+    }
+    image.dataset.full = original;
+    const paint = (url: string, light = Boolean(url)): void => {
+      if (light) image.decoding = "sync";
+      image.src = url || original;
+      this.revealWhenDecoded(image);
+    };
+    const ready = copies.ready(path);
+    if (ready) {
+      paint(ready);
+      return;
+    }
+    void copies.kept(path).then(({ url, asked }) => {
+      if (image.dataset.full !== original) return;
+      paint(url, asked);
+      if (asked) return;
+      copies.request(path, (drawn) => {
+        if (image.dataset.full !== original) return;
+        image.decoding = "sync";
+        this.swapImage(image, drawn);
+      });
+    });
+  }
+
+  /** The picture nearest to what is on screen that a card will want a copy of and has none, or null. */
+  private nextCopy(known: (path: string) => boolean): string | null {
+    if (this.viewport.clientWidth === 0) return null;
+    const band = this.visibleBand();
+    const middle = band.top + band.height / 2;
+    let nearest: string | null = null;
+    let best = band.height * COPY_SCREENS;
+    for (const position of this.layout.positions) {
+      const away = Math.abs(position.y + position.h / 2 - middle);
+      if (away >= best) continue;
+      const model = this.byId.get(position.id);
+      if (!model || model.remote || model.kind === "note") continue;
+      // As paintContent has it: a video by its still, a GIF by its own.
+      const path = model.kind === "video" ? model.posterPath : model.posterPath ? "" : model.filePath;
+      if (!path || known(path)) continue;
+      if (
+        model.kind !== "video" &&
+        !(wantsCopy(model.provisional ? 0 : model.width) && copyStands(position.w, window.devicePixelRatio))
+      ) {
+        continue;
+      }
+      nearest = path;
+      best = away;
+    }
+    return nearest;
   }
 
   private swapImage(image: HTMLImageElement, next: string): void {
@@ -3294,23 +3736,6 @@ export class GridRenderer {
   }
 
   /**
-   * The card's rect on screen in client coordinates, or null if it is not in
-   * the layout. Worked out from the position and the camera rather than read
-   * off the element, so it answers for a card that is not mounted too.
-   */
-  tileRect(id: string): Box | null {
-    const position = this.positionById.get(id);
-    if (!position) return null;
-    const bounds = this.viewport.getBoundingClientRect();
-    return {
-      x: bounds.left + position.x * this.camera.zoom + this.camera.x,
-      y: bounds.top + position.y * this.camera.zoom + this.camera.y,
-      w: position.w * this.camera.zoom,
-      h: position.h * this.camera.zoom,
-    };
-  }
-
-  /**
    * Opens the full screen for one card, by id.
    *
    * The panel's Open button, and the only way in now that a click selects.
@@ -3319,11 +3744,10 @@ export class GridRenderer {
    */
   openTile(id: string): void {
     const model = this.byId.get(id);
-    if (model) this.openDetail(model, { x: 0.5, y: 0.5 });
+    if (model) this.openDetail(model);
   }
 
-  /** Reports the card's rect on screen so the detail view can fly from it. */
-  private openDetail(model: TileModel, at: { x: number; y: number }): void {
+  private openDetail(model: TileModel): void {
     // A card with no picture opens as what it is. A lightbox around a
     // paragraph of text would be a worse reader than the one Obsidian
     // already has, and the gesture stays honest: a picture opens as a
@@ -3333,10 +3757,7 @@ export class GridRenderer {
       return;
     }
 
-    const rect = this.tileRect(model.id);
-    if (!rect) return;
-
-    this.onOpenDetail(model, { rect, at });
+    this.onOpenDetail(model);
   }
 
   private selectOnly(id: string, next: Set<string>): void {
@@ -3355,7 +3776,6 @@ export class GridRenderer {
       "is-gliding",
       !this.restaging && element.id === model.id && !this.boardPress?.ids.has(model.id)
     );
-    element.root.toggleClass("is-focus-hidden", this.focusedId === model.id);
     element.root.style.transform = `translate3d(${position.x}px, ${position.y}px, 0)`;
     element.root.style.width = `${position.w}px`;
     element.root.style.height = `${position.h}px`;
@@ -3383,6 +3803,14 @@ export class GridRenderer {
     if (element.sizedFrame === frame && element.sized === key) return;
     element.sizedFrame = frame;
     element.sized = key;
+
+    // Grown past what its copy is sharp at: the file itself from here on.
+    const full = element.media?.dataset.full;
+    if (full && element.media instanceof HTMLImageElement && !copyStands(position.w, window.devicePixelRatio)) {
+      delete element.media.dataset.full;
+      element.media.decoding = "async";
+      this.swapImage(element.media, full);
+    }
 
     // Scale that grows the card's longer side by exactly SELECT_LIFT at each
     // end and the shorter by a little less, so it never leaves the inset it
@@ -3426,17 +3854,22 @@ export class GridRenderer {
       element.id === model.id &&
       element.kind === "image" &&
       model.kind === "image" &&
+      !model.record.post &&
+      !element.root.hasClass("is-post") &&
       element.media instanceof HTMLImageElement
     ) {
       const image = element.media;
       // Onto the still, for a GIF that has one, as a new card is painted.
+      delete image.dataset.full;
       this.swapImage(image, still || original);
       if (model.animated && still && original) {
         image.dataset.stillSrc = still;
         image.dataset.animatedSrc = original;
+        if (!model.remote) image.dataset.path = model.filePath;
       } else {
         delete image.dataset.stillSrc;
         delete image.dataset.animatedSrc;
+        delete image.dataset.path;
       }
       element.signature = model.signature;
       return;
@@ -3457,13 +3890,19 @@ export class GridRenderer {
 
     // A card with no picture is finished here: its own words are what it
     // shows, and everything below this paints a cover it does not have.
+    const post = model.record.post;
+    element.root.toggleClass("is-post", Boolean(post));
     if (model.kind === "note") {
       element.root.addClass("is-note");
-      this.paintSheet(frame, model);
+      if (post) this.paintPost(frame, model, post);
+      else this.paintSheet(frame, model);
       this.installTile(element, frame, model);
       return;
     }
     element.root.removeClass("is-note");
+    // What the picture and its marks are drawn in: the card, or the place a
+    // quoting post keeps for them.
+    const stage = post ? this.paintPost(frame, model, post) : frame;
 
     // The two things a card says at rest rather than on hover: that it is a
     // stack rather than one picture, and that the picture is of a document
@@ -3477,14 +3916,14 @@ export class GridRenderer {
     // simply a picture, the right says how many pictures are inside.
     const held = mediaCount(model.record);
     if (model.isDocument || showsPlayMark(model)) {
-      const marks = frame.createDiv({ cls: "goko-marks" });
+      const marks = stage.createDiv({ cls: "goko-marks" });
       // The only document format so far, and naming it is the point: PDF is
       // a word everyone reads at a glance, "document" is not. A clip has no
       // such word — it has a shape everyone already knows.
       if (model.isDocument) marks.createDiv({ cls: "goko-format", text: "PDF" });
       else setGlyph(marks.createDiv({ cls: "goko-kind" }), "play");
     }
-    if (held) frame.createDiv({ cls: "goko-count", text: String(held) });
+    if (held) stage.createDiv({ cls: "goko-count", text: String(held) });
 
     if (held) {
       // Only frames with something to paint. A reel whose every entry can be
@@ -3492,7 +3931,7 @@ export class GridRenderer {
       const reel = (this.reelFor?.(model) ?? []).filter((tile) => previewOf(tile) !== null);
       if (reel.length > 1) {
         element.reel = reel;
-        const dots = frame.createDiv({ cls: "goko-dots" });
+        const dots = stage.createDiv({ cls: "goko-dots" });
         for (let i = 0; i < reel.length; i++) {
           dots.createSpan({ cls: i === 0 ? "goko-dot-step is-on" : "goko-dot-step" });
         }
@@ -3501,33 +3940,53 @@ export class GridRenderer {
     }
 
     if (model.kind === "video") {
-      const video = frame.createEl("video", { cls: "goko-media" });
+      const video = stage.createEl("video", { cls: "goko-media" });
       video.muted = true;
       video.loop = true;
       video.playsInline = true;
       video.preload = model.remote ? "metadata" : "none";
-      if (still && !model.remote) video.poster = still;
+      if (still && !model.remote) this.layStill(video, still, model.posterPath);
       if (model.remote) video.src = original;
-      else video.dataset.src = original;
+      else {
+        video.dataset.src = original;
+        video.dataset.path = model.filePath;
+      }
 
       if (model.provisional) {
+        video.dataset.sizing = "1";
         video.addEventListener(
           "loadedmetadata",
-          () => this.measure(model.id, video.videoWidth, video.videoHeight),
+          () => {
+            delete video.dataset.sizing;
+            this.measure(model.id, video.videoWidth, video.videoHeight);
+          },
           { once: true }
         );
       }
-      video.addEventListener(
-        "error",
-        () => this.onSourceFailed(model.id, model.signature),
-        { once: true }
-      );
+      let failures = 0;
+      video.addEventListener("error", () => {
+        // A video in the vault that did not load is there all the same: the
+        // file may still be syncing in, or the app only just opening. It keeps
+        // its card, on its still, and is asked for again.
+        if (!still || model.remote) {
+          if (failures++ === 0) this.onSourceFailed(model.id, model.signature);
+          return;
+        }
+        const delay = retryDelay(failures++);
+        if (delay === null) return;
+        window.setTimeout(() => {
+          // Or playback has started it over meanwhile.
+          if (!video.isConnected || !video.error) return;
+          video.load();
+          this.onMediaSwapped?.(video);
+        }, delay);
+      });
       // A poster paints immediately; without one, wait for the first frame.
-      if (still && !model.remote) video.addClass("is-loaded");
+      if (still && !model.remote) video.toggleClass("is-loaded", !video.dataset.still);
       else video.addEventListener("loadeddata", () => video.addClass("is-loaded"), { once: true });
       element.media = video;
     } else {
-      const image = frame.createEl("img", { cls: "goko-media" });
+      const image = stage.createEl("img", { cls: "goko-media" });
       // Deliberately not loading="lazy". The grid decides for itself what is
       // worth mounting, and the browser's own heuristic measures intersection
       // against a canvas sitting under a transform, so it holds the fetch back
@@ -3539,11 +3998,13 @@ export class GridRenderer {
       // on its poster and a folder cover's GIF on its still: painted moving,
       // it moved with nothing to stop it on a wall whose autoplay is off.
       // Playback swaps the animation in when it plays.
-      image.src = still || original;
+      const from = still || model.remote ? "" : model.filePath;
+      this.paintPicture(image, still || original, from, model.provisional ? 0 : model.width, this.positionById.get(model.id)?.w ?? 0);
 
       if (model.animated && still) {
         image.dataset.stillSrc = still;
         image.dataset.animatedSrc = original;
+        if (!model.remote) image.dataset.path = model.filePath;
       }
 
       if (model.provisional) {
@@ -3563,8 +4024,6 @@ export class GridRenderer {
         },
         { once: true }
       );
-
-      this.revealWhenDecoded(image);
 
       element.media = image;
     }
@@ -3651,7 +4110,18 @@ export class GridRenderer {
       // picking the card: in the sheet, Select is how a card is picked, and a
       // card already picked by the click would be unpicked by the first Space.
       if (this.openOnClick()) {
-        this.openDetail(model, { x: 0.5, y: 0.5 });
+        this.openDetail(model);
+        return;
+      }
+      if (
+        retapClosesRow({
+          rowOpen: this.wallInspectorPlan !== null,
+          tappedOpenRow: this.wallInspectorPlan?.tappedId === model.id,
+          modified: false,
+          sinceOpened: Date.now() - this.wallInspectorOpenedAt,
+        })
+      ) {
+        this.clearSelection();
         return;
       }
       this.selectOnly(model.id, new Set([model.id]));
@@ -3666,17 +4136,31 @@ export class GridRenderer {
    * falls back to the window around the camera. Removal still works either
    * way: the layout only holds positions for tiles that currently exist, so a
    * deleted clipping drops out of this list and is released by the caller.
+   *
+   * On touch it is the window at any size: a phone or a tablet has no memory
+   * to spare for cards nobody is near, and opens a small copy of a picture in
+   * the frame its card is drawn in, so a rebuilt card is not seen arriving.
    */
   private visiblePositions(): Position[] {
-    if (shouldMountAll(this.layout.positions.length, MOUNT_ALL_BUDGET)) {
+    if (!this.nativeScroll && shouldMountAll(this.layout.positions.length, MOUNT_ALL_BUDGET)) {
       return this.layout.positions;
     }
 
-    const band = visibleContentBand(this.camera, this.viewportSize());
+    const band = this.visibleBand();
     // Overscan is a screen-space budget, so it grows in content units as you
     // zoom out. Capped, or a far-out view would mount hundreds of tiles.
-    const overscan = Math.min(OVERSCAN / this.camera.zoom, MAX_OVERSCAN);
-    return visibleRange(this.layout.positions, band.top, band.height, overscan);
+    const overscan = Math.min((this.nativeScroll ? TOUCH_OVERSCAN : OVERSCAN) / this.camera.zoom, MAX_OVERSCAN);
+    const visible = visibleRange(this.layout.positions, band.top, band.height, overscan);
+    // A card being carried stays however far the wall goes under it: the
+    // gesture began on its element, and ends with it.
+    if (this.dragging.size > 0) {
+      const there = new Set(visible.map((p) => p.id));
+      for (const id of this.dragging) {
+        const position = this.mounted.has(id) && !there.has(id) ? this.positionById.get(id) : undefined;
+        if (position) visible.push(position);
+      }
+    }
+    return visible;
   }
 
   render(): void {
@@ -3720,6 +4204,27 @@ export class GridRenderer {
 
     this.paintSelection();
     this.onRendered();
+  }
+
+  /**
+   * Gives a video on the wall its picture. A phone or tablet gets it as an
+   * image of its own under the video, which playback then lays over it: there
+   * a video that lets its file go, or is only fetching it, often draws neither
+   * a frame nor its poster, and the card stood empty.
+   */
+  private layStill(video: HTMLVideoElement, still: string, path: string): void {
+    if (!this.nativeScroll) {
+      video.poster = still;
+      return;
+    }
+    const image = createEl("img", { cls: "goko-still" });
+    image.alt = "";
+    image.decoding = "async";
+    image.draggable = false;
+    video.before(image);
+    this.paintPicture(image, still, path, 0, 0);
+    video.dataset.still = "1";
+    video.addClass("goko-over-still");
   }
 
   /**
@@ -3817,19 +4322,24 @@ export class GridRenderer {
         video.loop = true;
         video.playsInline = true;
         video.preload = member.remote ? "metadata" : "none";
-        if (still && !member.remote) video.poster = still;
+        if (still && !member.remote) this.layStill(video, still, member.posterPath);
         if (member.remote) video.src = original;
-        else video.dataset.src = original;
+        else {
+          video.dataset.src = original;
+          video.dataset.path = member.filePath;
+        }
       } else {
         const image = slot.createEl("img");
         image.decoding = "async";
         image.alt = "";
         image.draggable = false;
         // On its still, which only a GIF has, as the card's own media is.
-        image.src = still || original;
+        const from = still || member.remote ? "" : member.filePath;
+        this.paintPicture(image, still || original, from, member.provisional ? 0 : member.width, slot.clientWidth);
         if (member.animated && still) {
           image.dataset.stillSrc = still;
           image.dataset.animatedSrc = original;
+          if (!member.remote) image.dataset.path = member.filePath;
         }
         image.addEventListener("error", () => slot.addClass("is-broken"), { once: true });
       }
@@ -4013,6 +4523,7 @@ export class GridRenderer {
   }
 
   destroy(): void {
+    this.copies?.close();
     this.cancelTween();
     if (this.onScroll) this.viewport.removeEventListener("scroll", this.onScroll);
     if (this.hoverFrame) window.cancelAnimationFrame(this.hoverFrame);
@@ -4026,6 +4537,9 @@ export class GridRenderer {
     if (this.frame) window.cancelAnimationFrame(this.frame);
     if (this.relayoutFrame) window.cancelAnimationFrame(this.relayoutFrame);
     window.clearTimeout(this.spotlightTimer);
+    this.wallInspector?.destroy();
+    this.wallInspector = null;
+    this.wallInspectorPlan = null;
     this.mounted.clear();
     this.mountedFolders.clear();
     this.measured.clear();

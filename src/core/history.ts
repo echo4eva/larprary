@@ -21,6 +21,8 @@ export class History {
   private future: HistoryEntry[] = [];
   /** Set while an undo or redo is running, so a second key press waits. */
   private busy = false;
+  /** The entry whose undo failed last. */
+  private failed: HistoryEntry | null = null;
 
   constructor(private limit = DEFAULT_LIMIT) {}
 
@@ -47,6 +49,8 @@ export class History {
    * Takes back the latest action and returns its label, or null when there
    * is nothing to take back or one is already in flight. A failure leaves
    * the entry where it was, so it can be tried again once the cause is gone.
+   * A second one drops it: a step whose item is deleted would otherwise stand
+   * in front of every older one for good.
    */
   async undo(): Promise<string | null> {
     if (this.busy) return null;
@@ -57,7 +61,12 @@ export class History {
       await entry.undo();
       this.past.pop();
       this.future.push(entry);
+      this.failed = null;
       return entry.label;
+    } catch (error) {
+      if (this.failed === entry) this.past.pop();
+      this.failed = entry;
+      throw error;
     } finally {
       this.busy = false;
     }

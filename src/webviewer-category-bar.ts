@@ -1,15 +1,20 @@
+import { appName } from "./core/app-name";
 import { Menu, Notice, Platform, TFile, setIcon } from "obsidian";
 import type { App, View, WorkspaceLeaf } from "obsidian";
 import { CategoryModal } from "./category-modal";
+import type { KnownValue } from "./core/tag-suggest";
+import { ignoreSwipe } from "./tier";
 import {
   WEBVIEW_SIDEBAR_DEFAULT,
   buildAnnotationStream,
   clampWebViewerSidebarWidth,
   formatAnnotationTime,
+  locateEntry,
 } from "./core/annotations";
 import type { AnnotationFilter, AnnotationOrder } from "./core/annotations";
 import { formatItemAnnotationsMarkdown } from "./core/export-annotations";
 import { canonicalLinkKey } from "./core/note-links";
+import { normalizeItemNote } from "./core/notes";
 import type { NoteEntry } from "./core/notes";
 import { validatePathName } from "./core/placement";
 import { QUOTE_COLORS, quoteColorCssVar, quoteColorLabel } from "./core/quotes";
@@ -34,7 +39,9 @@ import {
   describeWebViewerButton,
   isCategorizableUrl,
 } from "./core/webviewer-category";
+import { FieldGuard } from "./field-guard";
 import type { ClippingIndex } from "./index-store";
+import { opensMenu } from "./menu-button";
 
 interface ElectronWebviewEl extends HTMLElement {
   getURL?: () => string;
@@ -43,13 +50,16 @@ interface ElectronWebviewEl extends HTMLElement {
 
 export interface WebViewerCategoryHandlers {
   getSettings: () => GokoSettings;
+  /** Every tag in use, to suggest from. */
+  knownTags: () => KnownValue[];
   onCreateCategory: (space: GridSpace) => Promise<void>;
   onAssignUrlToCategory: (url: string, gridName: string, folderName: string) => Promise<void>;
   onToggleDoneForUrl?: (url: string) => Promise<void>;
   onSaveQuoteForUrl?: (url: string, quote: string, color?: QuoteColor, note?: string) => Promise<void>;
   onUpdateQuoteForUrl?: (url: string, index: number, patch: { color?: QuoteColor; note?: string }) => Promise<void>;
   onRemoveQuoteForUrl?: (url: string, index: number) => Promise<void>;
-  onAddNoteForUrl?: (url: string, note: string) => Promise<void>;
+  /** Answers whether the note was written, so an unsaved one is kept. */
+  onAddNoteForUrl?: (url: string, note: string) => Promise<boolean>;
   onUpdateNoteForUrl?: (url: string, index: number, note: string) => Promise<void>;
   onRemoveNoteForUrl?: (url: string, index: number) => Promise<void>;
   onResizeSidebar?: (width: number) => void;
@@ -72,6 +82,9 @@ interface AttachedTab {
   sidebarOpen: boolean;
   searchOpen: boolean;
   noteComposerOpen: boolean;
+  /** Notes being written, by the page they are for, until they are saved. */
+  drafts: Map<string, string>;
+  guard: FieldGuard;
   streamOrder: AnnotationOrder;
   streamFilter: AnnotationFilter;
   quoteQuery: string;
@@ -217,6 +230,19 @@ export class WebViewerCategoryBar {
       sidebarOpen: false,
       searchOpen: false,
       noteComposerOpen: false,
+      drafts: new Map(),
+      guard: new FieldGuard(
+        sidebarBody,
+        () => {
+          if (!this.tabs.has(view)) return;
+          tab.lastPaintKey = "";
+          this.paintButton(tab);
+        },
+        {
+          kept: [".hub-wv-note-draft", ".hub-wv-quotes-search"],
+          scroller: ".hub-wv-quotes-list",
+        }
+      ),
       streamOrder: "newest",
       streamFilter: "all",
       quoteQuery: "",
@@ -237,11 +263,10 @@ export class WebViewerCategoryBar {
 
     this.installSidebarResize(tab, resizeHandle);
 
-    button.onclick = (e: MouseEvent) => {
+    opensMenu(button, (e) => {
       e.preventDefault();
-      e.stopPropagation();
       this.handleClick(tab);
-    };
+    });
     quoteBtn.onclick = (e: MouseEvent) => {
       e.preventDefault();
       e.stopPropagation();
@@ -288,6 +313,7 @@ export class WebViewerCategoryBar {
     tab.observer = null;
     this.unbindWebview(tab);
     this.unmountSidebar(tab);
+    tab.guard.destroy();
     tab.bar.remove();
     this.tabs.delete(view);
   }
@@ -506,8 +532,11 @@ export class WebViewerCategoryBar {
 
     const totalCount = entries.length + noteEntries.length;
     const tint = view.saved ? gridColorVar(view.color) : "";
-    const paintKey = `${view.icon}|${view.label}|${tint}|${view.saved}|${isDone}|${entries.length}|${entriesSig}|${notesSig}|${tab.sidebarOpen}|${tab.searchOpen}|${tab.noteComposerOpen}|${tab.streamOrder}|${tab.streamFilter}|${tab.quoteQuery}|${tab.quoteColorFilter}|${tab.activeQuoteIndex}|${tab.selectedColor}|${tab.busy}|${view.tooltip}`;
+    const paintKey = `${url}|${view.icon}|${view.label}|${tint}|${view.saved}|${isDone}|${entries.length}|${entriesSig}|${notesSig}|${tab.sidebarOpen}|${tab.searchOpen}|${tab.noteComposerOpen}|${tab.streamOrder}|${tab.streamFilter}|${tab.quoteQuery}|${tab.quoteColorFilter}|${tab.activeQuoteIndex}|${tab.selectedColor}|${tab.busy}|${view.tooltip}`;
     if (paintKey === tab.lastPaintKey) return;
+    // Every press in the sidebar empties the key first. A change that comes
+    // from the library waits until nobody is typing there.
+    const asked = tab.lastPaintKey === "" || urlChanged;
     tab.lastPaintKey = paintKey;
 
     tab.button.disabled = tab.busy;
@@ -537,7 +566,9 @@ export class WebViewerCategoryBar {
     tab.doneBtn.setAttribute("title", doneLabel);
 
     if (showActions && tab.sidebarOpen) {
-      this.mountAndPaintSidebar(tab, url, entries, noteEntries);
+      if (asked || tab.guard.ready()) {
+        tab.guard.paint(() => this.mountAndPaintSidebar(tab, url, entries, noteEntries));
+      }
     } else {
       this.unmountSidebar(tab);
     }
@@ -728,6 +759,7 @@ export class WebViewerCategoryBar {
   }
 
   private installSidebarResize(tab: AttachedTab, handle: HTMLElement): void {
+    ignoreSwipe(handle);
     handle.addEventListener("pointerdown", (event: PointerEvent) => {
       if (event.button !== 0) return;
       event.preventDefault();
@@ -793,12 +825,6 @@ export class WebViewerCategoryBar {
     }
 
     const body = tab.sidebarBody;
-    const activeSearch = body.querySelector<HTMLInputElement>(".hub-wv-quotes-search");
-    const restoreSearchFocus = Boolean(
-      activeSearch && tab.view.containerEl.doc.activeElement === activeSearch
-    );
-    const searchSelStart = activeSearch?.selectionStart ?? null;
-
     body.empty();
     const total = entries.length + noteEntries.length;
 
@@ -843,7 +869,7 @@ export class WebViewerCategoryBar {
           style: this.handlers.getSettings().annotationExportStyle ?? "blockquote",
         });
         void navigator.clipboard.writeText(md).then(() => {
-          new Notice("Library: copied quotes & notes as Markdown");
+          new Notice(`${appName()}: copied quotes & notes as Markdown`);
         });
       };
 
@@ -922,14 +948,6 @@ export class WebViewerCategoryBar {
           this.paintButton(tab);
         }
       };
-      if (restoreSearchFocus) {
-        window.requestAnimationFrame(() => {
-          search.focus();
-          if (searchSelStart !== null) {
-            search.setSelectionRange(searchSelStart, searchSelStart);
-          }
-        });
-      }
     }
 
     // 2. Compact icon + text action row: Highlight & Note
@@ -977,23 +995,42 @@ export class WebViewerCategoryBar {
         draft.setCssProps({ height: "auto" });
         draft.style.height = `${Math.max(48, Math.min(140, draft.scrollHeight))}px`;
       };
-      draft.oninput = () => fitDraft();
+      draft.value = tab.drafts.get(url) ?? "";
+      fitDraft();
+      draft.oninput = () => {
+        tab.drafts.set(url, draft.value);
+        fitDraft();
+      };
 
-      const submitDraft = (): void => {
-        const clean = draft.value.replace(/\s+/g, " ").trim();
-        if (!clean) return;
-        draft.value = "";
-        tab.noteComposerOpen = false;
+      const showComposer = (open: boolean): void => {
+        tab.noteComposerOpen = open;
         tab.lastPaintKey = "";
-        void this.handlers.onAddNoteForUrl?.(url, clean);
+        if (this.tabs.has(tab.view)) this.paintButton(tab);
+      };
+      const closeDraft = (): void => {
+        tab.drafts.delete(url);
+        showComposer(false);
+      };
+      const submitDraft = (): void => {
+        const words = draft.value;
+        const clean = normalizeItemNote(words);
+        if (!clean || !this.handlers.onAddNoteForUrl) return;
+        closeDraft();
+        void this.handlers
+          .onAddNoteForUrl(url, clean)
+          .catch(() => false)
+          .then((added) => {
+            if (added) return;
+            new Notice(`${appName()}: could not save the note`);
+            tab.drafts.set(url, words);
+            showComposer(true);
+          });
       };
       draft.onkeydown = (e: KeyboardEvent) => {
         e.stopPropagation();
         if (e.key === "Escape") {
           e.preventDefault();
-          tab.noteComposerOpen = false;
-          tab.lastPaintKey = "";
-          this.paintButton(tab);
+          closeDraft();
         } else if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
           e.preventDefault();
           submitDraft();
@@ -1008,9 +1045,7 @@ export class WebViewerCategoryBar {
       });
       cancelBtn.onclick = (e) => {
         e.stopPropagation();
-        tab.noteComposerOpen = false;
-        tab.lastPaintKey = "";
-        this.paintButton(tab);
+        closeDraft();
       };
       const addNoteBtn = foot.createEl("button", {
         cls: "hub-wv-composer-save",
@@ -1151,6 +1186,11 @@ export class WebViewerCategoryBar {
       void this.jumpToQuoteOnPage(tab, idx, entry.text);
     };
     card.createDiv({ cls: "hub-wv-quote-card-text", text: entry.text });
+    const place = (): number => {
+      const record = this.findRecordForUrl(url);
+      const now = record?.quoteEntries ?? (record?.quotes ?? []).map((text) => ({ text }));
+      return locateEntry(now, entry, idx);
+    };
 
     const noteHost = card.createDiv({ cls: "hub-quote-note-host" });
     const mountInlineNote = (autoFocus: boolean): void => {
@@ -1186,7 +1226,10 @@ export class WebViewerCategoryBar {
         area.value = next;
         if (!next) noteHost.empty();
         else fit();
-        void this.handlers.onUpdateQuoteForUrl?.(url, idx, { note: next });
+        const at = place();
+        // The quote went on another device. What was written about it is kept.
+        if (at >= 0) void this.handlers.onUpdateQuoteForUrl?.(url, at, { note: next });
+        else void this.handlers.onAddNoteForUrl?.(url, next);
       };
       area.onclick = (e) => e.stopPropagation();
       area.oninput = () => fit();
@@ -1253,8 +1296,7 @@ export class WebViewerCategoryBar {
       });
       const swatch = colorBtn.createSpan({ cls: "hub-card-color-swatch" });
       swatch.style.backgroundColor = quoteColorCssVar(entry.color);
-      colorBtn.onclick = (e) => {
-        e.stopPropagation();
+      opensMenu(colorBtn, () => {
         const menu = new Menu();
         const current = entry.color ?? "accent";
         for (const color of QUOTE_COLORS) {
@@ -1264,7 +1306,7 @@ export class WebViewerCategoryBar {
               .setIcon("circle")
               .setChecked(current === color)
               .onClick(() => {
-                void this.handlers.onUpdateQuoteForUrl?.(url, idx, { color });
+                void this.handlers.onUpdateQuoteForUrl?.(url, place(), { color });
               });
             const iconEl = (item as unknown as { iconEl?: HTMLElement }).iconEl;
             if (iconEl) iconEl.style.color = quoteColorCssVar(color);
@@ -1272,7 +1314,7 @@ export class WebViewerCategoryBar {
         }
         const rect = colorBtn.getBoundingClientRect();
         menu.showAtPosition({ x: Math.round(rect.left), y: Math.round(rect.bottom + 4) });
-      };
+      });
     }
 
     const copyBtn = actions.createEl("button", {
@@ -1302,7 +1344,7 @@ export class WebViewerCategoryBar {
       setIcon(rmBtn, "trash-2");
       rmBtn.onclick = (e) => {
         e.stopPropagation();
-        void this.handlers.onRemoveQuoteForUrl?.(url, idx).then(() => {
+        void this.handlers.onRemoveQuoteForUrl?.(url, place()).then(() => {
           if (this.tabs.has(tab.view)) {
             tab.activeQuoteIndex = -1;
             tab.lastPaintKey = "";
@@ -1357,6 +1399,15 @@ export class WebViewerCategoryBar {
       attr: { rows: "1", "aria-label": `Note ${idx + 1}` },
     });
     let held = entry.text;
+    // The write before this one: until it lands the library still has the old
+    // words, and the note could not be found by its new ones.
+    let saving: Promise<unknown> = Promise.resolve();
+    const place = (text: string): number => {
+      const record = this.findRecordForUrl(url);
+      const now: NoteEntry[] =
+        record?.itemNoteEntries ?? (record?.itemNotes ?? []).map((words) => ({ text: words }));
+      return locateEntry(now, { text, createdAt: entry.createdAt }, idx);
+    };
     area.value = held;
     const fit = (): void => {
       area.setCssProps({ height: "auto" });
@@ -1377,10 +1428,16 @@ export class WebViewerCategoryBar {
         fit();
         return;
       }
+      const was = held;
       held = next;
       area.value = next;
       fit();
-      void this.handlers.onUpdateNoteForUrl?.(url, idx, next);
+      saving = saving.then(async () => {
+        const at = place(was);
+        // The note went on another device. The new words are kept as a new one.
+        if (at >= 0) await this.handlers.onUpdateNoteForUrl?.(url, at, next);
+        else if (next) await this.handlers.onAddNoteForUrl?.(url, next);
+      });
     };
     area.oninput = () => fit();
     area.onblur = () => commit(true);
@@ -1431,7 +1488,7 @@ export class WebViewerCategoryBar {
       setIcon(rmBtn, "trash-2");
       rmBtn.onclick = (e) => {
         e.stopPropagation();
-        void this.handlers.onRemoveNoteForUrl?.(url, idx);
+        saving = saving.then(() => this.handlers.onRemoveNoteForUrl?.(url, place(held)));
       };
     }
   }
@@ -1545,6 +1602,7 @@ export class WebViewerCategoryBar {
     const settings = this.handlers.getSettings();
     const existingNames = settings.grids.map((g) => g.name);
     new CategoryModal(this.app, {
+      knownTags: this.handlers.knownTags(),
       validateName: (raw) =>
         validateGridName(raw, existingNames, settings.homeGridName) ??
         (settings.gridsFollowFolders ? validatePathName(raw, [], "category name") : null),
@@ -1592,7 +1650,7 @@ export class WebViewerCategoryBar {
     if (!tab) return false;
     const url = this.currentUrl(tab) || tab.lastUrl;
     if (!url || !isCategorizableUrl(url)) {
-      new Notice("Library: this page cannot be clipped");
+      new Notice(`${appName()}: this page cannot be clipped`);
       return false;
     }
     const settings = this.handlers.getSettings();
@@ -1614,7 +1672,7 @@ export class WebViewerCategoryBar {
     if (!tab) return false;
     const url = this.currentUrl(tab) || tab.lastUrl;
     if (!url || !this.findRecordForUrl(url)) {
-      new Notice("Library: clip this page first to open its Notes sidebar");
+      new Notice(`${appName()}: clip this page first to open its Notes sidebar`);
       return false;
     }
     tab.sidebarOpen = !tab.sidebarOpen;
@@ -1630,13 +1688,13 @@ export class WebViewerCategoryBar {
     const url = this.currentUrl(tab) || tab.lastUrl;
     const record = url ? this.findRecordForUrl(url) : null;
     if (!record) {
-      new Notice("Library: this page is not in your Library yet");
+      new Notice(`${appName()}: this page is not in your ${appName()} yet`);
       return false;
     }
     const quotes = record.quoteEntries ?? (record.quotes ?? []).map((text) => ({ text }));
     const notes = record.itemNoteEntries ?? (record.itemNotes ?? []).map((text) => ({ text }));
     if (quotes.length === 0 && notes.length === 0) {
-      new Notice("Library: no quotes or notes saved on this page yet");
+      new Notice(`${appName()}: no quotes or notes saved on this page yet`);
       return false;
     }
     const md = formatItemAnnotationsMarkdown({
@@ -1647,7 +1705,7 @@ export class WebViewerCategoryBar {
       style: this.handlers.getSettings().annotationExportStyle ?? "blockquote",
     });
     await navigator.clipboard.writeText(md);
-    new Notice("Library: copied quotes & notes as Markdown");
+    new Notice(`${appName()}: copied quotes & notes as Markdown`);
     return true;
   }
 }

@@ -7,24 +7,248 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.2.6] - 2026-12-23
+
+### Added
+
+- A post on X that quotes another shows both: what was said, and under it the
+  quoted post with its author, words and picture or video. The item's details
+  have the whole of it. It works for posts clipped here and by the Web Clipper.
+- Turning on `Download videos` also downloads the videos and GIFs of items
+  already saved, once and in the background, with a count and a Stop button.
+  Closing Obsidian half way does not lose the rest. Setting `Play videos`
+  to `In view` turns it on as well.
+- Downloaded videos can be deleted while their items keep the thumbnail: one
+  item or a selection in the right-click menu, or all of them in settings. A
+  video deleted in the file list leaves its thumbnail too. They are not
+  downloaded again until `Download videos` is turned off and on.
+- A TikTok is saved with its cover, caption and author, and with
+  `Download videos` on its video too, on phones and tablets as well. Before, it
+  was a card called "TikTok - Make Your Day" with no picture.
+- Posts on Bluesky, pixiv and Reddit are saved with all their pictures at full
+  size, their words and their author, and Reddit's share links are followed.
+  With `Download videos` on, Bluesky's videos come too, and those Reddit videos
+  that Reddit offers as one file. The rest of Reddit's still need yt-dlp.
+- `Change picture`, or `Add picture` for an item without one, in every item's
+  menu on every device: choose a file, paste a picture, or give a link to one.
+  For posts whose site hides the picture. `Use the original` takes it back.
+- `Open Larprary when Obsidian starts`, in settings: never, on phones and
+  tablets, or on every device. It is off by default.
+- On a phone the table is a list: two lines an item, with its icon, title and
+  progress over the columns that are switched on. The line above the list says
+  the order and changes it. A narrow window, such as half an iPad, gets it too.
+- On a phone, tapping an item opens its details in place, in the table and on
+  the wall, as on a tablet, and scrolls them into view. They used to come up in
+  a sheet along the bottom.
+- On a phone, Filter, Columns or Display, and Select are beside the search.
+  The name of the place you are in opens the categories.
+- The Clip window takes files as well as a link: photos, videos, PDFs, EPUBs and
+  notes, several at once, chosen with its button or pasted in.
+- A held item can be carried into a category on a phone: the sidebar opens when
+  it comes near the left edge.
+- On a tablet the picked category, subcategory or view in the sidebar has a More
+  button. On a phone every row has one, Inbox too, and the plus also makes a
+  smart view.
+- `View picture` in an item's More menu opens it full screen, where there are
+  buttons to the one before and the one after.
+- Selecting text in an EPUB or a PDF shows a `Save quote` button.
+- Undo after deleting a view, a note or a quote, and after changing tags or
+  properties on several items.
+- On a phone or a tablet, a category with subcategories has an arrow after its
+  name that folds them away. It was only there under a mouse pointer. What is
+  folded stays folded after a restart.
+- On a tablet, More in a card's inline details has Move to category.
+- The All, Unread, Reading, Seen, Done and Reference buttons above the table and
+  the wall can be hidden: `Status filters` in the wall's Display menu, in the
+  table's Columns menu and in settings. They are shown by default. Hiding them
+  goes back to All.
+- The message after moving, filing, creating, archiving or removing something has
+  an `Undo` button, for a tablet or a phone without a keyboard. It goes away
+  once something newer would be undone instead.
+- A video opens where you left it, in the details and in the full viewer.
+  Videos under 20 seconds and ones watched to the end start over. The place is
+  kept on each device.
+
 ### Changed
 
+- On a computer, clicking a card on the wall opens its details in place under
+  it, as on a tablet, and scrolls them into view. Clicking it again, or Escape,
+  closes them. The panel at the side used to take a column off the wall.
+- The table's side panel on a computer has the same rows as the wall's details:
+  an icon a line, three status pills, and Notes and Quotes behind their counts.
+  `Read`, now `Read in Obsidian`, and Delete are in its More menu.
+- A link you clip is in the list as soon as its title and text are read, in the
+  category and with the tags you gave it. Its pictures fill in after.
+- At the top of the wall, a new item or a picture coming in no longer scrolls
+  the wall away from it.
+- New category opens the category window straight away, with its name, icon,
+  color and subcategories.
+- Everything that lies over the page, such as Columns, Display and a phone's
+  sidebar, is one color, the one Obsidian gives its own menus and windows.
+- On a phone the plus is the size of the More button beside it.
+- Filter, smart views, tags on several items, Rename and the delete windows look
+  like the other windows and fit a phone with its keyboard up. The delete windows
+  say where things go and whether Undo brings them back.
+- The plugin is called Larprary, in its menus, windows, settings, messages and
+  commands. `Boring name` in settings has it say Library instead.
+- Menus, windows, settings and messages say category and subcategory
+  throughout. The guide and the README are rewritten, and Larprary opens in front
+  of the guide the first time.
+- The full-screen viewer, the suggestions on Inbox cards and the button that sets
+  a cover have plain backgrounds, and the viewer opens with a short fade.
+- The EPUB and PDF readers and their notes fit a phone and a tablet.
+- The window for making or editing a category has the rows and pills of the
+  other windows, with every icon in one list to scroll or search.
+- A category no longer has a default layout. Going to one leaves you in the view
+  you are in.
+- Undoing a move also takes back the tags and the Reference mark the category
+  gave.
+- On a phone or a tablet, Larprary's text follows the text size you have set, as
+  the rest of Obsidian does. The words on the wall's own cards keep the size
+  the card gives them.
+- The tablet table's open row is one level rectangle. The title takes the place
+  of `1 selected`, and the picture stands beside the details at its own shape,
+  never cropped or stretched, and as tall as they are.
+- In the tablet's inline details, on the wall and in the table, notes and quotes
+  do not show until they are asked for. One line says how many there are, each
+  with its own symbol; tapping `Notes: 2` shows the notes and tapping it again
+  puts them away. A card with none has a plus instead of the number, which
+  writes the first one. On the wall the cards beside the tapped one stay where
+  they are until then.
+- The tablet's inline details name a card's category only where it is not the
+  place you are already in: always in Larprary, and in a category for a card that
+  is in one of its subcategories.
+- Adding is a `+` everywhere in the details. Tags and other properties with no
+  value have the same pill as those with some, instead of `Add…`, and notes and
+  quotes have a `+` over them instead of `+ Add`.
+- Pressing a clipping's link in the details copies it, in every view. It used to
+  open the page, which is what the Open button is for. The copy symbol is part
+  of the link now, at its size and colour, instead of a button beside it.
+- Pressing Category again closes its list. The press used to close it and open
+  it straight back up. The same goes for the More buttons, a quote's highlight
+  colour, and Move and Status on a selection.
+- `+` and `Copy all` over notes and quotes are grey in the tablet's inline
+  details, on the wall and in the table, instead of the accent colour.
+- The rail's New category button is a plus on its own, without the words, and
+  there is no line above the tablet's fold button or above Categories.
+- The tablet's fold button and the arrows beside categories are the same light
+  grey as the counts, and a tap no longer leaves them black.
+- The Edit properties window has the details' own rows and pills. Typing a tag
+  suggests the ones in use anywhere in the vault, with how many notes have each,
+  and entering one leaves the caret there for the next. A tag that was typed and
+  not entered used to be lost on Save; it is kept. The Note box only shows on an
+  item with something in it.
+- `Edit properties` is in the More menu beside Open.
+- On a tablet, the button that folds the sidebar is only at the bottom of the
+  sidebar, not beside the title as well. Where the title still has one, with a
+  mouse or with no sidebar on screen, it is grey and evenly spaced.
+- A table wider than a tablet's pane moves sideways with a finger from anywhere
+  on its rows, and the swipe no longer opens Obsidian's sidebars. It only did by
+  its column names, and not at all on an upright iPad with the sidebar open,
+  where the columns were squeezed to fit instead. The swipe need not be level,
+  and a swipe up or down still keeps the table from drifting sideways.
+- On a phone or a tablet `Clip URL` opens its window straight away. It used to
+  read the clipboard first, which made iPadOS ask for a tap on Paste. A copied
+  picture or video can be pasted into the window as well.
+- The `Clip URL` window can file the link in a category and tag it. Both start
+  blank; a link clipped without a category goes to the inbox.
+- The windows for clipping, importing, exporting and tags have the rows and
+  pills of the details. `Import links…` was `Import URLs or bookmarks…`.
+- In the Tags window, Rename and Remove are behind `⋯` on each tag; on a tablet
+  their buttons could not be seen. Removing a tag asks first, and undo takes
+  back a removal or a rename.
+- Items dragged from the wall or the table onto the plus in the sidebar ask for
+  a new category and go into it.
+- The handle of the progress bar in the tablet's inline details follows a finger
+  that strays up or down. The page used to take that for a scroll and put the
+  handle back.
+- On a phone or a tablet, the bars at the top and the table's column names slide
+  away as the wall or the table scrolls down, and a small scroll up brings them
+  back. They stay while several items are picked or the search field is in use.
+- Larprary has its own icon, an L-shaped shelf with three books tipping over, in
+  the sidebar, on its tab and in `View in Larprary`.
+- On an Extra small wall, a tapped card that ends above its neighbour comes down
+  to its details, and the cards above it follow, so there is no empty space
+  between the picture and the Open button. They go back when it is closed.
+- A video in the tablet table's details plays like a GIF, silent and with no
+  controls over it. Setting a frame as the cover is in the row's More menu.
+- On a phone or tablet, Open on an X post goes to the X app, or to the browser
+  if it is not there; `Open in browser` is in the More menu. Other links open in
+  the default browser and have the globe, Substack's included: the app symbol is
+  only on links that open an app.
+- A card with no category says `Inbox` in the details, as the rail does, instead
+  of `Inbox…`.
+- On a tablet, the Open button on a selected table row and in the wall inspector
+  reads `Open` at every card size. `Open in browser` ran past the button on a
+  Small card. Its icon says where it goes (a globe for the browser, an arrow for
+  another app, a book for Obsidian's reader), and the tooltip and spoken name
+  still say it in words.
+- Links and tags in the tablet wall inspector use the interface font, as they do
+  in the table's block.
+- In From vault the Wall button is greyed out. From vault only has a table, and
+  Wall, Table and the shortcut that switches between them used to leave it for
+  the library.
+- Dragging the progress bar on a tablet or a phone no longer pulls out
+  Obsidian's sidebars. The same goes for resizing a column, a panel or the
+  rail, and for swiping between pictures in the full-screen viewer.
+- The toolbar's search field sits at the left, and Clip URL, Table / Wall and
+  the More button at the right. They fit on the heading's line on an upright
+  iPad again: the field gives up its extra width before they drop to a second
+  line, which keeps the same two sides.
+- In the tablet's inline details, on the wall and in the table alike, each field
+  is its own row with an icon instead of a label: Title (no icon), Source
+  (link), Tags, Category (folder) and Status, then Details. The values line up
+  in a column 28 pt in. Tags wrap onto as many lines as they need and the block
+  grows with them; Source and Category stay on one line, cut with an ellipsis,
+  and the copy symbol follows the end of the address. Status is the icon and
+  the three pills with the drag bar under them, with no card around it. The bar is the accent colour, as the lit pill is, with a grey
+  handle.
+- On a tablet, the Category in the wall inspector and in the table's block is
+  plain text instead of a pill, cut with an ellipsis when it outgrows its half
+  of the row. Tapping it still opens the move menu. Tags stay pills.
+- The three Status pills are one width, the same on every wall card and table
+  row with room for them, instead of stretching to fill the space. Where they do
+  not fit they shrink together and `Reference` reads `Ref.`. A part-read item
+  reads `45%`; the pill's tooltip and spoken name say `Reading 45%`.
+- On a tablet wall of narrow cards (Extra small, about 119 pt), tapping a card
+  no longer squeezes the details into its own column. They sit in one wide foot
+  under the card and the card beside it, on whichever side leaves the shorter
+  stem, with open notes or quotes at the end of the same flow. The outline is the
+  same joined shape as before, and only those two columns move down. Medium and
+  Small keep their two lanes.
+- The toolbar no longer has a Board button: the whiteboard view is being
+  retired. Where notes sit on a whiteboard is not touched.
+- On a tablet, tapping a card on the wall now opens a joined-blob inspector
+  beneath it instead of opening the 320 pt side panel. The details (`Open`
+  beside a 44 pt `More` button, title, source, tags, Status, Details) hang under
+  the tapped card, and only the cards under them move down. Notes or quotes that
+  are opened run in two columns, one under the card beside it and one under the
+  details; in the last column the card beside it is the one on its left. On a
+  one-column wall they follow the details. Tapping the open card again closes
+  it.
+- Status is one row of three pills, `Seen`, a progress pill and
+  `Reference`, in the table's block on a tablet and in the wall inspector. The
+  middle pill reads `Unread`, `45%` or `Done` with the progress, and
+  the drag bar sits under the row whenever it is lit, not only while Reading.
+  The bar's handle is a small solid square, set further below the pills.
+  Tapping it again from Seen or Reference returns to the progress left in the
+  note, or to Unread when there is none; tapping the lit pill clears the
+  status.
 - On a tablet, selecting a row in the table now places the labelled Open
   button and More button, both rounded rectangles like the toolbar's Clip URL,
   at the right edge of the selected row, moves Delete into the More menu
-  behind a rule, and makes the expanded block a two-column details view with
-  Notes and the first quote under the thumbnail (with "Show all" when there
-  are more), uniform 64×24 status pills with 44 pt tap areas, and a Reading-
-  only progress bar beneath them with a handle to drag it, since a tablet has
-  no side panel. Quotes in that block keep copy and remove; the edit-note and
-  highlight-colour buttons are gone, and a quote's note reads as text.
+  behind a rule, and makes the expanded block a details view with status
+  pills with 44 pt tap areas and a progress bar beneath
+  them with a handle to drag it, since a tablet has no side panel. Quotes in
+  that block keep copy and remove; the edit-note and highlight-colour buttons
+  are gone, and a quote's note reads as text.
   Whatever columns the Open and More buttons sit on show nothing, so the
   selected row reads clean.
 - On a tablet, only the selected row in the table carries a three-dot button,
   and tapping the open row again closes it. A quick second tap still opens the
-  item, as a double-tap does. The Library rail has its own button at the foot
-  to fold it to icons only and back, since a finger has no handle to
-  double-click.
+  item, as a double-tap does. The Larprary rail has its own icon button at the
+  right of its foot to fold it to icons only and back, since a finger has no
+  handle to double-click.
 - On a tablet, the open row's buttons and its block now sit where the row
   really is, rather than where a count of rows put them, which drifted a dozen
   points off further down a list. The More button no longer touches the pane's
@@ -35,6 +259,119 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   swipe that wanders sideways no longer slides the list; a table wider than
   the pane is moved by dragging its header.
 
+### Fixed
+
+- Newest first goes by the time as well as the day. Items saved with the
+  Obsidian Web Clipper only say which day, so a day's worth stood in
+  alphabetical order, under everything clipped in Larprary. They now go by when
+  their file was made, and the Web Clipper template Larprary makes writes the
+  time.
+- Clicking a category or a status button while a note is being typed goes there.
+  The first click only saved the note.
+- A post saved with the Obsidian Web Clipper is shown by its own picture, or the
+  still of its video, and not by a picture from the replies saved under it. A
+  post it quotes stands in only when it has none of its own.
+- With `Download videos` on, the video of an X post saved with the Web Clipper is
+  downloaded on a phone and a tablet too. The Web Clipper leaves it out.
+- On a phone, the message that says how far a clip has come is above Obsidian's
+  bottom bar and no longer under it.
+- A post on X that is only words keeps its author, title and text. It was saved
+  as a bare link. When X's post cannot be read at all, the item says whose post
+  it is.
+- On a phone, an opened item's details end above Obsidian's bottom bar. Their
+  last lines were behind it.
+- A YouTube video saved with the Obsidian Web Clipper shows its thumbnail and
+  not only its title, and a video with no large thumbnail shows a smaller one.
+- Switching between Table and Wall no longer moves the buttons beside them, and
+  the color of the picked one fills its half.
+- Editing a note or a quote no longer changes a different one when another device
+  has added or removed some.
+- Undo says so when it could not put anything back, and a step that fails twice
+  no longer stands in front of the older ones.
+- Undoing a reorder works after a category was deleted or synced, and undoing a
+  subcategory's move keeps reading progress and tags changed since.
+- With categories kept as folders, subcategories are only offered where they can
+  be kept.
+- TIFF, M4V, PSD, JPEG XL and RAW files are saved even when they arrive without a
+  type, and files that could not be saved are named.
+- A note being written beside a reader is no longer lost when the library
+  updates, and editing or deleting one no longer lands on another.
+- Notes typed in the full-screen viewer are saved.
+- One swipe in an EPUB turns one page, not two.
+- Open in browser always goes to the link, and an EPUB or a PDF with a link opens
+  in Larprary on a phone or a tablet.
+- Every picture of a post can be reached with a swipe in the details.
+- The wall's keys no longer act while you type elsewhere or a window is open.
+- Items hidden by a status are no longer still picked, where Delete took them too.
+- Deleting or moving a category or subcategory takes the subcategories in it,
+  and Undo puts everything back. Renaming a category keeps its subcategories.
+- A saved view opens in the category it was made in, and its number counts what
+  it shows.
+- Files dropped into an open subcategory stay there, and what is clipped from
+  Larprary or From vault goes to the Inbox.
+- Changing the tags or the Reference mark of a category that exists is saved.
+- A link goes to the category chosen in the `Clip URL` window, and to the inbox
+  when none was, also while a subcategory is open. A picture pasted into that
+  window gets the category and tags as well.
+- On a tablet the icons in the category window were empty squares, and so were
+  the X on a filter's row and on a tag in the bulk tag window.
+- On a tablet, closing the wall's open card by tapping it again no longer
+  makes the whole wall jump and the rail repaint: the side panel used to open
+  for a frame as the card closed, narrowing the wall, and shut again.
+- In the tablet's wall inspector and table block, Source is one line with the
+  address cut by an ellipsis and its copy button at the end of the row, and
+  tag and category chips are cut by an ellipsis instead of overlapping. In a
+  lane narrower than 280 pt the Status pill says `Ref.`.
+- With videos set to play in view, those in view could stand still after Obsidian
+  was opened again, until the wall was scrolled. One that the system pauses or
+  refuses is now started again, and a touch starts it where only a touch may.
+- A downloaded video that fails to load once keeps its card and its thumbnail,
+  and is tried again.
+- Opening an item that is cut off at the top scrolls up to show all of it, as
+  one cut off at the bottom already scrolled down. Both work on the wall on
+  every device, and in the table on a phone or tablet.
+- `Play videos` replaces the `Autoplay videos` switch, in the wall's Display menu
+  and in settings: `In view` plays each video until it is scrolled away, and
+  `On hover` plays the one under the pointer.
+- Videos on the wall never played on a computer whose system animations are
+  turned off, not in view and not under the pointer. On Windows that is the
+  `Animation effects` switch.
+- A video scrolled into view could stand still, though it was all on screen.
+- Where `Download videos` was on already, the videos of older items were never
+  fetched. They are now, once, without those that were deleted on purpose.
+- `Copy diagnostics` says what each video on the wall is doing.
+- On a phone or a tablet, videos further down the wall stood still until
+  `Play videos` was switched away and back. Every video scrolled past stayed
+  loaded until there was no room for the next. Now only those playing or about
+  to are, up to 12 at once, and one that gets stuck is started again.
+- On a phone or a tablet, a video that was only slow was taken for stuck and
+  started again, over and over, so it showed its first frames and went back.
+  It is now given time, and goes on from where it was.
+- On a phone or a tablet, the wall's videos and GIFs are read once each, one at
+  a time, and played from memory. Each video asked Obsidian for its file in many
+  pieces, which held up everything else in the app while several started.
+- A large library no longer freezes for a moment whenever something in it
+  changes, or while searching. With 5,000 items that was seconds on a slow
+  device, on computers as well.
+- On a phone or a tablet, only the cards near the screen are kept ready, however
+  few there are, and small copies of the pictures further down are made while
+  the wall is left alone.
+- Opening the library reads several notes at once.
+- Renaming or moving a category takes the rules that file a site into it, the
+  saved filters on it and the inbox's suggestions along. They kept the old name
+  and stopped working.
+- On a phone or a tablet, the wall shows small copies of large pictures, kept
+  on that device and never in the vault. Full screen, and pinching a picture on
+  the wall, still show the file itself.
+- On a phone or a tablet, a video's card keeps its thumbnail until the video
+  shows. It stood empty while the video loaded, and flickered as it stopped.
+- On a phone or a tablet, pinching a picture or a video on the wall or in the
+  details enlarges it under your fingers. Letting go puts it back.
+- A file downloaded from a post is named after its artist and the post's ID,
+  such as `mira_demo-1900000000000000001~1a2b3c4d5e6f.jpg`. The code at the end
+  tells the pictures of one post apart. It works for X, Instagram, Threads,
+  TikTok, Bluesky, pixiv, Reddit, YouTube, Pinterest, Tumblr, DeviantArt,
+  ArtStation, Mastodon and others. Files already downloaded keep their names.
 
 ## [1.2.5] - 2026-12-15
 

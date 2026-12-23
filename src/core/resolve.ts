@@ -1,3 +1,5 @@
+import { quoteLines, quoteSpan } from "./quoted-post";
+import { appName } from "./app-name";
 import { nowISO } from "./dates";
 import { extensionOf, kindForExtension, kindForMime } from "./formats";
 import { parseInstagramHtmlEmbed } from "./instagram-html";
@@ -55,6 +57,19 @@ export interface ResolvedLink {
    * alone, and the notice says why.
    */
   withheld?: string;
+  /** The post this one quotes, as the reader of it sees it. */
+  quote?: QuotedLink;
+}
+
+/** The post a clipped post quotes. */
+export interface QuotedLink {
+  url: string;
+  author: string;
+  /** With its @. */
+  handle: string;
+  text: string;
+  published: string;
+  media: ResolvedMedia[];
 }
 
 /** Parameters that identify the sharer, not the content. */
@@ -381,7 +396,9 @@ const DOWNLOADABLE_HOSTS = new Set([
   "mobile.x.com",
   "mobile.twitter.com",
   "tiktok.com",
+  "m.tiktok.com",
   "vm.tiktok.com",
+  "vt.tiktok.com",
   // Read from the list the thumbnail lookup uses. Two copies had drifted:
   // m.youtube.com, the address mobile Safari shares, got a cover and never
   // a video.
@@ -561,21 +578,9 @@ function parseArticleMedia(article: Record<string, unknown>, downloadVideos = tr
   return ordered;
 }
 
-/** Turns an fxtwitter payload into a resolved link. Pure. */
-export function parseFxTweet(
-  payload: unknown,
-  sourceUrl: string,
-  options: { downloadVideos?: boolean } = {}
-): ResolvedLink | null {
-  if (!payload || typeof payload !== "object") return null;
-  const tweet = (payload as { tweet?: unknown }).tweet;
-  if (!tweet || typeof tweet !== "object") return null;
-
-  const downloadVideos = options.downloadVideos ?? true;
-  const t = tweet as Record<string, unknown>;
-  const author = (t.author ?? {}) as Record<string, unknown>;
-  const mediaBlock = (t.media ?? {}) as Record<string, unknown>;
-
+/** The pictures and videos of one post, a video as its still when videos are not kept. */
+function tweetMedia(tweet: Record<string, unknown>, downloadVideos: boolean): ResolvedMedia[] {
+  const mediaBlock = (tweet.media ?? {}) as Record<string, unknown>;
   const media: ResolvedMedia[] = [];
   const seen = new Set<string>();
   for (const key of ["videos", "photos", "all"]) {
@@ -602,6 +607,45 @@ export function parseFxTweet(
       media.push({ url, kind: isVideo ? "video" : "image" });
     }
   }
+  return media;
+}
+
+/** The post a post quotes. One X no longer shows is quoted without words, and is left out. */
+function quotedTweet(value: unknown, downloadVideos: boolean): QuotedLink | undefined {
+  const quote = asRecord(value);
+  const author = asRecord(quote?.author);
+  const user = asText(author?.screen_name);
+  if (!quote || !/^\w{1,30}$/.test(user)) return undefined;
+  const article = asRecord(quote.article);
+  const media = tweetMedia(quote, downloadVideos);
+  if (article && media.length === 0) media.push(...parseArticleMedia(article, downloadVideos).slice(0, 1));
+  const text = (article && asText(article.title)) || asText(quote.text);
+  if (!text && media.length === 0) return undefined;
+  return {
+    url: asText(quote.url),
+    author: asText(author?.name),
+    handle: `@${user}`,
+    text,
+    published: asText(quote.created_at),
+    media,
+  };
+}
+
+/** Turns an fxtwitter payload into a resolved link. Pure. */
+export function parseFxTweet(
+  payload: unknown,
+  sourceUrl: string,
+  options: { downloadVideos?: boolean } = {}
+): ResolvedLink | null {
+  if (!payload || typeof payload !== "object") return null;
+  const tweet = (payload as { tweet?: unknown }).tweet;
+  if (!tweet || typeof tweet !== "object") return null;
+
+  const downloadVideos = options.downloadVideos ?? true;
+  const t = tweet as Record<string, unknown>;
+  const author = (t.author ?? {}) as Record<string, unknown>;
+  const media = tweetMedia(t, downloadVideos);
+  const seen = new Set(media.map((item) => item.url));
 
   // An X Article's post carries no media of its own: its text is only the
   // article link, and every video and image hangs off the article instead.
@@ -616,6 +660,7 @@ export function parseFxTweet(
 
   const text = (article && asText(article.title)) || asText(t.text);
   const name = asText(author.name);
+  const quote = quotedTweet(t.quote, downloadVideos);
 
   return {
     url: asText(t.url) || sourceUrl,
@@ -624,6 +669,7 @@ export function parseFxTweet(
     author: name,
     published: asText(t.created_at),
     media,
+    ...(quote && { quote }),
   };
 }
 
@@ -858,10 +904,15 @@ export function parseAmazonPage(html: string, sourceUrl: string): ResolvedLink {
  * that vanished in three seconds.
  *
  * The title is left empty on purpose: noteNameFor falls back to the host and
- * the path, which is a better name than a guess dressed up as a title.
+ * the path, which is a better name than a guess dressed up as a title. An X
+ * post's address is the exception, since it says whose post it is.
  */
 export function bareLink(url: string): ResolvedLink {
-  return { url, title: "", description: "", author: "", published: "", media: [] };
+  const status = xStatus(url);
+  // x.com/i/status/… is X's address for a post without naming anyone.
+  const author = status && status.user !== "i" ? `@${status.user}` : "";
+  const title = status ? (author ? `Post by ${author} on X` : "Post on X") : "";
+  return { url, title, description: "", author, published: "", media: [] };
 }
 
 /**
@@ -873,11 +924,11 @@ export function bareLink(url: string): ResolvedLink {
  * notice names both rather than guessing.
  */
 export function bareNotice(link: ResolvedLink | null): string {
-  if (!link) return "Goko: saved as a link — the page could not be read";
+  if (!link) return `${appName()}: saved as a link — the page could not be read`;
   if (link.withheld) {
-    return `Goko: saved as a link — ${link.withheld} would not show this post. It is private, or it was removed.`;
+    return `${appName()}: saved as a link — ${link.withheld} would not show this post. It is private, or it was removed.`;
   }
-  return "Goko: saved without a picture";
+  return `${appName()}: saved without a picture`;
 }
 
 /**
@@ -917,6 +968,46 @@ export function yamlString(value: string): string {
 }
 
 /** Matches the Web Clipper's frontmatter contract, which the vault treats as fixed. */
+const addressLine = (url: string): string => `[${url}](${url})`;
+
+function mediaLines(media: readonly ResolvedMedia[]): string[] {
+  return media.flatMap((item) => {
+    // Prefer the archived file: an embed of a local path keeps playing after
+    // the signed CDN url in the original post has expired.
+    if (item.localPath) return [`![[${item.localPath}]]`, ""];
+    if (item.kind === "video") return [`<video src="${item.url}" controls=""></video>`, ""];
+    return [`![](${item.url})`, ""];
+  });
+}
+
+/**
+ * A note buildNote made without its media, with the media put where buildNote
+ * puts it: over the address. The note may have been edited since, so nothing
+ * else in it is touched, and one that lost its address gets them at the end.
+ */
+export function withMedia(
+  note: string,
+  url: string,
+  media: readonly ResolvedMedia[],
+  quoted: readonly ResolvedMedia[] = []
+): string {
+  const span = quoteSpan(note);
+  if (span) {
+    // The quoted post's own pictures go inside its quote, and the post's go
+    // over it, where buildNote puts both.
+    const inside = mediaLines(quoted).filter(Boolean).map((line) => `\n>\n> ${line}`).join("");
+    const over = mediaLines(media).map((line) => `${line}\n`).join("");
+    return note.slice(0, span.start) + over + note.slice(span.start, span.end) + inside + note.slice(span.end);
+  }
+  const block = mediaLines(media).join("\n");
+  if (!block) return note;
+  const line = `\n${addressLine(url)}`;
+  const at = note.indexOf(line);
+  return at < 0
+    ? `${note.trimEnd()}\n\n${block}`
+    : `${note.slice(0, at + 1)}${block}\n${note.slice(at + 1)}`;
+}
+
 /**
  * `grid` is written only when the capture is going somewhere other than home.
  * Home is the absence of the key, so stamping it would put a redundant line
@@ -941,19 +1032,9 @@ export function buildNote(link: ResolvedLink, created = nowISO(), grid = ""): st
 
   if (link.description) lines.push(link.description, "");
 
-  for (const item of link.media) {
-    // Prefer the archived file: an embed of a local path keeps playing after
-    // the signed CDN url in the original post has expired.
-    if (item.localPath) {
-      lines.push(`![[${item.localPath}]]`, "");
-    } else if (item.kind === "video") {
-      lines.push(`<video src="${item.url}" controls=""></video>`, "");
-    } else {
-      lines.push(`![](${item.url})`, "");
-    }
-  }
-
-  lines.push(`[${link.url}](${link.url})`, "");
+  lines.push(...mediaLines(link.media));
+  if (link.quote) lines.push(...quoteLines(link.quote, mediaLines(link.quote.media)));
+  lines.push(addressLine(link.url), "");
 
   // Under the address rather than over it, because the top of the note is
   // the clipping — the picture and where it came from — and this is the

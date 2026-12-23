@@ -1,7 +1,9 @@
+import { postNameOf } from "./core/post-name";
+import { appName } from "./core/app-name";
 import { App, Notice, Platform, TFile, normalizePath, requestUrl } from "obsidian";
 import type { ArchiveService } from "./archive-service";
 import { stampsFor } from "./core/dates";
-import { extensionForMime, kindForMime } from "./core/formats";
+import { extensionForMime, formatOf, kindForMime } from "./core/formats";
 import { extractEpubMeta } from "./core/epub-meta";
 import type { EpubMeta } from "./core/epub-meta";
 import { domainOf } from "./core/scan";
@@ -15,12 +17,14 @@ import { defaultTagsForDestination, fileableGrid, isAutoReferenceDestination } f
 import { withCreated, withGridKey } from "./core/drop";
 import { freePath, takenIgnoringCase } from "./core/placement";
 import type { ClippingIndex } from "./index-store";
+import type { ResolvedMedia } from "./core/resolve";
 import {
   ResolvedLink,
   amazonProduct,
   bareLink,
   bareNotice,
   buildNote,
+  withMedia,
   buildPastedImageNote,
   buildScanNote,
   cleanUrl,
@@ -42,6 +46,8 @@ import {
   threadsPostCode,
 } from "./core/resolve";
 import { instagramWithheld } from "./core/instagram-html";
+import { isRedditShare, postReader, redditShared } from "./core/posts";
+import { isTikTokUrl, parseTikTokPage } from "./core/tiktok";
 import { ThreadsEmbed, isThreadsAvatar, parseThreadsEmbed, threadsEmbedUrl } from "./core/threads";
 import { hasMediaToArchive, pictureRefused } from "./core/page-video";
 import { knownHostThumbnail } from "./core/page-cover";
@@ -88,21 +94,43 @@ export interface CaptureOptions {
   quiet?: boolean;
   /** The `created` a batch reserved for this item; taken now when absent. */
   created?: string;
+  /** Where to file a picture or a video, "" for home; the open grid when absent. */
+  grid?: string;
+  /**
+   * Called when the note is in the library but its pictures are still on
+   * their way, and awaited, so that filing it does not wait for them. Not
+   * called for a clip that is written in one go.
+   */
+  onSaved?: (path: string) => Promise<void>;
+}
+
+/** A link's own pictures and videos, then the quoted post's. */
+function allMedia(link: ResolvedLink): ResolvedMedia[] {
+  return [...link.media, ...(link.quote?.media ?? [])];
+}
+
+function withoutMedia(link: ResolvedLink): ResolvedLink {
+  return { ...link, media: [], quote: link.quote && { ...link.quote, media: [] } };
 }
 
 export class CaptureService {
   /** Set by the grid view so capture can drive its progress bar. */
   onProgress: ((state: ProgressState | null) => void) | null = null;
   /**
-   * Carries the note's path as well as its label: the grid flies to what you
-   * just clipped, and a title is not enough to find a tile by.
+   * The note is in the library, its pictures perhaps still on their way.
+   * Carries its path, for the grid to fly to what you just clipped. `chosen`
+   * says that whoever asked for the clip also said where it goes.
    */
-  onFinished: ((label: string, path: string) => void) | null = null;
+  onSaved: ((path: string, chosen: boolean) => void) | null = null;
+  /** The clip is complete, pictures and all. */
+  onFinished: ((label: string) => void) | null = null;
+  /** Notes whose pictures a clip is still downloading; see awaitsMedia. */
+  private filling = new Set<TFile>();
   /** Keeps a batch of HEICs this device cannot show to one notice between them. */
   private previewNotices = new PreviewNotices();
   /**
    * Fires once a clipping's note exists and the index knows it, for work that
-   * belongs to the plugin rather than to a view: onFinished is the wall's, set
+   * belongs to the plugin rather than to a view: onSaved is the wall's, set
    * and cleared as the wall opens and closes, and a rule that only ran while
    * the wall happened to be open would be a rule that only sometimes ran.
    */
@@ -156,7 +184,7 @@ export class CaptureService {
     try {
       text = await navigator.clipboard.readText();
     } catch {
-      new Notice("Library: could not read the clipboard");
+      new Notice(`${appName()}: could not read the clipboard`);
       return;
     }
     await this.capture(text);
@@ -176,7 +204,7 @@ export class CaptureService {
    * and that prefix is half of the proof; a differently named drop would be
    * orphaned in the attachments folder forever.
    */
-  async saveAttachment(blob: Blob): Promise<string | null> {
+  async saveAttachment(blob: Blob, ext = extensionForMime(blob.type)): Promise<string | null> {
     const folder = normalizePath(this.settings().attachmentFolder);
     if (!this.app.vault.getFolderByPath(folder)) {
       // The catch covers the race where the folder landed between the
@@ -185,7 +213,6 @@ export class CaptureService {
     }
 
     const stamp = todayStamp();
-    const ext = extensionForMime(blob.type);
     let attachment = normalizePath(`${folder}/pasted-${stamp}.${ext}`);
     let n = 2;
     while (this.app.vault.getAbstractFileByPath(attachment)) {
@@ -197,7 +224,7 @@ export class CaptureService {
       await this.app.vault.createBinary(attachment, await blob.arrayBuffer());
     } catch (error) {
       this.onProgress?.(null);
-      new Notice(`Library: could not save the image (${String(error)})`);
+      new Notice(`${appName()}: could not save the image (${String(error)})`);
       return null;
     }
     return attachment;
@@ -211,18 +238,24 @@ export class CaptureService {
    * is worth far more than the stamp a paste has to settle for; without one
    * the stamp is used, because a paste genuinely has nothing else to go on.
    */
-  async captureMedia(blob: Blob, label = "", options: CaptureOptions = {}): Promise<void> {
-    const kind = kindForMime(blob.type);
-    if (!kind) {
-      if (!options.quiet) new Notice("Library: that is not a picture or a video");
-      return;
+  async captureMedia(
+    blob: Blob,
+    label = "",
+    options: CaptureOptions = {}
+  ): Promise<string | null> {
+    // Not instanceof: a file dropped on a popout window is that window's File.
+    const name = "name" in blob ? String(blob.name) : "";
+    const format = formatOf(name, blob.type);
+    if (!format) {
+      if (!options.quiet) new Notice(`${appName()}: that is not a picture, a video, a PDF or an EPUB`);
+      return null;
     }
+    const { kind, ext } = format;
     const created = options.created ?? this.reserveCreated(1)[0];
 
     this.report(0.3, `Saving ${kind}…`);
-    const isEpub = extensionForMime(blob.type) === "epub";
     let epubMeta: EpubMeta | null = null;
-    if (isEpub) {
+    if (ext === "epub") {
       try {
         epubMeta = await extractEpubMeta(await blob.arrayBuffer());
       } catch {
@@ -230,8 +263,8 @@ export class CaptureService {
       }
     }
 
-    const attachment = await this.saveAttachment(blob);
-    if (!attachment) return;
+    const attachment = await this.saveAttachment(blob, ext);
+    if (!attachment) return null;
 
     let epubCoverPath = "";
     if (epubMeta?.cover) {
@@ -249,7 +282,7 @@ export class CaptureService {
     // every paste would come out untitled.
     const preferredLabel = epubMeta?.title?.trim() || label.trim();
     const title = preferredLabel ? noteNameFor(preferredLabel, "") : `Pasted ${kind} ${stamp}`;
-    const grid = this.targetGrid();
+    const grid = this.targetGrid(options.grid);
     const clippings = normalizePath(this.folderForGrid(grid));
     if (!this.app.vault.getFolderByPath(clippings)) {
       await this.app.vault.createFolder(clippings).catch(() => {});
@@ -273,8 +306,8 @@ export class CaptureService {
       await this.index.handleModify(file);
     } catch (error) {
       this.onProgress?.(null);
-      new Notice(`Library: could not create the note (${String(error)})`);
-      return;
+      new Notice(`${appName()}: could not create the note (${String(error)})`);
+      return null;
     }
 
     // A PDF or a HEIC has nothing the wall can paint until a preview of it
@@ -294,8 +327,9 @@ export class CaptureService {
     }
     this.onProgress?.(null);
 
-    if (!options.quiet) this.onFinished?.(title, notePath);
+    if (!options.quiet) this.finished(title, notePath, options.grid !== undefined);
     this.onCreated?.(notePath, options.quiet);
+    return notePath;
   }
 
   /**
@@ -370,9 +404,13 @@ export class CaptureService {
    * Copied rather than moved: the file is somewhere the reader put it, and
    * an import that empties a folder is an import nobody trusts twice.
    */
-  async captureNote(body: string, name: string, grid?: string, options: CaptureOptions = {}): Promise<void> {
+  async captureNote(
+    note: File,
+    grid?: string,
+    options: CaptureOptions = {}
+  ): Promise<string | null> {
     const created = options.created ?? this.reserveCreated(1)[0];
-    const title = noteNameFor(name.replace(/\.md$/i, ""), "");
+    const title = noteNameFor(note.name.replace(/\.md$/i, ""), "");
     const target = this.targetGrid(grid);
     const folder = normalizePath(this.folderForGrid(target));
     if (!this.app.vault.getFolderByPath(folder)) {
@@ -383,16 +421,20 @@ export class CaptureService {
 
     let file: TFile;
     try {
+      // Read in here too: a file that has gone since, or that is still in the
+      // cloud, cannot be, and the rest of a batch has to come in without it.
+      const body = await note.text();
       file = await this.app.vault.create(path, withCreated(withGridKey(body, target), created));
       await this.applyCategoryDefaultsIfNeeded(file, target);
     } catch (error) {
-      if (!options.quiet) new Notice(`Library: could not add the note (${String(error)})`);
-      return;
+      if (!options.quiet) new Notice(`${appName()}: could not add the note (${String(error)})`);
+      return null;
     }
 
     await this.index.handleModify(file);
-    if (!options.quiet) this.onFinished?.(title.slice(0, 40), file.path);
+    if (!options.quiet) this.finished(title.slice(0, 40), file.path, grid !== undefined);
     this.onCreated?.(file.path, options.quiet);
+    return file.path;
   }
 
   /**
@@ -403,6 +445,42 @@ export class CaptureService {
     if (explicit !== undefined) return explicit;
     const settings = this.settings();
     return fileableGrid(settings.activeGrid, settings.homeGridName, settings.grids);
+  }
+
+  private finished(label: string, path: string, chosen: boolean): void {
+    this.onSaved?.(path, chosen);
+    this.onFinished?.(label);
+  }
+
+  /**
+   * Whether a clip is still downloading this note's pictures, which the
+   * background pass would otherwise see as a note without any and fetch a
+   * cover for.
+   */
+  awaitsMedia(path: string): boolean {
+    for (const file of this.filling) if (file.path === path) return true;
+    return false;
+  }
+
+  /**
+   * Writes a clip's words before its pictures are fetched, so it is in the
+   * list at once. Null when that has nothing to offer: one of a batch, which
+   * nobody is watching, or an address that is itself the picture.
+   */
+  private async saveWords(
+    link: ResolvedLink,
+    created: string,
+    grid: string | undefined,
+    options: CaptureOptions
+  ): Promise<TFile | null> {
+    if (options.quiet || !link.title || !allMedia(link).some((item) => item.url !== link.url)) return null;
+    const file = await this.createNote(withoutMedia(link), created, undefined, grid);
+    if (!file) return null;
+    this.filling.add(file);
+    await this.index.handleModify(file);
+    this.onSaved?.(file.path, grid !== undefined);
+    await options.onSaved?.(file.path);
+    return file;
   }
 
   private report(fraction: number | null, label: string): void {
@@ -420,14 +498,18 @@ export class CaptureService {
    * tabs, a thousand frontmatter writes for things that changed nothing. Per
    * call rather than a flag on the service, because both go through here.
    */
-  async capture(raw: string, grid?: string, options: CaptureOptions = {}): Promise<void> {
+  async capture(
+    raw: string,
+    grid?: string,
+    options: CaptureOptions = {}
+  ): Promise<string | null> {
     const url = cleanUrl(raw);
     if (!isHttpUrl(url)) {
       // Said plainly, because the common way here is a file copied in Finder:
       // that puts a path on the clipboard, not the picture, and "not a link"
       // sent people looking for a URL they never meant to paste.
-      new Notice("Library: nothing to clip. Copy a link or an image (not a file), or drop the file onto the wall.");
-      return;
+      new Notice(`${appName()}: nothing to clip. Copy a link or an image (not a file), or drop the file onto the wall.`);
+      return null;
     }
 
     // A lookup rather than a walk: index.records() sorts the whole map, and
@@ -439,10 +521,11 @@ export class CaptureService {
     const existing = this.index.bySource(url) ?? (pin ? this.index.bySource(pin) : undefined);
     if (existing) {
       await this.answerDuplicate(existing.path, options.quiet);
-      return;
+      return existing.path;
     }
     const created = options.created ?? this.reserveCreated(1)[0];
     let finishedVisible = false;
+    let early: TFile | null = null;
 
     try {
       this.report(0.1, "Reading link…");
@@ -455,22 +538,30 @@ export class CaptureService {
         const resolved = this.index.bySource(link.url);
         if (resolved) {
           await this.answerDuplicate(resolved.path, options.quiet);
-          return;
+          return resolved.path;
         }
       }
 
       if (!link || !hasMediaToArchive(link)) {
-        finishedVisible = await this.saveWithoutMedia(url, link, created, grid, options.quiet);
-        return;
+        const bare = await this.saveWithoutMedia(url, link, created, grid, options.quiet);
+        finishedVisible = bare !== null && !options.quiet;
+        return bare;
       }
 
-      // Archive before writing the note, so the note can embed the files
-      // themselves. These CDN urls are signed and expire within days; a note
-      // that points at one is a note that stops working.
+      early = await this.saveWords(link, created, grid, options);
+
+      // The pictures go into the note once they are archived, so it can embed
+      // the files themselves. These CDN urls are signed and expire within
+      // days; a note that points at one is a note that stops working.
       this.report(0.3, "Downloading media…");
+      const post = postNameOf(link.url, link.author);
+      const quotedUrl = link.quote?.url ?? "";
       const archived = await this.archiver.archiveResolved(
         link.url,
-        link.media,
+        [
+          ...link.media.map((item) => ({ ...item, post })),
+          ...(link.quote?.media.map((item) => ({ ...item, post: postNameOf(quotedUrl, link.quote?.handle) })) ?? []),
+        ],
         (done, total) =>
           this.report(0.3 + (done / Math.max(1, total)) * 0.5, `Downloading ${done}/${total}…`),
         // The work after the downloads announces itself, so the bar can never
@@ -483,18 +574,22 @@ export class CaptureService {
         // A video that did not arrive for a reason the person can fix is told
         // at once, except in a batch, where five hundred toasts would bury it.
         // The cache still records it, and Download all clipping media says it.
-        { title: link.title, report: options.quiet ? () => {} : undefined }
+        { title: link.title, post, report: options.quiet ? () => {} : undefined }
       );
 
-      const media = link.media.map((item) => ({
+      const landed = (item: ResolvedMedia): ResolvedMedia => ({
         ...item,
         localPath: archived.byUrl.get(item.url),
-      }));
+      });
+      const media = link.media.map(landed);
+      const quoted = link.quote?.media.map(landed) ?? [];
 
       // A video pulled from the post itself leads, so it becomes the cover and
       // the first thing the note shows.
       if (archived.sourceVideo) {
-        media.unshift({
+        const isQuoted =
+          link.quote?.media.some((item) => item.kind === "video") && !media.some((item) => item.kind === "video");
+        (isQuoted ? quoted : media).unshift({
           url: link.url,
           kind: "video" as const,
           localPath: archived.sourceVideo,
@@ -504,16 +599,26 @@ export class CaptureService {
       // The post's video was all the link had, and it did not arrive. The
       // clip then goes the way it went before the video was known about, so
       // a refused or expired address leaves it no poorer than that.
-      if (media.length === 0) {
-        finishedVisible = await this.saveWithoutMedia(url, link, created, grid, options.quiet);
-        return;
+      if (media.length === 0 && quoted.length === 0) {
+        const bare = await this.saveWithoutMedia(url, link, created, grid, options.quiet);
+        finishedVisible = bare !== null && !options.quiet;
+        return bare;
       }
 
       this.report(0.85, "Creating clipping…");
-      const file = await this.createNote({ ...link, media }, created, undefined, grid);
+      let file = early;
+      if (file) {
+        // Deleted while its pictures were on their way: it stays deleted.
+        if (this.app.vault.getAbstractFileByPath(file.path) !== file) return null;
+        await this.app.vault.process(file, (note) => withMedia(note, link.url, media, quoted));
+        this.filling.delete(file);
+      } else {
+        const quote = link.quote && { ...link.quote, media: quoted };
+        file = await this.createNote({ ...link, media, quote }, created, undefined, grid);
+      }
       if (!file) {
         this.onProgress?.(null);
-        return;
+        return null;
       }
 
       // handleModify, not ingest: ingest updates the index silently, so the
@@ -530,21 +635,24 @@ export class CaptureService {
       if (
         !options.quiet &&
         pictureRefused(
-          link.media.map((item) => Boolean(this.archiver.cache.get(normalizeUrl(item.url))?.failed)),
+          allMedia(link).map((item) => Boolean(this.archiver.cache.get(normalizeUrl(item.url))?.failed)),
           archived.sourceVideo
         )
       ) {
-        new Notice("Library: saved, but the source refused to hand over the picture");
+        new Notice(`${appName()}: saved, but the source refused to hand over the picture`);
       }
 
       // The batch owns the bar and says how far through it is; a per-item
       // finish would fight it for the same few pixels five hundred times.
       if (!options.quiet) {
         finishedVisible = true;
-        this.onFinished?.(link.title.slice(0, 40), file.path);
+        if (early) this.onFinished?.(link.title.slice(0, 40));
+        else this.finished(link.title.slice(0, 40), file.path, grid !== undefined);
       }
       this.onCreated?.(file.path, options.quiet);
+      return file.path;
     } finally {
+      if (early) this.filling.delete(early);
       if (!finishedVisible) this.onProgress?.(null);
     }
   }
@@ -560,12 +668,15 @@ export class CaptureService {
     created: string,
     grid?: string,
     quiet = false
-  ): Promise<boolean> {
+  ): Promise<string | null> {
     const pin = canonicalPinUrl(url) ?? (link ? canonicalPinUrl(link.url) : null);
-    if (scanAvailable() && !pin && !link?.withheld) {
+    // Nor is an X post photographed once its words are known: what X shows a
+    // reader who is not signed in is mostly the invitation to do so.
+    const post = Boolean(link?.description && (xStatus(link.url) || postReader(link.url)));
+    if (scanAvailable() && !pin && !post && !link?.withheld) {
       const outcome = await this.scanAndSave(url, created, grid, link?.article, quiet);
-      if (outcome.ok) return !quiet;
-      console.warn(`Library: scan of ${url} failed (${outcome.reason})`);
+      if (outcome.ok) return outcome.path;
+      console.warn(`${appName()}: scan of ${url} failed (${outcome.reason})`);
     }
     return this.saveBare(link ?? bareLink(url), bareNotice(link), created, grid, quiet);
   }
@@ -609,21 +720,48 @@ export class CaptureService {
     created: string,
     grid?: string,
     quiet = false
-  ): Promise<boolean> {
+  ): Promise<string | null> {
     this.report(0.85, "Creating clipping…");
     const file = await this.createNote({ ...link, media: [] }, created, undefined, grid);
     if (!file) {
       this.onProgress?.(null);
-      return false;
+      return null;
     }
 
     await this.index.handleModify(file);
     if (!quiet) {
       new Notice(notice);
-      this.onFinished?.((link.title || domainOf(link.url) || link.url).slice(0, 40), file.path);
+      this.finished((link.title || domainOf(link.url) || link.url).slice(0, 40), file.path, grid !== undefined);
     }
     this.onCreated?.(file.path, quiet);
-    return !quiet;
+    return file.path;
+  }
+
+  /**
+   * The address of a post's video, asked again of the sites that hand it over
+   * only while it is being read. "" where the archiver has a way of its own,
+   * and where the post has no video.
+   */
+  async videoAddress(source: string): Promise<string> {
+    const insta = instagramPost(source);
+    const pin = pinterestPinId(source);
+    const link = insta
+      ? await this.resolveInstagram(insta, source)
+      : pin
+        ? await this.resolvePinterest(pin)
+        : await this.readPost(source);
+    return link?.sourceVideoUrl || link?.media.find((item) => item.kind === "video")?.url || "";
+  }
+
+  /** A post read from where its site says the most about it; see core/posts.ts. */
+  private async readPost(url: string): Promise<ResolvedLink | null> {
+    let at = url;
+    if (isRedditShare(url)) at = redditShared((await this.fetchText(url)) ?? "");
+    const reader = postReader(at);
+    const body = reader && (await this.fetchText(reader.address));
+    const link = body ? reader.read(body) : null;
+    if (link && !this.settings().downloadVideos) delete link.sourceVideoUrl;
+    return link;
   }
 
   private async resolve(url: string): Promise<ResolvedLink | null> {
@@ -634,13 +772,22 @@ export class CaptureService {
     if (direct) return directMediaLink(url, direct);
 
     const status = xStatus(url);
-    if (status && this.settings().useResolvers) {
-      const viaResolver = await this.resolveX(status, url);
-      if (viaResolver && viaResolver.media.length > 0) return viaResolver;
-    }
+    // The answer is kept whether or not the post has a picture: X's own page
+    // is titled "X" and says nothing else to a reader who is not signed in, so
+    // reading that instead cost a post of only words its words.
+    if (status) return this.settings().useResolvers ? this.resolveX(status, url) : null;
 
     const insta = instagramPost(url);
     if (insta) return this.resolveInstagram(insta, url);
+
+    if (isTikTokUrl(url)) {
+      const html = await this.fetchText(url);
+      const post = html ? parseTikTokPage(html, url) : null;
+      if (post) return post.link;
+    }
+
+    const read = await this.readPost(url);
+    if (read) return read;
 
     if (amazonProduct(url)) {
       const product = await this.resolveAmazon(url);
@@ -934,7 +1081,7 @@ export class CaptureService {
     grid?: string,
     article = "",
     quiet = false
-  ): Promise<{ ok: true } | { ok: false; reason: string }> {
+  ): Promise<{ ok: true; path: string } | { ok: false; reason: string }> {
     this.report(null, "Loading page…");
     let scanned;
     try {
@@ -1000,9 +1147,9 @@ export class CaptureService {
     );
     if (!file) return { ok: false, reason: "could not create the note" };
     await this.index.handleModify(file);
-    if (!quiet) this.onFinished?.(link.title.slice(0, 40), file.path);
+    if (!quiet) this.finished(link.title.slice(0, 40), file.path, grid !== undefined);
     this.onCreated?.(file.path, quiet);
-    return { ok: true };
+    return { ok: true, path: file.path };
   }
 
   /**
@@ -1040,7 +1187,7 @@ export class CaptureService {
       await this.applyCategoryDefaultsIfNeeded(file, grid);
       return file;
     } catch (error) {
-      new Notice(`Library: could not create the note (${String(error)})`);
+      new Notice(`${appName()}: could not create the note (${String(error)})`);
       return null;
     }
   }

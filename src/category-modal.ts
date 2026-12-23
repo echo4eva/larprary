@@ -1,12 +1,34 @@
-import { Modal, Notice, Setting, setIcon } from "obsidian";
+import { appName } from "./core/app-name";
+import { Modal, Notice, ToggleComponent, setIcon } from "obsidian";
 import type { App } from "obsidian";
+import { detailRow } from "./card-meta";
+import { isFilterEmpty, valueLabel } from "./core/filter";
+import type { FacetDef, FacetValue, FilterState } from "./core/filter";
 import { GRID_ICONS, ICON_GROUPS, iconsMatching } from "./core/icon-choices";
-import { GRID_COLORS, gridColorVar, isHexColor, isViewMode } from "./core/spaces";
-import type { GridColor, GridSpace, ViewMode } from "./core/spaces";
+import { GRID_COLORS, gridColorVar, isHexColor } from "./core/spaces";
+import type { GridColor, GridSpace } from "./core/spaces";
+import type { KnownValue } from "./core/tag-suggest";
+import { newTagsRow, valuesRow } from "./window-rows";
+import type { Values } from "./window-rows";
+
+/** What a smart view's rules can ask for, and how many items an answer finds. */
+export interface RuleWorld {
+  defs: FacetDef[];
+  facets: Record<string, FacetValue[]>;
+  matches(rules: FilterState): number;
+}
 
 export interface CategoryModalOptions {
   /** Existing category when editing; omit when creating a new category. */
   existing?: GridSpace;
+  /** What it is called when it is not a category. */
+  noun?: "subcategory" | "smart view";
+  /** The Inbox, which has a name and an icon and nothing else to set. */
+  home?: boolean;
+  /** Every tag in use, to suggest from. */
+  knownTags: KnownValue[];
+  /** Asks for a smart view's rules, in place of what a category does with new items. */
+  rules?: RuleWorld;
   /** Validate the entered name; return an error string or null if valid. */
   validateName: (name: string) => string | null;
   /** Called once validated with the finished category spec. */
@@ -14,285 +36,280 @@ export interface CategoryModalOptions {
 }
 
 /**
- * Native Obsidian Modal for creating or editing a category, with live
- * icon + color preview, Obsidian theme color presets, and a custom color picker.
+ * Makes or edits a category: its name, colour and icon, then what it does with
+ * what lands in it, or for a smart view the rules that fill it. The icon beside
+ * the name is the one it will have.
  */
 export class CategoryModal extends Modal {
-  private nameValue: string;
-  private selectedIcon: string;
-  private selectedColor: GridColor | undefined;
-  private autoReference: boolean;
-  private defaultViewMode: ViewMode | "";
-  private defaultTagsValue: string;
-  private iconQuery = "";
+  private icon: string;
+  private color: GridColor | undefined;
+
+  /** Takes in what is typed in a rule and not entered yet. */
+  private takeTyped: Array<() => void> = [];
 
   constructor(app: App, private opts: CategoryModalOptions) {
     super(app);
-    this.nameValue = opts.existing?.name ?? "";
-    this.selectedIcon = opts.existing?.icon || GRID_ICONS[0];
-    this.selectedColor = opts.existing?.color;
-    this.autoReference = Boolean(opts.existing?.autoReference);
-    this.defaultViewMode = opts.existing?.defaultViewMode ?? "";
-    this.defaultTagsValue = (opts.existing?.defaultTags ?? []).join(", ");
+    this.icon = opts.existing?.icon || (opts.noun === "subcategory" ? "folder" : GRID_ICONS[0]);
+    this.color = opts.existing?.color;
   }
 
   onOpen(): void {
     const { contentEl } = this;
+    const { existing, home, noun = "category", rules: world } = this.opts;
     contentEl.empty();
-    contentEl.addClass("hub-cat-modal");
+    contentEl.addClass("goko-edit");
+    this.modalEl.addClass("goko-edit-modal");
+    this.setTitle(existing ? `Edit ${existing.name}` : `New ${noun}`);
 
-    const editing = Boolean(this.opts.existing);
-    this.setTitle(editing ? `Edit ${this.opts.existing!.name}` : "New category");
-
-    // 1. Live icon preview + Category name row
-    const nameRow = contentEl.createDiv({ cls: "hub-cat-name-row" });
-    const previewEl = nameRow.createDiv({ cls: "hub-cat-preview" });
-    const nameInput = nameRow.createEl("input", {
+    const nameRow = detailRow(contentEl, this.icon, "Name");
+    const lead = nameRow.previousElementSibling as HTMLElement;
+    lead.addClass("goko-cat-lead");
+    const name = nameRow.createEl("input", {
       type: "text",
-      cls: "hub-cat-name-input",
-      attr: { placeholder: "Category name" },
+      cls: "goko-edit-text goko-cat-name",
+      attr: {
+        placeholder: `${noun.charAt(0).toUpperCase()}${noun.slice(1)} name`,
+        "aria-label": "Name",
+        enterkeyhint: "done",
+      },
     });
-    nameInput.value = this.nameValue;
-    nameInput.oninput = () => {
-      this.nameValue = nameInput.value;
+    name.value = existing?.name ?? "";
+
+    const paintLead = (): void => {
+      lead.empty();
+      setIcon(lead, this.icon);
+      lead.setCssProps({ "--goko-cat-color": gridColorVar(this.color) || "var(--text-normal)" });
     };
+    paintLead();
+    if (!home) this.colorRow(contentEl, paintLead);
+    this.iconRow(contentEl, paintLead);
 
-    const paintPreview = (): void => {
-      previewEl.empty();
-      setIcon(previewEl, this.selectedIcon || "layout-grid");
-      const cssColor = gridColorVar(this.selectedColor);
-      previewEl.style.color = cssColor || "var(--text-normal)";
-    };
+    const finish = world
+      ? this.ruleRows(contentEl, world, () => ready())
+      : home
+        ? () => {}
+        : this.newItemRows(contentEl);
 
-    // 2. Icon colour row (Default + 8 Obsidian theme swatches + Custom hex color picker)
-    const colorSection = contentEl.createDiv({ cls: "hub-cat-section" });
-    const colorHead = colorSection.createDiv({ cls: "hub-cat-label-row" });
-    colorHead.createSpan({ cls: "hub-cat-label", text: "Icon color" });
-    const colorValueLabel = colorHead.createSpan({ cls: "hub-cat-label-hint" });
-    const swatches = colorSection.createDiv({ cls: "hub-cat-colors" });
-
-    // 3. Icon picker section (native search input + scrollable Lucide swatch grid)
-    const iconSection = contentEl.createDiv({ cls: "hub-cat-section" });
-    const iconHead = iconSection.createDiv({ cls: "hub-cat-label-row" });
-    iconHead.createSpan({ cls: "hub-cat-label", text: "Icon" });
-    const iconSearch = iconSection.createEl("input", {
-      type: "search",
-      cls: "hub-cat-icon-search",
-      attr: { placeholder: "Search icons…" },
+    const footer = contentEl.createDiv({ cls: "hub-props-footer" });
+    const found = world ? footer.createSpan({ cls: "goko-edit-count goko-edit-apart" }) : null;
+    const cancel = footer.createEl("button", { text: "Cancel", attr: { type: "button" } });
+    cancel.onclick = () => this.close();
+    const save = footer.createEl("button", {
+      cls: "mod-cta",
+      text: existing ? "Save" : "Create",
+      attr: { type: "button" },
     });
-    const iconGrid = iconSection.createDiv({ cls: "hub-cat-icons" });
-
-    const paintIcons = (): void => {
-      iconGrid.empty();
-      const q = this.iconQuery.trim();
-      const matching = new Set(iconsMatching(q));
-      const groups: Array<{ title: string; icons: readonly string[] }> = [];
-      if (this.selectedIcon && !GRID_ICONS.includes(this.selectedIcon)) {
-        groups.push({ title: "Current", icons: [this.selectedIcon] });
-      }
-      groups.push(...ICON_GROUPS);
-
-      const cssColor = gridColorVar(this.selectedColor);
-      for (const group of groups) {
-        const icons = q ? group.icons.filter((id) => matching.has(id)) : group.icons;
-        if (icons.length === 0) continue;
-        if (!q) iconGrid.createDiv({ cls: "hub-cat-icon-group", text: group.title });
-        for (const id of icons) {
-          const btn = iconGrid.createEl("button", {
-            cls: `hub-cat-icon-btn${id === this.selectedIcon ? " is-selected" : ""}`,
-            attr: { title: id.replace(/-/g, " "), type: "button" },
-          });
-          setIcon(btn, id);
-          if (id === this.selectedIcon && cssColor) {
-            btn.style.color = cssColor;
-            btn.style.borderColor = cssColor;
-          }
-          btn.onclick = () => {
-            this.selectedIcon = id;
-            paintPreview();
-            paintIcons();
-          };
-        }
-      }
-      if (iconGrid.childElementCount === 0) {
-        iconGrid.createDiv({ cls: "hub-cat-empty", text: "No icons match that search" });
-      }
-    };
-
-    const paintColors = (): void => {
-      swatches.empty();
-      colorValueLabel.setText(
-        !this.selectedColor
-          ? "Default"
-          : isHexColor(this.selectedColor)
-            ? this.selectedColor.toUpperCase()
-            : this.selectedColor.charAt(0).toUpperCase() + this.selectedColor.slice(1)
-      );
-
-      // Default (no color) swatch
-      const noneBtn = swatches.createEl("button", {
-        cls: `hub-cat-color-btn is-none${!this.selectedColor ? " is-selected" : ""}`,
-        attr: { title: "Default", type: "button" },
-      });
-      setIcon(noneBtn, "ban");
-      noneBtn.onclick = () => {
-        this.selectedColor = undefined;
-        paintPreview();
-        paintColors();
-        paintIcons();
-      };
-
-      // Obsidian named theme colors
-      for (const color of GRID_COLORS) {
-        const label = color.charAt(0).toUpperCase() + color.slice(1);
-        const btn = swatches.createEl("button", {
-          cls: `hub-cat-color-btn${this.selectedColor === color ? " is-selected" : ""}`,
-          attr: { title: label, type: "button" },
-        });
-        btn.style.backgroundColor = `var(--color-${color})`;
-        btn.onclick = () => {
-          this.selectedColor = color;
-          paintPreview();
-          paintColors();
-          paintIcons();
-        };
-      }
-
-      // Custom hex color picker swatch
-      const isCustom = isHexColor(this.selectedColor);
-      const customWrap = swatches.createEl("label", {
-        cls: `hub-cat-color-btn is-custom${isCustom ? " is-selected" : ""}`,
-        attr: { title: "Pick custom color" },
-      });
-      if (isCustom && this.selectedColor) {
-        customWrap.style.backgroundColor = this.selectedColor;
-      } else {
-        setIcon(customWrap, "pipette");
-      }
-      const picker = customWrap.createEl("input", {
-        type: "color",
-        cls: "hub-cat-color-native",
-      });
-      picker.value = isCustom && this.selectedColor ? this.selectedColor : "#7c3aed";
-      picker.oninput = () => {
-        const hex = picker.value.toLowerCase();
-        if (isHexColor(hex)) {
-          this.selectedColor = hex;
-          customWrap.addClass("is-selected");
-          customWrap.style.backgroundColor = hex;
-          const svg = customWrap.querySelector("svg");
-          if (svg) svg.remove();
-          colorValueLabel.setText(hex.toUpperCase());
-          paintPreview();
-          paintIcons();
-        }
-      };
-      picker.onchange = () => {
-        paintColors();
-      };
-    };
-
-    iconSearch.oninput = () => {
-      this.iconQuery = iconSearch.value;
-      paintIcons();
-    };
-    iconSearch.onkeydown = (e) => {
-      if (e.key === "Enter") {
-        e.preventDefault();
-        iconGrid.querySelector<HTMLButtonElement>(".hub-cat-icon-btn")?.click();
-      }
-    };
 
     const submit = (): void => {
-      const reason = this.opts.validateName(this.nameValue);
+      for (const take of this.takeTyped) take();
+      const reason = this.opts.validateName(name.value);
       if (reason) {
-        new Notice(`Library: ${reason}`);
-        nameInput.focus();
+        new Notice(`${appName()}: ${reason}`);
+        name.focus();
         return;
       }
-      const base: GridSpace = this.opts.existing
-        ? { ...this.opts.existing }
-        : { name: "", icon: GRID_ICONS[0] };
-      base.name = this.nameValue.trim();
-      base.icon = this.selectedIcon || GRID_ICONS[0];
-      if (this.selectedColor) base.color = this.selectedColor;
-      else delete base.color;
-      if (this.autoReference) base.autoReference = true;
-      else delete base.autoReference;
-      if (this.defaultViewMode) base.defaultViewMode = this.defaultViewMode;
-      else delete base.defaultViewMode;
-      const parsedTags = this.defaultTagsValue
-        .split(",")
-        .map((t) => t.trim().replace(/^#+/, ""))
-        .filter(Boolean);
-      if (parsedTags.length > 0) base.defaultTags = [...new Set(parsedTags)];
-      else delete base.defaultTags;
+      const next: GridSpace = { ...existing, name: name.value.trim(), icon: this.icon };
+      if (this.color) next.color = this.color;
+      else delete next.color;
+      finish(next);
 
       this.close();
-      void this.opts.onSubmit(base);
+      void this.opts.onSubmit(next);
+    };
+    save.onclick = submit;
+    const ready = (): void => {
+      save.disabled = name.value.trim() === "";
+      if (!world) return;
+      const draft: GridSpace = { name: "", icon: "" };
+      finish(draft);
+      const rules = draft.rules ?? {};
+      // Without a rule it would hold everything, which is Library already.
+      const none = isFilterEmpty(rules);
+      if (none) save.disabled = true;
+      const count = none ? 0 : world.matches(rules);
+      found?.setText(none ? "Choose what it shows" : `${count} ${count === 1 ? "item" : "items"}`);
+    };
+    name.oninput = ready;
+    ready();
+    name.onkeydown = (e) => {
+      if (e.key !== "Enter" || e.isComposing) return;
+      e.preventDefault();
+      if (!save.disabled) submit();
     };
 
-    nameInput.onkeydown = (e) => {
-      if (e.key === "Enter") {
-        e.preventDefault();
-        submit();
+    // Within the press that opened it, or iPadOS may keep the keyboard down.
+    name.focus();
+    if (existing) name.select();
+  }
+
+  /** What a category does with what lands in it. Answers with what puts that on the category. */
+  private newItemRows(host: HTMLElement): (next: GridSpace) => void {
+    const { existing, knownTags } = this.opts;
+    const tags = newTagsRow(host, knownTags, existing?.defaultTags, "Tag new items");
+
+    let reference = Boolean(existing?.autoReference);
+    const mark = detailRow(host, "bookmark", "Reference").createDiv({ cls: "goko-edit-switch" });
+    mark.createSpan({ text: "Mark new items as Reference" });
+    new ToggleComponent(mark).setValue(reference).onChange((value) => {
+      reference = value;
+    });
+    return (next) => {
+      if (reference) next.autoReference = true;
+      else delete next.autoReference;
+      const given = tags.take();
+      if (given.length > 0) next.defaultTags = given;
+      else delete next.defaultTags;
+    };
+  }
+
+  /**
+   * A smart view's rules, a row for each thing they can ask about: any of the
+   * values in a row, and every row that has some. Answers with what puts them
+   * on the view.
+   */
+  private ruleRows(host: HTMLElement, world: RuleWorld, onChange: () => void): (next: GridSpace) => void {
+    const start = this.opts.existing?.rules ?? {};
+    const rows: Array<{ id: string; values: Values; stored: Map<string, string> }> = [];
+    for (const def of world.defs) {
+      const offered = world.facets[def.id] ?? [];
+      const chosen = start[def.id] ?? [];
+      if (offered.length === 0 && chosen.length === 0) continue;
+      // A row shows and takes words, which for a date or nothing at all are
+      // not what the rule is stored as.
+      const stored = new Map([...offered.map((o) => o.value), ...chosen].map((v) => [valueLabel(def, v), v]));
+      const values: Values = {
+        spec: {
+          key: `rule:${def.id}`,
+          label: def.label,
+          icon: def.icon,
+          known: offered.map(({ value, count }) => ({ value: valueLabel(def, value), count })),
+          fixed: true,
+        },
+        before: [new Set(chosen.map((value) => valueLabel(def, value)))],
+        add: new Set(),
+        remove: new Set(),
+        onChange,
+      };
+      this.takeTyped.push(valuesRow(host, values));
+      rows.push({ id: def.id, values, stored });
+    }
+    return (next) => {
+      const rules: FilterState = { ...start };
+      for (const { id, values, stored } of rows) {
+        const words = new Set([...values.before[0], ...values.add]);
+        const picked = [...words].filter((word) => !values.remove.has(word)).map((word) => stored.get(word) ?? word);
+        if (picked.length > 0) rules[id] = picked;
+        else delete rules[id];
+      }
+      next.rules = rules;
+    };
+  }
+
+  /** No colour, the theme's eight, then any other. */
+  private colorRow(host: HTMLElement, onPick: () => void): void {
+    const row = detailRow(host, "palette", "Color").createDiv({ cls: "goko-cat-colors" });
+    const swatches: Array<{ el: HTMLElement; isOn: () => boolean }> = [];
+    const paint = (): void => {
+      for (const { el, isOn } of swatches) {
+        el.toggleClass("is-on", isOn());
+        el.setAttribute("aria-pressed", String(isOn()));
+      }
+      custom.setCssProps({ "--goko-cat-color": isHexColor(this.color) ? this.color : "" });
+      custom.toggleClass("is-blank", !isHexColor(this.color));
+    };
+    const pick = (color: GridColor | undefined): void => {
+      this.color = color;
+      paint();
+      onPick();
+    };
+    const swatch = (label: string, color: GridColor | undefined): void => {
+      const el = row.createEl("button", {
+        cls: "goko-cat-color",
+        attr: { type: "button", "aria-label": label },
+      });
+      if (color) el.setCssProps({ "--goko-cat-color": gridColorVar(color) });
+      else {
+        el.addClass("is-blank");
+        setIcon(el, "ban");
+      }
+      el.onclick = () => pick(color);
+      swatches.push({ el, isOn: () => this.color === color });
+    };
+    swatch("No color", undefined);
+    for (const color of GRID_COLORS) swatch(color.charAt(0).toUpperCase() + color.slice(1), color);
+
+    const custom = row.createEl("label", { cls: "goko-cat-color" });
+    setIcon(custom, "pipette");
+    swatches.push({ el: custom, isOn: () => isHexColor(this.color) });
+    const picker = custom.createEl("input", {
+      type: "color",
+      cls: "hub-cat-color-native",
+      attr: { "aria-label": "Another color" },
+    });
+    picker.value = isHexColor(this.color) ? this.color : "#7c3aed";
+    picker.oninput = () => {
+      const hex = picker.value.toLowerCase();
+      if (isHexColor(hex)) pick(hex);
+    };
+    paint();
+  }
+
+  private iconRow(host: HTMLElement, onPick: () => void): void {
+    const row = detailRow(host, "shapes", "Icon", "icons");
+    const search = row.createEl("input", {
+      type: "search",
+      cls: "goko-edit-text",
+      attr: { placeholder: "Search icons", "aria-label": "Search icons", enterkeyhint: "search" },
+    });
+    const grid = row.createDiv({ cls: "goko-cat-icons" });
+    const offered = ICON_GROUPS.flatMap((group) => group.icons);
+    // One that has left the list stays on offer to the category that has it.
+    if (!offered.includes(this.icon)) offered.unshift(this.icon);
+    const buttons = new Map<string, HTMLElement>();
+    for (const id of offered) {
+      const button = grid.createEl("button", {
+        cls: "goko-cat-icon",
+        attr: { type: "button", "aria-label": id.replace(/-/g, " ") },
+      });
+      setIcon(button, id);
+      button.onclick = () => {
+        this.icon = id;
+        paint();
+        onPick();
+      };
+      buttons.set(id, button);
+    }
+    const none = grid.createDiv({ cls: "goko-cat-none", text: "No icons match" });
+    const paint = (): void => {
+      for (const [id, button] of buttons) {
+        button.toggleClass("is-on", id === this.icon);
+        button.setAttribute("aria-pressed", String(id === this.icon));
       }
     };
-
-    // 4. Category defaults (Reference toggle, default layout, auto-apply tags)
-    new Setting(contentEl)
-      .setClass("hub-cat-toggle-row")
-      .setName("Mark new items as Reference")
-      .addToggle((toggle) => {
-        toggle.setValue(this.autoReference).onChange((value) => {
-          this.autoReference = value;
-        });
-      });
-
-    new Setting(contentEl)
-      .setClass("hub-cat-toggle-row")
-      .setName("Default layout")
-      .addDropdown((dd) => {
-        dd.addOption("", "Inherit")
-          .addOption("table", "Table")
-          .addOption("wall", "Wall")
-          .addOption("board", "Whiteboard")
-          .setValue(this.defaultViewMode)
-          .onChange((val) => {
-            this.defaultViewMode = isViewMode(val) ? val : "";
-          });
-      });
-
-    new Setting(contentEl)
-      .setClass("hub-cat-toggle-row")
-      .setName("Auto-apply tags")
-      .addText((text) => {
-        text
-          .setPlaceholder("design, inspo")
-          .setValue(this.defaultTagsValue)
-          .onChange((val) => {
-            this.defaultTagsValue = val;
-          });
-      });
-
-    // 5. Native Obsidian footer buttons
-    new Setting(contentEl)
-      .addButton((btn) => btn.setButtonText("Cancel").onClick(() => this.close()))
-      .addButton((btn) =>
-        btn
-          .setButtonText(editing ? "Save" : "Create category")
-          .setCta()
-          .onClick(() => submit())
-      );
-
-    paintPreview();
-    paintColors();
-    paintIcons();
-
-    window.requestAnimationFrame(() => {
-      nameInput.focus();
-      if (editing) nameInput.select();
-    });
+    const filter = (): void => {
+      const matching = new Set(iconsMatching(search.value));
+      const all = search.value.trim() === "";
+      let shown = 0;
+      for (const [id, button] of buttons) {
+        const fits = all || matching.has(id);
+        button.toggle(fits);
+        if (fits) shown++;
+      }
+      none.toggle(shown === 0);
+      grid.scrollTop = 0;
+    };
+    search.oninput = filter;
+    search.onkeydown = (e) => {
+      if (e.key !== "Enter" || e.isComposing) return;
+      e.preventDefault();
+      const first = offered.find((id) => iconsMatching(search.value).includes(id));
+      if (first && search.value.trim()) buttons.get(first)?.click();
+    };
+    paint();
+    filter();
+    // Scrolled by hand: scrollIntoView would scroll the window as well.
+    const on = buttons.get(this.icon);
+    if (on) grid.scrollTop = Math.max(0, on.offsetTop - grid.clientHeight / 2);
   }
 
   onClose(): void {

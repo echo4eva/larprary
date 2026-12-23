@@ -2,6 +2,8 @@ import { readDimensions } from "./dimensions";
 import { defaultExtension, kindForMime } from "./formats";
 import { hashUrl } from "./hash";
 import type { CanonicalMedia } from "./normalize";
+import { downloadInName, namedHash } from "./post-name";
+import type { PostName } from "./post-name";
 
 export interface FetchResult {
   status: number;
@@ -17,6 +19,11 @@ export type Fetcher = (
 export interface ArchiveDeps {
   fetch: Fetcher;
   exists: (path: string) => Promise<boolean>;
+  /**
+   * The file a hash was already downloaded to, under whatever name: before
+   * files were named for their post, or by a device that knew its author.
+   */
+  held?: (hash: string) => string | null;
   write: (path: string, data: ArrayBuffer) => Promise<void>;
   folder: string;
   maxBytes: number;
@@ -55,16 +62,21 @@ export interface ArchiveOutcome {
 const SOURCE_VIDEO_EXTENSIONS = ["mp4", "webm", "mov", "m4v", "mkv"];
 
 /**
- * Every path a source video for this key could live at.
+ * Every path a source video for this key is written to, by its format.
  *
  * Looked for by name rather than trusted to the cache, so a device that
  * cannot run yt-dlp still adopts the file another device downloaded. The
  * cache travels with the vault too — see isDeviceLimit — but a file that is
  * simply there is the better answer either way.
  */
-export function sourceVideoCandidates(key: string, folder: string): string[] {
-  const hash = hashUrl(key);
-  return SOURCE_VIDEO_EXTENSIONS.map((ext) => `${folder}/${hash}-video.${ext}`);
+export function sourceVideoCandidates(key: string, folder: string, post?: PostName | null): string[] {
+  const name = namedHash(hashUrl(key), post);
+  return SOURCE_VIDEO_EXTENSIONS.map((ext) => `${folder}/${name}-video.${ext}`);
+}
+
+/** Whether a file name is the source video of this key, whoever's name it carries. */
+export function isSourceVideo(name: string, key: string): boolean {
+  return downloadInName(name) === `${hashUrl(key)}-video`;
 }
 
 /** Statuses that hotlink protection returns and that a Referer may fix. */
@@ -146,6 +158,9 @@ function errorMessage(error: unknown): string {
  * `<12 hex of the normalized url>-<original basename>`. The hash comes from
  * the normalized key, so every size variant of one asset maps to one file,
  * and render-time repair can find that file from any variant's URL alone.
+ *
+ * A file that came with a post is `artist-post~hash` instead: the basename a
+ * site makes up says nothing the post's own name does not say better.
  */
 export function archiveFilename(media: CanonicalMedia): string {
   let base = "";
@@ -164,7 +179,8 @@ export function archiveFilename(media: CanonicalMedia): string {
     const dot = base.lastIndexOf(".");
     base = base.slice(0, 60) + base.slice(dot);
   }
-  return `${hashUrl(media.key)}-${base}`;
+  const hash = hashUrl(media.key);
+  return media.post ? namedHash(hash, media.post) + base.slice(base.lastIndexOf(".")).toLowerCase() : `${hash}-${base}`;
 }
 
 /** Downloads and validates one URL. Returns a reason string on failure. */
@@ -271,6 +287,8 @@ export async function archiveOne(
     const path = pathFor(url);
     if (await deps.exists(path)) return { ...base, file: path };
   }
+  const held = deps.held?.(hashUrl(media.key));
+  if (held) return { ...base, file: held };
 
   let lastFailure = "no source url";
 

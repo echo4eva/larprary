@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { MediaCache } from "../src/core/cache";
+import { needsPageCover } from "../src/core/page-cover";
 import { scanClipping } from "../src/core/scan";
 import {
   COMPACT_COLUMN,
@@ -9,6 +10,7 @@ import {
   noteTileHeight,
   pictureOf,
   previewOf,
+  savedPictures,
   tilesForRecord,
 } from "../src/core/tile";
 import { COMBOLANDS_BODY, COMBOLANDS_FM, NOOK_BODY, NOOK_FM } from "./fixtures/clippings";
@@ -41,6 +43,32 @@ function cacheWith(
 
 const combolands = scanClipping("Clippings/C.md", COMBOLANDS_FM, COMBOLANDS_BODY);
 const nook = scanClipping("Clippings/N.md", NOOK_FM, NOOK_BODY);
+
+describe("savedPictures", () => {
+  const count = (fm: Record<string, unknown>, body: string, cache = new MediaCache()): number => {
+    const record = scanClipping("Clippings/P.md", fm, body);
+    const [tile] = buildTiles([record], cache);
+    return savedPictures(tile, tilesForRecord(record, cache));
+  };
+  const source = "https://example.com/post";
+
+  it("counts the pictures of a clipping that also has a link", () => {
+    expect(count({ source }, "![[Files/a.jpg]]")).toBe(1);
+    expect(count({ source }, "![[Files/a.jpg]]\n![[Files/b.png]]")).toBe(2);
+  });
+
+  it("counts a picture given by hand, but not a page's own preview", () => {
+    expect(count({ source, cover: "Files/a.jpg" }, "")).toBe(1);
+    expect(count({ source, cover: "https://example.com/og.jpg" }, "")).toBe(0);
+  });
+
+  it("has none for words alone or for a video on YouTube", () => {
+    expect(count({ source }, "Only words")).toBe(0);
+    expect(
+      count({ source: "https://www.youtube.com/watch?v=abcdefghijk", cover: "Files/a.jpg" }, "")
+    ).toBe(0);
+  });
+});
 
 describe("buildTiles", () => {
   it("uses the first archived image as the cover", () => {
@@ -352,6 +380,47 @@ describe("remote covers before archiving", () => {
   });
 });
 
+describe("what the Web Clipper saves around a post", () => {
+  const source = "https://x.com/someone/status/1234567890";
+  const reply = "---\n\n## Comments\n\n> **Other @other** · 2026-12-22\n> \n> ![](https://pbs.twimg.com/media/reply.jpg)\n";
+  const scan = (body: string, from = source) => scanClipping("Clippings/P.md", { title: "P", source: from }, body);
+
+  it("does not show a reply's picture as the post's", () => {
+    const record = scan(`Words.\n\n${reply}`);
+    expect(buildTiles([record], new MediaCache())[0].kind).toBe("note");
+    expect(tilesForRecord(record, new MediaCache())).toEqual([]);
+    expect(needsPageCover(record, (key) => (key.includes("reply") ? "saved.jpg" : undefined))).toBe(true);
+    // The post's own still, once it is saved.
+    const cache = cacheWith([[source, { file: "still.jpg", width: 1280, height: 720 }]]);
+    expect(buildTiles([record], cache)[0].filePath).toBe("still.jpg");
+  });
+
+  it("does so on other sites, and leaves the post's own pictures alone", () => {
+    const record = scan(`![](https://a.example/own.jpg)\n\n${reply}`, "https://www.reddit.com/r/a/comments/b");
+    expect(tilesForRecord(record, new MediaCache()).map((tile) => tile.filePath)).toEqual(["https://a.example/own.jpg"]);
+    expect(mediaCount(record)).toBe(0);
+  });
+
+  it("counts a picture you add under the replies as the clipping's", () => {
+    const record = scan(`${reply}\n![](https://a.example/mine.jpg)\n\n## Notes\n\n![](https://a.example/two.jpg)`);
+    expect(mediaCount(record)).toBe(2);
+  });
+
+  it("shows a quoted post's picture only when the post has none", () => {
+    const record = scan("Words.\n\n> **Q @q**\n> \n> ![](https://a.example/q1.jpg)\n> ![](https://a.example/q2.jpg)\n");
+    expect(buildTiles([record], new MediaCache())[0].filePath).toBe("https://a.example/q1.jpg");
+    expect(tilesForRecord(record, new MediaCache())).toHaveLength(2);
+    const cache = cacheWith([[source, { file: "still.jpg", width: 1280, height: 720 }]]);
+    expect(buildTiles([record], cache)[0].filePath).toBe("still.jpg");
+    expect(tilesForRecord(record, cache)).toEqual([]);
+  });
+
+  it("leaves a quoted picture in an article alone", () => {
+    const record = scan("> ![](https://a.example/q1.jpg)", "https://a.example/article");
+    expect(record.media[0].aside).toBeUndefined();
+  });
+});
+
 describe("page covers", () => {
   const youtube = scanClipping(
     "Clippings/GITS.md",
@@ -372,6 +441,29 @@ describe("page covers", () => {
     expect(tiles[0].filePath).toBe(
       "https://img.youtube.com/vi/BZZoL_IoBZs/maxresdefault.jpg"
     );
+  });
+
+  it("shows the thumbnail of a video the Web Clipper wrote as a picture", () => {
+    const page = "https://www.youtube.com/watch?v=BZZoL_IoBZs";
+    const clipped = scanClipping("Clippings/V.md", { title: "V", source: page }, `![](${page})`);
+    // What an older version left behind after asking the page for a picture.
+    const cache = cacheWith([[page, { file: "", failed: "unexpected content type text/html" }]]);
+    expect(cache.has(page)).toBe(false);
+    expect(buildTiles([clipped], cache)[0].filePath).toContain("maxresdefault.jpg");
+    const saved = cacheWith([[page, { file: "yt.jpg", width: 480, height: 360 }]]);
+    expect(buildTiles([clipped], saved)[0].filePath).toBe("yt.jpg");
+  });
+
+  it("tries a smaller thumbnail when one does not load, and gives up after the last", () => {
+    const failed = new Map<string, string>();
+    const seen: string[] = [];
+    for (;;) {
+      const [tile] = buildTiles([youtube], new MediaCache(), failed);
+      if (!tile) break;
+      seen.push(tile.filePath.split("/").pop() ?? "");
+      failed.set(tile.id, tile.signature);
+    }
+    expect(seen).toEqual(["maxresdefault.jpg", "hq720.jpg", "hqdefault.jpg"]);
   });
 
   it("prefers the archived page cover over the remote thumbnail", () => {

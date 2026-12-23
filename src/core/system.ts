@@ -110,5 +110,37 @@ export function openInDefaultBrowser(url: string): void {
       // fall back to window.open
     }
   }
-  window.open(url, "_blank", "noopener");
+  // The name Obsidian gives its own "Open in default browser". With any other,
+  // its Web viewer may take the link, which on a phone or tablet is a browser
+  // inside Obsidian that never hands a link to the app it belongs to.
+  window.open(url, "_external");
+}
+
+/** How long an app has to come up before the link goes to the browser instead. */
+const APP_WAIT_MS = 1500;
+
+/**
+ * Opens `address`, a link in an app's own scheme, and `url` in the browser when
+ * no app answers. Nothing reports a missing app, so the sign that one came up is
+ * Obsidian losing the screen or the focus. A desktop goes straight to the
+ * browser.
+ */
+export function openInApp(address: string, url: string, win: Window): void {
+  if (nodeRequire("electron")) {
+    openInDefaultBrowser(url);
+    return;
+  }
+  const doc = win.document;
+  const stop = (): void => {
+    win.clearTimeout(timer);
+    win.removeEventListener("blur", stop);
+    doc.removeEventListener("visibilitychange", stop);
+  };
+  const timer = win.setTimeout(() => {
+    stop();
+    openInDefaultBrowser(url);
+  }, APP_WAIT_MS);
+  win.addEventListener("blur", stop);
+  doc.addEventListener("visibilitychange", stop);
+  win.open(address, "_external");
 }

@@ -1,9 +1,10 @@
-import type { MediaCache } from "./cache";
+import type { CacheEntry, MediaCache } from "./cache";
 import { extensionOf, isRenderable, isVector, kindForExtension } from "./formats";
-import { dedupeMedia, normalizeUrl, sourceVideoKeyFor } from "./normalize";
+import { dedupeMedia, normalizeUrl, quotedMediaKeyFor, sourceVideoKeyFor } from "./normalize";
 import type { CanonicalMedia } from "./normalize";
-import { knownHostThumbnail } from "./page-cover";
+import { knownHostThumbnail, smallerThumbnails } from "./page-cover";
 import { needsAdopting } from "./preview-route";
+import type { QuotingPost } from "./quoted-post";
 import type { ClippingRecord } from "./scan";
 import { watchedOnYoutube } from "./youtube";
 
@@ -41,6 +42,10 @@ export interface TileModel {
    * logo, an icon or a badge than the thing the page is about.
    */
   isVector?: boolean;
+  /** The picture is the quoted post's, so the card shows it inside the quote. */
+  isQuoted?: boolean;
+  /** The quoted post's picture, where the card shows the post's own instead. */
+  quotedPicture?: Preview;
   width: number;
   height: number;
   /** True when width and height are guesses, to be corrected on load. */
@@ -163,6 +168,85 @@ export function noteTileHeight(record: ClippingRecord, columnWidth: number): num
   return Math.max(NOTE_MIN_HEIGHT, Math.round(chrome + MARK_H + MARK_GAP + body));
 }
 
+/* A card of a post that quotes another. These mirror .goko-post in styles.css. */
+const POST_TEXT_LINE = 18;
+const POST_TEXT_CHAR = 6.5;
+const POST_GAP = 10;
+const BOX_CHROME = 18;
+const BOX_NAME = 18;
+const PLACARD_CHROME = 22;
+const TINY_INSET = 12;
+const TINY_CHROME = 14;
+const TINY_LINE = 15;
+const TINY_CHAR = 5.6;
+/** A tall picture is cropped here inside a quote, where it is the smaller half. */
+const QUOTED_RATIO_MAX = 1.1;
+
+/** Lines a text takes with its own line breaks, broken at words, up to `max`. */
+export function linesOf(text: string, perLine: number, max: number): number {
+  let lines = 0;
+  for (const written of text.split("\n")) {
+    let room = 0;
+    lines++;
+    for (const word of written.split(/\s+/)) {
+      if (!word) continue;
+      const need = word.length + (room > 0 ? 1 : 0);
+      if (room > 0 && room + need > perLine) {
+        lines++;
+        room = 0;
+      }
+      if (word.length > perLine) {
+        lines += Math.ceil(word.length / perLine) - 1;
+        room = word.length % perLine;
+      } else room += room > 0 ? need : word.length;
+      if (lines >= max) return max;
+    }
+  }
+  return Math.min(lines, max);
+}
+
+/** A quoted post on a card, where a blank line would spend one of its few. */
+export function quotedOnCard(post: QuotingPost): string {
+  return post.quoted.text.replace(/\n+/g, "\n");
+}
+
+/**
+ * How tall the card of a quoting post is. Its picture takes what the words
+ * leave, so a line counted wrong crops the picture a little and never the
+ * words.
+ *
+ * @param size the picture's own shape, once it is known.
+ */
+export function postTileHeight(
+  model: Pick<TileModel, "kind" | "isQuoted" | "width" | "height"> & { record: ClippingRecord },
+  columnWidth: number,
+  size: { w: number; h: number } = { w: model.width, h: model.height }
+): number {
+  const { post } = model.record;
+  if (!post) return noteTileHeight(model.record, columnWidth);
+  const ratio = size.w > 0 ? size.h / size.w : 0.75;
+  const pictured = model.kind !== "note";
+  const lines = (text: string, width: number, char: number, max: number): number =>
+    text ? linesOf(text, Math.max(8, Math.floor(width / char)), max) : 0;
+
+  if (columnWidth < COMPACT_COLUMN) {
+    if (!pictured) return noteTileHeight(model.record, columnWidth);
+    const inner = columnWidth - TINY_INSET;
+    const words = lines(post.text || post.quoted.text, inner - 16, TINY_CHAR, 3) * TINY_LINE;
+    return Math.round(TINY_INSET + inner * Math.min(ratio, 1.5) + TINY_CHROME + words);
+  }
+
+  const beside = pictured && !model.isQuoted;
+  const inner = Math.max(48, columnWidth - (beside ? PLACARD_CHROME + 2 : (FRAME_INSET + SHEET_INSET + SHEET_PAD) * 2));
+  const quotedLines = lines(quotedOnCard(post), inner - 22, TEXT_CHAR, beside ? 2 : 3);
+  const box = BOX_CHROME + BOX_NAME + quotedLines * TEXT_LINE;
+  const words = lines(post.text, inner, POST_TEXT_CHAR, beside ? 3 : TEXT_MAX_LINES) * POST_TEXT_LINE;
+  const said = MARK_H + MARK_GAP + (words > 0 ? words + POST_GAP : 0) + box;
+  if (beside) return Math.round(columnWidth * ratio + PLACARD_CHROME + said);
+  const picture = pictured ? (inner - 2) * Math.min(ratio, QUOTED_RATIO_MAX) : 0;
+  return Math.round((FRAME_INSET + SHEET_INSET + SHEET_PAD) * 2 + said + picture);
+}
+
 /**
  * The tile for a clipping with no picture.
  *
@@ -180,7 +264,9 @@ function noteCover(record: ClippingRecord): Cover {
     kind: "note",
     animated: false,
     width: NOMINAL_COLUMN,
-    height: noteTileHeight(record, NOMINAL_COLUMN),
+    height: record.post
+      ? postTileHeight({ kind: "note", width: 0, height: 0, record }, NOMINAL_COLUMN)
+      : noteTileHeight(record, NOMINAL_COLUMN),
     provisional: false,
   };
 }
@@ -190,8 +276,9 @@ type Cover = Omit<TileModel, "id" | "record" | "signature">;
 function signatureOf(cover: Cover, record: ClippingRecord): string {
   // A text card paints words rather than a file, so what it paints changes
   // when the words do: the model writing a summary has to repaint it.
-  if (cover.kind === "note") return `note|${record.title}|${noteText(record)}|${record.source}`;
-  return `${cover.kind}|${cover.animated ? 1 : 0}|${cover.posterPath}|${cover.filePath}`;
+  const post = record.post ? `|${cover.isQuoted ? 1 : 0}|${JSON.stringify(record.post)}` : "";
+  if (cover.kind === "note") return `note|${record.title}|${noteText(record)}|${record.source}${post}`;
+  return `${cover.kind}|${cover.animated ? 1 : 0}|${cover.posterPath}|${cover.filePath}${post}`;
 }
 
 /**
@@ -262,6 +349,23 @@ function localCover(
   };
 }
 
+/** What an entry shows: its file, or the still a deleted video left behind. */
+function entryCover(entry: CacheEntry | undefined): Cover | null {
+  if (entry?.file) return localCover(entry);
+  if (!entry?.removed || !entry.thumb) return null;
+  const sized = entry.width > 0 && entry.height > 0;
+  return {
+    posterPath: "",
+    filePath: entry.thumb,
+    remote: false,
+    kind: "image",
+    animated: false,
+    width: sized ? entry.width : VIDEO_RATIO.width,
+    height: sized ? entry.height : VIDEO_RATIO.height,
+    provisional: !sized,
+  };
+}
+
 function isRemote(url: string): boolean {
   return /^https?:\/\//i.test(url);
 }
@@ -314,9 +418,9 @@ export function coverForMedia(item: CanonicalMedia, cache: MediaCache): MediaOut
   // A file in the vault, embedded as a wikilink. The archive knows its
   // size if it made it; otherwise the tile measures it once it loads.
   if (!isRemote(item.url)) {
-    const archived = cache.byFile(item.url);
+    const archived = cache.byFile(item.url) ?? cache.byRemoved(item.url);
     if (archived) {
-      const cover = localCover(archived);
+      const cover = entryCover(archived);
       return cover ? { kind: "cover", cover } : SKIP;
     }
     // Whatever the archiver adopts into its cache waits until it is there,
@@ -351,12 +455,17 @@ export function coverForMedia(item: CanonicalMedia, cache: MediaCache): MediaOut
   // Before the cache gets a say: a known host's page URL is never playable,
   // whatever an old cache claims to have archived for it (see MediaCache.index
   // for the poisoned shape this guards against).
-  if (item.kind === "video") {
-    const known = knownHostThumbnail(item.url);
-    if (known) return { kind: "page-thumbnail", url: known.url };
+  // Obsidian's Web Clipper writes a video as a picture whose address is its
+  // page, so a picture is asked too. Its thumbnail is saved under that address.
+  const entry = cache.get(item.key);
+  const known = knownHostThumbnail(item.url);
+  if (known && !(item.kind === "image" && entry?.file)) {
+    return { kind: "page-thumbnail", url: known.url };
   }
 
-  const entry = cache.get(item.key);
+  const still = entry?.removed ? entryCover(entry) : null;
+  if (still) return { kind: "cover", cover: still };
+
   // A recorded failure means the ref is bad at the source too, so there is
   // no point falling back to its remote URL.
   if (entry?.failed) return SKIP;
@@ -408,11 +517,51 @@ function handCover(record: ClippingRecord, cache: MediaCache): Cover | null {
   if (!remote) {
     const entry = cache.byFile(cover);
     if (entry) return localCover(entry);
+    const still = entryCover(cache.byRemoved(cover));
+    if (still) return still;
     if (!isRenderable(extensionOf(cover)) || ANIMATED_EXT.test(cover)) return null;
   }
 
   const kind = kindForExtension(extensionOf(cover)) ?? "image";
   return { ...remoteCover(cover, kind), remote };
+}
+
+/** What a clipping holds that is its own, without its replies or a post it quotes. */
+function ownMedia(record: ClippingRecord): CanonicalMedia[] {
+  return dedupeMedia(record.media).filter((item) => !item.aside);
+}
+
+function quotedCovers(record: ClippingRecord, cache: MediaCache): Cover[] {
+  const inNote = dedupeMedia(record.media).flatMap((item) => {
+    const outcome = item.aside === "quote" ? coverForMedia(item, cache) : SKIP;
+    return outcome.kind === "cover" && !outcome.cover.isVector ? [outcome.cover] : [];
+  });
+  // A note can name no video for the post it quotes: the Web Clipper leaves
+  // videos out, and one clipped with videos off holds the still.
+  const fetched = record.post ? entryCover(cache.get(quotedMediaKeyFor(record.source))) : null;
+  const covers =
+    fetched && (inNote.length === 0 || (fetched.kind === "video" && !inNote.some((cover) => cover.kind === "video")))
+      ? [fetched, ...inNote.slice(1)]
+      : inNote;
+  return record.post ? covers.map((cover) => ({ ...cover, isQuoted: true })) : covers;
+}
+
+function quotedPicture(record: ClippingRecord, cache: MediaCache, cover: Cover): Pick<TileModel, "quotedPicture"> {
+  if (!record.post || cover.isQuoted || cover.kind === "note") return {};
+  const [quoted] = quotedCovers(record, cache);
+  const picture = quoted && previewOf(quoted);
+  return picture ? { quotedPicture: picture } : {};
+}
+
+/** Files the note embeds inside the post it quotes. */
+function quotedFiles(record: ClippingRecord): Set<string> {
+  return new Set(record.post ? record.media.filter((item) => item.aside === "quote").map((item) => item.url) : []);
+}
+
+/** The video pulled from the post itself, or null. */
+function sourceVideoCover(record: ClippingRecord, cache: MediaCache): Cover | null {
+  if (!record.source) return null;
+  return entryCover(cache.get(sourceVideoKeyFor(record.source)));
 }
 
 /**
@@ -424,15 +573,10 @@ function handCover(record: ClippingRecord, cache: MediaCache): Cover | null {
  * anything inline.
  */
 function movingCover(record: ClippingRecord, cache: MediaCache): Cover | null {
-  if (record.source) {
-    const fromSource = cache.get(sourceVideoKeyFor(record.source));
-    if (fromSource?.file) {
-      const cover = localCover(fromSource);
-      if (cover?.kind === "video") return cover;
-    }
-  }
+  const fromSource = sourceVideoCover(record, cache);
+  if (fromSource?.kind === "video") return fromSource;
 
-  for (const item of dedupeMedia(record.media)) {
+  for (const item of ownMedia(record)) {
     const outcome = coverForMedia(item, cache);
     if (outcome.kind === "cover" && outcome.cover.kind === "video") return outcome.cover;
   }
@@ -469,15 +613,10 @@ function pickCover(record: ClippingRecord, cache: MediaCache): Cover | null {
 
   // A video pulled from the post itself outranks the poster image that page
   // published, which is only a still of the same thing.
-  if (record.source) {
-    const fromSource = cache.get(sourceVideoKeyFor(record.source));
-    if (fromSource?.file) {
-      const cover = localCover(fromSource);
-      if (cover) return cover;
-    }
-  }
+  const fromSource = sourceVideoCover(record, cache);
+  if (fromSource && !quotedFiles(record).has(fromSource.filePath)) return fromSource;
 
-  const media: CanonicalMedia[] = dedupeMedia(record.media);
+  const media: CanonicalMedia[] = ownMedia(record);
 
   // A known video host's page URL (a YouTube /embed/, say) is a document,
   // not a stream: a <video> pointed at it can only error, and the wall then
@@ -516,7 +655,11 @@ function pickCover(record: ClippingRecord, cache: MediaCache): Cover | null {
     }
   }
 
-  return pageThumbnail ? remoteCover(pageThumbnail, "image") : drawn;
+  // A post with nothing of its own to show is shown by the post it quotes.
+  // Never by a reply, which says nothing about what was clipped.
+  return pageThumbnail
+    ? remoteCover(pageThumbnail, "image")
+    : (drawn ?? quotedCovers(record, cache)[0] ?? null);
 }
 
 /**
@@ -536,10 +679,22 @@ export function buildTiles(
     // A clipping with no picture used to be dropped here, which meant the
     // note existed in the vault and nowhere else. It gets a tile of its own
     // words instead.
-    const cover = pickCover(record, cache) ?? noteCover(record);
-    const signature = signatureOf(cover, record);
-    if (failedSignatures?.get(record.path) === signature) continue;
-    tiles.push({ id: record.path, record, signature, ...cover });
+    let cover = pickCover(record, cache) ?? noteCover(record);
+    let signature = signatureOf(cover, record);
+    const failed = failedSignatures?.get(record.path);
+    if (failed && cover.remote) {
+      // Not every video has a thumbnail at every size: past the one that did
+      // not load, the next is tried.
+      const sizes = [cover.filePath, ...smallerThumbnails(cover.filePath)];
+      const at = sizes.findIndex((filePath) => signatureOf({ ...cover, filePath }, record) === failed);
+      if (at >= 0) {
+        if (at === sizes.length - 1) continue;
+        cover = { ...cover, filePath: sizes[at + 1] };
+        signature = signatureOf(cover, record);
+      }
+    }
+    if (failed === signature) continue;
+    tiles.push({ id: record.path, record, signature, ...cover, ...quotedPicture(record, cache, cover) });
   }
 
   return tiles;
@@ -573,18 +728,21 @@ export function tilesForRecord(
   cache: MediaCache
 ): TileModel[] {
   const tiles: TileModel[] = [];
-  const vectors = pickCover(record, cache)?.isVector === true;
+  const front = pickCover(record, cache);
+  const add = (cover: Cover): void => {
+    tiles.push({ id: record.path, record, signature: signatureOf(cover, record), ...cover });
+  };
 
-  for (const item of dedupeMedia(record.media)) {
+  for (const item of ownMedia(record)) {
     const outcome = coverForMedia(item, cache);
     if (outcome.kind !== "cover") continue;
-    if (outcome.cover.isVector && !vectors) continue;
-    tiles.push({
-      id: record.path,
-      record,
-      signature: signatureOf(outcome.cover, record),
-      ...outcome.cover,
-    });
+    if (outcome.cover.isVector && front?.isVector !== true) continue;
+    add(outcome.cover);
+  }
+  // A quoted post's pictures are the reel only where one of them is the cover.
+  if (tiles.length === 0) {
+    const quoted = quotedCovers(record, cache);
+    if (quoted.some((cover) => cover.filePath === front?.filePath)) quoted.forEach(add);
   }
 
   return tiles;
@@ -599,7 +757,7 @@ export function tilesForRecord(
  * one for the ordinary case, so the caller's test is a truthiness check.
  */
 export function mediaCount(record: ClippingRecord): number {
-  const count = dedupeMedia(record.media).length;
+  const count = ownMedia(record).length;
   return count > 1 ? count : 0;
 }
 
@@ -617,6 +775,21 @@ export function showsPlayMark(model: TileModel): boolean {
   return model.kind === "image" && watchedOnYoutube(model.record.source);
 }
 
+/**
+ * How many saved pictures the full viewer has to show for a clipping, or 0
+ * when what it saved is something else: a video, a document's first page, the
+ * thumbnail of a video on YouTube, or the preview its web page publishes.
+ *
+ * @param reel the clipping's media, as tilesForRecord gives them.
+ */
+export function savedPictures(model: TileModel, reel: readonly TileModel[]): number {
+  if (model.kind !== "image" || model.isDocument || showsPlayMark(model)) return 0;
+  const pictures = reel.filter((tile) => tile.kind === "image" && !tile.isDocument).length;
+  if (pictures > 0) return pictures;
+  // A picture given by hand is in no reel, and is as much saved as one.
+  return model.record.cover && !isRemote(model.record.cover) ? 1 : 0;
+}
+
 export interface Preview {
   path: string;
   /** True when the path is a url rather than a file in the vault. */
@@ -631,7 +804,7 @@ export interface Preview {
  * animate, which a forty-pixel row has no business doing. A video has only
  * its poster, since an img cannot hold one.
  */
-export function previewOf(tile: TileModel): Preview | null {
+export function previewOf(tile: Pick<TileModel, "posterPath" | "kind" | "filePath" | "remote">): Preview | null {
   if (tile.posterPath) return { path: tile.posterPath, remote: false };
   if (tile.kind === "video") return null;
   return tile.filePath ? { path: tile.filePath, remote: tile.remote } : null;

@@ -344,7 +344,7 @@ describe("planFileDeletion", () => {
       absent
     );
     expect(plan).toEqual({
-      drop: [normalizeUrl(path)],
+      drop: [normalizeUrl(path)], keep: [],
       unthumb: [],
       trash: ["Media/walk.poster.webp"],
       reread: ["Clippings/Walk.md"],
@@ -358,7 +358,7 @@ describe("planFileDeletion", () => {
       gone("Media/other.png"),
       absent
     );
-    expect(plan).toEqual({ drop: [], unthumb: [], trash: [], reread: [] });
+    expect(plan).toEqual({ drop: [], keep: [], unthumb: [], trash: [], reread: [] });
   });
 
   it("keeps a still that a surviving entry still uses", () => {
@@ -404,7 +404,7 @@ describe("planFileDeletion", () => {
       gone("Media/a.poster.webp"),
       absent
     );
-    expect(plan).toEqual({ drop: [], unthumb: ["a"], trash: [], reread: [] });
+    expect(plan).toEqual({ drop: [], keep: [], unthumb: ["a"], trash: [], reread: [] });
   });
 
   it("reads again only the notes that embed the file, not one of the same name elsewhere", () => {

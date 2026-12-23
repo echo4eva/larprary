@@ -73,7 +73,7 @@ const VALUE_LIMIT = 8;
 /** Declared order, used when the query cannot separate two sections. */
 export const NARROW_SECTION = "Narrow to";
 
-const SECTION_ORDER = [NARROW_SECTION, "Actions", "Grids", "Filters", "Capture", CLIPPINGS_SECTION];
+const SECTION_ORDER = [NARROW_SECTION, "Actions", "Categories", "Filters", "Capture", CLIPPINGS_SECTION];
 
 function sectionRank(section: string): number {
   const index = SECTION_ORDER.indexOf(section);

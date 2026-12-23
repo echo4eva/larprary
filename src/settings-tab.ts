@@ -1,3 +1,6 @@
+import { humanBytes } from "./core/media-refs";
+import type { Sweepable } from "./core/media-refs";
+import { appName, useBoringName, withAppName } from "./core/app-name";
 import { AbstractInputSuggest, App, Notice, Platform, PluginSettingTab, SecretComponent, Setting, setIcon } from "obsidian";
 import type { ButtonComponent, IconName, SettingDefinition, SettingDefinitionItem } from "obsidian";
 import { parseRules } from "./core/rules";
@@ -8,6 +11,7 @@ import { facetLabel } from "./core/filter";
 import {
   ARRIVAL_LABELS,
   COPY,
+  PLAY_LABELS,
   HEADINGS,
   INSTALL_LABEL,
   NEEDS_COMPUTER,
@@ -53,7 +57,7 @@ function words(
   copy: SettingCopy,
   extra?: string
 ): { name: string; desc?: string | DocumentFragment; aliases: string[] } {
-  return { name: copy.name, desc: describe(copy, extra), aliases: copy.aliases };
+  return { name: withAppName(copy.name), desc: describe(copy, extra), aliases: copy.aliases };
 }
 
 /**
@@ -71,16 +75,17 @@ function needsComputer(sentence: string): string | undefined {
  */
 function describe(copy: SettingCopy, extra?: string): string | DocumentFragment | undefined {
   const lines = copy.lines ?? [];
+  const desc = copy.desc && withAppName(copy.desc);
   if (lines.length === 0) {
-    if (!extra) return copy.desc;
-    return copy.desc ? `${copy.desc} ${extra}` : extra;
+    if (!extra) return desc;
+    return desc ? `${desc} ${extra}` : extra;
   }
   return createFragment((fragment) => {
-    if (copy.desc) fragment.createDiv({ cls: "goko-setting-lead", text: copy.desc });
+    if (desc) fragment.createDiv({ cls: "goko-setting-lead", text: desc });
     for (const line of lines) {
       const row = fragment.createDiv({ cls: "goko-setting-line" });
       row.createSpan({ cls: "goko-setting-line-label", text: `${line.label}:` });
-      row.appendText(` ${line.text}`);
+      row.appendText(` ${withAppName(line.text)}`);
     }
     if (extra) fragment.createDiv({ cls: "goko-setting-needs", text: extra });
   });
@@ -126,6 +131,10 @@ class PropertySuggest extends AbstractInputSuggest<string> {
     this.close();
     this.pick(value);
   }
+}
+
+function countOfVideos({ paths, bytes }: Sweepable): string {
+  return `${paths.length} ${paths.length === 1 ? "video" : "videos"}, ${humanBytes(bytes)}`;
 }
 
 export class GokoSettingTab extends PluginSettingTab {
@@ -404,6 +413,21 @@ export class GokoSettingTab extends PluginSettingTab {
     };
   }
 
+  /** Says how much the videos take, so the button is worth pressing or not. */
+  private deleteVideosRow(): SettingDefinition {
+    const found = this.plugin.videosOf();
+    const row = this.buttonRow(
+      { ...COPY.deleteVideos, desc: `${countOfVideos(found)}. ${COPY.deleteVideos.desc}` },
+      "trash-2",
+      "delete-videos",
+      () => {
+        this.plugin.confirmDeleteVideos(undefined, () => this.update());
+        return Promise.resolve();
+      }
+    );
+    return { ...row, visible: () => found.paths.length > 0 };
+  }
+
   /**
    * The same pass the command runs. A rule can bring a property the filter
    * menu did not offer yet, and applying them adds it there, so the tab is
@@ -453,7 +477,7 @@ export class GokoSettingTab extends PluginSettingTab {
     const status = toolStatus(tool, desktopOs(), override, found);
     el.empty();
     el.toggleClass("is-missing", !status.found);
-    el.createDiv({ text: status.text });
+    el.createDiv({ text: withAppName(status.text) });
     if (status.install) {
       const line = el.createDiv({ text: `${INSTALL_LABEL} ` });
       line.createEl("code", { text: status.install });
@@ -478,13 +502,13 @@ export class GokoSettingTab extends PluginSettingTab {
     const plan = this.installPlanNow();
     if (!plan) return;
     const what = toolList(plan.tools);
-    const working = new Notice(`Library: installing ${what} with ${plan.manager}\u2026`, 0);
+    const working = new Notice(`${appName()}: installing ${what} with ${plan.manager}\u2026`, 0);
     const result = await runInstall(plan);
     working.hide();
-    if (result.ok) new Notice(`Library: ${what} installed`);
+    if (result.ok) new Notice(`${appName()}: ${what} installed`);
     else {
       new Notice(
-        `Library: ${plan.manager} could not install ${what} (${result.detail}). The command under each tool does the same in a terminal.`,
+        `${appName()}: ${plan.manager} could not install ${what} (${result.detail}). The command under each tool does the same in a terminal.`,
         12000
       );
     }
@@ -595,15 +619,29 @@ export class GokoSettingTab extends PluginSettingTab {
     return [
       {
         type: "group",
-        heading: "Library",
+        heading: appName(),
         items: [
           {
             name: "Default view",
-            desc: "Open Library in a compact table or visual wall.",
+            desc: `Open ${appName()} in a compact table or visual wall.`,
             control: {
               type: "dropdown",
               key: "viewMode",
               options: { table: "Compact table", wall: "Visual wall" },
+            },
+          },
+          {
+            name: "Boring name",
+            desc: "Call it Library instead of Larprary. The command palette and the ribbon follow after a restart.",
+            control: { type: "toggle", key: "boringName" },
+          },
+          {
+            name: `Open ${appName()} when Obsidian starts`,
+            desc: "Shows it first, in front of the note you had open last.",
+            control: {
+              type: "dropdown",
+              key: "openAtStart",
+              options: { never: "Never", mobile: "On phones and tablets", always: "On every device" },
             },
           },
           {
@@ -617,8 +655,13 @@ export class GokoSettingTab extends PluginSettingTab {
             control: { type: "toggle", key: "showDetailedProgress" },
           },
           {
+            name: "Status filters",
+            desc: "Show the All, Unread, Reading, Seen, Done and Reference buttons above the table and the wall.",
+            control: { type: "toggle", key: "showStatusFilters" },
+          },
+          {
             name: "Status colors",
-            desc: "Color scheme for status pills and progress bars across Table and Inspector.",
+            desc: "Color scheme for status pills and progress bars in the table and the details.",
             control: {
               type: "dropdown",
               key: "statusColorMode",
@@ -665,23 +708,23 @@ export class GokoSettingTab extends PluginSettingTab {
             },
           },
           {
-            name: "Wall: show title on hover",
-            desc: "Display the item's title bar when hovering over a card in Wall view.",
+            name: "Title on hover",
+            desc: "Show an item's title when hovering over its card on the wall.",
             control: { type: "toggle", key: "wallShowTitle" },
           },
           {
-            name: "Wall: show tags on hover",
-            desc: "Display tag pills above the title when hovering over a card in Wall view.",
+            name: "Tags on hover",
+            desc: "Show an item's tags when hovering over its card on the wall.",
             control: { type: "toggle", key: "wallShowTags" },
           },
           {
-            name: "Wall: show category badge",
-            desc: "Display a category chip over cards in Wall view.",
+            name: "Category badge",
+            desc: "Show an item's category on its card on the wall.",
             control: { type: "toggle", key: "wallShowCategory" },
           },
           {
-            name: "Wall: group subfolders",
-            desc: "Encapsulate subfolder items inside folder collage cards on the Wall. Turn off to disperse subfolder items directly onto the parent category wall.",
+            name: "Group subcategories",
+            desc: "Show each subcategory as one card on the wall. Turn off to show its items on the category's wall instead.",
             control: { type: "toggle", key: "wallGroupSubfolders" },
           },
           {
@@ -760,7 +803,7 @@ export class GokoSettingTab extends PluginSettingTab {
           ),
           this.buttonRow(COPY.rescan, "refresh-cw", "rescan", async () => {
             await this.plugin.index.rebuild();
-            new Notice("Library: rescanned");
+            new Notice(`${appName()}: rescanned`);
           }),
         ],
       },
@@ -770,7 +813,7 @@ export class GokoSettingTab extends PluginSettingTab {
         items: [
           {
             ...words(COPY.autoplayVideo),
-            control: { type: "toggle", key: "autoplayVideo" },
+            control: { type: "dropdown", key: "autoplayVideo", options: PLAY_LABELS },
           },
           {
             ...words(COPY.openVideosMuted),
@@ -808,6 +851,7 @@ export class GokoSettingTab extends PluginSettingTab {
             ...words(COPY.downloadVideos, needsComputer(NEEDS_COMPUTER.downloadVideos)),
             control: { type: "toggle", key: "downloadVideos" },
           },
+          this.deleteVideosRow(),
           {
             ...words(COPY.maxSizeMb),
             control: { type: "number", key: "maxSizeMb", validate: numberCheck("maxSizeMb") },
@@ -1078,6 +1122,7 @@ export class GokoSettingTab extends PluginSettingTab {
 
   getControlValue(key: string): unknown {
     if (key === "maxSizeMb") return Math.round(this.plugin.settings.maxBytes / 1048576);
+    if (key === "autoplayVideo") return this.plugin.settings.autoplayVideo ? "view" : "hover";
     if (key === "aiConcurrency") return String(clampConcurrency(this.plugin.settings.aiConcurrency));
     if (key === "noteLinkFoldersText") return (this.plugin.settings.noteLinkFolders ?? []).join("\n");
     if (key === "readerModeDomainsText") return (this.plugin.settings.readerModeDomains ?? []).join("\n");
@@ -1139,6 +1184,12 @@ export class GokoSettingTab extends PluginSettingTab {
         // open walls: density, tile tags, filter properties and autoplay.
         break;
       }
+      case "autoplayVideo": {
+        settings.autoplayVideo = value === "view" || value === true;
+        // Only a video that is in the vault can play.
+        if (settings.autoplayVideo) return this.plugin.setDownloadVideos(true).then(() => this.refreshDomState());
+        break;
+      }
       case "gridsFollowFolders": {
         // The row that moves notes into grid folders shows only while this
         // is on, so it appears and goes as the switch is flipped.
@@ -1146,8 +1197,7 @@ export class GokoSettingTab extends PluginSettingTab {
         return this.plugin.saveSettings().then(() => this.refreshDomState());
       }
       case "downloadVideos": {
-        settings.downloadVideos = value === true;
-        return this.plugin.saveSettings().then(() => this.refreshDomState());
+        return this.plugin.setDownloadVideos(value === true).then(() => this.refreshDomState());
       }
       case "statusColorMode": {
         settings.statusColorMode =
@@ -1165,7 +1215,19 @@ export class GokoSettingTab extends PluginSettingTab {
           this.update();
         });
       }
+      case "boringName": {
+        settings.boringName = value === true;
+        useBoringName(settings.boringName);
+        this.plugin.manifest.name = appName();
+        return this.plugin.saveSettings().then(() => {
+          for (const leaf of this.app.workspace.getLeavesOfType(VIEW_TYPE_GRID)) {
+            if (leaf.view instanceof GokoView) leaf.view.refresh();
+          }
+          this.update();
+        });
+      }
       case "showDetailedProgress":
+      case "showStatusFilters":
       case "wallShowTitle":
       case "wallShowTags":
       case "wallShowCategory":

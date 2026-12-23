@@ -10,12 +10,10 @@
  */
 
 /**
- * The icons on offer, in captioned groups of twelve: two rows of six each,
- * so the keyboard's row arithmetic stays true across a caption. Order is
- * presentation only, since a grid stores the icon's name. Nothing should be
- * removed all the same: a grid carrying an icon that left the list keeps it,
- * offered under its own caption by offeredIcons, but cannot get it back once
- * another is picked.
+ * The icons on offer, in captioned groups of twelve: two rows of six each.
+ * Order is presentation only, since a grid stores the icon's name. Nothing
+ * should be removed all the same: a grid carrying an icon that left the list
+ * keeps it, but cannot get it back once another is picked.
  *
  * Every name here is one Obsidian ships. One it does not draws an empty
  * swatch, which is the whole of the failure, but it is still a hole.
@@ -144,31 +142,6 @@ export const ICON_GROUPS: ReadonlyArray<{ title: string; icons: readonly string[
 ];
 
 export const GRID_ICONS: readonly string[] = ICON_GROUPS.flatMap((group) => [...group.icons]);
-
-/**
- * The icons the picker offers for a grid or folder that has `current`, each
- * group captioned on its first icon.
- *
- * An icon the list does not have — set before it was trimmed, in another
- * build, or written into the shared file by hand — is offered last, under
- * its own caption. Without it the picker had nothing to mark as chosen and
- * marked the first icon, so opening a grid to rename it and pressing Save
- * quietly made it a plain grid.
- */
-export function offeredIcons(current: string): Array<{ name: string; heading?: string }> {
-  const out: Array<{ name: string; heading?: string }> = ICON_GROUPS.flatMap((group) =>
-    group.icons.map((name, index) => (index === 0 ? { name, heading: group.title } : { name }))
-  );
-  if (current && !GRID_ICONS.includes(current)) out.push({ name: current, heading: "Current" });
-  return out;
-}
-
-/** Where `current` sits in offeredIcons, so the picker opens on it. */
-export function iconIndex(current: string): number {
-  const at = GRID_ICONS.indexOf(current);
-  if (at >= 0) return at;
-  return current ? GRID_ICONS.length : 0;
-}
 
 /**
  * The icons whose names hold what was typed, in the list's own order. Words

@@ -1,4 +1,4 @@
-import type { GridColor, ViewMode } from "./spaces";
+import type { GridColor } from "./spaces";
 import type { TileModel } from "./tile";
 
 /**
@@ -33,8 +33,6 @@ export interface FolderSpace {
   width: FolderWidth;
   /** When true, items added or moved into this nested category default to Reference. */
   autoReference?: boolean;
-  /** Optional preferred layout when switching to this nested category. */
-  defaultViewMode?: ViewMode;
   /** Optional tags automatically added to items clipped or moved into this nested category. */
   defaultTags?: string[];
 }
@@ -54,6 +52,31 @@ export function folderParentPath(path: string): string {
 /** Depth of a nested folder (1 for top-level child "Papers", 2 for "Papers/AI", etc.). */
 export function folderDepth(path: string): number {
   return Math.max(1, path.split("/").filter(Boolean).length);
+}
+
+/** Whether a folder is somewhere under another, at any depth, on the same grid. */
+export function liesWithin(
+  folder: Pick<FolderSpace, "grid" | "name">,
+  parent: Pick<FolderSpace, "grid" | "name">
+): boolean {
+  return folder.grid === parent.grid && folder.name.startsWith(`${parent.name}/`);
+}
+
+/**
+ * The folders named and every folder nested in one of them, each once and in
+ * stored order. What removing them has to take: a nested folder's name is a
+ * path through its parent, and without the parent it is a name nothing shows.
+ */
+export function withNested(
+  folders: readonly FolderSpace[],
+  all: readonly FolderSpace[]
+): FolderSpace[] {
+  return all.filter((entry) =>
+    folders.some(
+      (folder) =>
+        (folder.grid === entry.grid && folder.name === entry.name) || liesWithin(entry, folder)
+    )
+  );
 }
 
 /** Orders folders into a clean parent-before-children tree order while preserving sibling order. */
@@ -243,14 +266,14 @@ export function validateFolderName(
   self?: string
 ): string | null {
   const trimmed = name.trim();
-  if (!trimmed) return "A folder needs a name";
+  if (!trimmed) return "A subcategory needs a name";
 
   const taken = existingOnGrid
     .filter((other) => !self || other.toLowerCase() !== self.toLowerCase())
     .map((other) => other.toLowerCase());
 
   if (taken.includes(trimmed.toLowerCase())) {
-    return `A folder called ${trimmed} already exists here`;
+    return `A subcategory called ${trimmed} already exists here`;
   }
   return null;
 }
@@ -296,7 +319,9 @@ export interface FolderMovePlan {
  * work out which one it was.
  *
  * A folder already on the target is not a move and not a failure: it is
- * dropped, the way moving a clipping to the grid it is already on is.
+ * dropped, the way moving a clipping to the grid it is already on is. So is
+ * one nested in another of them, which takes it along. A nested folder moved
+ * by itself arrives under its own name, without the parents it leaves.
  */
 export function planFolderMove(
   folders: readonly FolderSpace[],
@@ -312,21 +337,14 @@ export function planFolderMove(
 
   for (const folder of folders) {
     if (folder.grid === target) continue;
-    if (taken.includes(folder.name.trim().toLowerCase())) blocked.push(folder.name);
-    else moved.push(folder);
+    if (folders.some((other) => liesWithin(folder, other))) continue;
+    const name = folderLeafName(folder.name).trim();
+    if (taken.includes(name.toLowerCase())) blocked.push(name);
+    else {
+      taken.push(name.toLowerCase());
+      moved.push(folder);
+    }
   }
 
   return { moved, blocked };
-}
-
-/**
- * A name for a folder made before it is named, "New folder" or the first
- * of "New folder 2", "New folder 3" free on this grid, compared as the disk
- * compares, without case.
- */
-export function newFolderName(taken: readonly string[]): string {
-  const used = new Set(taken.map((name) => name.trim().toLowerCase()));
-  let name = "New folder";
-  for (let n = 2; used.has(name.toLowerCase()); n++) name = `New folder ${n}`;
-  return name;
 }

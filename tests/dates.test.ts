@@ -6,6 +6,7 @@ import {
   isDateProperty,
   looksLikeDate,
   createdKey,
+  withFileTime,
   nowISO,
   relativeLabel,
   savedLabel,
@@ -128,6 +129,24 @@ describe("nowISO", () => {
     const value = nowISO(new Date(2026, 9, 12, 14, 30, 5));
     expect(looksLikeDate(value)).toBe(true);
     expect(relativeLabel(value, new Date(2026, 9, 12, 17, 31).getTime())).toBe("3h ago");
+  });
+});
+
+describe("withFileTime", () => {
+  const at = (...parts: [number, number, number, number, number]): number => new Date(...parts).getTime();
+
+  it("gives a bare day the earlier of its file's times", () => {
+    const made = at(2026, 9, 12, 14, 30);
+    expect(withFileTime("2026-10-12", [made, at(2026, 9, 14, 9, 0)])).toBe("2026-10-12T14:30:00");
+    expect(withFileTime("2026-10-12", [at(2026, 9, 13, 8, 0), made])).toBe("2026-10-12T14:30:00");
+  });
+
+  it("leaves a day whose file is from another one, and a value with its own time", () => {
+    const later = at(2026, 9, 20, 8, 0);
+    expect(withFileTime("2026-10-12", [later, later])).toBe("2026-10-12");
+    expect(withFileTime("2026-10-12T09:00:00", [at(2026, 9, 12, 14, 30)])).toBe("2026-10-12T09:00:00");
+    expect(withFileTime("2026-10-12", [0, Number.NaN])).toBe("2026-10-12");
+    expect(withFileTime("", [later])).toBe("");
   });
 });
 

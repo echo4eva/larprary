@@ -1,3 +1,4 @@
+import { appName } from "./core/app-name";
 import {
   SCAN_VIEWPORT_HEIGHT,
   SCAN_WIDTH,
@@ -169,7 +170,7 @@ export async function scanPage(
 
     const full = encode(await view.capturePage());
     // Left in: a scan that comes out wrong is diagnosed from these numbers.
-    console.debug("Goko scan", {
+    console.debug(`${appName()}: scan`, {
       url,
       probed: probe.height,
       planned: plan.height,

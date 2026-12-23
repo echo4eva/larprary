@@ -19,27 +19,26 @@ import { watchedOnYoutube } from "./youtube";
 
 /** An app that can take a link in place of the browser. */
 export interface NativeApp {
-  id: "x" | "substack";
+  id: "x";
   label: string;
+  /** The same thing in the app's own address, which no browser answers. */
+  address: string;
 }
 
 const X_HOSTS = new Set(["x.com", "twitter.com", "mobile.x.com", "mobile.twitter.com"]);
 
 /**
- * The app that owns this link's host, when there is one.
+ * The app that can be sent straight to this link, when there is one.
  *
- * X is its four hosts; Substack is substack.com and everything under it. A
- * publication on its own domain is not recognised: nothing in the address says
- * it is a Substack, so it takes the browser like any other link.
+ * Only a link with an address in the app's own scheme counts. The web address
+ * may open in an app or in a browser, as the system pleases, and the button
+ * must not promise an app it cannot reach: that is why Substack, and an X link
+ * that is not a post, take the browser like any other link.
  */
 export function nativeAppFor(url: string): NativeApp | null {
-  const host = domainOf(url);
-  if (!host) return null;
-  if (X_HOSTS.has(host)) return { id: "x", label: "X" };
-  if (host === "substack.com" || host.endsWith(".substack.com")) {
-    return { id: "substack", label: "Substack" };
-  }
-  return null;
+  if (!X_HOSTS.has(domainOf(url))) return null;
+  const post = /^https?:\/\/[^/]+\/(?:[^/?#]+|i\/web)\/status(?:es)?\/(\d+)/i.exec(url);
+  return post ? { id: "x", label: "X", address: `twitter://status?id=${post[1]}` } : null;
 }
 
 export interface ActionFacts {
@@ -56,6 +55,15 @@ export interface ActionFacts {
   hasFile: boolean;
   /** The platform has a file manager to show the file in. */
   canReveal: boolean;
+  /** How many saved pictures the full viewer can show. */
+  pictures: number;
+  /** The card shows a picture or a video rather than words. */
+  pictured: boolean;
+}
+
+/** The row that changes what picture an item has. */
+export function changePictureLabel(pictured: boolean): string {
+  return pictured ? "Change picture" : "Add picture";
 }
 
 export type PrimaryAction =
@@ -66,7 +74,19 @@ export type PrimaryAction =
   | { kind: "browser"; label: string; external: boolean }
   | { kind: "open"; label: string };
 
-export type MoreRowId = "reader-mode" | "note" | "offline" | "file" | "delete";
+export type MoreRowId =
+  | "pictures"
+  | "properties"
+  | "picture"
+  | "reader-mode"
+  | "note"
+  | "offline"
+  | "file"
+  | "browser"
+  | "read"
+  | "cover"
+  | "move"
+  | "delete";
 
 export interface MoreRow {
   id: MoreRowId;
@@ -88,6 +108,11 @@ export interface ActionPlan {
   browser: boolean;
   read: boolean;
   more: MoreRow[];
+}
+
+/** The row that opens the full viewer, where Open goes to the link instead. */
+export function picturesLabel(count: number): string {
+  return count === 1 ? "View picture" : "View pictures";
 }
 
 /** The facts the big Open button is decided from. */
@@ -118,6 +143,11 @@ export function planDetailActions(facts: ActionFacts): ActionPlan {
   const primary = planPrimaryAction(facts);
 
   const more: MoreRow[] = [];
+  if (facts.pictures > 0) {
+    more.push({ id: "pictures", icon: "image", label: picturesLabel(facts.pictures) });
+  }
+  more.push({ id: "properties", icon: "pencil", label: "Edit properties" });
+  more.push({ id: "picture", icon: "image-plus", label: changePictureLabel(facts.pictured) });
   more.push({ id: "note", icon: "file-text", label: "Open note" });
   if (linked) {
     more.push({
@@ -152,15 +182,29 @@ export function planDetailActions(facts: ActionFacts): ActionPlan {
   };
 }
 
+/** What the Open button of the tablet's inline details shows and is called. */
+export interface InlineOpen {
+  /** The one word on the button, whatever it opens. */
+  text: "Open";
+  /** Says where it goes: a browser, another app, or Obsidian's own reader. */
+  icon: "globe" | "external-link" | "book-open";
+  /** The tooltip and spoken name, which do name the destination. */
+  name: string;
+}
+
 /**
- * The label on the selected tablet row's Open button.
+ * The Open button on a selected tablet row and in the wall's inspector.
  *
- * The row names the destination the same way the panel's big button does
- * ("Open in browser", "Open in X", "Open in Substack"), and the globe icon is
- * the one every pill uses.
+ * It reads `Open` everywhere: `Open in browser` and `Open on YouTube` ran past
+ * the button on a Small card, and a word that changed with the card's size
+ * would make one button look like several. The icon and the name carry what the
+ * panel's big button puts in words.
  */
-export function inlineRowOpenLabel(facts: PrimaryFacts): string {
-  return planPrimaryAction(facts).label;
+export function planInlineOpen(facts: PrimaryFacts): InlineOpen {
+  const primary = planPrimaryAction(facts);
+  const icon =
+    primary.kind === "app" ? "external-link" : primary.kind === "browser" ? "globe" : "book-open";
+  return { text: "Open", icon, name: primary.label };
 }
 
 /**
@@ -168,11 +212,21 @@ export function inlineRowOpenLabel(facts: PrimaryFacts): string {
  *
  * The expanded block under the row carries details only, so Delete moves here
  * from the block's foot: it is the last row, behind a rule, and still asks to
- * confirm. Everything above it is the panel's own More menu unchanged.
+ * confirm. The panel's own More menu is above it, with the two things the
+ * inline details have no button for: the browser, when Open goes elsewhere, and
+ * the cover, when a video is `playing` there.
  */
-export function planInlineRowMore(facts: ActionFacts): MoreRow[] {
+export function planInlineRowMore(facts: ActionFacts, playing = false): MoreRow[] {
+  const plan = planDetailActions(facts);
+  const extra: MoreRow[] = [];
+  if (plan.browser) extra.push({ id: "browser", icon: "globe", label: "Open in browser" });
+  if (playing) extra.push({ id: "cover", icon: "camera", label: "Set frame as cover" });
   return [
-    ...planDetailActions(facts).more,
+    ...(plan.read ? [{ id: "read" as const, icon: "book-open", label: "Read in Obsidian" }] : []),
+    ...plan.more,
+    ...extra,
+    // The Category row is only there where the place on screen does not say it.
+    { id: "move", icon: "folder-input", label: "Move to category" },
     {
       id: "delete",
       icon: "trash-2",

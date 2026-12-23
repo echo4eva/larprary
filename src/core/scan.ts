@@ -1,6 +1,9 @@
+import { readQuotingPost } from "./quoted-post";
+import type { QuotingPost } from "./quoted-post";
+import { xStatus } from "./resolve";
 import { readBoardSpot } from "./board";
 import type { BoardSpot } from "./board";
-import { extensionOf, kindForExtension } from "./formats";
+import { extensionOf, kindForExtension, mayBeAddress } from "./formats";
 import { TAKE_KEY, takeText } from "./inspo";
 import { extractNoteEntriesFromMarkdown } from "./notes";
 import type { NoteEntry } from "./notes";
@@ -14,6 +17,33 @@ export interface MediaRef {
   /** Sizes declared in the URL query. Used to lay out before archiving. */
   widthHint?: number;
   heightHint?: number;
+  /** Not the clipping's own: from a reply saved under it, or a post it quotes. */
+  aside?: Aside;
+}
+
+export type Aside = "comment" | "quote";
+
+/** The heading the Web Clipper puts replies under, and the rule before it. */
+const COMMENTS = /^---[ \t]*\n+## Comments[ \t]*$/m;
+const NEXT_HEADING = /^#{1,2} /m;
+
+/**
+ * Tells what the Web Clipper saved from around a post from the post itself.
+ * It writes replies as quoted lines under a heading of their own, and a post
+ * that an X post quotes as quoted lines within it.
+ */
+function asideReader(body: string, source: string): (index: number) => Aside | undefined {
+  const heading = COMMENTS.exec(body);
+  const from = heading ? heading.index + heading[0].length : Infinity;
+  const next = heading ? NEXT_HEADING.exec(body.slice(from)) : null;
+  const to = next ? from + next.index : Infinity;
+  const onX = xStatus(source) !== null;
+  if (!heading && !onX) return () => undefined;
+  return (index) => {
+    if (body[body.lastIndexOf("\n", index - 1) + 1] !== ">") return undefined;
+    if (index >= from && index < to) return "comment";
+    return onX ? "quote" : undefined;
+  };
 }
 
 export interface ClippingRecord {
@@ -63,6 +93,8 @@ export interface ClippingRecord {
    */
   excerpt: string;
   haystack: string;
+  /** Set on a clipped post that quotes another post: see quoted-post.ts. */
+  post?: QuotingPost;
   /** Saved quote texts parsed from `## Quotes` in the clipping's Markdown body. */
   quotes?: string[];
   /** Full saved quote entries (text, optional highlight color, optional note). */
@@ -248,6 +280,7 @@ function str(value: unknown, fallback = ""): string {
 }
 
 export function domainOf(url: string): string {
+  if (!mayBeAddress(url)) return "";
   try {
     return new URL(url).hostname.replace(/^www\./, "");
   } catch {
@@ -425,10 +458,15 @@ export function scanClipping(
   found.sort((a, b) => a.index - b.index);
 
   // Hand-listed media leads, so it wins the cover over anything in the body.
-  const media = [...frontmatterMedia(frontmatter.media), ...found.map((f) => f.ref)];
+  const source = str(frontmatter.source);
+  const asideAt = asideReader(clean, source);
+  const inBody = found.map(({ index, ref }) => {
+    const aside = asideAt(index);
+    return aside ? { ...ref, aside } : ref;
+  });
+  const media = [...frontmatterMedia(frontmatter.media), ...inBody];
 
   const title = str(frontmatter.title) || basename(path);
-  const source = str(frontmatter.source);
   const description = str(frontmatter.description);
   const categories = asStringArray(frontmatter.categories);
   const created = str(frontmatter.created);
@@ -452,6 +490,7 @@ export function scanClipping(
   const quoteNotes = quoteEntries.map((q) => q.note || "").filter(Boolean);
   const itemNoteEntries = extractNoteEntriesFromMarkdown(body);
   const itemNotes = itemNoteEntries.map((n) => n.text);
+  const post = readQuotingPost(splitFrontmatter(body).rest, source, authors);
   const haystack = [
     title,
     description,
@@ -494,6 +533,7 @@ export function scanClipping(
     media,
     excerpt,
     haystack,
+    ...(post ? { post } : {}),
     quotes,
     quoteEntries,
     itemNotes,

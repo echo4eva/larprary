@@ -1,24 +1,21 @@
 /**
- * Obsidian Bases-style Filter popover UI.
- *
- * Mirrors Obsidian Bases' native filter builder 1-to-1:
- *   - Top conjunction dropdown ("All / Any / None of the following are true")
- *   - Recessed rule group with aligned "Where" / "and" / "or" / "nor" prefixes
- *   - Property dropdown, dynamic operator dropdown, and field-aware value input
- *     (searchable live picker for Tags, Category, Source, Author; native
- *     dropdown for Status; text input for Title, Notes, Quotes)
- *   - "+ Add filter" footer with live matching item count
+ * The Filter window: how the conditions combine, then a row for each, its
+ * field and comparison on one line and its value beside or under them. What it
+ * says is applied as it is changed, so the wall or table behind already shows
+ * it and the button at the foot only has to say how much is left.
  */
 
-import { setIcon } from "obsidian";
+import { Modal, setIcon } from "obsidian";
+import type { App } from "obsidian";
+import { detailRow } from "./card-meta";
 import {
   BASES_CONJUNCTION_LABELS,
   BASES_FIELD_DEFS,
   BASES_OPERATOR_LABELS,
-  BASES_ROW_PREFIX,
   BASES_STATUS_CHOICES,
   activeBasesRuleCount,
   createBasesRule,
+  emptyBasesFilter,
   operatorNeedsValue,
   operatorsForField,
   type BasesConjunction,
@@ -27,615 +24,327 @@ import {
   type BasesFilterRule,
   type BasesOperator,
 } from "./core/bases-filter";
+import { keepInView, keepsCaret } from "./window-rows";
 
-export interface BasesFilterPopoverOptions {
-  doc: Document;
-  anchorRect: DOMRect;
-  anchorEl?: HTMLElement;
+export interface FilterModalOptions {
   initial: BasesFilterGroup;
   getSuggestions: (field: BasesField) => string[];
   getMatchCount: (group: BasesFilterGroup) => number;
   onChange: (next: BasesFilterGroup) => void;
-  activeSavedViewName?: string;
+  /** Puts the filter back into the saved view that is open, when one is. */
   onUpdateView?: (group: BasesFilterGroup) => void;
-  onSaveView?: (name: string, group: BasesFilterGroup) => void;
-  onManageTags?: () => void;
-  onClose?: () => void;
+  onSaveView: (group: BasesFilterGroup) => void;
+  onManageTags: () => void;
+  onClosed: () => void;
 }
 
-const SUGGESTABLE_FIELDS = new Set<BasesField>(["tags", "category", "source", "author"]);
+const FIELD_ICONS: Record<BasesField, string> = {
+  tags: "tags",
+  category: "folder",
+  status: "circle-dot",
+  title: "type",
+  source: "link",
+  author: "user",
+  notes: "sticky-note",
+  quotes: "quote",
+};
+
+/** Fields whose values are offered from what the library holds. */
+const SUGGESTED: Partial<Record<BasesField, true>> = { tags: true, category: true, source: true, author: true };
+
+/** Rows in the list under a value being typed; it scrolls past what fits. */
+const MAX_SUGGESTIONS = 40;
 
 function cloneGroup(group: BasesFilterGroup): BasesFilterGroup {
-  return {
-    match: group.match,
-    rules: group.rules.map((r) => ({ ...r })),
-  };
+  return { match: group.match, rules: group.rules.map((rule) => ({ ...rule })) };
 }
 
-function placeholderForField(field: BasesField): string {
-  switch (field) {
-    case "tags":
-      return "Select or type tag…";
-    case "category":
-      return "Select or type category…";
-    case "source":
-      return "Select or type domain…";
-    case "author":
-      return "Select or type author…";
-    case "title":
-      return "Title contains…";
-    case "notes":
-      return "Note text…";
-    case "quotes":
-      return "Quote text…";
-    default:
-      return "Value…";
-  }
+function select<T extends string>(
+  host: HTMLElement,
+  name: string,
+  options: ReadonlyArray<{ value: T; label: string }>,
+  current: T | "",
+  onPick: (value: T) => void
+): void {
+  const el = host.createEl("select", {
+    cls: "dropdown goko-edit-select",
+    attr: { "aria-label": name },
+  });
+  for (const { value, label } of options) el.createEl("option", { value, text: label });
+  el.value = current;
+  el.onchange = () => onPick(el.value as T);
 }
 
-export class BasesFilterPopover {
-  private readonly doc: Document;
-  private readonly anchorRect: DOMRect;
-  private readonly anchorEl?: HTMLElement;
-  private readonly getSuggestions: (field: BasesField) => string[];
-  private readonly getMatchCount: (group: BasesFilterGroup) => number;
-  private readonly onChange: (next: BasesFilterGroup) => void;
-  private readonly activeSavedViewName?: string;
-  private readonly onUpdateView?: (group: BasesFilterGroup) => void;
-  private readonly onSaveView?: (name: string, group: BasesFilterGroup) => void;
-  private readonly onManageTags?: () => void;
-  private readonly onCloseCb?: () => void;
-
+export class FilterModal extends Modal {
   private group: BasesFilterGroup;
-  private rootEl: HTMLDivElement | null = null;
-  private groupEl: HTMLDivElement | null = null;
-  private clearBtn: HTMLButtonElement | null = null;
-  private updateViewBtn: HTMLButtonElement | null = null;
-  private saveViewBtn: HTMLButtonElement | null = null;
-  private saveFormEl: HTMLDivElement | null = null;
-  private countEl: HTMLSpanElement | null = null;
-  private activeSuggestClose: (() => void) | null = null;
-  private cleanupListeners: (() => void) | null = null;
+  private rulesEl!: HTMLElement;
+  private matchEl!: HTMLElement;
+  private saveButtons: HTMLElement[] = [];
+  private clearButton!: HTMLButtonElement;
+  private doneButton!: HTMLButtonElement;
 
-  constructor(opts: BasesFilterPopoverOptions) {
-    this.doc = opts.doc;
-    this.anchorRect = opts.anchorRect;
-    this.anchorEl = opts.anchorEl;
-    this.getSuggestions = opts.getSuggestions;
-    this.getMatchCount = opts.getMatchCount;
-    this.onChange = opts.onChange;
-    this.activeSavedViewName = opts.activeSavedViewName;
-    this.onUpdateView = opts.onUpdateView;
-    this.onSaveView = opts.onSaveView;
-    this.onManageTags = opts.onManageTags;
-    this.onCloseCb = opts.onClose;
-
-    const cloned = cloneGroup(opts.initial);
-    if (cloned.rules.length === 0) {
-      cloned.rules.push(createBasesRule("tags", "contains", ""));
-    }
-    this.group = cloned;
-
-    this.mount();
+  constructor(app: App, private opts: FilterModalOptions) {
+    super(app);
+    this.group = cloneGroup(opts.initial);
+    if (this.group.rules.length === 0) this.group.rules.push(createBasesRule());
   }
 
-  get isOpen(): boolean {
-    return this.rootEl !== null;
-  }
+  onOpen(): void {
+    const { contentEl, opts } = this;
+    contentEl.empty();
+    contentEl.addClass("goko-edit");
+    this.modalEl.addClass("goko-edit-modal");
+    this.setTitle("Filter");
 
-  private mount(): void {
-    const pop = this.doc.body.createDiv({ cls: "hub-bf-popover" });
-    this.rootEl = pop;
+    this.matchEl = detailRow(contentEl, "list-filter", "Match");
+    this.rulesEl = contentEl.createDiv({ cls: "goko-filter-rules" });
 
-    // Header: conjunction selector + Clear all
-    const head = pop.createDiv({ cls: "hub-bf-head" });
-    const conjSelect = head.createEl("select", { cls: "dropdown hub-bf-conj" });
-    const conjOrder: BasesConjunction[] = ["all", "any", "none"];
-    for (const c of conjOrder) {
-      const opt = conjSelect.createEl("option", {
-        value: c,
-        text: BASES_CONJUNCTION_LABELS[c],
-      });
-      if (this.group.match === c) opt.selected = true;
-    }
-    conjSelect.onchange = () => {
-      this.group.match = conjSelect.value as BasesConjunction;
-      this.updateRowPrefixes();
-      this.emitChange();
+    const more = contentEl.createDiv({ cls: "goko-filter-more" });
+    const pill = (icon: string, label: string, onPress: () => void): HTMLElement => {
+      const el = more.createEl("button", { cls: "goko-edit-pill", attr: { type: "button" } });
+      setIcon(el, icon);
+      el.createSpan({ text: label });
+      el.onclick = onPress;
+      return el;
     };
-
-    const clearBtn = head.createEl("button", {
-      cls: "hub-bf-clear",
-      text: "Clear all",
-      attr: { type: "button", title: "Clear all filters" },
+    pill("plus", "Add filter", () => {
+      this.group.rules.push(createBasesRule());
+      this.paintRules();
+      this.rulesEl.lastElementChild?.querySelector("input")?.focus();
     });
-    this.clearBtn = clearBtn;
-    clearBtn.onclick = (e) => {
-      e.stopPropagation();
-      this.closeSuggestions();
-      this.group = { match: "all", rules: [createBasesRule("tags", "contains", "")] };
-      conjSelect.value = "all";
-      this.renderRows(true);
-      this.emitChange();
-    };
-
-    // Rule group card
-    this.groupEl = pop.createDiv({ cls: "hub-bf-group" });
-
-    // Footer: + Add filter + Save view + Manage tags + live match counter
-    const foot = pop.createDiv({ cls: "hub-bf-foot" });
-    const footLeft = foot.createDiv({ cls: "hub-bf-foot-left" });
-    const addBtn = footLeft.createEl("button", {
-      cls: "hub-bf-add",
-      attr: { type: "button" },
-    });
-    setIcon(addBtn.createSpan({ cls: "hub-bf-add-icon" }), "plus");
-    addBtn.createSpan({ text: "Add filter" });
-    addBtn.onclick = (e) => {
-      e.stopPropagation();
-      this.closeSuggestions();
-      this.group.rules.push(createBasesRule("tags", "contains", ""));
-      this.renderRows(true);
-      this.reposition();
-    };
-
-    if (this.activeSavedViewName && this.onUpdateView) {
-      const updBtn = footLeft.createEl("button", {
-        cls: "hub-bf-add hub-bf-save-view",
-        attr: { type: "button", title: `Save changes back to "${this.activeSavedViewName}"` },
-      });
-      setIcon(updBtn.createSpan({ cls: "hub-bf-add-icon" }), "save");
-      updBtn.createSpan({ text: `Update "${this.activeSavedViewName}"` });
-      this.updateViewBtn = updBtn;
-      updBtn.onclick = (e) => {
-        e.stopPropagation();
-        this.onUpdateView?.(cloneGroup(this.group));
-      };
+    const { onUpdateView } = opts;
+    this.saveButtons = [];
+    if (onUpdateView) {
+      this.saveButtons.push(pill("save", "Update view", () => onUpdateView(cloneGroup(this.group))));
     }
-
-    if (this.onSaveView) {
-      const saveBtn = footLeft.createEl("button", {
-        cls: "hub-bf-add hub-bf-save-view",
-        attr: { type: "button", title: "Pin this filter as a view in the sidebar" },
-      });
-      setIcon(saveBtn.createSpan({ cls: "hub-bf-add-icon" }), "bookmark-plus");
-      saveBtn.createSpan({ text: this.activeSavedViewName ? "Save as new" : "Save view" });
-      this.saveViewBtn = saveBtn;
-      saveBtn.onclick = (e) => {
-        e.stopPropagation();
-        this.openSaveViewForm();
-      };
-    }
-
-    if (this.onManageTags) {
-      const tagsBtn = footLeft.createEl("button", {
-        cls: "hub-bf-add",
-        attr: { type: "button", title: "Browse, rename, or merge tags across your Library" },
-      });
-      setIcon(tagsBtn.createSpan({ cls: "hub-bf-add-icon" }), "tags");
-      tagsBtn.createSpan({ text: "Tags" });
-      tagsBtn.onclick = (e) => {
-        e.stopPropagation();
-        const openTags = this.onManageTags;
-        this.close();
-        openTags?.();
-      };
-    }
-
-    this.countEl = foot.createSpan({ cls: "hub-bf-count" });
-
-    this.saveFormEl = pop.createDiv({ cls: "hub-bf-save-form" });
-
-    this.renderRows(false);
-    this.syncMeta();
-    this.reposition();
-
-    const onOutside = (e: PointerEvent): void => {
-      const target = e.target as Node | null;
-      if (target && pop.contains(target)) return;
-      if (target && this.anchorEl?.contains(target)) return;
+    this.saveButtons.push(
+      pill("bookmark-plus", onUpdateView ? "Save as new view" : "Save view", () =>
+        opts.onSaveView(cloneGroup(this.group))
+      )
+    );
+    pill("tags", "Manage tags", () => {
       this.close();
-    };
-    const onKey = (e: KeyboardEvent): void => {
-      if (e.key === "Escape") {
-        e.preventDefault();
-        e.stopPropagation();
-        if (this.activeSuggestClose) {
-          this.closeSuggestions();
-        } else {
-          this.close();
-        }
-      }
-    };
-    const onResize = (): void => this.reposition();
+      opts.onManageTags();
+    });
 
-    this.doc.addEventListener("pointerdown", onOutside, true);
-    this.doc.addEventListener("keydown", onKey, true);
-    this.doc.defaultView?.addEventListener("resize", onResize);
-    this.cleanupListeners = () => {
-      this.doc.removeEventListener("pointerdown", onOutside, true);
-      this.doc.removeEventListener("keydown", onKey, true);
-      this.doc.defaultView?.removeEventListener("resize", onResize);
+    const footer = contentEl.createDiv({ cls: "hub-props-footer" });
+    this.clearButton = footer.createEl("button", { text: "Clear", attr: { type: "button" } });
+    this.clearButton.onclick = () => {
+      this.group = emptyBasesFilter();
+      this.group.rules.push(createBasesRule());
+      this.paint();
+      this.changed();
     };
+    this.doneButton = footer.createEl("button", { cls: "mod-cta", attr: { type: "button" } });
+    this.doneButton.onclick = () => this.close();
+    // Losing the caret folds the list away, which would move the button from
+    // under the press.
+    keepsCaret(this.clearButton);
+    keepsCaret(this.doneButton);
+
+    this.paint();
   }
 
-  private reposition(): void {
-    const pop = this.rootEl;
-    if (!pop) return;
-    const vw = this.doc.documentElement.clientWidth;
-    const vh = this.doc.documentElement.clientHeight;
-    if (vw < 600) {
-      pop.setCssProps({ left: "8px" });
-      pop.setCssProps({ right: "8px" });
-      pop.setCssProps({ width: "auto" });
-      pop.style.maxHeight = `${Math.max(220, Math.round(vh * 0.74))}px`;
-      const top = Math.max(8, Math.min(this.anchorRect.bottom + 6, Math.round(vh * 0.25)));
-      pop.style.top = `${Math.round(top)}px`;
+  onClose(): void {
+    this.contentEl.empty();
+    this.opts.onClosed();
+  }
+
+  private changed(): void {
+    this.opts.onChange(cloneGroup(this.group));
+    this.paintFoot();
+  }
+
+  private paint(): void {
+    this.matchEl.empty();
+    select(
+      this.matchEl,
+      "Match",
+      (["all", "any", "none"] as const).map((value) => ({
+        value,
+        label: BASES_CONJUNCTION_LABELS[value],
+      })),
+      this.group.match,
+      (value: BasesConjunction) => {
+        this.group.match = value;
+        this.changed();
+      }
+    );
+    this.paintRules();
+    this.paintFoot();
+  }
+
+  private paintFoot(): void {
+    const active = activeBasesRuleCount(this.group) > 0;
+    for (const button of this.saveButtons) button.toggle(active);
+    this.clearButton.toggle(active);
+    if (!active) {
+      this.doneButton.setText("Done");
       return;
     }
-    pop.setCssProps({ right: "" });
-    pop.setCssProps({ width: "" });
-    pop.setCssProps({ maxHeight: "" });
-    const rect = pop.getBoundingClientRect();
-    const popW = rect.width || Math.min(540, vw - 16);
-    const popH = rect.height || 180;
-
-    // Right-align to the Filter button when the button is on the right half of the screen
-    let left =
-      this.anchorRect.left + popW > vw - 12
-        ? this.anchorRect.right - popW
-        : this.anchorRect.left;
-    left = Math.max(8, Math.min(left, vw - popW - 8));
-
-    let top = this.anchorRect.bottom + 6;
-    if (top + popH > vh - 12 && this.anchorRect.top - popH - 6 > 8) {
-      top = this.anchorRect.top - popH - 6;
-    } else {
-      top = Math.max(8, Math.min(top, vh - popH - 8));
-    }
-
-    pop.style.left = `${Math.round(left)}px`;
-    pop.style.top = `${Math.round(top)}px`;
+    const count = this.opts.getMatchCount(this.group);
+    this.doneButton.setText(`Show ${count} ${count === 1 ? "item" : "items"}`);
   }
 
-  private closeSuggestions(): void {
-    const close = this.activeSuggestClose;
-    this.activeSuggestClose = null;
-    close?.();
+  private paintRules(): void {
+    this.rulesEl.empty();
+    this.group.rules.forEach((rule, index) => this.ruleRow(rule, index));
   }
 
-  private updateRowPrefixes(): void {
-    if (!this.groupEl) return;
-    const prefix = BASES_ROW_PREFIX[this.group.match];
-    const els = Array.from(this.groupEl.querySelectorAll<HTMLElement>(".hub-bf-prefix"));
-    for (let i = 0; i < els.length; i++) {
-      els[i].setText(i === 0 ? "Where" : prefix);
-    }
-  }
-
-  private syncMeta(): void {
-    const activeCount = activeBasesRuleCount(this.group);
-    if (this.clearBtn) {
-      this.clearBtn.toggleClass("is-visible", activeCount > 0 || this.group.rules.length > 1);
-    }
-    if (this.updateViewBtn) {
-      this.updateViewBtn.toggleClass("is-visible", activeCount > 0);
-    }
-    if (this.saveViewBtn) {
-      this.saveViewBtn.toggleClass("is-visible", activeCount > 0);
-    }
-    if (activeCount === 0 && this.saveFormEl) {
-      this.saveFormEl.empty();
-      this.saveFormEl.removeClass("is-open");
-    }
-    if (this.countEl) {
-      if (activeCount > 0) {
-        const matches = this.getMatchCount(this.group);
-        this.countEl.setText(`${matches} ${matches === 1 ? "item" : "items"}`);
-        this.countEl.addClass("is-visible");
-      } else {
-        this.countEl.setText("");
-        this.countEl.removeClass("is-visible");
-      }
-    }
-  }
-
-  private openSaveViewForm(): void {
-    const form = this.saveFormEl;
-    if (!form || !this.onSaveView) return;
-    if (form.hasClass("is-open")) {
-      form.empty();
-      form.removeClass("is-open");
-      return;
-    }
-    form.empty();
-    form.addClass("is-open");
-    const input = form.createEl("input", {
-      type: "text",
-      cls: "hub-bf-val-input hub-bf-save-input",
-      placeholder: "Saved view name…",
-    });
-    const commit = (): void => {
-      const name = input.value.trim();
-      if (!name) {
-        input.focus();
-        return;
-      }
-      const snapshot = cloneGroup(this.group);
-      form.empty();
-      form.removeClass("is-open");
-      this.onSaveView?.(name, snapshot);
+  private ruleRow(rule: BasesFilterRule, index: number): void {
+    const label = BASES_FIELD_DEFS.find((def) => def.id === rule.field)?.label ?? rule.field;
+    const parts = detailRow(this.rulesEl, FIELD_ICONS[rule.field], label, "filter");
+    const repaint = (): void => {
+      this.paintRules();
+      this.changed();
     };
-    const save = form.createEl("button", {
-      cls: "mod-cta hub-bf-save-commit",
-      text: "Save",
-      attr: { type: "button" },
-    });
-    save.onclick = (e) => {
-      e.stopPropagation();
-      commit();
-    };
-    input.onkeydown = (e: KeyboardEvent) => {
-      e.stopPropagation();
-      if (e.key === "Enter") {
-        e.preventDefault();
-        commit();
-      } else if (e.key === "Escape") {
-        e.preventDefault();
-        form.empty();
-        form.removeClass("is-open");
+
+    const compare = parts.createDiv({ cls: "goko-filter-compare" });
+    select(
+      compare,
+      "Field",
+      BASES_FIELD_DEFS.map((def) => ({ value: def.id, label: def.label })),
+      rule.field,
+      (field: BasesField) => {
+        // A status is one of a few words, which mean nothing to another field.
+        if (rule.field === "status" || field === "status") rule.value = "";
+        rule.field = field;
+        const fitting = operatorsForField(field);
+        if (!fitting.includes(rule.op)) rule.op = fitting[0];
+        repaint();
       }
-    };
-    this.reposition();
-    input.focus();
-  }
-
-  private emitChange(): void {
-    this.onChange(cloneGroup(this.group));
-    this.syncMeta();
-  }
-
-  private renderRows(focusLastValue: boolean): void {
-    const container = this.groupEl;
-    if (!container) return;
-    this.closeSuggestions();
-    container.empty();
-
-    let lastValueEl: HTMLElement | null = null;
-    const conjWord = BASES_ROW_PREFIX[this.group.match];
-
-    this.group.rules.forEach((rule, index) => {
-      const row = container.createDiv({ cls: "hub-bf-row" });
-
-      // 1. Conjunction prefix ("Where" / "and" / "or" / "nor")
-      row.createSpan({
-        cls: `hub-bf-prefix${index === 0 ? " is-where" : ""}`,
-        text: index === 0 ? "Where" : conjWord,
-      });
-
-      // 2. Field dropdown
-      const fieldSelect = row.createEl("select", { cls: "dropdown hub-bf-field" });
-      for (const def of BASES_FIELD_DEFS) {
-        const opt = fieldSelect.createEl("option", { value: def.id, text: def.label });
-        if (rule.field === def.id) opt.selected = true;
+    );
+    select(
+      compare,
+      "Comparison",
+      operatorsForField(rule.field).map((op) => ({ value: op, label: BASES_OPERATOR_LABELS[op] })),
+      rule.op,
+      (op: BasesOperator) => {
+        rule.op = op;
+        repaint();
       }
-      fieldSelect.onchange = () => {
-        const nextField = fieldSelect.value as BasesField;
-        const prevField = rule.field;
-        rule.field = nextField;
-        const ops = operatorsForField(nextField);
-        if (!ops.includes(rule.op)) {
-          rule.op = ops[0];
-        }
-        if (prevField === "status" || nextField === "status") {
-          rule.value = "";
-        }
-        this.renderRows(false);
-        this.emitChange();
-      };
+    );
 
-      // 3. Operator dropdown
-      const opSelect = row.createEl("select", { cls: "dropdown hub-bf-op" });
-      for (const op of operatorsForField(rule.field)) {
-        const opt = opSelect.createEl("option", {
-          value: op,
-          text: BASES_OPERATOR_LABELS[op],
-        });
-        if (rule.op === op) opt.selected = true;
-      }
-      opSelect.onchange = () => {
-        const prevNeeds = operatorNeedsValue(rule.op);
-        rule.op = opSelect.value as BasesOperator;
-        const nextNeeds = operatorNeedsValue(rule.op);
-        if (prevNeeds !== nextNeeds) {
-          this.renderRows(false);
-        }
-        this.emitChange();
-      };
-
-      // 4. Value control
-      if (operatorNeedsValue(rule.op)) {
-        if (rule.field === "status") {
-          const valSelect = row.createEl("select", { cls: "dropdown hub-bf-val-select" });
-          const emptyOpt = valSelect.createEl("option", { value: "", text: "Select status…" });
-          if (!rule.value) emptyOpt.selected = true;
-          for (const choice of BASES_STATUS_CHOICES) {
-            const opt = valSelect.createEl("option", { value: choice.id, text: choice.label });
-            if (rule.value === choice.id) opt.selected = true;
+    if (operatorNeedsValue(rule.op)) {
+      const value = parts.createDiv({ cls: "goko-filter-value" });
+      if (rule.field === "status") {
+        select(
+          value,
+          "Status",
+          [
+            { value: "", label: "Choose a status" },
+            ...BASES_STATUS_CHOICES.map((choice) => ({ value: choice.id, label: choice.label })),
+          ],
+          rule.value,
+          (status) => {
+            rule.value = status;
+            this.changed();
           }
-          valSelect.onchange = () => {
-            rule.value = valSelect.value;
-            this.emitChange();
-          };
-          lastValueEl = valSelect;
-        } else if (SUGGESTABLE_FIELDS.has(rule.field)) {
-          lastValueEl = this.buildComboInput(row, rule);
-        } else {
-          const input = row.createEl("input", {
-            type: "text",
-            cls: "hub-bf-val-input",
-            placeholder: placeholderForField(rule.field),
-            value: rule.value,
-          });
-          input.oninput = () => {
-            rule.value = input.value;
-            this.emitChange();
-          };
-          lastValueEl = input;
-        }
+        );
       } else {
-        row.createDiv({ cls: "hub-bf-val-spacer" });
+        this.valueInput(value, parts, rule, label);
       }
-
-      // 5. Delete rule button
-      const removeBtn = row.createEl("button", {
-        cls: "hub-bf-remove",
-        attr: { type: "button", title: "Remove filter" },
-      });
-      setIcon(removeBtn, "trash-2");
-      removeBtn.onclick = (e) => {
-        e.stopPropagation();
-        this.closeSuggestions();
-        if (this.group.rules.length <= 1) {
-          this.group.rules = [createBasesRule("tags", "contains", "")];
-        } else {
-          this.group.rules.splice(index, 1);
-        }
-        this.renderRows(false);
-        this.emitChange();
-        this.reposition();
-      };
-    });
-
-    const focusTarget = lastValueEl as HTMLElement | null;
-    if (focusLastValue && focusTarget) {
-      focusTarget.focus();
     }
+
+    const remove = parts.parentElement?.createEl("button", {
+      cls: "goko-filter-remove",
+      attr: { type: "button", "aria-label": `Remove ${label} filter` },
+    });
+    if (!remove) return;
+    setIcon(remove, "x");
+    remove.onclick = () => {
+      this.group.rules.splice(index, 1);
+      if (this.group.rules.length === 0) this.group.rules.push(createBasesRule());
+      repaint();
+    };
   }
 
-  private buildComboInput(row: HTMLElement, rule: BasesFilterRule): HTMLInputElement {
-    const combo = row.createDiv({ cls: "hub-bf-combo" });
-    const input = combo.createEl("input", {
+  private valueInput(host: HTMLElement, parts: HTMLElement, rule: BasesFilterRule, label: string): void {
+    const input = host.createEl("input", {
       type: "text",
-      cls: "hub-bf-val-input",
-      placeholder: placeholderForField(rule.field),
-      value: rule.value,
+      cls: "goko-edit-text",
+      attr: {
+        placeholder: SUGGESTED[rule.field] ? `Choose or type ${label.toLowerCase()}` : "Text",
+        "aria-label": `${label} value`,
+        autocapitalize: "off",
+        autocomplete: "off",
+        autocorrect: "off",
+        spellcheck: "false",
+        enterkeyhint: "done",
+      },
     });
+    input.value = rule.value;
 
-    let dropdownEl: HTMLDivElement | null = null;
-    let activeIdx = -1;
-    let currentOptions: string[] = [];
+    const list = parts.createDiv({ cls: "goko-edit-list goko-filter-list", attr: { role: "listbox" } });
+    list.hide();
+    keepInView(list);
+    const known = SUGGESTED[rule.field] ? this.opts.getSuggestions(rule.field) : [];
+    let shown: string[] = [];
+    let active = -1;
 
-    const closeDrop = (): void => {
-      dropdownEl?.remove();
-      dropdownEl = null;
-      activeIdx = -1;
-      currentOptions = [];
-      if (this.activeSuggestClose === closeDrop) {
-        this.activeSuggestClose = null;
+    const mark = (): void => {
+      Array.from(list.children).forEach((option, i) => {
+        option.toggleClass("is-active", i === active);
+        option.setAttribute("aria-selected", String(i === active));
+      });
+      const row = list.children[active] as HTMLElement | undefined;
+      // Scrolled by hand: scrollIntoView would scroll the window as well.
+      if (row) list.scrollTop = Math.max(0, row.offsetTop - list.clientHeight / 2);
+    };
+    const pick = (value: string): void => {
+      rule.value = value;
+      input.value = value;
+      list.hide();
+      this.changed();
+    };
+    const paintList = (): void => {
+      const typed = input.value.trim().replace(/^#/, "").toLowerCase();
+      shown = known.filter((value) => value.toLowerCase().includes(typed)).slice(0, MAX_SUGGESTIONS);
+      active = -1;
+      list.empty();
+      for (const value of shown) {
+        const option = list.createDiv({ cls: "goko-edit-option", attr: { role: "option" } });
+        const text = option.createSpan({ cls: "goko-edit-option-text" });
+        if (rule.field === "tags") text.createSpan({ cls: "goko-edit-faint", text: "#" });
+        text.appendText(value);
+        keepsCaret(option);
+        option.onclick = () => pick(value);
       }
+      list.toggle(shown.length > 0);
+      list.scrollTop = 0;
     };
 
-    const pickOption = (val: string): void => {
-      rule.value = val;
-      input.value = val;
-      closeDrop();
-      this.emitChange();
+    input.onfocus = paintList;
+    input.onclick = () => {
+      if (!list.isShown()) paintList();
     };
-
-    const paintDrop = (): void => {
-      const all = this.getSuggestions(rule.field);
-      const q = input.value.trim().replace(/^#/, "").toLowerCase();
-      currentOptions = q
-        ? all.filter((s) => s.toLowerCase().includes(q))
-        : all;
-
-      if (all.length === 0) {
-        closeDrop();
-        return;
-      }
-
-      if (!dropdownEl) {
-        this.closeSuggestions();
-        dropdownEl = combo.createDiv({ cls: "hub-bf-suggest" });
-        this.activeSuggestClose = closeDrop;
-      }
-      dropdownEl.empty();
-
-      if (currentOptions.length === 0) {
-        dropdownEl.createDiv({ cls: "hub-bf-suggest-empty", text: "No matches" });
-        activeIdx = -1;
-        return;
-      }
-
-      if (activeIdx >= currentOptions.length) activeIdx = 0;
-
-      const limit = Math.min(currentOptions.length, 40);
-      for (let i = 0; i < limit; i++) {
-        const val = currentOptions[i];
-        const item = dropdownEl.createDiv({
-          cls: `hub-bf-suggest-item${i === activeIdx ? " is-active" : ""}`,
-        });
-        if (rule.field === "tags") {
-          item.createSpan({ cls: "hub-bf-suggest-hash", text: "#" });
-        }
-        item.createSpan({ cls: "hub-bf-suggest-text", text: val });
-        if (rule.value.trim().replace(/^#/, "").toLowerCase() === val.toLowerCase()) {
-          const check = item.createSpan({ cls: "hub-bf-suggest-check" });
-          setIcon(check, "check");
-        }
-        item.onmousedown = (e) => {
-          e.preventDefault();
-          e.stopPropagation();
-          pickOption(val);
-        };
-      }
-    };
-
-    input.onfocus = () => paintDrop();
-    input.onclick = () => paintDrop();
+    // A moment later, so what was pressed is still where it was when it lands.
+    input.onblur = () =>
+      input.win.setTimeout(() => {
+        if (input.doc.activeElement !== input) list.hide();
+      }, 150);
     input.oninput = () => {
       rule.value = input.value;
-      activeIdx = -1;
-      paintDrop();
-      this.emitChange();
+      paintList();
+      this.changed();
     };
-    input.onkeydown = (e: KeyboardEvent) => {
-      if (!dropdownEl || currentOptions.length === 0) return;
-      if (e.key === "ArrowDown") {
+    input.onkeydown = (e) => {
+      if (e.isComposing) return;
+      if ((e.key === "ArrowDown" || e.key === "ArrowUp") && list.isShown()) {
         e.preventDefault();
-        activeIdx = (activeIdx + 1) % Math.min(currentOptions.length, 40);
-        paintDrop();
-      } else if (e.key === "ArrowUp") {
+        const step = e.key === "ArrowDown" ? 1 : -1;
+        active = active < 0 && step < 0 ? shown.length - 1 : (active + step + shown.length) % shown.length;
+        mark();
+      } else if (e.key === "Enter") {
         e.preventDefault();
-        const cap = Math.min(currentOptions.length, 40);
-        activeIdx = activeIdx <= 0 ? cap - 1 : activeIdx - 1;
-        paintDrop();
-      } else if (e.key === "Enter" && activeIdx >= 0 && activeIdx < currentOptions.length) {
+        if (list.isShown() && shown[active] !== undefined) pick(shown[active]);
+        else input.blur();
+      } else if (e.key === "Escape" && list.isShown()) {
+        // The list goes first, and the window with the next press.
         e.preventDefault();
-        pickOption(currentOptions[activeIdx]);
+        e.stopPropagation();
+        list.hide();
       }
     };
-    input.onblur = () => {
-      // Delay slightly so mousedown on suggestion item fires first
-      window.setTimeout(() => {
-        if (this.doc.activeElement !== input) closeDrop();
-      }, 120);
-    };
-
-    return input;
-  }
-
-  close(): void {
-    if (!this.rootEl) return;
-    this.closeSuggestions();
-    this.cleanupListeners?.();
-    this.cleanupListeners = null;
-    this.rootEl.remove();
-    this.rootEl = null;
-    this.groupEl = null;
-    this.clearBtn = null;
-    this.countEl = null;
-    this.onCloseCb?.();
   }
 }

@@ -95,7 +95,7 @@ describe("describeVideoProblems", () => {
       MAX
     );
     expect(message).toContain("at 94 MB it's over your 25 MB limit");
-    expect(message).toContain("Settings → Goko → Downloads");
+    expect(message).toContain("Settings → Larprary → Downloads");
     expect(message).toContain("To keep it,");
   });
 

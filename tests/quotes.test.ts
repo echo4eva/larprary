@@ -3,6 +3,7 @@ import {
   appendQuoteToMarkdown,
   extractQuoteEntriesFromMarkdown,
   extractQuotesFromMarkdown,
+  insertQuoteInMarkdown,
   removeQuoteFromMarkdown,
   updateQuoteInMarkdown,
 } from "../src/core/quotes";
@@ -12,6 +13,14 @@ import {
 } from "../src/core/web-highlights";
 
 describe("quotes markdown parser and writer", () => {
+  it("puts a removed quote back where it was, with its color, note and date", () => {
+    let md = appendQuoteToMarkdown("---\ntitle: T\n---\n", "One");
+    md = appendQuoteToMarkdown(md, "Two", "yellow", "Why it matters", 1734158000000);
+    md = appendQuoteToMarkdown(md, "Three");
+    const entry = extractQuoteEntriesFromMarkdown(md)[1];
+    expect(insertQuoteInMarkdown(removeQuoteFromMarkdown(md, 1), 1, entry)).toBe(md);
+  });
+
   it("extracts multiple quotes under ## Quotes and ignores blockquotes outside it", () => {
     const md = `---
 title: Calm Tools

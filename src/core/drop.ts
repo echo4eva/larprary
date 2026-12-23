@@ -130,8 +130,21 @@ export function titleForDropped(name: string): string {
  */
 export function describeSkipped(names: readonly string[]): string {
   if (names.length === 0) return "";
-  if (names.length === 1) return `${names[0]} is not a picture, a video or a note`;
-  return `${names.length} files were not pictures, videos or notes`;
+  if (names.length === 1) return `${names[0]} is not a picture, a video, a PDF, an EPUB or a note`;
+  return `${names.length} files were not pictures, videos, PDFs, EPUBs or notes`;
+}
+
+/** Names listed before the rest is only counted. */
+const MAX_UNSAVED = 3;
+
+/** Names the files of a batch that could not be saved, for the retry to be about them. */
+export function describeUnsaved(names: readonly string[]): string {
+  if (names.length === 0) return "";
+  if (names.length === 1) return `could not save ${names[0]}`;
+  const more = names.length - MAX_UNSAVED;
+  const listed = more > 0 ? names.slice(0, MAX_UNSAVED) : names.slice(0, -1);
+  const last = more > 0 ? `${more} more` : names[names.length - 1];
+  return `could not save ${listed.join(", ")} and ${last}`;
 }
 
 /**

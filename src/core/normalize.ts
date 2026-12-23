@@ -1,5 +1,7 @@
 import type { CacheEntry } from "./cache";
-import type { MediaRef } from "./scan";
+import { mayBeAddress } from "./formats";
+import type { PostName } from "./post-name";
+import type { Aside, MediaRef } from "./scan";
 
 export interface CanonicalMedia {
   key: string;
@@ -8,8 +10,12 @@ export interface CanonicalMedia {
   alt: string;
   widthHint?: number;
   heightHint?: number;
+  /** See MediaRef. */
+  aside?: Aside;
   /** Alternate URLs to try, in order, when `url` is unavailable. */
   fallbacks?: string[];
+  /** The post it came with, which its file is named for. */
+  post?: PostName | null;
 }
 
 /**
@@ -68,6 +74,7 @@ export const AMAZON_IMAGE_HOST = /(^|\.)(media-amazon\.com|ssl-images-amazon\.co
 export const AMAZON_IMAGE_MODIFIER = /^(\/images\/I\/[^/.]+)\.[^/]+(\.[A-Za-z0-9]+)$/;
 
 export function normalizeUrl(url: string): string {
+  if (!mayBeAddress(url)) return url;
   let parsed: URL;
   try {
     parsed = new URL(url);
@@ -95,20 +102,21 @@ export function normalizeUrl(url: string): string {
 
 export function dedupeMedia(refs: MediaRef[]): CanonicalMedia[] {
   const order: string[] = [];
-  const best = new Map<string, { ref: MediaRef; alt: string }>();
+  const best = new Map<string, { ref: MediaRef; alt: string; aside?: Aside }>();
 
   for (const ref of refs) {
     const key = normalizeUrl(ref.url);
     const existing = best.get(key);
     if (!existing) {
       order.push(key);
-      best.set(key, { ref, alt: ref.alt });
+      best.set(key, { ref, alt: ref.alt, aside: ref.aside });
       continue;
     }
+    if (!ref.aside) existing.aside = undefined;
     // Keep the largest rendition's URL, but the alt text we saw first: the
     // first occurrence is the one written in prose, later ones are markup.
     if ((ref.widthHint ?? 0) > (existing.ref.widthHint ?? 0)) {
-      best.set(key, { ref, alt: existing.alt });
+      best.set(key, { ...existing, ref });
     }
   }
 
@@ -121,6 +129,7 @@ export function dedupeMedia(refs: MediaRef[]): CanonicalMedia[] {
       alt: entry.alt,
       widthHint: entry.ref.widthHint,
       heightHint: entry.ref.heightHint,
+      ...(entry.aside && { aside: entry.aside }),
     };
   });
 }
@@ -128,6 +137,11 @@ export function dedupeMedia(refs: MediaRef[]): CanonicalMedia[] {
 /** Cache key for a video pulled from a page rather than from a media URL. */
 export function sourceVideoKeyFor(source: string): string {
   return `ytdlp:${normalizeUrl(source)}`;
+}
+
+/** Cache key for the picture or video of the post a post quotes, when its note names neither. */
+export function quotedMediaKeyFor(source: string): string {
+  return `quoted:${normalizeUrl(source)}`;
 }
 
 /**

@@ -42,10 +42,18 @@ export interface BasesFilterGroup {
   rules: BasesFilterRule[];
 }
 
+/** A category by its key, which is "" for the inbox, and a subcategory or "". */
+export interface ViewPlace {
+  grid: string;
+  folder: string;
+}
+
 export interface SavedBasesView {
   id: string;
   name: string;
   filter: BasesFilterGroup;
+  /** The category the view was made in. Absent for the whole library. */
+  place?: ViewPlace;
 }
 
 export const BASES_FIELD_DEFS: ReadonlyArray<{ id: BasesField; label: string }> = [
@@ -74,12 +82,6 @@ export const BASES_CONJUNCTION_LABELS: Record<BasesConjunction, string> = {
   all: "All of the following are true",
   any: "Any of the following are true",
   none: "None of the following are true",
-};
-
-export const BASES_ROW_PREFIX: Record<BasesConjunction, string> = {
-  all: "and",
-  any: "or",
-  none: "nor",
 };
 
 export const BASES_STATUS_CHOICES: ReadonlyArray<{ id: string; label: string }> = [
@@ -150,7 +152,10 @@ export function isBasesFilterEmpty(group: BasesFilterGroup): boolean {
   return activeBasesRuleCount(group) === 0;
 }
 
-function tileTags(tile: TileModel): string[] {
+/** All a rule reads of a tile, so a count over the library needs no tiles. */
+type Clipped = Pick<TileModel, "record">;
+
+function tileTags(tile: Clipped): string[] {
   const raw = [...(tile.record.properties.tags ?? []), ...tile.record.categories];
   const out: string[] = [];
   const seen = new Set<string>();
@@ -165,7 +170,7 @@ function tileTags(tile: TileModel): string[] {
   return out;
 }
 
-function tileCategoryPath(tile: TileModel, homeGridName: string): string {
+function tileCategoryPath(tile: Clipped, homeGridName: string): string {
   const g = tile.record.grid || "";
   const f = tile.record.folder || "";
   if (g && f) return `${g} / ${f}`;
@@ -174,7 +179,7 @@ function tileCategoryPath(tile: TileModel, homeGridName: string): string {
   return homeGridName || "";
 }
 
-function tileNotesText(tile: TileModel): string[] {
+function tileNotesText(tile: Clipped): string[] {
   const out: string[] = [];
   for (const n of tile.record.itemNotes ?? []) {
     if (n.trim()) out.push(n.trim());
@@ -184,7 +189,7 @@ function tileNotesText(tile: TileModel): string[] {
   return out;
 }
 
-function tileQuotesText(tile: TileModel): string[] {
+function tileQuotesText(tile: Clipped): string[] {
   const out: string[] = [];
   const entries: ReadonlyArray<{ text: string; note?: string }> =
     tile.record.quoteEntries ?? (tile.record.quotes ?? []).map((text) => ({ text }));
@@ -195,7 +200,7 @@ function tileQuotesText(tile: TileModel): string[] {
   return out;
 }
 
-function matchesRule(tile: TileModel, rule: BasesFilterRule, homeGridName: string): boolean {
+function matchesRule(tile: Clipped, rule: BasesFilterRule, homeGridName: string): boolean {
   const needle = rule.value.trim().replace(/^#/, "").toLowerCase();
 
   switch (rule.field) {
@@ -212,7 +217,7 @@ function matchesRule(tile: TileModel, rule: BasesFilterRule, homeGridName: strin
     }
 
     case "status": {
-      const st = readStatus(tile.record, tile.kind, tile.isDocument);
+      const st = readStatus(tile.record);
       if (rule.op === "is-empty") return st === "none";
       if (rule.op === "is-not-empty") return st !== "none";
       if (!needle) return true;
@@ -279,7 +284,7 @@ function matchesRule(tile: TileModel, rule: BasesFilterRule, homeGridName: strin
 
 /** Evaluates a BasesFilterGroup against one clipping tile. */
 export function matchesBasesFilter(
-  tile: TileModel,
+  tile: Clipped,
   group: BasesFilterGroup,
   homeGridName = "Inbox"
 ): boolean {

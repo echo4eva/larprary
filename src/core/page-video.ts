@@ -1,4 +1,5 @@
 import { looksLikeMedia, sourceVideoCandidates } from "./archive";
+import type { PostName } from "./post-name";
 import { extensionForMime, extensionOf, kindForMime } from "./formats";
 
 /** What came back from fetching the address a page gave for its video. */
@@ -30,7 +31,8 @@ export function placePageVideo(
   url: string,
   key: string,
   folder: string,
-  maxBytes: number
+  maxBytes: number,
+  post?: PostName | null
 ): { path: string } | { failed: string } {
   if (response.status < 200 || response.status >= 300) {
     return { failed: `HTTP ${response.status}` };
@@ -46,7 +48,7 @@ export function placePageVideo(
   }
 
   const extension = kind === "video" ? extensionForMime(type) : extensionOf(url) || "mp4";
-  const path = sourceVideoCandidates(key, folder).find((candidate) =>
+  const path = sourceVideoCandidates(key, folder, post).find((candidate) =>
     candidate.endsWith(`-video.${extension}`)
   );
   return path ? { path } : { failed: `unsupported video format ${extension}` };
@@ -64,8 +66,9 @@ export function placePageVideo(
 export function hasMediaToArchive(link: {
   media: readonly unknown[];
   sourceVideoUrl?: string;
+  quote?: { media: readonly unknown[] };
 }): boolean {
-  return link.media.length > 0 || Boolean(link.sourceVideoUrl);
+  return link.media.length > 0 || (link.quote?.media.length ?? 0) > 0 || Boolean(link.sourceVideoUrl);
 }
 
 /**

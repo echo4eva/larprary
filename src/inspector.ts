@@ -1,6 +1,8 @@
+import { appName } from "./core/app-name";
 import { Menu, Notice, Platform, setIcon } from "obsidian";
-import { paintCardAnnotations, paintCardMeta } from "./card-meta";
+import { chipLabel, detailRow, paintCardMeta, paintTitleField } from "./card-meta";
 import type { CardMetaOptions } from "./card-meta";
+import type { HeldEntry } from "./core/annotations";
 import {
   INSPECTOR_MAX,
   INSPECTOR_MIN,
@@ -11,24 +13,49 @@ import {
   selectionLabel,
 } from "./core/inspector";
 import { standsAside } from "./core/tier";
-import { paneTier } from "./tier";
-import { segmentIndex, stepIndex } from "./core/carousel";
+import { ignoreSwipe, paneTier } from "./tier";
+import { segmentIndex, stepIndex, swipeDirection } from "./core/carousel";
+import { dragAxis } from "./core/sideways";
 import { setGlyph } from "./glyph";
-import { planDetailActions, planInlineRowMore } from "./core/detail-actions";
-import type { ActionFacts, ActionPlan, MoreRow } from "./core/detail-actions";
+import { planDetailActions, planInlineOpen, planInlineRowMore } from "./core/detail-actions";
+import type { ActionFacts, ActionPlan } from "./core/detail-actions";
 import {
+  INLINE_COVER_MIN_W,
+  INLINE_VIDEO_MIN_W,
+  coverBox,
+  inlineColumns,
+  inlineHalf,
+} from "./core/inline-layout";
+import { opensMenu } from "./menu-button";
+import { paintNotesLine } from "./notes-line";
+import { countOf, paintNotesLanes, paintNotesList } from "./notes-list";
+import type { NotesKind } from "./notes-list";
+import type { WallInspectorPaintMeta } from "./wall-inline-inspector";
+import {
+  INLINE_LANE_PAD,
+  INLINE_ROW_GAP,
   READING_HANDLE,
   progressFromPointer,
+  isNarrowLane,
+  progressPillLabel,
+  progressPillName,
+  statusPillWords,
   showsInlineReadingBar,
   statusForProgress,
+  statusPillTap,
 } from "./core/inline-block";
-import { systemAvailable } from "./core/system";
+import type { StatusPill } from "./core/inline-block";
+import { openInApp, systemAvailable } from "./core/system";
 import { domainOf } from "./core/scan";
-import { pictureOf } from "./core/tile";
+import { pictureOf, savedPictures } from "./core/tile";
 import { startsMuted } from "./core/video-sound";
 import type { TileModel } from "./core/tile";
 import { attachTip } from "./core/tip";
-import { formatProgressBadge, hasProgressBar, readProgress, readStatus } from "./core/reading";
+import {
+  readProgress,
+  readStatus,
+  savedProgress,
+} from "./core/reading";
 import type { QuoteColor, QuoteEntry } from "./core/quotes";
 import type { ReadingStatus } from "./core/reading";
 
@@ -70,31 +97,30 @@ export interface InspectorHandlers {
   onEditTitle?: (id: string, title: string) => void;
   /** Append a quote under `## Quotes` in the clipping's Markdown note. */
   onAddQuote?: (id: string, quote: string, color?: QuoteColor, note?: string) => void;
-  /** Update a saved quote's highlight color and/or note by index. */
-  onUpdateQuote?: (id: string, index: number, patch: { color?: QuoteColor; note?: string }) => void;
-  /** Remove a saved quote by index from `## Quotes`. */
-  onRemoveQuote?: (id: string, index: number) => void;
+  /** Update a saved quote's highlight color and/or note. */
+  onUpdateQuote?: (id: string, held: HeldEntry, patch: { color?: QuoteColor; note?: string }) => void;
+  /** Remove a saved quote from `## Quotes`. */
+  onRemoveQuote?: (id: string, held: HeldEntry) => void;
   /** Append a standalone note card under `## Notes`. */
   onAddItemNote?: (id: string, note: string) => void;
-  /** Update a standalone note card under `## Notes` by index. */
-  onUpdateItemNote?: (id: string, index: number, note: string) => void;
-  /** Remove a standalone note card under `## Notes` by index. */
-  onRemoveItemNote?: (id: string, index: number) => void;
+  /** Update a standalone note card under `## Notes`. */
+  onUpdateItemNote?: (id: string, held: HeldEntry, note: string) => void;
+  /** Remove a standalone note card under `## Notes`. */
+  onRemoveItemNote?: (id: string, held: HeldEntry) => void;
   /** Check whether a domain is opted into Web Viewer Reader Mode. */
   isReaderModeForDomain?: (domain: string) => boolean;
   /** Toggle Web Viewer Reader Mode opt-in for a domain. */
   onToggleReaderMode?: (domain: string) => void;
   /** Update reading completion status and/or progress % in frontmatter. */
   onSetReading?: (id: string, status: ReadingStatus, progress?: number) => void;
-  /** Whether to show explicit progress percentage text alongside the progress bar. */
-  showDetailedProgress?: () => boolean;
   /** The clipping's note, opened in Obsidian. */
   onOpenNote: (id: string) => void;
   /** The clipping's first file, shown in the system file manager. */
   onReveal: (id: string) => void;
   onDelete: (ids: string[]) => void;
   /** One property's value picker, for every selected clipping at once. */
-  onEditProperty: (ids: string[], key: string, x: number, y: number) => void;
+  /** `key` is the property to start in, or null for none. */
+  onEditProperty: (ids: string[], key: string | null, x: number, y: number) => void;
   /** One prose property, written whole. Single selection only. */
   onEditText: (id: string, key: string, value: string) => void;
   onMoveToGrid: (ids: string[], x: number, y: number) => void;
@@ -105,6 +131,8 @@ export interface InspectorHandlers {
   onResize: (width: number) => void;
   /** The inspector appearing, closing, or resizing so the wall can reflow beside it. */
   onLayout?: () => void;
+  /** Whether the clipping is a PDF or an EPUB, read here rather than on the web. */
+  inVault: (model: TileModel) => boolean;
   /** What the archived file weighs, for the folded facts. */
   bytesOf: (model: TileModel) => number;
   /** A vault path as something an <img> can load. */
@@ -113,10 +141,19 @@ export interface InspectorHandlers {
   reelFor: (model: TileModel) => TileModel[];
   /** A frame grabbed off a playing video, to stand as the card's cover. */
   onSetCoverFrame: (id: string, frame: Blob) => void;
+  onChangePicture: (id: string) => void;
+  /** The box for a first note or quote closed, so a refresh it held off can happen. */
+  onNoteWritten: () => void;
+  /** What the inbox is called, which is where a card with no category is. */
+  homeName: () => string;
+  /** The card's category where the place on screen does not say it already, else null. */
+  placeToShow: (model: TileModel) => string | null;
   /** The card's own list of properties (Settings → Properties → Card). */
   properties: () => string[];
   /** Whether videos open without sound, read fresh for every video. */
   openMuted: () => boolean;
+  /** Starts a video where it was left. */
+  resumeVideo: (video: HTMLVideoElement, file: string) => void;
   /** Whether this plugin may write that key. */
   editable: (key: string) => boolean;
 }
@@ -147,7 +184,6 @@ export class Inspector {
   /** A repaint asked for this frame, so a marquee paints once rather than
       once per card it sweeps over. */
   private frame = 0;
-  private pillObserver: ResizeObserver | null = null;
   private lastRenderKey = "";
   /**
    * The block inside the table, when it is the one holding this panel.
@@ -157,7 +193,14 @@ export class Inspector {
    * paints nothing, so the two never race for the same selection.
    */
   private inlineHost: HTMLElement | null = null;
+  /** The wall inspector's notes lane, where Quotes live when it has one. */
+  private inlineNotesHost: HTMLElement | null = null;
   private inlineModelId = "";
+  /** Which of Notes and Quotes is open in the tablet's inline details. */
+  private openNotes: NotesKind | null = null;
+  /** Opens or shuts one of them in the table, where the block is not painted again for it. */
+  private showNotes: ((kind: NotesKind | null) => void) | null = null;
+  private coverObserver: ResizeObserver | null = null;
   /** The table is hosting the controls, so the column stands aside. */
   private inline = false;
 
@@ -176,6 +219,7 @@ export class Inspector {
     this.body = this.root.createDiv({ cls: "goko-inspector-body" });
     this.handle = this.root.createDiv({ cls: "goko-inspector-handle" });
     this.handle.setAttribute("aria-hidden", "true");
+    ignoreSwipe(this.handle);
     this.installResize();
     this.installSheetSwipe();
     this.apply();
@@ -307,7 +351,7 @@ export class Inspector {
         .map((q) => `${q.text}\u0001${q.color ?? ""}\u0001${q.note ?? ""}`)
         .join("\u001e"),
       (r.itemNotes ?? []).join("\u001e"),
-      this.handlers.showDetailedProgress?.() ? "1" : "0",
+      this.handlers.placeToShow(model) ?? "",
     ].join("\u001f");
   }
 
@@ -403,53 +447,192 @@ export class Inspector {
 
   private render(): void {
     if (this.isEditing()) return;
-    this.pillObserver?.disconnect();
-    this.pillObserver = null;
     this.body.empty();
     if (this.models.length === 1) this.renderOne(this.models[0]);
   }
 
   private renderOne(model: TileModel): void {
+    if (Platform.isMobile && this.root.hasClass("is-sheet")) {
+      this.body.dataset.inlineCols = inlineColumns(this.body.clientWidth);
+      this.paintInline(this.body, model);
+      return;
+    }
+    delete this.body.dataset.inlineCols;
+    this.hostInline(this.body, model);
     this.paintHead(this.body, [model]);
     this.paintPreview(this.body, model);
-    this.paintBar(this.body, model);
-    if (this.handlers.onSetReading) this.paintReading(this.body, model);
+    this.paintOpenAndMore(this.body, model);
+    const meta = this.body.createDiv({ cls: "goko-inline-meta" });
+    this.paintRowsAndNotes(meta, this.body, model, this.width, false);
+  }
 
-    const meta = this.body.createDiv({ cls: "goko-inspector-meta" });
-    this.paintMeta(meta, model);
-    this.paintPlace(meta, [model]);
-    this.paintFacts(meta, model);
+  /** Makes `host` the one place that shows this card's details. */
+  private hostInline(host: HTMLElement, model: TileModel): void {
+    this.inlineHost = host;
+    this.inlineNotesHost = null;
+    if (this.inlineModelId !== model.id) {
+      this.inlineModelId = model.id;
+      this.openNotes = null;
+    }
+  }
+
+  /** The rows of `paintDetailRows` in `meta`, and what Notes or Quotes opens at the end of `host`. */
+  private paintRowsAndNotes(
+    meta: HTMLElement,
+    host: HTMLElement,
+    model: TileModel,
+    laneWidth: number,
+    omitTitle: boolean
+  ): void {
+    const below = host.createDiv({ cls: "goko-notes-open" });
+    const show = (kind: NotesKind | null): void => {
+      // A badge on a row opens these too. A box that goes while it still has the
+      // caret never blurs, and leaving it is what saves the text.
+      const active = below.doc.activeElement;
+      if (active?.instanceOf(HTMLElement) && below.contains(active)) active.blur();
+      if (kind && countOf(kind, model) === 0) kind = null;
+      this.openNotes = kind;
+      mark(kind);
+      below.empty();
+      if (kind) paintNotesList(below, model, this.metaWrites(), kind, below.clientWidth);
+    };
+    const mark = this.paintDetailRows(meta, model, laneWidth, show, omitTitle);
+    show(this.notesOpenFor(model));
+    this.showNotes = show;
   }
 
   /**
    * The same controls, laid out for the table's own row.
    *
-   * On a tablet the expanded block is two columns and details-only: thumbnail,
-   * notes and quotes on the left, and status + properties on the right. Open
-   * and More live on the selected row above it.
+   * On a tablet the block is the title, then the picture beside the same icon
+   * rows as the wall's detail lane. The picture keeps its own shape and is as
+   * tall as the details, so the block is one level rectangle whatever was
+   * saved. Notes or Quotes open below both, across the whole block. Open and
+   * More live on the selected row above it. A phone stacks the same parts and
+   * begins with Open and More.
    */
   paintInline(host: HTMLElement, model: TileModel): void {
-    this.inlineHost = host;
-    if (this.inlineModelId !== model.id) {
-      this.inlineModelId = model.id;
-      this.unfolded.delete("quotes");
-    }
-    this.pillObserver?.disconnect();
-    this.pillObserver = null;
+    this.hostInline(host, model);
+    this.coverObserver?.disconnect();
+    this.coverObserver = null;
     host.empty();
 
-    this.paintHead(host, [model]);
-    const row = host.createDiv({ cls: "goko-inline-row" });
+    // A phone's row is all title, so its buttons lead the block under it.
+    if (paneTier(this.container.getBoundingClientRect().width) === "phone") {
+      this.paintOpenAndMore(host, model);
+    }
+    const head = host.createDiv({ cls: "goko-inline-head" });
+    paintTitleField(head, model, this.metaWrites(), true);
+    this.clearButton(head);
 
-    const coverCol = row.createDiv({ cls: "goko-inline-cover" });
-    this.paintPreview(coverCol, model);
-    this.paintAnnotations(coverCol, model);
+    const band = host.createDiv({ cls: "goko-inline-row" });
+    const cover = band.createDiv({ cls: "goko-inline-cover" });
+    this.paintPreview(cover, model, true);
+    const meta = band.createDiv({ cls: "goko-inline-meta" });
+    // The least the details can get, whatever the picture leaves them: the pill
+    // words must not depend on a picture that has not loaded. A width that is
+    // not laid out yet reads 0 and gets the full words. The narrow threshold is
+    // meant for a lane's outer width, so the padding a lane has is added.
+    const width = band.clientWidth;
+    const least = inlineColumns(width) === "one" ? width : inlineHalf(width);
+    this.paintRowsAndNotes(meta, host, model, width > 0 ? least + 2 * INLINE_LANE_PAD : 0, true);
+    this.fitCover(band, cover, meta, model);
+  }
 
-    const meta = row.createDiv({ cls: "goko-inline-meta" });
-    if (this.handlers.onSetReading) this.paintInlineReading(meta, model);
-    this.paintMeta(meta, model, { omitNotesAndQuotes: true });
-    this.paintPlace(meta, [model]);
-    this.paintFacts(meta, model);
+  /** Which of Notes and Quotes is open on `model`; null once the last one is deleted. */
+  notesOpenFor(model: TileModel): NotesKind | null {
+    const kind = this.inlineModelId === model.id ? this.openNotes : null;
+    return kind && countOf(kind, model) > 0 ? kind : null;
+  }
+
+  /**
+   * Sizes the picture to its own shape and the details' height, and keeps it so
+   * as the picture loads, a tag wraps onto another line or the pane is resized.
+   *
+   * An open Details fold and the box for a first note do not count: the picture
+   * is about as tall as what is always there, and should not swell for them.
+   */
+  private fitCover(
+    band: HTMLElement,
+    cover: HTMLElement,
+    meta: HTMLElement,
+    model: TileModel
+  ): void {
+    const frame = cover.querySelector<HTMLElement>(".goko-inspector-frame");
+    const media = cover.querySelector<HTMLImageElement | HTMLVideoElement>(".goko-inspector-image");
+    if (!frame || !media) {
+      cover.remove();
+      return;
+    }
+    const isVideo = "videoWidth" in media;
+    const least = isVideo ? INLINE_VIDEO_MIN_W : INLINE_COVER_MIN_W;
+    let ratio = model.width / model.height;
+    const fit = (): void => {
+      if (!band.isConnected || band.clientWidth === 0) return;
+      const fold = meta.querySelector("details");
+      const opened = fold?.open
+        ? fold.offsetHeight - (fold.querySelector("summary")?.offsetHeight ?? 0)
+        : 0;
+      const compose = meta.querySelector<HTMLElement>(".goko-notes-compose");
+      const composing = compose ? compose.offsetHeight + INLINE_ROW_GAP : 0;
+      const height = meta.offsetHeight - opened - composing;
+      const box = coverBox(ratio, band.clientWidth, height, least);
+      frame.style.width = `${box.width}px`;
+      frame.style.height = `${box.height}px`;
+    };
+    const learn = (): boolean => {
+      const [w, h] =
+        "videoWidth" in media
+          ? [media.videoWidth, media.videoHeight]
+          : [media.naturalWidth, media.naturalHeight];
+      const known = w > 0 && h > 0;
+      if (known) ratio = w / h;
+      fit();
+      return known;
+    };
+    // The cover alone sets the shape. Stepping through a card's other pictures
+    // loads them into the same element, and the block must not jump for each.
+    if (!learn()) {
+      media.addEventListener(isVideo ? "loadedmetadata" : "load", () => learn(), { once: true });
+    }
+    if (typeof ResizeObserver === "undefined") return;
+    this.coverObserver = new ResizeObserver(fit);
+    this.coverObserver.observe(band);
+    this.coverObserver.observe(meta);
+  }
+
+  /**
+   * What a card is, as the tablet's two inline blocks both show it: Title (the
+   * table's block has it on a line of its own above), then Source, Tags and
+   * Status as one icon row each, one line for Notes and Quotes, then Details.
+   * Category has a row before Status only where the place on screen does not say
+   * it; More has Move to category everywhere.
+   *
+   * Each row is a direct child of `host`. In the wall that is what
+   * `measureLanes` adds up and the resize observer watches, so a Tags row that
+   * wraps onto another line makes the lane taller and the blob follows.
+   */
+  private paintDetailRows(
+    host: HTMLElement,
+    model: TileModel,
+    laneWidth: number,
+    onOpenNotes: (kind: NotesKind | null, byKey: boolean) => void,
+    omitTitle = false
+  ): (kind: NotesKind | null) => void {
+    this.paintMeta(host, model, { omitNotesAndQuotes: true, iconRows: true, omitTitle });
+    const place = this.handlers.placeToShow(model);
+    if (place !== null) this.paintPlace(detailRow(host, "folder", "Category"), [model], place);
+    if (this.handlers.onSetReading) this.paintInlineReading(host, model, laneWidth);
+    const mark = paintNotesLine(
+      host,
+      model,
+      this.metaWrites(),
+      this.notesOpenFor(model),
+      onOpenNotes,
+      () => this.handlers.onNoteWritten()
+    );
+    this.paintFacts(host, model);
+    return mark;
   }
 
   private metaWrites() {
@@ -473,40 +656,135 @@ export class Inspector {
     paintCardMeta(
       host,
       model,
-      { properties: this.handlers.properties, editable: this.handlers.editable },
+      { properties: this.handlers.properties, editable: this.handlers.editable, resource: this.handlers.resource },
       this.metaWrites(),
       options
     );
   }
 
-  /** Notes and truncated quotes placed under the thumbnail in the tablet inline block. */
-  private paintAnnotations(host: HTMLElement, model: TileModel): void {
-    paintCardAnnotations(host, model, this.metaWrites(), {
-      quoteCardClass: "goko-row-quote",
-      truncateQuotes: true,
-      quoteEditControls: false,
-      quotesExpanded: this.unfolded.has("quotes"),
-      onToggleQuotesExpanded: (expanded) => {
-        if (expanded) this.unfolded.add("quotes");
-        else this.unfolded.delete("quotes");
-      },
+  /**
+   * Tablet wall inline joined-blob inspector: two lanes.
+   *
+   * The detail lane hangs under the tapped card: Open and More,
+   * Title, then the rows of `paintDetailRows`. While Notes or Quotes is open its
+   * cards go down the notes lane under the neighbour card and on below Details,
+   * or all below Details when the wall is one column wide. With neither open
+   * there is no notes lane (`notesHost` is null, `meta.notesPlacement` "none"),
+   * so the neighbour's cards stay where they are. The function returned deals
+   * the cards out once the details have been measured.
+   *
+   * A card too narrow for lanes gets one wide foot instead. It is the same
+   * content in the same order, in one flow with Notes and Quotes at the end
+   * (`meta.notesPlacement` is "below"), so only the lane's width and look
+   * differ, which the plan and the stylesheet carry.
+   */
+  paintInlineWall(
+    detailHost: HTMLElement,
+    notesHost: HTMLElement | null,
+    model: TileModel,
+    meta: WallInspectorPaintMeta
+  ): ((detailsHeight: number) => void) | null {
+    this.inlineHost = detailHost;
+    this.inlineNotesHost = notesHost;
+    if (this.inlineModelId !== model.id) {
+      this.inlineModelId = model.id;
+      this.openNotes = null;
+    }
+    // Forgotten once the last one is deleted, or the next would open by itself.
+    this.openNotes = this.notesOpenFor(model);
+    this.showNotes = null;
+    detailHost.empty();
+
+    this.paintOpenAndMore(detailHost, model);
+    this.paintDetailRows(detailHost, model, meta.laneWidth, (kind, byKey) => {
+      const pressed = kind ?? this.openNotes;
+      this.openNotes = kind;
+      meta.onNotesToggled();
+      // The lanes were painted again, so a keyboard goes on from the new button.
+      // A tap has no focus to keep.
+      if (byKey) {
+        detailHost
+          .querySelector<HTMLElement>(`.goko-notes-count.is-${pressed}`)
+          ?.focus({ preventScroll: true });
+      }
+    });
+
+    const open = this.notesOpenFor(model);
+    if (!open || meta.notesPlacement === "none") return null;
+    if (notesHost) return paintNotesLanes(notesHost, detailHost, model, this.metaWrites(), open);
+    paintNotesList(detailHost, model, this.metaWrites(), open, detailHost.clientWidth);
+    return null;
+  }
+
+  /** Open and More side by side, where the item's own row or card has no room for them. */
+  private paintOpenAndMore(host: HTMLElement, model: TileModel): void {
+    const actions = host.createDiv({ cls: "goko-wall-actions" });
+    const { primary } = this.actionPlan(model);
+    const open = planInlineOpen({
+      tier: paneTier(this.container.getBoundingClientRect().width),
+      source: model.record.source ?? "",
+      inVault: this.handlers.inVault(model),
+    });
+    const openBtn = actions.createEl("button", {
+      cls: "goko-row-open-button goko-wall-open-button",
+      attr: { type: "button", title: open.name, "aria-label": open.name },
+    });
+    setIcon(openBtn.createSpan({ cls: "goko-row-open-glyph" }), open.icon);
+    openBtn.createSpan({ cls: "goko-row-open-label", text: open.text });
+    openBtn.onclick = (e) => {
+      e.stopPropagation();
+      if (primary.kind === "app") {
+        openInApp(primary.app.address, model.record.source ?? "", host.win);
+      } else if (primary.kind === "browser") {
+        const external = primary.external || e.metaKey || e.ctrlKey || e.altKey;
+        if (this.handlers.onOpenBrowser) this.handlers.onOpenBrowser(model.id, external);
+        else this.handlers.onOpen(model.id);
+      } else if (this.handlers.onReadInObsidian) {
+        this.handlers.onReadInObsidian(model.id);
+      } else {
+        this.handlers.onOpen(model.id);
+      }
+    };
+
+    const moreBtn = actions.createEl("button", {
+      cls: "goko-row-more-button goko-wall-more-button",
+      attr: { type: "button", title: "More", "aria-label": "More actions" },
+    });
+    setIcon(moreBtn, "more-horizontal");
+    opensMenu(moreBtn, () => {
+      const rect = moreBtn.getBoundingClientRect();
+      this.showInlineMore(model, rect.right, rect.bottom + 4);
     });
   }
 
-  /** Forgets the table's block, which the table is about to remove. */
-  releaseInline(): void {
-    this.inlineHost = null;
-    this.inlineModelId = "";
-    this.unfolded.delete("quotes");
-    this.pillObserver?.disconnect();
-    this.pillObserver = null;
+  /** Returns the current render signature for a model so callers can skip no-op repaints. */
+  signatureFor(model: TileModel): string {
+    return this.renderSignature(model);
   }
 
-  /** Smoothly scrolls the Inspector body to the Quotes section once rendered. */
-  scrollToQuotes(): void {
+  /** Forgets the table's or wall's inline block, only when it owns the host. */
+  releaseInline(host?: HTMLElement): void {
+    if (host && this.inlineHost !== host) return;
+    this.inlineHost = null;
+    this.inlineNotesHost = null;
+    this.inlineModelId = "";
+    this.openNotes = null;
+    this.showNotes = null;
+    this.coverObserver?.disconnect();
+    this.coverObserver = null;
+  }
+
+  /** Scrolls to a card's Notes or Quotes once rendered, opening them where they are folded away. */
+  scrollToAnnotations(kind: NotesKind): void {
+    const section = kind === "notes" ? ".goko-detail-item-notes" : ".goko-detail-quotes";
     const attempt = (): void => {
       const host = this.inlineHost?.isConnected ? this.inlineHost : this.body;
-      const el = host.querySelector<HTMLElement>(".goko-detail-quotes");
+      if (host === this.inlineHost && this.openNotes !== kind) this.showNotes?.(kind);
+      const el =
+        host.querySelector<HTMLElement>(section) ??
+        (this.inlineNotesHost?.isConnected
+          ? this.inlineNotesHost.querySelector<HTMLElement>(section)
+          : null);
       el?.scrollIntoView({ behavior: "smooth", block: "nearest" });
     };
     window.requestAnimationFrame(() => window.requestAnimationFrame(attempt));
@@ -519,7 +797,10 @@ export class Inspector {
       cls: "goko-inspector-count",
       text: selectionLabel(models.length),
     });
+    this.clearButton(head);
+  }
 
+  private clearButton(head: HTMLElement): void {
     const clear = head.createEl("button", { cls: "goko-inspector-icon" });
     setIcon(clear, "x");
     clear.setAttribute("title", "Clear selection");
@@ -535,11 +816,11 @@ export class Inspector {
    * unless it was given a poster, and shows its format chip alone rather
    * than a hole.
    */
-  private paintPreview(host: HTMLElement, model: TileModel): void {
+  private paintPreview(host: HTMLElement, model: TileModel, bare = false): void {
     const frame = host.createDiv({ cls: "goko-inspector-frame" });
 
     if (model.kind === "video" && model.filePath) {
-      this.paintVideo(frame, model);
+      this.paintVideo(frame, model, bare);
       return;
     }
 
@@ -570,11 +851,23 @@ export class Inspector {
    * the pointer inside to watch is a panel you cannot scrub. So it plays on
    * arrival and carries a timeline, which is the thing the wall cannot give
    * a clip and the reason to open one card at all.
+   *
+   * `bare` is the tablet table's picture: it plays like a GIF, silent and with
+   * nothing drawn over it. iPadOS lays its controls across the whole picture
+   * from the first frame, and there is no pointer to leave and clear them.
+   * Setting the frame as the cover is in the row's More menu there.
    */
-  private paintVideo(frame: HTMLElement, model: TileModel): void {
+  private paintVideo(frame: HTMLElement, model: TileModel, bare: boolean): void {
     const video = frame.createEl("video", { cls: "goko-inspector-image goko-inspector-video" });
+    video.autoplay = true;
+    video.loop = true;
+    video.playsInline = true;
+    if (bare) video.muted = true;
+    this.handlers.resumeVideo(video, model.filePath);
     video.src = model.remote ? model.filePath : this.handlers.resource(model.filePath);
     if (model.posterPath) video.poster = this.handlers.resource(model.posterPath);
+    if (bare) return;
+
     video.controls = true;
     // Muting queues a volumechange that the listener below still receives,
     // as the event fires in a later task. It changes nothing: the handler
@@ -586,9 +879,6 @@ export class Inspector {
     video.addEventListener("volumechange", () => {
       if (video.isConnected) this.soundOn = !video.muted;
     });
-    video.autoplay = true;
-    video.loop = true;
-    video.playsInline = true;
 
     const grab = frame.createEl("button", { cls: "goko-inspector-grab" });
     setGlyph(grab.createSpan({ cls: "goko-bar-glyph" }), "image-plus", "image", "camera");
@@ -628,7 +918,7 @@ export class Inspector {
         0.92
       );
     } catch {
-      new Notice("Library: this video will not give up a frame");
+      new Notice(`${appName()}: this video will not give up a frame`);
     }
   }
 
@@ -641,8 +931,9 @@ export class Inspector {
    * sweep is the wall's own gesture, brought over unchanged so it is the
    * same thing being learnt once.
    *
-   * And a click steps one frame on, because a sweep needs a pointer and this
-   * panel is a sheet on a phone.
+   * A click steps one frame on, because a sweep needs a pointer and this
+   * panel is a sheet on a phone. There a finger can also swipe through them,
+   * either way, as it does in the full screen.
    */
   private paintReel(
     frame: HTMLElement,
@@ -659,7 +950,7 @@ export class Inspector {
       dots.createSpan({ cls: i === 0 ? "goko-dot-step is-on" : "goko-dot-step" })
     );
 
-    // Where the frame returns to when the pointer leaves: the cover, which is
+    // Where the frame returns to when the mouse leaves: the cover, which is
     // what the wall shows and so what this panel is understood to be about.
     let shown = 0;
     const show = (index: number): void => {
@@ -676,107 +967,93 @@ export class Inspector {
       const box = frame.getBoundingClientRect();
       show(segmentIndex(event.clientX - box.left, box.width, reel.length));
     });
-    frame.addEventListener("pointerleave", () => show(0));
+    // Only a mouse leaves. A finger is reported as leaving each time it lifts,
+    // and going back to the cover then kept every tap on the second picture.
+    frame.addEventListener("pointerleave", (event: PointerEvent) => {
+      if (event.pointerType === "mouse") show(0);
+    });
     frame.addEventListener("click", () => show(stepIndex(shown, reel.length, 1)));
+    this.installReelSwipe(frame, (direction) => show(stepIndex(shown, reel.length, direction)));
   }
 
   /**
-   * One big Open button, then the two smaller ways of opening, then Delete
-   * and More as a quiet pair at the foot.
+   * A sideways swipe over the picture, one step for each.
    *
-   * Most taps on a card are Open, so Open is the one large target and the
-   * rest are smaller: Open in browser under an app-first Open, and Read, the
-   * way into Obsidian's reader, on a desktop only. Everything else lives in
-   * More, which is also where the wall's context menu already keeps it. Which
-   * buttons show, and what the big one is, is decided in core/detail-actions.
+   * Touch events for the reason SidewaysPan gives: WebKit cancels the pointer
+   * of a drag that is off level. A drag that starts up or down is let go of
+   * at once and scrolls the panel as it would anywhere else on it.
    */
-  private paintBar(host: HTMLElement, model: TileModel): void {
-    const plan = this.actionPlan(model);
-    const bar = host.createDiv({ cls: "goko-inspector-bar" });
-
-    const button = (
-      parent: HTMLElement,
-      cls: string,
-      icon: string,
-      label: string,
-      run?: (event: MouseEvent) => void,
-      tip = label
-    ): HTMLButtonElement => {
-      const element = parent.createEl("button", { cls: `goko-inspector-btn ${cls}` });
-      setIcon(element.createSpan({ cls: "goko-inspector-btn-glyph" }), icon);
-      element.createSpan({ cls: "goko-inspector-btn-label", text: label });
-      attachTip(element, tip);
-      element.setAttribute("aria-label", tip);
-      if (run) element.onclick = (event: MouseEvent) => run(event);
-      return element;
+  private installReelSwipe(frame: HTMLElement, step: (direction: -1 | 1) => void): void {
+    ignoreSwipe(frame);
+    let start: { x: number; y: number } | null = null;
+    let sideways = false;
+    const travel = (from: { x: number; y: number }, event: TouchEvent): [number, number] => {
+      const touch = event.changedTouches[0];
+      return [touch.clientX - from.x, touch.clientY - from.y];
     };
 
-    const openBrowser = (external: boolean): void =>
-      this.handlers.onOpenBrowser?.(model.id, external);
-
-    const { primary } = plan;
-    if (primary.kind === "app") {
-      // The link itself, handed to the system. Whether an https link reaches
-      // the app rather than a web view is the system's call, so this is the
-      // same call as Open in browser and the label is what has not been
-      // proven yet.
-      button(bar, "is-primary", "external-link", primary.label, () => openBrowser(true));
-    } else if (primary.kind === "browser") {
-      button(
-        bar,
-        "is-primary",
-        "globe",
-        primary.label,
-        (event) =>
-          openBrowser(primary.external || event.metaKey || event.ctrlKey || event.altKey),
-        primary.external ? primary.label : `${primary.label} (⌘/Alt+click for default browser)`
-      );
-    } else {
-      button(bar, "is-primary", "book-open", primary.label, () => {
-        if (this.handlers.onReadInObsidian) this.handlers.onReadInObsidian(model.id);
-        else this.handlers.onOpen(model.id);
-      });
-    }
-
-    if (plan.browser) {
-      button(bar, "is-secondary", "globe", "Open in browser", () => openBrowser(true));
-    }
-    if (plan.read) {
-      button(
-        bar,
-        "is-secondary",
-        "book-open",
-        "Read",
-        () => {
-          if (this.handlers.onReadInObsidian) this.handlers.onReadInObsidian(model.id);
-          else this.handlers.onOpen(model.id);
-        },
-        "Open in Reader Mode"
-      );
-    }
-
-    const foot = bar.createDiv({ cls: "goko-inspector-foot" });
-    button(foot, "is-quiet is-destructive", "trash-2", "Delete", () => this.handlers.onDelete([model.id]));
-    // Anchored to its own button, so a tap and a keyboard press land in the
-    // same place rather than wherever the pointer happened to be.
-    const more = button(foot, "is-quiet", "more-horizontal", "More");
-    more.onclick = () => {
-      const rect = more.getBoundingClientRect();
-      this.showMore(model, rect.left, rect.bottom + 4);
-    };
+    frame.addEventListener(
+      "touchstart",
+      (event: TouchEvent) => {
+        // The table pans sideways under a finger too, and here the swipe is
+        // the picture's. The sheet on a phone still has to hear the touch,
+        // since a swipe down puts it away.
+        if (this.inline) event.stopPropagation();
+        const touch = event.touches[0];
+        start = event.touches.length === 1 ? { x: touch.clientX, y: touch.clientY } : null;
+        sideways = false;
+      },
+      { passive: true }
+    );
+    frame.addEventListener(
+      "touchmove",
+      (event: TouchEvent) => {
+        if (!start) return;
+        if (!sideways) {
+          const axis = dragAxis(...travel(start, event));
+          if (axis === null) return;
+          if (axis === "vertical" || !event.cancelable) {
+            start = null;
+            return;
+          }
+          sideways = true;
+        }
+        if (event.cancelable) event.preventDefault();
+      },
+      { passive: false }
+    );
+    frame.addEventListener(
+      "touchend",
+      (event: TouchEvent) => {
+        if (!start || !sideways) return;
+        // A drag is not also a tap, which would step a second time.
+        if (event.cancelable) event.preventDefault();
+        const direction = swipeDirection(...travel(start, event));
+        start = null;
+        if (direction !== null) step(direction);
+      },
+      { passive: false }
+    );
+    frame.addEventListener("touchcancel", () => {
+      start = null;
+    });
   }
 
   private actionFacts(model: TileModel): ActionFacts {
     const rec = model.record;
     const host = domainOf(rec.source ?? "");
+    const inVault = this.handlers.inVault(model);
     return {
       tier: paneTier(this.container.getBoundingClientRect().width),
       source: rec.source ?? "",
-      inVault: Boolean(model.isDocument),
+      inVault,
       hasOffline: (rec.properties.offline ?? []).includes("true") || rec.excerpt.length >= 400,
       readerModeOptedIn: host ? (this.handlers.isReaderModeForDomain?.(host) ?? false) : false,
       hasFile: Boolean(model.filePath) && !model.remote,
       canReveal: systemAvailable(),
+      // An EPUB's picture is its cover, and what there is to open is the book.
+      pictured: model.kind !== "note",
+      pictures: inVault ? 0 : savedPictures(model, this.handlers.reelFor(model)),
     };
   }
 
@@ -785,18 +1062,21 @@ export class Inspector {
     return planDetailActions(this.actionFacts(model));
   }
 
-  /** Opens the More menu for the selected tablet row, including Delete behind a rule. */
+  /** The More menu: the rows core/detail-actions gives it, with Delete last behind a rule. */
   showInlineMore(model: TileModel, x: number, y: number): void {
-    this.showMore(model, x, y, true);
-  }
-
-  /** The rows core/detail-actions keeps out of the big buttons. */
-  private showMore(model: TileModel, x: number, y: number, includeDelete = false): void {
-    const rows: MoreRow[] = includeDelete
-      ? planInlineRowMore(this.actionFacts(model))
-      : this.actionPlan(model).more;
+    const video =
+      this.inlineModelId === model.id
+        ? (this.inlineHost?.querySelector<HTMLVideoElement>(".goko-inspector-video") ?? null)
+        : null;
+    const rows = planInlineRowMore(this.actionFacts(model), video !== null);
 
     const menu = new Menu();
+    if (video) {
+      // Held still while the menu is up, so the frame that is set is the one on
+      // screen when it was opened.
+      video.pause();
+      menu.onHide(() => void video.play().catch(() => undefined));
+    }
     for (const row of rows) {
       if (row.separatorBefore) menu.addSeparator();
       menu.addItem((item) => {
@@ -809,6 +1089,21 @@ export class Inspector {
             this.render();
           } else if (row.id === "offline") {
             this.handlers.onSaveOfflineCopy?.(model.id);
+          } else if (row.id === "pictures") {
+            this.handlers.onOpen(model.id);
+          } else if (row.id === "properties") {
+            this.handlers.onEditProperty([model.id], null, x, y);
+          } else if (row.id === "picture") {
+            this.handlers.onChangePicture(model.id);
+          } else if (row.id === "read") {
+            if (this.handlers.onReadInObsidian) this.handlers.onReadInObsidian(model.id);
+            else this.handlers.onOpen(model.id);
+          } else if (row.id === "browser") {
+            this.handlers.onOpenBrowser?.(model.id, true);
+          } else if (row.id === "cover" && video) {
+            this.grabFrame(video, model.id);
+          } else if (row.id === "move") {
+            this.handlers.onMoveToGrid([model.id], x, y);
           } else if (row.id === "note") {
             this.handlers.onOpenNote(model.id);
           } else if (row.id === "file") {
@@ -823,53 +1118,63 @@ export class Inspector {
   }
 
   /**
-   * Tablet inline Status section: five equal 64x24 pills with 44pt tap areas
-   * and a 4pt progress bar under them shown only while status is Reading.
+   * The Status row of the tablet's table block and wall inspector: three pills,
+   * `Seen`, the progress pill and `Reference`, with the 4 pt Reading bar under
+   * them whenever the progress pill is lit.
+   *
+   * The middle pill says where the item is on the progress scale (Unread,
+   * Reading 45%, Done). Tapping a pill that is not lit selects it; tapping the
+   * lit one clears the status. What each tap saves is `statusPillTap`.
+   *
+   * `laneWidth` is the width of the lane the row sits in. A narrow lane writes
+   * `Ref.` for `Reference`; the pill's tooltip and its spoken name keep the long
+   * words.
    */
-  private paintInlineReading(host: HTMLElement, model: TileModel): void {
+  private paintInlineReading(host: HTMLElement, model: TileModel, laneWidth: number): void {
     const status = readStatus(model.record, model.kind, model.isDocument);
     const progress = readProgress(model.record, status);
-    const box = host.createDiv({ cls: "goko-row-reading" });
-    box.createDiv({ cls: "goko-row-reading-label", text: "Status" });
-
+    const saved = savedProgress(model.record);
+    // The bar goes in the value column with the pills, so the two line up.
+    const box = detailRow(host, "circle-check", "Status");
     const trackWrap = box.createDiv({ cls: "goko-row-reading-track-wrap" });
-    const pillRow = trackWrap.createDiv({ cls: "goko-row-pills" });
-    const choices: Array<{ id: ReadingStatus; label: string }> = [
-      { id: "unread", label: "Unread" },
-      { id: "reading", label: "Reading" },
-      { id: "seen", label: "Seen" },
-      { id: "done", label: "Done" },
-      { id: "reference", label: "Reference" },
+    const pillRow = trackWrap.createDiv({
+      cls: isNarrowLane(laneWidth) ? "goko-row-pills is-narrow" : "goko-row-pills",
+    });
+    const words = statusPillWords(laneWidth);
+    const choices: Array<{ id: StatusPill; label: string; full: string; active: boolean }> = [
+      { id: "seen", label: words.seen, full: "Seen", active: status === "seen" },
+      {
+        id: "progress",
+        label: progressPillLabel(progress),
+        full: progressPillName(progress),
+        active: showsInlineReadingBar(status),
+      },
+      { id: "reference", label: words.reference, full: "Reference", active: status === "reference" },
     ];
     for (const c of choices) {
-      const active = status === c.id;
       const btn = pillRow.createEl("button", {
-        cls: `goko-row-status-pill${active ? " is-active" : ""}`,
-        text: c.label,
+        cls: `goko-row-status-pill${c.active ? " is-active" : ""}`,
         attr: {
           type: "button",
-          "aria-pressed": String(active),
-          title: c.label,
+          "aria-pressed": String(c.active),
+          title: c.full,
+          "aria-label": c.full,
           "data-status": c.id,
         },
       });
+      // The label clips, not the button: the button's ::after is its 44 pt tap
+      // area, and overflow on the button would cut that down to its 24 pt.
+      btn.createSpan({ cls: "goko-row-status-pill-label", text: c.label });
       btn.onclick = () => {
-        if (active) {
-          this.handlers.onSetReading?.(model.id, "none", 0);
-          return;
-        }
-        const nextPct =
-          c.id === "done"
-            ? 100
-            : c.id === "reading"
-              ? Math.max(progress, 10)
-              : 0;
-        this.handlers.onSetReading?.(model.id, c.id, nextPct);
+        const next = statusPillTap(status, c.id, saved);
+        this.handlers.onSetReading?.(model.id, next.status, next.progress);
       };
     }
 
     if (showsInlineReadingBar(status)) {
-      this.paintInlineSlider(trackWrap, model, formatProgressBadge(status, progress).pct ?? 0);
+      // The pill and the handle read the same number: a note that says
+      // `unread` with `progress: 45` shows "Reading 45%" and 45%, not 0%.
+      this.paintInlineSlider(trackWrap, model, progress);
     }
   }
 
@@ -892,6 +1197,7 @@ export class Inspector {
         "aria-valuemax": "100",
       },
     });
+    ignoreSwipe(slider);
     const bar = slider.createDiv({ cls: "goko-row-progress" });
     const fill = bar.createDiv({ cls: "goko-row-progress-fill" });
     const handle = slider.createDiv({ cls: "goko-row-slider-handle" });
@@ -911,18 +1217,34 @@ export class Inspector {
       this.handlers.onSetReading?.(model.id, statusForProgress(value), value);
     };
 
+    // A finger on the handle has the handle: whichever way it strays, the page
+    // under it stays put. The stylesheet says so too; this holds it on a
+    // WebKit that has already begun to ask.
+    handle.addEventListener(
+      "touchmove",
+      (e: TouchEvent) => {
+        if (e.cancelable) e.preventDefault();
+      },
+      { passive: false }
+    );
+
     slider.onpointerdown = (e: PointerEvent) => {
       if (e.button !== 0) return;
       e.preventDefault();
       e.stopPropagation();
       const doc = slider.doc;
+      // Taken by its handle it moves from where it is, not to the fingertip:
+      // the handle is small and a finger lands beside its middle.
+      const grabbed = e.target === handle;
+      const box = handle.getBoundingClientRect();
+      const off = grabbed ? e.clientX - (box.left + box.width / 2) : 0;
       const at = (clientX: number): number => {
         const rect = slider.getBoundingClientRect();
-        return progressFromPointer(clientX, rect.left, rect.width);
+        return progressFromPointer(clientX - off, rect.left, rect.width);
       };
       const before = current;
       slider.addClass("is-dragging");
-      paint(at(e.clientX));
+      if (!grabbed) paint(at(e.clientX));
       // The block can be rebuilt under a finger (a refresh, a finished download);
       // a slider that is gone measures as zero wide and would read as 0%.
       const onMove = (ev: PointerEvent): void => {
@@ -936,7 +1258,7 @@ export class Inspector {
       };
       const onUp = (): void => {
         stop();
-        if (slider.isConnected) commit(current);
+        if (slider.isConnected && !(grabbed && current === before)) commit(current);
       };
       // The browser took the touch for a vertical scroll: nothing was meant.
       const onCancel = (): void => {
@@ -957,155 +1279,13 @@ export class Inspector {
     };
   }
 
-  /** Optional Status pills (Unread / Reading / Seen / Done / Reference) + conditional progress slider. */
-  private paintReading(host: HTMLElement, model: TileModel): void {
-    const status = readStatus(model.record, model.kind, model.isDocument);
-    const progress = readProgress(model.record, status);
-    const box = host.createDiv({ cls: "hub-inspector-reading" });
-    box.createDiv({ cls: "hub-inspector-section-label", text: "Status" });
-
-    const pillRow = box.createDiv({ cls: "hub-inspector-pills" });
-    const choices: Array<{ id: ReadingStatus; label: string; shortLabel?: string }> = [
-      { id: "unread", label: "Unread" },
-      { id: "reading", label: "Reading" },
-      { id: "seen", label: "Seen" },
-      { id: "done", label: "Done" },
-      { id: "reference", label: "Reference", shortLabel: "Ref." },
-    ];
-    let refBtn: HTMLButtonElement | null = null;
-    for (const c of choices) {
-      const active = status === c.id;
-      const btn = pillRow.createEl("button", {
-        cls: `hub-inspector-pill${active ? " is-active" : ""}`,
-        text: c.label,
-        attr: { "aria-pressed": String(active), title: c.label, "data-status": c.id },
-      });
-      if (c.id === "reference") refBtn = btn;
-      btn.onclick = () => {
-        // Clicking the active status pill deselects it back to no status.
-        if (active) {
-          this.handlers.onSetReading?.(model.id, "none", 0);
-          return;
-        }
-        const nextPct =
-          c.id === "done"
-            ? 100
-            : c.id === "reading"
-              ? Math.max(progress, 10)
-              : 0;
-        this.handlers.onSetReading?.(model.id, c.id, nextPct);
-      };
-    }
-
-    if (refBtn) {
-      const targetRef = refBtn;
-      const syncRefLabel = (): void => {
-        const available = pillRow.clientWidth || Math.max(0, this.width - 48);
-        // Five pills with full "Reference" need ~310px; below that shorten to "Ref." so all 5 stay on one row.
-        targetRef.setText(available < 312 ? "Ref." : "Reference");
-      };
-      syncRefLabel();
-      if (typeof ResizeObserver !== "undefined") {
-        this.pillObserver?.disconnect();
-        this.pillObserver = new ResizeObserver(syncRefLabel);
-        this.pillObserver.observe(pillRow);
-      }
-    }
-
-    if (hasProgressBar(status)) {
-      const detailed = Boolean(this.handlers.showDetailedProgress?.());
-      const sliderWrap = box.createDiv({ cls: "hub-inspector-progress" });
-      let readout: HTMLElement | null = null;
-      if (detailed) {
-        const head = sliderWrap.createDiv({ cls: "hub-inspector-progress-head" });
-        head.createSpan({ text: "Progress" });
-        readout = head.createSpan({ cls: "hub-inspector-progress-pct", text: `${progress}%` });
-      }
-
-      const track = sliderWrap.createDiv({
-        cls: "hub-progress-slider",
-        attr: {
-          role: "slider",
-          tabindex: "0",
-          "aria-label": "Reading progress",
-          "aria-valuemin": "0",
-          "aria-valuemax": "100",
-          "aria-valuenow": String(progress),
-          "data-status": status,
-          title: `${progress}%`,
-        },
-      });
-      const fill = track.createDiv({ cls: "hub-progress-slider-fill" });
-      const thumb = track.createDiv({ cls: "hub-progress-slider-thumb" });
-
-      let currentVal = progress;
-      const paintVal = (val: number): void => {
-        currentVal = Math.max(0, Math.min(100, Math.round(val / 5) * 5));
-        const frac = currentVal / 100;
-        readout?.setText(`${currentVal}%`);
-        track.setAttribute("aria-valuenow", String(currentVal));
-        track.setAttribute("title", `${currentVal}%`);
-        thumb.style.left = `calc(${frac} * (100% - 14px))`;
-        fill.style.width =
-          currentVal === 0 ? "0px" : `calc(${frac} * (100% - 14px) + 14px)`;
-      };
-      paintVal(progress);
-
-      const valueFromPointer = (clientX: number): number => {
-        const rect = track.getBoundingClientRect();
-        if (rect.width <= 14) return 0;
-        const raw = ((clientX - rect.left - 7) / (rect.width - 14)) * 100;
-        return Math.max(0, Math.min(100, Math.round(raw / 5) * 5));
-      };
-
-      const commitVal = (val: number): void => {
-        const nextSt: ReadingStatus = val >= 100 ? "done" : val > 0 ? "reading" : "unread";
-        this.handlers.onSetReading?.(model.id, nextSt, val);
-      };
-
-      track.onpointerdown = (e: PointerEvent) => {
-        if (e.button !== 0) return;
-        e.preventDefault();
-        const doc = track.doc;
-        track.addClass("is-dragging");
-        paintVal(valueFromPointer(e.clientX));
-
-        const onMove = (ev: PointerEvent): void => {
-          paintVal(valueFromPointer(ev.clientX));
-        };
-        const onUp = (): void => {
-          doc.removeEventListener("pointermove", onMove, true);
-          doc.removeEventListener("pointerup", onUp, true);
-          doc.removeEventListener("pointercancel", onUp, true);
-          track.removeClass("is-dragging");
-          commitVal(currentVal);
-        };
-        doc.addEventListener("pointermove", onMove, true);
-        doc.addEventListener("pointerup", onUp, true);
-        doc.addEventListener("pointercancel", onUp, true);
-      };
-
-      track.onkeydown = (e: KeyboardEvent) => {
-        if (e.key === "ArrowRight" || e.key === "ArrowUp") {
-          e.preventDefault();
-          paintVal(currentVal + 5);
-          commitVal(currentVal);
-        } else if (e.key === "ArrowLeft" || e.key === "ArrowDown") {
-          e.preventDefault();
-          paintVal(currentVal - 5);
-          commitVal(currentVal);
-        }
-      };
-    }
-  }
-
   /**
    * Where these cards live, as two buttons rather than as chips.
    *
    * A grid and a folder are one value each and a move, not a set and a tick,
    * so the picker they open is the wall's move menu rather than a property's.
    */
-  private paintPlace(host: HTMLElement, models: TileModel[]): void {
+  private paintPlace(host: HTMLElement, models: TileModel[], shown?: string): void {
     const ids = models.map((model) => model.id);
     const places = new Set(
       models.map((model) => {
@@ -1117,18 +1297,21 @@ export class Inspector {
     );
 
     const block = host.createDiv({ cls: "goko-detail-field is-editable" });
-    block.createDiv({ cls: "goko-detail-label", text: "Category" });
+    // With `shown` the text is given and an icon stands in for the label.
+    if (shown === undefined) block.createDiv({ cls: "goko-detail-label", text: "Category" });
     const chips = block.createDiv({ cls: "goko-detail-chips" });
-    const fallback = "Inbox…";
-    const text = places.size > 1 ? "Mixed" : [...places][0] || fallback;
-    const chip = chips.createEl("button", {
-      cls: text === fallback ? "goko-detail-chip is-empty" : "goko-detail-chip",
-      text,
-    });
-    chip.onclick = () => {
+    const text =
+      shown ?? (places.size > 1 ? "Mixed" : [...places][0] || this.handlers.homeName());
+    // `goko-detail-place` lets the tablet's inline blocks draw the value as plain
+    // text while the desktop panel and the phone sheet keep their chip.
+    const chip = chips.createEl("button", { cls: "goko-detail-chip goko-detail-place" });
+    chipLabel(chip, text);
+    // With the label gone the button is all that names the field.
+    if (shown !== undefined) chip.setAttribute("aria-label", `Category: ${text}`);
+    opensMenu(chip, () => {
       const rect = chip.getBoundingClientRect();
       this.handlers.onMoveToGrid(ids, rect.left, rect.bottom + 4);
-    };
+    });
   }
 
   /**
@@ -1162,8 +1345,6 @@ export class Inspector {
 
   destroy(): void {
     this.soundOn = false;
-    this.pillObserver?.disconnect();
-    this.pillObserver = null;
     if (this.frame) window.cancelAnimationFrame(this.frame);
     this.frame = 0;
     this.root.remove();

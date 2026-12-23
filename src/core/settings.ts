@@ -223,6 +223,8 @@ export interface GokoSettings {
   sidebarHidden: boolean;
   /** Three-state left sidebar display mode: full text, icons-only rail, or fully collapsed. */
   sidebarMode?: SidebarMode;
+  /** Categories folded shut in the rail, by name. */
+  foldedCategories: string[];
   /**
    * The panel down the right of the wall: how wide, and whether it is
    * showing at all. A device's own, for the reason the rail's are.
@@ -276,6 +278,10 @@ export interface GokoSettings {
    * for how a vault from before the guide is told apart from a new one.
    */
   guideShown: boolean;
+  /** Whether it goes by Library on screen instead of Larprary; see app-name.ts. */
+  boringName: boolean;
+  /** Where the Library comes to the front when Obsidian starts. */
+  openAtStart: "never" | "mobile" | "always";
   /** Default center layout: Zotero-style compact table, Goko's masonry wall, or the freeform board. */
   viewMode: ViewMode;
   /** Open web links inside Obsidian's built-in Web Viewer core plugin on desktop. */
@@ -292,6 +298,8 @@ export interface GokoSettings {
   tableColumnWidths: Partial<Record<TableColumnId, number>>;
   /** Show percentage/status text next to progress bars (off by default for bar-only progress). */
   showDetailedProgress: boolean;
+  /** Show the All / Unread / Reading… filters above the table and the wall (on by default). */
+  showStatusFilters: boolean;
   /** Show item title in the Wall card hover bar (on by default). */
   wallShowTitle: boolean;
   /** Show tags in the Wall card hover bar (off by default). */
@@ -358,6 +366,7 @@ export const DEFAULT_SETTINGS: GokoSettings = {
   sidebarWidth: SIDEBAR_DEFAULT,
   sidebarHidden: false,
   sidebarMode: "expanded",
+  foldedCategories: [],
   inspectorWidth: INSPECTOR_DEFAULT,
   inspectorHidden: false,
   webViewerSidebarWidth: 284,
@@ -368,6 +377,8 @@ export const DEFAULT_SETTINGS: GokoSettings = {
   ytdlpPath: "",
   ffmpegPath: "",
   guideShown: false,
+  openAtStart: "never",
+  boringName: false,
   viewMode: "table",
   openWebInViewer: true,
   readerModeDomains: [],
@@ -376,6 +387,7 @@ export const DEFAULT_SETTINGS: GokoSettings = {
   tableColumnOrder: [...DEFAULT_COLUMN_ORDER],
   tableColumnWidths: {},
   showDetailedProgress: false,
+  showStatusFilters: true,
   wallShowTitle: true,
   wallShowTags: false,
   wallShowCategory: false,

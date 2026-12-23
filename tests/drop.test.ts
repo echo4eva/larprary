@@ -1,5 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { classifyDrop, describeSkipped, titleForDropped, wantsDrop, withCreated, withGridKey } from "../src/core/drop";
+import {
+  classifyDrop,
+  describeSkipped,
+  describeUnsaved,
+  titleForDropped,
+  wantsDrop,
+  withCreated,
+  withGridKey,
+} from "../src/core/drop";
 import type { DroppedFile } from "../src/core/drop";
 
 const file = (name: string, type = ""): DroppedFile => ({ name, type });
@@ -113,14 +121,22 @@ describe("titleForDropped", () => {
   });
 });
 
+describe("describeUnsaved", () => {
+  it("names what was not saved, and counts the rest of a long list", () => {
+    expect(describeUnsaved(["a.psd"])).toBe("could not save a.psd");
+    expect(describeUnsaved(["a", "b", "c"])).toBe("could not save a, b and c");
+    expect(describeUnsaved(["a", "b", "c", "d", "e"])).toBe("could not save a, b, c and 2 more");
+  });
+});
+
 describe("describeSkipped", () => {
   it("names the one file, because which one is the useful part", () => {
-    expect(describeSkipped(["notes.zip"])).toBe("notes.zip is not a picture, a video or a note");
+    expect(describeSkipped(["notes.zip"])).toBe("notes.zip is not a picture, a video, a PDF, an EPUB or a note");
   });
 
   it("counts several rather than listing them", () => {
     expect(describeSkipped(["a.zip", "b.docx", "c.key"])).toBe(
-      "3 files were not pictures, videos or notes"
+      "3 files were not pictures, videos, PDFs, EPUBs or notes"
     );
   });
 

@@ -1,3 +1,4 @@
+import { appName } from "./core/app-name";
 import { Notice, Platform, TFile, normalizePath } from "obsidian";
 import type { App } from "obsidian";
 import { epubPathOf, itemKindBadge, readPdfPage } from "./core/reading";
@@ -17,6 +18,8 @@ export interface OpenOptions {
   forceReaderMode?: boolean;
   /** Force opening in external system browser. */
   externalBrowser?: boolean;
+  /** The link itself was asked for, so no file or note stands in for it. */
+  openLink?: boolean;
   /** Open the clipping's Markdown note directly instead of Web Viewer. */
   preferMarkdown?: boolean;
   /** Fallback callback for opening Goko's image/video lightbox. */
@@ -89,7 +92,7 @@ export async function openInWebViewer(
 export async function openNoteAtLine(app: App, notePath: string, line: number): Promise<void> {
   const file = app.vault.getAbstractFileByPath(normalizePath(notePath));
   if (!(file instanceof TFile)) {
-    new Notice("Library: source note no longer exists");
+    new Notice(`${appName()}: source note no longer exists`);
     return;
   }
   const leaf = app.workspace.getLeaf("tab");
@@ -111,9 +114,17 @@ export async function openHubItem(
 ): Promise<void> {
   const rec = model.record;
   const kind = itemKindBadge(model).code;
+  const isOffline = typeof navigator !== "undefined" && navigator.onLine === false;
 
   if (opts.externalBrowser && rec.source) {
     openInDefaultBrowser(rec.source);
+    return;
+  }
+  // Offline the page cannot load, and what is saved is the better answer.
+  if (opts.openLink && rec.source && !isOffline) {
+    if (!(await openInWebViewer(app, rec.source, opts.readerModeDomains))) {
+      openInDefaultBrowser(rec.source);
+    }
     return;
   }
 
@@ -152,7 +163,6 @@ export async function openHubItem(
   }
 
   // 4. Web links, articles, social posts, YouTube links
-  const isOffline = typeof navigator !== "undefined" && navigator.onLine === false;
   if (rec.source && opts.preferWebViewer && !opts.preferMarkdown && !isOffline) {
     const opened = await openInWebViewer(
       app,
@@ -167,7 +177,7 @@ export async function openHubItem(
   const noteFile = app.vault.getAbstractFileByPath(normalizePath(rec.path));
   if (noteFile instanceof TFile) {
     if (isOffline && rec.source) {
-      new Notice("Library: offline — opened saved note");
+      new Notice(`${appName()}: offline — opened saved note`);
     }
     await app.workspace.getLeaf("tab").openFile(noteFile);
     return;

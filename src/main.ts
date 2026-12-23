@@ -1,3 +1,4 @@
+import { appName, useBoringName } from "./core/app-name";
 import {
   MarkdownView,
   Notice,
@@ -5,6 +6,7 @@ import {
   Platform,
   Plugin,
   addIcon,
+  getAllTags,
   TAbstractFile,
   TFile,
   WorkspaceLeaf,
@@ -15,17 +17,21 @@ import {
 import { readArticle } from "./article";
 import { todayISO } from "./core/dates";
 import { splitFrontmatter } from "./core/scan";
+import { editNoteInMarkdown, editQuoteInMarkdown, entryAt } from "./core/annotations";
+import type { EntryPlace } from "./core/annotations";
 import {
   appendNoteToMarkdown,
+  extractNoteEntriesFromMarkdown,
+  insertNoteInMarkdown,
   normalizeItemNote,
   removeNoteFromMarkdown,
-  updateNoteInMarkdown,
 } from "./core/notes";
 import {
   appendQuoteToMarkdown,
+  extractQuoteEntriesFromMarkdown,
+  insertQuoteInMarkdown,
   normalizeQuoteText,
   removeQuoteFromMarkdown,
-  updateQuoteInMarkdown,
 } from "./core/quotes";
 import type { QuoteColor } from "./core/quotes";
 import { buildDiagnostics } from "./core/diagnose";
@@ -37,6 +43,7 @@ import { PlacementService } from "./placement-service";
 import { mergeByName, mergeFolders } from "./core/placement";
 import type { Retired } from "./core/placement";
 import type { GridSpace } from "./core/spaces";
+import { orderFoldersTree } from "./core/folders";
 import type { FolderSpace } from "./core/folders";
 import { mimeForPath, pathFromFileUrl, titleFromPath } from "./core/file-clip";
 import { nodeRequire } from "./core/system";
@@ -73,14 +80,22 @@ import {
   withShared,
 } from "./core/shared-config";
 import type { SharedConfig } from "./core/shared-config";
-import { describeFiles, notesToReread, planFileDeletion } from "./core/media-refs";
+import { describeFiles, downloadedVideos, humanBytes, notesToReread, planFileDeletion } from "./core/media-refs";
+import type { Sweepable } from "./core/media-refs";
 import { pdfReadReport } from "./core/pdf";
 import { installRepair } from "./repair";
+import { classifyDrop, describeSkipped, describeUnsaved, titleForDropped } from "./core/drop";
 import { ClipUrlModal } from "./clip-url-modal";
+import type { ClipOrder } from "./clip-url-modal";
+import { VideoPlaces } from "./core/video-place";
+import type { Destination } from "./window-rows";
 import { cleanUrl, isHttpUrl, sharedHttpUrl } from "./core/resolve";
+import type { ReadingStatus } from "./core/reading";
+import { withTags } from "./core/tag-suggest";
+import type { KnownValue } from "./core/tag-suggest";
 import { adoptUsedGrids, isSmartGrid, sharedClipGrid } from "./core/spaces";
-import { GOKO_ICON_ID, GOKO_ICON_SVG } from "./core/icon";
-import { ConfirmSweepModal } from "./confirm";
+import { LIBRARY_ICON_ID, LIBRARY_ICON_SVG } from "./core/icon";
+import { ConfirmSweepModal, ConfirmVideosModal } from "./confirm";
 import { findOrphans, removeMedia, staleKeys } from "./sweep";
 import { GokoSettingTab } from "./settings-tab";
 import type { ClippingRecord } from "./core/scan";
@@ -93,6 +108,7 @@ import { canonicalLinkKey } from "./core/note-links";
 import type { ProgressState } from "./core/progress";
 import { EpubReaderView, VIEW_TYPE_EPUB } from "./epub-view";
 import { settled } from "./core/settle";
+import { offerUndo } from "./undo-notice";
 import { PdfNotesDock } from "./reader-notes-dock";
 import type { ReaderAnnotationActions } from "./reader-notes-dock";
 
@@ -113,10 +129,23 @@ const MAX_FILING_CONCURRENCY = 2;
  */
 const USED_GRIDS_SETTLE_MS = 600;
 
+/**
+ * Set on this device while the videos of older items are still being fetched:
+ * true when the deleted ones are wanted back as well, "missing" when not.
+ */
+const CATCHING_UP = "goko-videos-catching-up";
+/** Set on this device once they have been, or the fetch was stopped. */
+const CAUGHT_UP = "goko-videos-caught-up";
+
 export default class GokoPlugin extends Plugin {
   settings: GokoSettings = DEFAULT_SETTINGS;
   index!: ClippingIndex;
   archiver!: ArchiveService;
+  /** Where videos were left, on this device. */
+  readonly videoPlaces = new VideoPlaces(
+    () => this.app.loadLocalStorage("goko-video-places") as unknown,
+    (places) => this.app.saveLocalStorage("goko-video-places", places)
+  );
   capture!: CaptureService;
   annotator!: AnnotateService;
   placement!: PlacementService;
@@ -206,7 +235,7 @@ export default class GokoPlugin extends Plugin {
    * opened, so running it again costs a read of each note and nothing more.
    */
   async readEveryPdf(): Promise<void> {
-    new Notice("Library: reading PDFs\u2026");
+    new Notice(`${appName()}: reading PDFs\u2026`);
     new Notice(pdfReadReport(await this.capture.readEveryPdf()));
   }
 
@@ -233,6 +262,11 @@ export default class GokoPlugin extends Plugin {
     this.landed.clear();
     for (const [path, arrivedWhileOpen] of landed) {
       if (this.handledByCapture.delete(path)) continue;
+      // Its pictures are still coming, and capture runs the rules after them.
+      if (this.capture.awaitsMedia(path)) {
+        this.landed.set(path, arrivedWhileOpen);
+        continue;
+      }
       const record = this.index.get(path);
       if (!record) continue;
       await this.applyCategoryDefaultsOnArrival(record);
@@ -247,9 +281,11 @@ export default class GokoPlugin extends Plugin {
   }
 
   async onload(): Promise<void> {
-    addIcon(GOKO_ICON_ID, GOKO_ICON_SVG);
+    addIcon(LIBRARY_ICON_ID, LIBRARY_ICON_SVG);
     this.register(() => window.clearTimeout(this.archiveTimer));
     await this.loadSettings();
+    // What Obsidian puts in front of each command, and over the settings.
+    this.manifest.name = appName();
     // After the settings, because it needs the clippings folder to know where
     // to look, and before anything reads a grid.
     await this.syncShared();
@@ -266,7 +302,7 @@ export default class GokoPlugin extends Plugin {
       this.app,
       this.index,
       () => this.settings,
-      this.manifest.dir ?? `${this.app.vault.configDir}/plugins/goko`
+      this.manifest.dir ?? `${this.app.vault.configDir}/plugins/${this.manifest.id}`
     );
     await this.archiver.loadCache();
     this.capture = new CaptureService(
@@ -296,6 +332,7 @@ export default class GokoPlugin extends Plugin {
     this.register(() => this.progressTracker.dispose());
     this.webViewerCategoryBar = new WebViewerCategoryBar(this.app, this.index, {
       getSettings: () => this.settings,
+      knownTags: () => this.knownTags(),
       onCreateCategory: (space) => this.createCategory(space),
       onAssignUrlToCategory: async (url, gridName, folderName) => {
         await this.assignUrlToCategory(url, gridName, folderName);
@@ -312,9 +349,7 @@ export default class GokoPlugin extends Plugin {
       onRemoveQuoteForUrl: async (url, index) => {
         await this.removeQuoteForUrl(url, index);
       },
-      onAddNoteForUrl: async (url, note) => {
-        await this.addNoteForUrl(url, note);
-      },
+      onAddNoteForUrl: (url, note) => this.addNoteForUrl(url, note),
       onUpdateNoteForUrl: async (url, index, note) => {
         await this.updateNoteForUrl(url, index, note);
       },
@@ -332,10 +367,10 @@ export default class GokoPlugin extends Plugin {
       getSettings: () => this.settings,
       onAddQuote: (path, quote, color, note) => this.addQuoteToItem(path, quote, false, color, note),
       onUpdateQuote: (path, idx, patch) => this.updateQuoteOnItem(path, idx, patch),
-      onRemoveQuote: (path, idx) => this.removeQuoteFromItem(path, idx),
+      onRemoveQuote: (path, idx) => this.deleteFromReader("quote", path, idx),
       onAddNote: (path, note) => this.addNoteToItem(path, note),
       onUpdateNote: (path, idx, note) => this.updateNoteOnItem(path, idx, note),
-      onRemoveNote: (path, idx) => this.removeNoteFromItem(path, idx),
+      onRemoveNote: (path, idx) => this.deleteFromReader("note", path, idx),
       onResizeSidebar: (width) => {
         this.settings.webViewerSidebarWidth = width;
         void this.saveSettings();
@@ -366,6 +401,8 @@ export default class GokoPlugin extends Plugin {
       // where the rules had nothing left to add.
       if (!outcome?.changed) await this.annotator.touch(path);
     };
+    this.archiver.videoAddress = (source) => this.capture.videoAddress(source);
+    this.archiver.leaveAlone = (path) => this.capture.awaitsMedia(path);
     this.capture.onCreated = (path, quiet) => {
       this.handledByCapture.add(path);
       const record = this.index.get(path);
@@ -436,8 +473,8 @@ export default class GokoPlugin extends Plugin {
         // empty means nothing arrived, %3A soup means over-encoding.
         new Notice(
           raw
-            ? `Library: no link in the shared text (got "${raw.slice(0, 80)}")`
-            : "Library: the share arrived empty"
+            ? `${appName()}: no link in the shared text (got "${raw.slice(0, 80)}")`
+            : `${appName()}: the share arrived empty`
         );
         return;
       }
@@ -446,8 +483,13 @@ export default class GokoPlugin extends Plugin {
       void this.activateView().then((view) => {
         const s = this.settings;
         const grid = sharedClipGrid(s.sharedClipTarget, s.activeGrid, s.homeGridName, s.grids);
-        if (grid !== null || !view) return this.capture.capture(url, grid ?? undefined);
-        view.pickGridAndClip(url);
+        // The last opened one is filed as a clip made in the app is, into the
+        // subcategory too when one is open.
+        if (s.sharedClipTarget === "last-opened" || (grid === null && !view)) {
+          return this.capture.capture(url);
+        }
+        if (grid !== null) return this.capture.capture(url, grid);
+        view?.pickGridAndClip(url);
       });
     };
     this.registerObsidianProtocolHandler("goko", handleClipUri);
@@ -455,13 +497,13 @@ export default class GokoPlugin extends Plugin {
     this.addSettingTab(new GokoSettingTab(this.app, this));
     installRepair(this);
 
-    this.addRibbonIcon("library", "Open library", () => {
+    this.addRibbonIcon(LIBRARY_ICON_ID, `Open ${appName()}`, () => {
       void this.activateView();
     });
 
     this.addCommand({
       id: "open",
-      name: "Open library",
+      name: "Open",
       callback: () => void this.activateView(),
     });
 
@@ -470,7 +512,7 @@ export default class GokoPlugin extends Plugin {
       name: "Toggle Table / Wall view",
       checkCallback: (checking: boolean) => {
         const view = this.app.workspace.getActiveViewOfType(GokoView);
-        if (!view) return false;
+        if (!view?.canSwitchMode) return false;
         if (!checking) view.toggleViewMode();
         return true;
       },
@@ -503,7 +545,7 @@ export default class GokoPlugin extends Plugin {
     // everything else.
     this.addCommand({
       id: "open-search",
-      name: "Search Library",
+      name: "Search",
       checkCallback: (checking: boolean) => {
         const view = this.app.workspace.getActiveViewOfType(GokoView);
         if (!view) return false;
@@ -514,11 +556,11 @@ export default class GokoPlugin extends Plugin {
 
     this.addCommand({
       id: "quick-open",
-      name: "Quick-open Library item",
+      name: "Quick-open item",
       callback: () => {
         const records = this.index.records();
         if (records.length === 0) {
-          new Notice("Library: no items saved yet");
+          new Notice(`${appName()}: no items saved yet`);
           return;
         }
         new QuickOpenClippingModal(this.app, records, (rec, external) => {
@@ -542,7 +584,7 @@ export default class GokoPlugin extends Plugin {
 
     this.addCommand({
       id: "open-filter",
-      name: "Open Library filter",
+      name: "Open filter",
       checkCallback: (checking: boolean) => {
         const view = this.app.workspace.getActiveViewOfType(GokoView);
         if (!view) return false;
@@ -553,7 +595,7 @@ export default class GokoPlugin extends Plugin {
 
     this.addCommand({
       id: "manage-tags",
-      name: "Manage Library tags",
+      name: "Manage tags",
       callback: () => {
         void this.activateView().then((view) => view?.openTagManager());
       },
@@ -561,7 +603,7 @@ export default class GokoPlugin extends Plugin {
 
     this.addCommand({
       id: "bulk-import",
-      name: "Import URLs or bookmarks",
+      name: "Import links or bookmarks",
       callback: () => {
         void this.activateView().then((view) => view?.openBulkImport());
       },
@@ -569,7 +611,7 @@ export default class GokoPlugin extends Plugin {
 
     this.addCommand({
       id: "bulk-export",
-      name: "Export Library",
+      name: "Export",
       callback: () => {
         void this.activateView().then((view) => view?.openBulkExport());
       },
@@ -669,7 +711,7 @@ export default class GokoPlugin extends Plugin {
 
     this.addCommand({
       id: "migrate-grids-to-folders",
-      name: "Move clippings into their grid folders",
+      name: "Move clippings into their category folders",
       checkCallback: (checking: boolean) => {
         if (!this.placement.byFolders) return false;
         if (!checking) void this.migratePlacement();
@@ -682,7 +724,7 @@ export default class GokoPlugin extends Plugin {
       name: "Rescan clippings folder",
       callback: () => {
         void this.index.rebuild().then(() => {
-          new Notice("Library: clippings rescanned");
+          new Notice(`${appName()}: clippings rescanned`);
         });
       },
     });
@@ -698,7 +740,7 @@ export default class GokoPlugin extends Plugin {
     // so a phone can answer "why is this tile missing" by pasting.
     this.addCommand({
       id: "copy-diagnostics",
-      name: "Copy grid diagnostics",
+      name: "Copy diagnostics",
       callback: async () => {
         const leaf = this.app.workspace.getLeavesOfType(VIEW_TYPE_GRID)[0];
         const view = leaf?.view instanceof GokoView ? leaf.view : null;
@@ -714,8 +756,9 @@ export default class GokoPlugin extends Plugin {
           unloadable: state?.unloadable ?? [],
           filtered: state?.filtered ?? false,
         });
-        await navigator.clipboard.writeText(report);
-        new Notice("Library: diagnostics copied to the clipboard");
+        const text = [report, ...(state?.playback ?? [])].join("\n");
+        await navigator.clipboard.writeText(text);
+        new Notice(`${appName()}: diagnostics copied to the clipboard`);
       },
     });
 
@@ -725,6 +768,8 @@ export default class GokoPlugin extends Plugin {
       callback: () => this.archiveAllMedia(),
     });
 
+    // Updating the plugin or switching it on loads it too, long after the start.
+    const starting = !this.app.workspace.layoutReady;
     this.app.workspace.onLayoutReady(() => {
       // Not at load. While Obsidian is still listing the vault it reports
       // every folder and file as created, one at a time, and a registry
@@ -739,7 +784,10 @@ export default class GokoPlugin extends Plugin {
       const sharedRead = this.rereadShared();
       // Here and not at load: whether the note is already there is a
       // question for the vault index, and a new tab needs a workspace to go in.
-      void this.handOverGuide();
+      void this.handOverGuide().then(() => {
+        const when = this.settings.openAtStart;
+        if (starting && (when === "always" || (when === "mobile" && Platform.isMobile))) void this.activateView();
+      });
       // The folder tree is only readable once the vault index is up, so the
       // registry is reconciled here rather than at load, and before the
       // clippings are read: a card's grid comes from its path either way,
@@ -757,6 +805,11 @@ export default class GokoPlugin extends Plugin {
         return this.syncUsedGrids();
       });
       void rebuilt.then(() => {
+        // Also once where videos were kept before older ones were fetched at all.
+        const left: unknown = this.app.loadLocalStorage(CATCHING_UP);
+        if (this.settings.downloadVideos && (left || !this.app.loadLocalStorage(CAUGHT_UP))) {
+          void this.catchUpVideos(left === true);
+        }
         this.arrivals.count();
         void this.noteLinks.scanAll();
         // Archiving runs behind the grid, which is already showing remote
@@ -883,8 +936,8 @@ export default class GokoPlugin extends Plugin {
     const exists = (path: string): boolean =>
       this.app.vault.getFileByPath(normalizePath(path)) !== null;
     const plan = planFileDeletion(this.archiver.cache.entries(), this.index.records(), file, exists);
-    if (plan.drop.length > 0 || plan.unthumb.length > 0) {
-      await this.archiver.forget(plan.drop, plan.unthumb);
+    if (plan.drop.length > 0 || plan.unthumb.length > 0 || plan.keep.length > 0) {
+      await this.archiver.forget(plan.drop, plan.unthumb, plan.keep);
     }
     for (const path of plan.trash) {
       const still = this.app.vault.getFileByPath(normalizePath(path));
@@ -893,7 +946,7 @@ export default class GokoPlugin extends Plugin {
         await this.app.fileManager.trashFile(still);
       } catch (error) {
         if (this.app.vault.getFileByPath(still.path)) {
-          new Notice(`Library: could not remove ${still.name} (${String(error)})`);
+          new Notice(`${appName()}: could not remove ${still.name} (${String(error)})`);
         }
       }
     }
@@ -929,7 +982,7 @@ export default class GokoPlugin extends Plugin {
         for (const key of stale) this.archiver.cache.delete(key);
         void this.archiver.saveCache();
       }
-      new Notice("Library: no orphaned media to remove");
+      new Notice(`${appName()}: no orphaned media to remove`);
       return;
     }
 
@@ -939,7 +992,7 @@ export default class GokoPlugin extends Plugin {
         for (const key of stale) this.archiver.cache.delete(key);
         await this.archiver.saveCache();
         new Notice(
-          `Goko: ${removed} media file${removed === 1 ? "" : "s"} moved to trash`
+          `${appName()}: ${removed} media file${removed === 1 ? "" : "s"} moved to trash`
         );
       })();
     }).open();
@@ -1044,14 +1097,14 @@ export default class GokoPlugin extends Plugin {
         a.click();
         a.remove();
         window.setTimeout(() => URL.revokeObjectURL(url), 1000);
-        new Notice(`Library: exported Web Clipper template for "${label}" (.json downloaded & copied)`);
+        new Notice(`${appName()}: exported Web Clipper template for "${label}" (.json downloaded & copied)`);
         return;
       } catch {
         // Fall through to clipboard-only notice.
       }
     }
 
-    new Notice(`Library: copied Web Clipper template for "${label}" to clipboard`);
+    new Notice(`${appName()}: copied Web Clipper template for "${label}" to clipboard`);
   }
 
   /** Lifted out of its command so the grid's palette can call it too. */
@@ -1072,7 +1125,7 @@ export default class GokoPlugin extends Plugin {
   async migratePlacement(): Promise<void> {
     const pending = this.placement.pendingMigration(this.index.records());
     if (pending.length === 0) {
-      new Notice("Library: every clipping is already in its grid's folder");
+      new Notice(`${appName()}: every clipping is already in its category's folder`);
       return;
     }
 
@@ -1088,7 +1141,7 @@ export default class GokoPlugin extends Plugin {
     await this.syncRegistry();
     await this.index.rebuild();
     const notes = moved === 1 ? "1 clipping" : `${moved} clippings`;
-    new Notice(`Library: moved ${notes} into their grid folders`);
+    new Notice(`${appName()}: moved ${notes} into their category folders`);
   }
 
   /**
@@ -1109,19 +1162,253 @@ export default class GokoPlugin extends Plugin {
     }
   }
 
+  /**
+   * Whether videos are kept. Turning it on fetches the ones already saved
+   * without theirs, once and by itself.
+   */
+  async setDownloadVideos(on: boolean): Promise<void> {
+    const was = this.settings.downloadVideos;
+    this.settings.downloadVideos = on;
+    await this.saveSettings();
+    if (on && !was) void this.catchUpVideos(true);
+    else if (!on) this.stopCatchingUp();
+  }
+
+  private stopCatchingUp(): void {
+    this.app.saveLocalStorage(CATCHING_UP, null);
+    this.app.saveLocalStorage(CAUGHT_UP, true);
+    this.archiver.stopCatchingUp();
+  }
+
+  /** Kept in this device's storage until it is done, so closing Obsidian half way is no loss. */
+  private async catchUpVideos(again: boolean): Promise<void> {
+    this.app.saveLocalStorage(CATCHING_UP, again || "missing");
+    const result = await this.archiver.catchUpVideos(again, (done, total) =>
+      this.capture.onProgress?.({
+        fraction: total > 0 ? done / total : null,
+        label: "Downloading videos\u2026",
+        done,
+        total,
+        onStop: () => this.stopCatchingUp(),
+      })
+    );
+    if (!result) return;
+    this.capture.onProgress?.(null);
+    if (result.finished) {
+      this.app.saveLocalStorage(CATCHING_UP, null);
+      this.app.saveLocalStorage(CAUGHT_UP, true);
+    }
+    if (result.videos > 0) {
+      new Notice(`${appName()}: downloaded ${result.videos} ${result.videos === 1 ? "video" : "videos"}`);
+    }
+  }
+
+  /** The downloaded videos of these items, or of every item. */
+  videosOf(records: readonly ClippingRecord[] = this.index.records()): Sweepable {
+    const paths = [...new Set(downloadedVideos(records, this.archiver.cache.entries()).map((entry) => entry.file))];
+    const sizes = paths.map((path) => this.app.vault.getFileByPath(normalizePath(path))?.stat.size ?? 0);
+    return { paths, bytes: sizes.reduce((sum, size) => sum + size, 0) };
+  }
+
+  /** Asks, then deletes the videos and leaves each item its thumbnail. */
+  confirmDeleteVideos(records?: readonly ClippingRecord[], done?: () => void): void {
+    const found = this.videosOf(records);
+    if (found.paths.length === 0) return;
+    new ConfirmVideosModal(this.app, found.paths.length, humanBytes(found.bytes), () => {
+      void this.deleteVideos(records).then(done);
+    }).open();
+  }
+
+  private async deleteVideos(records: readonly ClippingRecord[] = this.index.records()): Promise<void> {
+    const { cache } = this.archiver;
+    const found = downloadedVideos(records, cache.entries());
+    // The thumbnail is what stays, so a video without one has it drawn first.
+    await this.archiver.deriveAssets(new Set(found.filter((entry) => !entry.thumb).map((entry) => entry.key)));
+    let deleted = 0;
+    let bytes = 0;
+    let kept = 0;
+    for (const { key, file: path } of found) {
+      const file = this.app.vault.getFileByPath(normalizePath(path));
+      if (!file) continue;
+      if (!cache.get(key)?.thumb) {
+        kept++;
+        continue;
+      }
+      const { size } = file.stat;
+      try {
+        await this.app.fileManager.trashFile(file);
+        for (const entry of found) if (entry.file === path) cache.removeVideo(entry.key);
+        deleted++;
+        bytes += size;
+      } catch (error) {
+        new Notice(`${appName()}: could not remove ${file.name} (${String(error)})`);
+      }
+    }
+    await this.archiver.forget([], []);
+    const left = kept > 0 ? ` ${kept} stayed: no thumbnail could be made here.` : "";
+    new Notice(`${appName()}: deleted ${deleted} ${deleted === 1 ? "video" : "videos"}, ${humanBytes(bytes)} freed.${left}`);
+  }
+
   /** Lifted out of its command so the grid's palette can call it too. */
   archiveAllMedia(): void {
-    new Notice("Library: downloading media…");
+    new Notice(`${appName()}: downloading media…`);
     void this.archiver.archiveEverything().then((r) => this.archiver.notifyResult(r));
   }
 
-  /** Lifted out of its command so the grid's create menu can call it too. */
+  /**
+   * What a Clip button does. A phone or a tablet asks before a page may read
+   * the clipboard, with a Paste bubble of its own to tap, so there the window
+   * opens straight away and the link is pasted into it.
+   */
+  clip(): void {
+    if (Platform.isMobile) this.openClipWindow();
+    else void this.clipFromClipboard();
+  }
+
+  private openClipWindow(): void {
+    new ClipUrlModal(
+      this.app,
+      { destinations: this.destinations(), knownTags: this.knownTags() },
+      (order) => this.clipOrder(order),
+      (files, order) => this.clipFiles(files, order)
+    ).open();
+  }
+
+  /** Clips a link, and files and tags it as asked. A link already saved is filed and tagged too. */
+  private async clipOrder({ url, destination, tags }: ClipOrder): Promise<void> {
+    const saved = Boolean(this.findClippingByUrl(url));
+    let filed = false;
+    const path = await this.capture.capture(url, destination?.grid ?? "", {
+      onSaved: async (early) => {
+        filed = true;
+        await this.finishClip(early, destination, tags, saved);
+      },
+    });
+    if (path && !filed) await this.finishClip(path, destination, tags, saved);
+  }
+
+  /**
+   * The same for files chosen in the window or pasted into it.
+   *
+   * One after another, as a drop does it: each writes a file and a note and
+   * drives the one progress bar.
+   */
+  private async clipFiles(
+    files: File[],
+    { destination, tags }: Omit<ClipOrder, "url">
+  ): Promise<void> {
+    const plan = classifyDrop(files, "");
+    if (plan.kind !== "media" && plan.kind !== "unsupported") return;
+    if (plan.skipped.length > 0) new Notice(`${appName()}: ${describeSkipped(plan.skipped)}`);
+    if (plan.kind === "unsupported") return;
+
+    const grid = destination?.grid ?? "";
+    const quiet = files.length > 1;
+    const notes = new Set(plan.notes.map((file) => file.name));
+    const skipped = new Set(plan.skipped);
+    const batch = files.filter((file) => !skipped.has(file.name));
+    const created = this.capture.reserveCreated(batch.length);
+    let done = 0;
+    const unsaved: string[] = [];
+    for (const [i, file] of batch.entries()) {
+      const options = { quiet, created: created[i], grid };
+      const path = notes.has(file.name)
+        ? await this.capture.captureNote(file, grid, options)
+        : await this.capture.captureMedia(file, titleForDropped(file.name), options);
+      if (!path) {
+        unsaved.push(file.name);
+        continue;
+      }
+      await this.finishClip(path, destination, tags, false);
+      done++;
+    }
+    // A single file has said for itself how it went.
+    if (!quiet) return;
+    new Notice(`${appName()}: ${done} saved`);
+    if (unsaved.length > 0) new Notice(`${appName()}: ${describeUnsaved(unsaved)}`);
+  }
+
+  private async finishClip(
+    path: string,
+    destination: Destination | null,
+    tags: readonly string[],
+    saved: boolean
+  ): Promise<void> {
+    if (destination && (saved || destination.folder)) {
+      const moved = await this.placement.move([path], destination.grid, destination.folder);
+      path = moved.paths[0] ?? path;
+    }
+    await this.stampClipping(path, tags);
+    for (const leaf of this.app.workspace.getLeavesOfType(VIEW_TYPE_GRID)) {
+      if (leaf.view instanceof GokoView) leaf.view.refresh();
+    }
+  }
+
+  /** Adds tags to a clipping, and sets its status when there is one to set. */
+  async stampClipping(
+    path: string,
+    tags: readonly string[],
+    status: ReadingStatus = "none"
+  ): Promise<void> {
+    const file = this.app.vault.getAbstractFileByPath(normalizePath(path));
+    if (!(file instanceof TFile)) return;
+    if (tags.length > 0 || status !== "none") {
+      try {
+        await this.app.fileManager.processFrontMatter(file, (fm: Record<string, unknown>) => {
+          if (status !== "none") {
+            fm.status = status;
+            fm.progress = status === "done" ? 100 : 0;
+          }
+          if (tags.length > 0) fm.tags = withTags(fm.tags, tags);
+        });
+      } catch (error) {
+        new Notice(`${appName()}: saved, but could not add its tags (${String(error)})`);
+      }
+    }
+    await this.index.handleModify(file);
+  }
+
+  /** Everywhere a clipping can be filed, the inbox first. */
+  destinations(): Destination[] {
+    const { homeGridName: home, grids, folders } = this.settings;
+    const all: Destination[] = [{ label: home, grid: home, folder: "" }];
+    for (const { name, rules } of grids) {
+      if (rules) continue;
+      all.push({ label: name, grid: name, folder: "" });
+      const inside = folders.filter((f) => f.grid === name).map((folder) => ({ folder }));
+      for (const { folder } of orderFoldersTree(inside)) {
+        all.push({ label: `${name} / ${folder.name}`, grid: name, folder: folder.name });
+      }
+    }
+    return all;
+  }
+
+  /** Every tag in the vault, without its #, and how many notes have it. */
+  vaultTags(): Map<string, number> {
+    const counts = new Map<string, number>();
+    for (const file of this.app.vault.getMarkdownFiles()) {
+      const cache = this.app.metadataCache.getFileCache(file);
+      const tags = cache ? getAllTags(cache) : null;
+      if (!tags) continue;
+      for (const tag of new Set(tags)) {
+        const name = tag.replace(/^#/, "");
+        counts.set(name, (counts.get(name) ?? 0) + 1);
+      }
+    }
+    return counts;
+  }
+
+  knownTags(): KnownValue[] {
+    return [...this.vaultTags()].map(([value, count]) => ({ value, count }));
+  }
+
   /**
    * Clips whatever the clipboard holds, deciding as the paste handler does:
    * a picture or a video is saved as itself, anything else is read as text
    * and taken as a link.
    */
   async clipFromClipboard(): Promise<void> {
+    const grid = this.app.workspace.getActiveViewOfType(GokoView)?.clipTarget();
     let items: ClipboardItems = [];
     try {
       items = await navigator.clipboard.read();
@@ -1131,10 +1418,10 @@ export default class GokoPlugin extends Plugin {
     for (const item of items) {
       const type = item.types.find((t) => t.startsWith("image/") || t.startsWith("video/"));
       if (!type) continue;
-      await this.capture.captureMedia(await item.getType(type));
+      await this.capture.captureMedia(await item.getType(type), "", { grid });
       return;
     }
-    if (await this.clipCopiedFile()) return;
+    if (await this.clipCopiedFile(grid)) return;
 
     let text = "";
     try {
@@ -1144,11 +1431,11 @@ export default class GokoPlugin extends Plugin {
     }
     const url = cleanUrl(text);
     if (isHttpUrl(url)) {
-      await this.capture.capture(url);
+      await this.capture.capture(url, grid);
       return;
     }
 
-    new ClipUrlModal(this.app, (entered) => this.capture.capture(entered)).open();
+    this.openClipWindow();
   }
 
   /**
@@ -1160,7 +1447,7 @@ export default class GokoPlugin extends Plugin {
    * and the wall gets it exactly as a drop would have delivered it. Desktop
    * only, by nature: there is no Finder and no pasteboard on a phone.
    */
-  private async clipCopiedFile(): Promise<boolean> {
+  private async clipCopiedFile(grid: string | undefined): Promise<boolean> {
     if (!Platform.isDesktopApp) return false;
     const electron = nodeRequire("electron") as {
       clipboard?: { read?: (format: string) => string; readText?: () => string };
@@ -1187,26 +1474,28 @@ export default class GokoPlugin extends Plugin {
     if (!path) return false;
     const mime = mimeForPath(path);
     if (!mime) {
-      new Notice(`Library: ${titleFromPath(path)} is not a picture or a video`);
+      new Notice(`${appName()}: ${titleFromPath(path)} is not a picture or a video`);
       return true;
     }
 
     try {
       const data = fs.readFileSync(path);
       const bytes = new Uint8Array(data.buffer, data.byteOffset, data.byteLength);
-      await this.capture.captureMedia(new Blob([bytes], { type: mime }), titleFromPath(path));
+      await this.capture.captureMedia(new Blob([bytes], { type: mime }), titleFromPath(path), { grid });
     } catch (error) {
-      new Notice(`Library: could not read ${titleFromPath(path)} (${String(error)})`);
+      new Notice(`${appName()}: could not read ${titleFromPath(path)} (${String(error)})`);
     }
     return true;
   }
 
   /**
-   * Opens the start-here note on the launch that owes it, once.
+   * Opens the Library on the launch that owes the guide, once, with the
+   * start-here note in a tab behind it.
    *
    * Marked as shown before the note is written, so a vault where the write
    * fails is not asked again on every launch; Open guide is always there
-   * to try once more.
+   * to try once more. The Library is opened last because the tab opened last
+   * is the one in front, whatever Obsidian does with a tab opened quietly.
    */
   private async handOverGuide(): Promise<void> {
     const exists = this.app.vault.getFileByPath(normalizePath(GUIDE_PATH)) !== null;
@@ -1215,6 +1504,7 @@ export default class GokoPlugin extends Plugin {
     this.settings.guideShown = true;
     await this.saveSettings();
     await this.openGuide();
+    await this.activateView();
   }
 
   /**
@@ -1230,7 +1520,7 @@ export default class GokoPlugin extends Plugin {
       try {
         file = await this.app.vault.create(path, guideMarkdown(this.settings));
       } catch (error) {
-        new Notice(`Library: could not write the guide (${String(error)})`);
+        new Notice(`${appName()}: could not write the guide (${String(error)})`);
         return;
       }
     }
@@ -1252,7 +1542,9 @@ export default class GokoPlugin extends Plugin {
     if (leaf) {
       await this.app.workspace.revealLeaf(leaf);
     } else {
-      leaf = this.app.workspace.getLeaf("tab");
+      // An empty tab is there to be filled.
+      const recent = this.app.workspace.getMostRecentLeaf();
+      leaf = recent?.view.getViewType() === "empty" ? recent : this.app.workspace.getLeaf("tab");
       await leaf.setViewState({ type: VIEW_TYPE_GRID, active: true });
     }
     return leaf.view instanceof GokoView ? leaf.view : null;
@@ -1405,8 +1697,8 @@ export default class GokoPlugin extends Plugin {
         if (failed > 0) {
           new Notice(
             failed === 1
-              ? "Library: 1 link could not be saved and returned to From vault"
-              : `Library: ${failed} links could not be saved and returned to From vault`
+              ? `${appName()}: 1 link could not be saved and returned to From vault`
+              : `${appName()}: ${failed} links could not be saved and returned to From vault`
           );
         }
       }
@@ -1449,7 +1741,7 @@ export default class GokoPlugin extends Plugin {
         if (leaf.view instanceof GokoView) leaf.view.refresh();
       }
       this.webViewerCategoryBar.refreshStates();
-      if (!silent) new Notice(`Library: moved to ${destLabel}`);
+      if (!silent) new Notice(`${appName()}: moved to ${destLabel}`);
       return true;
     }
 
@@ -1470,7 +1762,7 @@ export default class GokoPlugin extends Plugin {
     }
     this.webViewerCategoryBar.refreshStates();
     if (created && !silent) {
-      new Notice(`Library: added to ${destLabel}`);
+      new Notice(`${appName()}: added to ${destLabel}`);
     }
     return Boolean(created);
   }
@@ -1505,7 +1797,7 @@ export default class GokoPlugin extends Plugin {
       if (leaf.view instanceof GokoView) leaf.view.refresh({ immediate: true });
     }
     this.webViewerCategoryBar.refreshStates();
-    new Notice(wasDone ? "Library: marked as reading" : "Library: marked as done");
+    new Notice(wasDone ? `${appName()}: marked as reading` : `${appName()}: marked as done`);
     return true;
   }
 
@@ -1519,51 +1811,100 @@ export default class GokoPlugin extends Plugin {
   ): Promise<boolean> {
     const quote = normalizeQuoteText(rawQuote);
     if (!quote) {
-      if (!silent) new Notice("Library: select text on the page first");
+      if (!silent) new Notice(`${appName()}: select text on the page first`);
       return false;
     }
-    const file = this.app.vault.getAbstractFileByPath(normalizePath(id));
-    if (!(file instanceof TFile)) return false;
-    const existing = await this.app.vault.read(file);
-    const updated = appendQuoteToMarkdown(existing, quote, color, note, Date.now());
-    await this.app.vault.modify(file, updated);
-    await this.index.handleModify(file);
-    for (const leaf of this.app.workspace.getLeavesOfType(VIEW_TYPE_GRID)) {
-      if (leaf.view instanceof GokoView) leaf.view.refresh({ immediate: true });
-    }
-    this.webViewerCategoryBar.refreshStates();
-    if (!silent) new Notice("Library: saved highlight");
-    return true;
+    const now = Date.now();
+    const saved = await this.rewriteItem(id, (text) =>
+      appendQuoteToMarkdown(text, quote, color, note, now)
+    );
+    if (saved && !silent) new Notice(`${appName()}: saved highlight`);
+    return saved;
   }
 
-  /** Updates the highlight color and/or personal note of a saved quote by index. */
+  /** Updates the highlight color and/or personal note of a saved quote. */
   async updateQuoteOnItem(
     id: string,
-    index: number,
+    place: EntryPlace,
     patch: { color?: QuoteColor; note?: string }
   ): Promise<boolean> {
-    const file = this.app.vault.getAbstractFileByPath(normalizePath(id));
-    if (!(file instanceof TFile)) return false;
-    const existing = await this.app.vault.read(file);
-    const updated = updateQuoteInMarkdown(existing, index, patch);
-    if (updated === existing) return false;
-    await this.app.vault.modify(file, updated);
-    await this.index.handleModify(file);
-    for (const leaf of this.app.workspace.getLeavesOfType(VIEW_TYPE_GRID)) {
-      if (leaf.view instanceof GokoView) leaf.view.refresh({ immediate: true });
-    }
-    this.webViewerCategoryBar.refreshStates();
+    const now = Date.now();
+    return this.rewriteItem(id, (text) => editQuoteInMarkdown(text, place, patch, now));
+  }
+
+  /** Removes a saved quote. Returns what puts it back, or null if nothing went. */
+  async removeQuoteFromItem(id: string, place: EntryPlace): Promise<(() => Promise<boolean>) | null> {
+    let at = -1;
+    return this.removeFromItem(
+      id,
+      (text) => {
+        at = entryAt(extractQuoteEntriesFromMarkdown(text), place);
+        return removeQuoteFromMarkdown(text, at);
+      },
+      (text, was) => insertQuoteInMarkdown(text, at, extractQuoteEntriesFromMarkdown(was)[at])
+    );
+  }
+
+  /**
+   * Takes something out of a clipping's text, and returns what puts it back.
+   *
+   * The whole text goes back while the note still says what this left there,
+   * which returns a heading that went with its last entry to where it was. An
+   * edit made since is kept, and only the entry is put back into it.
+   */
+  private async removeFromItem(
+    id: string,
+    remove: (text: string) => string,
+    insert: (text: string, was: string) => string
+  ): Promise<(() => Promise<boolean>) | null> {
+    const file = this.app.vault.getFileByPath(normalizePath(id));
+    if (!file) return null;
+    let was = "";
+    let left = "";
+    const removed = await this.rewriteItem(id, (text) => {
+      was = text;
+      left = remove(text);
+      return left;
+    });
+    if (!removed) return null;
+    // By the file, whose path follows it when it is renamed or moved.
+    return () => this.rewriteItem(file.path, (text) => (text === left ? was : insert(text, was)));
+  }
+
+  /** Removes a quote or a note from beside a reader, which has no history of its own to undo it. */
+  private async deleteFromReader(kind: "quote" | "note", id: string, index: number): Promise<boolean> {
+    const putBack =
+      kind === "quote"
+        ? await this.removeQuoteFromItem(id, index)
+        : await this.removeNoteFromItem(id, index);
+    if (!putBack) return false;
+    offerUndo(`${appName()}: deleted 1 ${kind}`, () => {
+      void putBack()
+        .catch(() => false)
+        .then((done) => {
+          if (!done) new Notice(`${appName()}: could not undo, the clipping has moved or is gone`);
+        });
+    });
     return true;
   }
 
-  /** Removes a saved quote by index from a clipping note. */
-  async removeQuoteFromItem(id: string, index: number): Promise<boolean> {
+  /**
+   * Rewrites a clipping's text and repaints what shows it. False when nothing
+   * changed.
+   *
+   * Read and written in one go: of two edits made in quick succession, the
+   * second has to find what the first one left.
+   */
+  private async rewriteItem(id: string, edit: (text: string) => string): Promise<boolean> {
     const file = this.app.vault.getAbstractFileByPath(normalizePath(id));
     if (!(file instanceof TFile)) return false;
-    const existing = await this.app.vault.read(file);
-    const updated = removeQuoteFromMarkdown(existing, index);
-    if (updated === existing) return false;
-    await this.app.vault.modify(file, updated);
+    let changed = false;
+    await this.app.vault.process(file, (text) => {
+      const updated = edit(text);
+      changed = updated !== text;
+      return updated;
+    });
+    if (!changed) return false;
     await this.index.handleModify(file);
     for (const leaf of this.app.workspace.getLeavesOfType(VIEW_TYPE_GRID)) {
       if (leaf.view instanceof GokoView) leaf.view.refresh({ immediate: true });
@@ -1599,56 +1940,34 @@ export default class GokoPlugin extends Plugin {
   async removeQuoteForUrl(url: string, index: number): Promise<boolean> {
     const rec = this.findClippingByUrl(url);
     if (!rec) return false;
-    return this.removeQuoteFromItem(rec.path, index);
+    return this.deleteFromReader("quote", rec.path, index);
   }
 
   /** Appends a standalone note card under `## Notes` in a clipping note by path. */
   async addNoteToItem(id: string, rawNote: string): Promise<boolean> {
     const clean = normalizeItemNote(rawNote);
     if (!clean) return false;
-    const file = this.app.vault.getAbstractFileByPath(normalizePath(id));
-    if (!(file instanceof TFile)) return false;
-    const existing = await this.app.vault.read(file);
-    const updated = appendNoteToMarkdown(existing, clean, Date.now());
-    await this.app.vault.modify(file, updated);
-    await this.index.handleModify(file);
-    for (const leaf of this.app.workspace.getLeavesOfType(VIEW_TYPE_GRID)) {
-      if (leaf.view instanceof GokoView) leaf.view.refresh({ immediate: true });
-    }
-    this.webViewerCategoryBar.refreshStates();
-    return true;
+    const now = Date.now();
+    return this.rewriteItem(id, (text) => appendNoteToMarkdown(text, clean, now));
   }
 
-  /** Updates a standalone note card under `## Notes` by index. */
-  async updateNoteOnItem(id: string, index: number, rawNote: string): Promise<boolean> {
-    const file = this.app.vault.getAbstractFileByPath(normalizePath(id));
-    if (!(file instanceof TFile)) return false;
-    const existing = await this.app.vault.read(file);
-    const updated = updateNoteInMarkdown(existing, index, rawNote);
-    if (updated === existing) return false;
-    await this.app.vault.modify(file, updated);
-    await this.index.handleModify(file);
-    for (const leaf of this.app.workspace.getLeavesOfType(VIEW_TYPE_GRID)) {
-      if (leaf.view instanceof GokoView) leaf.view.refresh({ immediate: true });
-    }
-    this.webViewerCategoryBar.refreshStates();
-    return true;
+  /** Updates a standalone note card under `## Notes`. */
+  async updateNoteOnItem(id: string, place: EntryPlace, rawNote: string): Promise<boolean> {
+    const now = Date.now();
+    return this.rewriteItem(id, (text) => editNoteInMarkdown(text, place, rawNote, now));
   }
 
-  /** Removes a standalone note card under `## Notes` by index. */
-  async removeNoteFromItem(id: string, index: number): Promise<boolean> {
-    const file = this.app.vault.getAbstractFileByPath(normalizePath(id));
-    if (!(file instanceof TFile)) return false;
-    const existing = await this.app.vault.read(file);
-    const updated = removeNoteFromMarkdown(existing, index);
-    if (updated === existing) return false;
-    await this.app.vault.modify(file, updated);
-    await this.index.handleModify(file);
-    for (const leaf of this.app.workspace.getLeavesOfType(VIEW_TYPE_GRID)) {
-      if (leaf.view instanceof GokoView) leaf.view.refresh({ immediate: true });
-    }
-    this.webViewerCategoryBar.refreshStates();
-    return true;
+  /** Removes a note card. Returns what puts it back, or null if nothing went. */
+  async removeNoteFromItem(id: string, place: EntryPlace): Promise<(() => Promise<boolean>) | null> {
+    let at = -1;
+    return this.removeFromItem(
+      id,
+      (text) => {
+        at = entryAt(extractNoteEntriesFromMarkdown(text), place);
+        return removeNoteFromMarkdown(text, at);
+      },
+      (text, was) => insertNoteInMarkdown(text, at, extractNoteEntriesFromMarkdown(was)[at])
+    );
   }
 
   async addNoteForUrl(url: string, rawNote: string): Promise<boolean> {
@@ -1666,7 +1985,7 @@ export default class GokoPlugin extends Plugin {
   async removeNoteForUrl(url: string, index: number): Promise<boolean> {
     const rec = this.findClippingByUrl(url);
     if (!rec) return false;
-    return this.removeNoteFromItem(rec.path, index);
+    return this.deleteFromReader("note", rec.path, index);
   }
 
   /**
@@ -1676,24 +1995,24 @@ export default class GokoPlugin extends Plugin {
   async saveOfflineCopy(id: string): Promise<boolean> {
     const rec = this.index.get(id);
     if (!rec?.source || !isHttpUrl(rec.source)) {
-      new Notice("Library: this item has no web URL to snapshot");
+      new Notice(`${appName()}: this item has no web URL to snapshot`);
       return false;
     }
     const file = this.app.vault.getAbstractFileByPath(normalizePath(rec.path));
     if (!(file instanceof TFile)) return false;
 
-    const working = new Notice("Library: saving offline copy…", 0);
+    const working = new Notice(`${appName()}: saving offline copy…`, 0);
     try {
       const resp = await requestUrl({ url: rec.source, throw: false });
       if (resp.status < 200 || resp.status >= 400 || !resp.text) {
         working.hide();
-        new Notice(`Library: could not fetch page (HTTP ${resp.status || "error"})`);
+        new Notice(`${appName()}: could not fetch page (HTTP ${resp.status || "error"})`);
         return false;
       }
       const article = await readArticle(resp.text, rec.source);
       if (!article || !article.markdown) {
         working.hide();
-        new Notice("Library: could not extract readable article text from this page");
+        new Notice(`${appName()}: could not extract readable article text from this page`);
         return false;
       }
 
@@ -1722,11 +2041,11 @@ export default class GokoPlugin extends Plugin {
         if (leaf.view instanceof GokoView) leaf.view.refresh({ immediate: true });
       }
       working.hide();
-      new Notice("Library: saved offline copy");
+      new Notice(`${appName()}: saved offline copy`);
       return true;
     } catch {
       working.hide();
-      new Notice("Library: could not save offline copy");
+      new Notice(`${appName()}: could not save offline copy`);
       return false;
     }
   }
@@ -1862,7 +2181,7 @@ export default class GokoPlugin extends Plugin {
       if (!readOk) {
         // Unreadable, or half-written by a sync still in flight. What this
         // device already has beats nothing, and the next save republishes it.
-        new Notice("Library: could not read the shared grid configuration.");
+        new Notice(`${appName()}: could not read the shared categories.`);
         return;
       }
       await this.migrateLegacyLocalShared();
@@ -2021,6 +2340,7 @@ export default class GokoPlugin extends Plugin {
         SHARED_CONFIG_KEYS.some((key) => Object.prototype.hasOwnProperty.call(data, key))
     );
     this.settings = Object.assign({}, DEFAULT_SETTINGS, data ?? {});
+    useBoringName(this.settings.boringName);
     // Read before anything saves, because the first save writes the key and
     // makes every vault look like one that has run this version before. A
     // vault that ran an older one is settled here as shown, so it stays so.

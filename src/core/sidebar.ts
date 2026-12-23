@@ -40,7 +40,7 @@ export interface SidebarModel {
    * the clippings folder is now the inbox rather than the whole library, so
    * "show me everything" needs a row of its own. It is not a grid — nothing
    * is filed into it and it has no folder — which is why it sits above the
-   * rule with the inbox rather than among them.
+   * categories with the inbox rather than among them.
    */
   all: { count: number };
   grids: SidebarGrid[];

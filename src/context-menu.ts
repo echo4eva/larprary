@@ -336,7 +336,7 @@ export class ContextMenu {
           else this.closeSub();
         };
       } else {
-        // The submenu's cursor follows the pointer, unlike the swatch grid's.
+        // The submenu's cursor follows the pointer.
         // Here the cursor is only a cursor and the tick is the selection, so
         // moving it costs nothing and keeps mouse and keyboard on one row.
         row.onmouseenter = () => {

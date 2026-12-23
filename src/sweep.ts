@@ -1,3 +1,4 @@
+import { appName } from "./core/app-name";
 import { App, Notice, TFile, TFolder, Vault, normalizePath } from "obsidian";
 import type { MediaCache } from "./core/cache";
 import { deadKeys, filesForRefs, liveRefs, orphanFiles } from "./core/media-refs";
@@ -105,7 +106,7 @@ export async function removeMedia(
       await app.fileManager.trashFile(file);
       removed++;
     } catch (error) {
-      new Notice(`Goko: could not remove ${file.name} (${String(error)})`);
+      new Notice(`${appName()}: could not remove ${file.name} (${String(error)})`);
     }
   }
 

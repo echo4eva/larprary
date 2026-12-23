@@ -1,3 +1,4 @@
+import { appName } from "./core/app-name";
 import { App, Notice, TFile, normalizePath } from "obsidian";
 import { mergeAnnotation } from "./core/annotate";
 import type { Annotation, MergeOutcome } from "./core/annotate";
@@ -47,7 +48,7 @@ export class AnnotateService {
         if (outcome.changed) fm.updated = todayISO();
       });
     } catch (error) {
-      new Notice(`Library: could not update ${file.basename} (${String(error)})`);
+      new Notice(`${appName()}: could not update ${file.basename} (${String(error)})`);
       return null;
     }
     return outcome;
@@ -70,7 +71,7 @@ export class AnnotateService {
         fm.updated = todayISO();
       });
     } catch (error) {
-      new Notice(`Library: could not update ${file.basename} (${String(error)})`);
+      new Notice(`${appName()}: could not update ${file.basename} (${String(error)})`);
       return false;
     }
     return true;
@@ -101,11 +102,11 @@ export class AnnotateService {
     const { rules, errors } = parseRules(this.settings().domainRules);
     if (errors.length > 0) {
       new Notice(
-        `Goko: ${errors.length} rule${errors.length === 1 ? "" : "s"} could not be read — see settings`
+        `${appName()}: ${errors.length} rule${errors.length === 1 ? "" : "s"} could not be read — see settings`
       );
     }
     if (rules.length === 0) {
-      new Notice("Goko: no domain rules to apply");
+      new Notice(`${appName()}: no domain rules to apply`);
       return written;
     }
 
@@ -127,9 +128,9 @@ export class AnnotateService {
     const notes = touched === 1 ? "1 clipping" : `${touched} clippings`;
     const where = written.size > 0 ? ` — see ${[...written].join(", ")} in the filters` : "";
     const held = refused.size > 0 ? ` (${[...refused].join(", ")} not editable)` : "";
-    if (matched === 0) new Notice("Goko: no clipping's source matches a rule");
-    else if (touched === 0) new Notice(`Goko: ${matched} matched, all already up to date${held}`);
-    else new Notice(`Goko: domain rules updated ${notes}${where}${held}`);
+    if (matched === 0) new Notice(`${appName()}: no clipping's source matches a rule`);
+    else if (touched === 0) new Notice(`${appName()}: ${matched} matched, all already up to date${held}`);
+    else new Notice(`${appName()}: domain rules updated ${notes}${where}${held}`);
     return written;
   }
 }

@@ -1,13 +1,14 @@
 import type { CacheEntry } from "./cache";
 import { posterPath, previewPath, stillPath } from "./derive";
 import { extensionOf, isRenderable } from "./formats";
-import { dedupeMedia, normalizeUrl, sourceVideoKeyFor } from "./normalize";
+import { dedupeMedia, normalizeUrl, quotedMediaKeyFor, sourceVideoKeyFor } from "./normalize";
+import { hashInName } from "./post-name";
 import type { ClippingRecord } from "./scan";
 
 /**
  * Which archived files are still spoken for, and which are debris.
  *
- * Archived filenames come from a hash of the normalized source URL, so two
+ * Archived filenames carry a hash of the normalized source URL, so two
  * clippings that embed the same image share one file on disk. That is what
  * makes deleting media a question of reference counting rather than of
  * following one clipping's own list: take a clipping away and its files only
@@ -25,8 +26,6 @@ export interface LiveRefs {
   paths: Set<string>;
 }
 
-/** Twelve hex characters and a dash: an archived file's name. */
-const ARCHIVED = /^[0-9a-f]{12}-/;
 /** A clipboard capture or a page scan, named for the day it was made. */
 const PASTED = /^(pasted|scan)-\d{4}-\d{2}-\d{2}/;
 
@@ -46,7 +45,7 @@ function basename(path: string): string {
  * nothing references" would mean somebody's holiday photos.
  */
 export function isPluginOwned(name: string): boolean {
-  return ARCHIVED.test(name) || PASTED.test(name);
+  return hashInName(name) !== "" || PASTED.test(name);
 }
 
 /**
@@ -84,6 +83,7 @@ export function notesToReread(
  * otherwise the frame extracted from it, and nothing if there is neither.
  */
 function videoCovers(entry: CacheEntry | undefined): boolean {
+  if (entry?.removed && entry.thumb) return true;
   if (!entry?.file) return false;
   return isRenderable(extensionOf(entry.file)) || Boolean(entry.thumb);
 }
@@ -108,6 +108,7 @@ export function liveRefs(
     if (record.source) {
       const videoKey = sourceVideoKeyFor(record.source);
       keys.add(videoKey);
+      keys.add(quotedMediaKeyFor(record.source));
       // The page's own preview image, needed only while nothing better has
       // been archived for the same post.
       if (!videoCovers(byKey.get(videoKey))) keys.add(normalizeUrl(record.source));
@@ -131,6 +132,13 @@ export function liveRefs(
   return { keys, paths };
 }
 
+/** Named by its key, or by the file a note embeds. */
+function isLive(entry: CacheEntry, live: LiveRefs): boolean {
+  if (live.keys.has(entry.key)) return true;
+  const path = entry.file || entry.removed;
+  return Boolean(path) && live.paths.has(path!);
+}
+
 /**
  * The files a set of refs resolves to: archived originals, the thumbnails
  * generated from them, and any vault path referenced outright. Deduped, so
@@ -144,7 +152,7 @@ export function filesForRefs(live: LiveRefs, cache: readonly CacheEntry[]): stri
   const files = new Set<string>();
 
   for (const entry of cache) {
-    if (!live.keys.has(entry.key)) continue;
+    if (!isLive(entry, live)) continue;
     if (entry.file) files.add(entry.file);
     if (entry.thumb) files.add(entry.thumb);
   }
@@ -190,6 +198,8 @@ export function deadKeys(cache: readonly CacheEntry[], removed: readonly string[
 export interface DeletionPlan {
   /** Cache keys of the entries that described the file. */
   drop: string[];
+  /** Entries of a video an item still uses: they keep its picture. */
+  keep: string[];
   /** Surviving entries whose derived still was the file, so they forget it. */
   unthumb: string[];
   /** Derived stills that go to the trash with the file. */
@@ -212,7 +222,9 @@ function isDerived(path: string): boolean {
  * The cache entries that name it are dropped, so the card stops standing on
  * a file that is gone. Its still goes with it: the still is part of what
  * the person deleted, as it moves with the file when that is moved, and
- * restoring the original from the trash makes it again. Only a still no
+ * restoring the original from the trash makes it again. Except a video's
+ * that an item still uses: videos are deleted to save space, and the still
+ * is what goes on being the item's picture. Only a still no
  * surviving entry uses, and only one told by its name to be derived, so an
  * original that another entry holds is never taken. Where just a still was
  * deleted, the entry that named it forgets it and the next pass draws it
@@ -227,7 +239,12 @@ export function planFileDeletion(
   file: { path: string; name: string },
   exists: (path: string) => boolean
 ): DeletionPlan {
-  const drop = deadKeys(cache, [file.path]);
+  const live = liveRefs(records, cache);
+  const stays = (entry: CacheEntry): boolean =>
+    entry.kind === "video" && Boolean(entry.thumb) && exists(entry.thumb) && isLive(entry, live);
+  const dead = new Set(deadKeys(cache, [file.path]));
+  const keep = cache.filter((entry) => dead.has(entry.key) && stays(entry)).map((entry) => entry.key);
+  const drop = [...dead].filter((key) => !keep.includes(key));
   const dropped = new Set(drop);
   const surviving = cache.filter((entry) => !dropped.has(entry.key));
   const used = new Set<string>();
@@ -245,6 +262,7 @@ export function planFileDeletion(
 
   return {
     drop,
+    keep,
     unthumb: surviving.filter((entry) => entry.thumb === file.path).map((entry) => entry.key),
     trash: [...trash],
     reread: notesToReread(records, file, null, (path) => path !== file.path && exists(path)),
@@ -311,6 +329,22 @@ export function planFileMove(
     plan.entries.push({ from: entry.key, entry: next, stillFrom });
   }
   return plan;
+}
+
+/**
+ * The downloaded videos of some items, by cache key: the ones that can go
+ * while their pictures stay. Only files this plugin named, so a video of the
+ * reader's own that a note embeds is never among them.
+ */
+export function downloadedVideos(
+  records: readonly ClippingRecord[],
+  cache: readonly CacheEntry[]
+): CacheEntry[] {
+  const live = liveRefs(records, cache);
+  return cache.filter(
+    (entry) =>
+      entry.kind === "video" && Boolean(entry.file) && isPluginOwned(basename(entry.file)) && isLive(entry, live)
+  );
 }
 
 /** A set of files considered together, with what they weigh. */

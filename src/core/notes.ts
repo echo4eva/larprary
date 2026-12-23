@@ -172,6 +172,13 @@ export function updateNoteInMarkdown(markdown: string, index: number, rawNote: s
   return writeNotesSection(markdown, entries);
 }
 
+/** Puts a removed note back at `index`, or last where the list is shorter now. */
+export function insertNoteInMarkdown(markdown: string, index: number, entry: NoteEntry): string {
+  const entries = extractNoteEntriesFromMarkdown(markdown);
+  entries.splice(index, 0, entry);
+  return writeNotesSection(markdown, entries);
+}
+
 /** Removes the standalone note at `index` (0-based) and cleans up empty `## Notes`. */
 export function removeNoteFromMarkdown(markdown: string, index: number): string {
   if (index < 0) return markdown;

@@ -4,6 +4,8 @@ import {
   amazonOriginal,
   amazonProduct,
   bareLink,
+  withMedia,
+  buildNote,
   buildScanNote,
   cleanUrl,
   directMediaKind,
@@ -302,7 +304,39 @@ describe("parsePageMeta", () => {
   });
 });
 
+describe("withMedia", () => {
+  const link = {
+    url: "https://x.com/someone/status/1234567890",
+    title: "T",
+    description: "Words",
+    author: "",
+    published: "",
+    article: "The page's own words",
+    media: [
+      { url: "https://a.example/1.jpg", kind: "image" as const, localPath: "att/1.jpg" },
+      { url: "https://a.example/2.mp4", kind: "video" as const },
+    ],
+  };
+  const words = buildNote({ ...link, media: [] }, "2026-12-22T10:00:00");
+
+  it("gives the note that having the media from the start would have made", () => {
+    expect(withMedia(words, link.url, link.media)).toBe(buildNote(link, "2026-12-22T10:00:00"));
+    expect(withMedia(words, link.url, [])).toBe(words);
+  });
+
+  it("keeps what was written meanwhile, with or without the address", () => {
+    expect(withMedia(`${words}\nMine`, link.url, link.media)).toContain("Mine");
+    const cut = withMedia("---\ntitle: T\n---\n\nMine", link.url, link.media);
+    expect(cut).toMatch(/Mine\n\n!\[\[att\/1\.jpg\]\]/);
+  });
+});
+
 describe("bareLink", () => {
+  it("names whose post an X link is when the post could not be read", () => {
+    expect(bareLink("https://x.com/someone/status/1234567890").title).toBe("Post by @someone on X");
+    expect(bareLink("https://x.com/i/status/1234567890")).toMatchObject({ title: "Post on X", author: "" });
+  });
+
   it("is a clipping made of nothing but its address", () => {
     expect(bareLink("https://medium.com/@a/b")).toEqual({
       url: "https://medium.com/@a/b",

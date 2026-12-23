@@ -1,17 +1,19 @@
 import { describe, expect, it } from "vitest";
 import {
-  TABLET_OPEN_ROW_HEIGHT,
   coveredCells,
   RETAP_GUARD_MS,
   pinsInlineBlock,
   progressFromPointer,
+  progressPillLabel,
+  progressPillName,
   showsInlineBlock,
   retapClosesRow,
+  revealOpened,
   showsInlineReadingBar,
   showsRowMore,
-  showsTabletRowBar,
-  sliceInlineQuotes,
   statusForProgress,
+  statusPillTap,
+  statusPillWords,
 } from "../src/core/inline-block";
 
 const ONE_ROW = {
@@ -27,11 +29,9 @@ describe("showsInlineBlock", () => {
     expect(showsInlineBlock(ONE_ROW)).toBe(true);
   });
 
-  it("leaves a desktop and a phone to their own containers", () => {
-    // A desktop keeps the column beside the wall, a phone its sheet: neither
-    // has a table with the width to spare, and neither is changed by this.
+  it("gives a phone the same block and leaves a desktop its column", () => {
+    expect(showsInlineBlock({ ...ONE_ROW, tier: "phone" })).toBe(true);
     expect(showsInlineBlock({ ...ONE_ROW, tier: "desktop" })).toBe(false);
-    expect(showsInlineBlock({ ...ONE_ROW, tier: "phone" })).toBe(false);
   });
 
   it("opens nothing in the wall or the From Notes feed", () => {
@@ -56,10 +56,11 @@ describe("showsInlineBlock", () => {
 });
 
 describe("pinsInlineBlock", () => {
-  it("leaves the block in the row it belongs to on a tablet", () => {
+  it("leaves the block in the row it belongs to under a finger", () => {
     // A thumb dragging the list expects the piece it opened to travel with the
     // row underneath it; a block that holds its place fights the drag.
     expect(pinsInlineBlock("tablet")).toBe(false);
+    expect(pinsInlineBlock("phone")).toBe(false);
   });
 
   it("keeps the pinned block a desktop was drawn with", () => {
@@ -75,51 +76,90 @@ describe("pinsInlineBlock", () => {
   });
 });
 
-describe("showsTabletRowBar", () => {
-  it("matches the tablet inline expanded row and uses the 52pt selected height", () => {
-    expect(TABLET_OPEN_ROW_HEIGHT).toBe(52);
-    expect(showsTabletRowBar(ONE_ROW)).toBe(true);
-    expect(showsTabletRowBar({ ...ONE_ROW, tier: "desktop" })).toBe(false);
-    expect(showsTabletRowBar({ ...ONE_ROW, tier: "phone" })).toBe(false);
-    expect(showsTabletRowBar({ ...ONE_ROW, selectionCount: 2 })).toBe(false);
-    expect(showsTabletRowBar({ ...ONE_ROW, selectionMode: true })).toBe(false);
-    expect(showsTabletRowBar({ ...ONE_ROW, inspectorHidden: true })).toBe(false);
-  });
-});
-
 describe("showsInlineReadingBar", () => {
-  it("shows the bar only when status is reading", () => {
-    expect(showsInlineReadingBar("reading")).toBe(true);
-    for (const status of ["none", "unread", "seen", "done", "reference"] as const) {
+  it("shows the bar whenever the progress pill is lit", () => {
+    for (const status of ["unread", "reading", "done"] as const) {
+      expect(showsInlineReadingBar(status)).toBe(true);
+    }
+  });
+
+  it("hides the bar for Seen, Reference and an unset status", () => {
+    for (const status of ["none", "seen", "reference"] as const) {
       expect(showsInlineReadingBar(status)).toBe(false);
     }
   });
 });
 
-describe("sliceInlineQuotes", () => {
-  it("returns all entries without a toggle when 0 or 1 quote exists", () => {
-    expect(sliceInlineQuotes([], false)).toEqual({ visible: [], hiddenCount: 0, toggleLabel: "" });
-    expect(sliceInlineQuotes(["q1"], false)).toEqual({
-      visible: ["q1"],
-      hiddenCount: 0,
-      toggleLabel: "",
+describe("progressPillLabel", () => {
+  it("reads Unread at 0, the percentage from 1 to 99, and Done at 100", () => {
+    expect([0, 1, 45, 99, 100].map(progressPillLabel)).toEqual(["Unread", "1%", "45%", "99%", "Done"]);
+  });
+
+  it("clamps and rounds what it is given", () => {
+    expect([-10, 240, 44.6, 0.2].map(progressPillLabel)).toEqual(["Unread", "Done", "45%", "Unread"]);
+  });
+});
+
+describe("progressPillName", () => {
+  it("says what a bare percentage is of", () => {
+    expect([0, 45, 100].map(progressPillName)).toEqual(["Unread", "Reading 45%", "Done"]);
+  });
+});
+
+describe("statusPillWords", () => {
+  it("writes Ref. in a lane narrower than 296 and the full word from 296", () => {
+    expect(statusPillWords(295).reference).toBe("Ref.");
+    expect(statusPillWords(296).reference).toBe("Reference");
+  });
+
+  it("keeps the word in Medium's 298 lane and shortens it in Small's 251 and Extra small's 127", () => {
+    expect(statusPillWords(298).reference).toBe("Reference");
+    expect(statusPillWords(251).reference).toBe("Ref.");
+    expect(statusPillWords(127).reference).toBe("Ref.");
+  });
+
+  it("keeps the full word when the width is not known", () => {
+    expect(statusPillWords().reference).toBe("Reference");
+    expect(statusPillWords(null).reference).toBe("Reference");
+    expect(statusPillWords(0).reference).toBe("Reference");
+    expect(statusPillWords(Number.NaN).reference).toBe("Reference");
+  });
+
+  it("leaves Seen alone", () => {
+    expect(statusPillWords(100).seen).toBe("Seen");
+  });
+});
+
+describe("statusPillTap", () => {
+  it("clears the status when the lit progress pill is tapped", () => {
+    for (const current of ["unread", "reading", "done"] as const) {
+      expect(statusPillTap(current, "progress", 45)).toEqual({ status: "none", progress: 0 });
+    }
+  });
+
+  it("returns to the progress scale at the saved percentage", () => {
+    for (const current of ["none", "seen", "reference"] as const) {
+      expect(statusPillTap(current, "progress", 45)).toEqual({ status: "reading", progress: 45 });
+      expect(statusPillTap(current, "progress", 100)).toEqual({ status: "done", progress: 100 });
+    }
+  });
+
+  it("returns to Unread 0 when nothing is saved", () => {
+    expect(statusPillTap("seen", "progress", 0)).toEqual({ status: "unread", progress: 0 });
+    expect(statusPillTap("none", "progress", 0)).toEqual({ status: "unread", progress: 0 });
+    expect(statusPillTap("reference", "progress", Number.NaN)).toEqual({
+      status: "unread",
+      progress: 0,
     });
   });
 
-  it("shows only the first quote and a Show all N label when collapsed", () => {
-    expect(sliceInlineQuotes(["q1", "q2", "q3"], false)).toEqual({
-      visible: ["q1"],
-      hiddenCount: 2,
-      toggleLabel: "Show all 3",
-    });
-  });
-
-  it("shows all quotes and a Show less label when expanded", () => {
-    expect(sliceInlineQuotes(["q1", "q2", "q3"], true)).toEqual({
-      visible: ["q1", "q2", "q3"],
-      hiddenCount: 0,
-      toggleLabel: "Show less",
-    });
+  it("selects Seen and Reference with no progress, and clears them when lit", () => {
+    expect(statusPillTap("none", "seen", 45)).toEqual({ status: "seen", progress: 0 });
+    expect(statusPillTap("reading", "seen", 45)).toEqual({ status: "seen", progress: 0 });
+    expect(statusPillTap("seen", "seen", 0)).toEqual({ status: "none", progress: 0 });
+    expect(statusPillTap("done", "reference", 100)).toEqual({ status: "reference", progress: 0 });
+    expect(statusPillTap("reference", "reference", 0)).toEqual({ status: "none", progress: 0 });
+    expect(statusPillTap("seen", "reference", 0)).toEqual({ status: "reference", progress: 0 });
   });
 });
 
@@ -215,5 +255,71 @@ describe("retapClosesRow", () => {
 
   it("leaves a modified tap to range and open handling", () => {
     expect(retapClosesRow({ ...TAP, modified: true })).toBe(false);
+  });
+});
+
+describe("revealOpened", () => {
+  const view = { top: 60, bars: 140, barsGo: () => true, passed: false, bottom: 700 };
+
+  it("stays put when the details already fit", () => {
+    expect(revealOpened(view, 300, 690)).toBe(0);
+  });
+
+  it("scrolls just far enough to show their end", () => {
+    expect(revealOpened(view, 500, 900)).toBe(208);
+  });
+
+  it("stops when the row they belong to reaches the top", () => {
+    expect(revealOpened(view, 500, 1400)).toBe(440);
+  });
+
+  it("takes the bars away when the room under them is too little", () => {
+    expect(revealOpened(view, 220, 1400)).toBe(160);
+    expect(revealOpened(view, 210, 800)).toBe(141);
+    expect(revealOpened(view, 200, 800)).toBe(141);
+  });
+
+  it("uses all the room once the bars are away", () => {
+    expect(revealOpened({ ...view, bars: 0 }, 120, 800)).toBe(60);
+    expect(revealOpened({ ...view, bars: 0 }, 400, 800)).toBe(108);
+  });
+
+  it("stops at the bars while they are in use", () => {
+    expect(revealOpened({ ...view, barsGo: () => false }, 500, 1400)).toBe(300);
+    expect(revealOpened({ ...view, barsGo: () => false }, 200, 800)).toBe(0);
+  });
+
+  it("scrolls up to an item whose top is cut off", () => {
+    expect(revealOpened(view, 300, 400, 150)).toBe(-58);
+    expect(revealOpened({ ...view, bars: 0, passed: true }, 300, 400, 20)).toBe(-48);
+  });
+
+  it("stops on the way up when the details reach the bottom", () => {
+    expect(revealOpened({ ...view, barsGo: () => false }, 300, 650, -400)).toBe(-42);
+    expect(revealOpened({ ...view, passed: true }, 300, 650, -400)).toBe(-42);
+  });
+
+  it("sends the bars away when an item cut off by them only fits without", () => {
+    const passed = { ...view, passed: true };
+    expect(revealOpened(passed, 300, 690, 150)).toBe(-1);
+    expect(revealOpened(passed, 154, 752, 154)).toBe(60);
+  });
+
+  it("holds the bars away while it scrolls up without them, and leaves them be where they fit", () => {
+    let asked = 0;
+    const barsGo = (): boolean => ++asked > 0;
+    revealOpened({ ...view, barsGo }, 300, 400, 150);
+    expect(asked).toBe(0);
+    revealOpened({ ...view, barsGo, bars: 0, passed: true }, 300, 400, 20);
+    expect(asked).toBe(1);
+  });
+
+  it("stays put when the whole item is on screen", () => {
+    expect(revealOpened(view, 300, 690, 200)).toBe(0);
+    expect(revealOpened({ ...view, bars: 0 }, 300, 690, 60)).toBe(0);
+  });
+
+  it("leaves a row no scroll could clear of the bars where it is", () => {
+    expect(revealOpened(view, 190, 1400)).toBe(0);
   });
 });

@@ -8,6 +8,7 @@
  * step for undo.
  */
 
+import { folderLeafName } from "./folders";
 import type { FolderSpace } from "./folders";
 import { PLAIN_FOLDER_ICON, PLAIN_GRID_ICON } from "./shared-config";
 import { isSmartGrid } from "./spaces";
@@ -22,9 +23,10 @@ export function promotionRefusal(
   grids: readonly GridSpace[],
   homeName: string
 ): string | null {
-  const name = folder.name.trim().toLowerCase();
+  const leaf = folderLeafName(folder.name).trim();
+  const name = leaf.toLowerCase();
   if (name === homeName.trim().toLowerCase() || grids.some((g) => g.name.trim().toLowerCase() === name)) {
-    return `there is already a grid called ${folder.name}`;
+    return `there is already a category called ${leaf}`;
   }
   return null;
 }
@@ -34,13 +36,17 @@ export function promotionRefusal(
  *
  * It keeps looking like the board it came off: the folder was drawn in that
  * grid's colour, and a folder's icon is almost always the plain folder, which
- * would say nothing on a grid, so it takes the grid's icon too. An icon the
- * folder was given on purpose is its own and goes with it.
+ * would say nothing on a grid, so it takes the grid's icon too. An icon or a
+ * colour the folder was given on purpose is its own and goes with it, and so
+ * does what it does to a clipping filed in it.
  */
 export function promotedGrid(folder: FolderSpace, from: GridSpace | undefined): GridSpace {
   const icon = folder.icon !== PLAIN_FOLDER_ICON ? folder.icon : (from?.icon ?? PLAIN_GRID_ICON);
-  const grid: GridSpace = { name: folder.name, icon };
-  if (from?.color) grid.color = from.color;
+  const grid: GridSpace = { name: folderLeafName(folder.name), icon };
+  const color = folder.color ?? from?.color;
+  if (color) grid.color = color;
+  if (folder.autoReference) grid.autoReference = true;
+  if (folder.defaultTags) grid.defaultTags = folder.defaultTags;
   return grid;
 }
 
@@ -60,18 +66,18 @@ export function demotionRefusal(
   into: GridSpace | undefined,
   folders: readonly FolderSpace[]
 ): string | null {
-  if (isSmartGrid(grid)) return `${grid.name} is a view, and a view cannot be a folder`;
-  if (!into) return "pick a grid to put it on";
-  if (into.name === grid.name) return `${grid.name} cannot be a folder on itself`;
+  if (isSmartGrid(grid)) return `${grid.name} is a view, and a view cannot be a subcategory`;
+  if (!into) return "pick a category to put it in";
+  if (into.name === grid.name) return `${grid.name} cannot be a subcategory of itself`;
   if (isSmartGrid(into)) return `${into.name} is a view, and nothing is filed on a view`;
   const own = folders.filter((folder) => folder.grid === grid.name);
   if (own.length > 0) {
     const names = own.map((folder) => folder.name).join(", ");
-    return `${grid.name} has folders of its own (${names}). Move them out or remove them first`;
+    return `${grid.name} has subcategories of its own (${names}). Move them out or remove them first`;
   }
   const name = grid.name.trim().toLowerCase();
   if (folders.some((folder) => folder.grid === into.name && folder.name.trim().toLowerCase() === name)) {
-    return `${into.name} already has a folder called ${grid.name}`;
+    return `${into.name} already has a subcategory called ${grid.name}`;
   }
   return null;
 }
@@ -88,6 +94,26 @@ export function demotedFolder(grid: GridSpace, into: string): FolderSpace {
     grid: into,
     width: 1,
   };
+}
+
+/** Names one category, or one subcategory of one, in its list. */
+export function placeKey(entry: { name: string; grid?: string }): string {
+  return `${entry.grid ?? ""}/${entry.name}`;
+}
+
+/**
+ * `list` with the entries `order` names put in that order. One it does not
+ * name keeps its place, and a name with no entry any more is passed over.
+ */
+export function inOrderOf<T extends { name: string; grid?: string }>(
+  list: readonly T[],
+  order: readonly string[]
+): T[] {
+  const rank = new Map(order.map((key, at) => [key, at]));
+  const rankOf = (entry: T): number => rank.get(placeKey(entry)) ?? -1;
+  const named = list.filter((entry) => rankOf(entry) >= 0).sort((a, b) => rankOf(a) - rankOf(b));
+  let next = 0;
+  return list.map((entry) => (rankOf(entry) >= 0 ? named[next++] : entry));
 }
 
 /**

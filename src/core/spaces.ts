@@ -89,10 +89,6 @@ export const MAX_GRID_DESCRIPTION = 120;
 /** How a grid's clippings are drawn: the compact table, the masonry wall, or the freeform board. */
 export type ViewMode = "table" | "wall" | "board";
 
-export function isViewMode(value: unknown): value is ViewMode {
-  return value === "table" || value === "wall" || value === "board";
-}
-
 export interface GridSpace {
   /** Identity and display both. This is the value written to `grid:`. */
   name: string;
@@ -123,8 +119,6 @@ export interface GridSpace {
    * inside it) are automatically marked as Reference instead of Unread.
    */
   autoReference?: boolean;
-  /** Optional preferred layout when switching to this category. */
-  defaultViewMode?: ViewMode;
   /** Optional tags automatically added to items clipped or moved into this category. */
   defaultTags?: string[];
 }
@@ -192,31 +186,6 @@ export function defaultTagsForDestination(
     }
   }
   return out;
-}
-
-/** Resolves the preferred view mode for a category/folder, or null to inherit. */
-export function defaultViewModeForDestination(
-  grid: string,
-  folder: string,
-  grids: readonly GridSpace[],
-  folders: readonly { name: string; grid: string; defaultViewMode?: ViewMode }[],
-  homeGridName = ""
-): ViewMode | null {
-  const gridKey = grid === homeGridName ? "" : grid;
-  if (folder) {
-    const parts = folder.split("/").filter(Boolean);
-    // Check deepest nested folder first, walking up to parent
-    for (let i = parts.length; i >= 1; i--) {
-      const candidate = parts.slice(0, i).join("/");
-      const f = folders.find((entry) => entry.grid === gridKey && entry.name === candidate);
-      if (f?.defaultViewMode) return f.defaultViewMode;
-    }
-  }
-  if (gridKey) {
-    const g = grids.find((entry) => entry.name === gridKey);
-    if (g?.defaultViewMode) return g.defaultViewMode;
-  }
-  return null;
 }
 
 /**
@@ -347,10 +316,8 @@ export function unregisteredGrids(
  * The registry with a board added for every name a note carries that it does
  * not have, or null when there is nothing to add.
  *
- * An adopted board opens as a whiteboard: a note that says `grid: inspiration`
- * is saying where it sits, and the category it names is the one it is placed
- * on. Everything else about it is a new board's default, and it is the person's
- * to change from there like any other.
+ * Everything else about it is a new board's default, and it is the person's to
+ * change from there like any other.
  */
 export function adoptUsedGrids(
   grids: readonly GridSpace[],
@@ -360,7 +327,7 @@ export function adoptUsedGrids(
 ): GridSpace[] | null {
   const names = unregisteredGrids(records, home, grids);
   if (names.length === 0) return null;
-  return [...grids, ...names.map((name): GridSpace => ({ name, icon, defaultViewMode: "board" }))];
+  return [...grids, ...names.map((name): GridSpace => ({ name, icon }))];
 }
 
 export function filterByGrid(
@@ -430,13 +397,13 @@ export function validateGridName(
   self?: string
 ): string | null {
   const trimmed = name.trim();
-  if (!trimmed) return "A grid needs a name";
+  if (!trimmed) return "A category needs a name";
 
   const taken = [home, ...existing]
     .filter((other) => !self || other.toLowerCase() !== self.toLowerCase())
     .map((other) => other.toLowerCase());
 
-  if (taken.includes(trimmed.toLowerCase())) return `A grid called ${trimmed} already exists`;
+  if (taken.includes(trimmed.toLowerCase())) return `A category called ${trimmed} already exists`;
   return null;
 }
 
@@ -449,27 +416,4 @@ export function validateGridName(
  */
 export function membersOf(records: ClippingRecord[], name: string): ClippingRecord[] {
   return records.filter((record) => record.grid.trim() === name);
-}
-
-/**
- * Which registry entry a row of the manager list stands for, and where it
- * would land, or null when it cannot move.
- *
- * The list shows home first and the registry after it, but home is not in the
- * registry at all: it is the fallback every unknown grid resolves to, so it
- * has no stored position to change and nothing may be moved above it. That
- * offset by one is the whole of the arithmetic, and getting it wrong moves the
- * grid next to the one you meant, which is the sort of mistake that is only
- * obvious after it has been saved.
- */
-export function reorderTarget(
-  row: number,
-  delta: number,
-  count: number
-): { from: number; to: number } | null {
-  const from = row - 1;
-  if (from < 0 || from >= count) return null;
-  const to = from + delta;
-  if (to < 0 || to >= count) return null;
-  return { from, to };
 }

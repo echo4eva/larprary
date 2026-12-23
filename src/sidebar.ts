@@ -1,4 +1,7 @@
-import { setIcon, setTooltip } from "obsidian";
+import { holdWhilePressed } from "./press-hold";
+import { appName } from "./core/app-name";
+import { bottomInset } from "./core/insets";
+import { Menu, setIcon, setTooltip } from "obsidian";
 import { DRAG_TYPE, NOTE_LINK_DRAG_TYPE } from "./core/drag";
 import type { RailDrop, RailItem, SidebarGrid, SidebarMode, SidebarModel } from "./core/sidebar";
 import {
@@ -17,7 +20,7 @@ import { liftTargetAt } from "./core/lift";
 import type { LiftPoint, LiftTarget } from "./core/lift";
 import { LiftGesture, LiftGhost, paintLiftPill, swallowLiftClicks } from "./lift-gesture";
 import { standsAside } from "./core/tier";
-import { paneTier } from "./tier";
+import { ignoreSwipe, paneTier } from "./tier";
 import { HOME_TINT, gridColorVar, gridTint } from "./core/spaces";
 import { folderDepth, folderLeafName, orderFoldersTree } from "./core/folders";
 
@@ -54,32 +57,41 @@ export interface SidebarHandlers {
   onGridMenu: (grid: string, x: number, y: number) => void;
   /** A folder's own menu, at the pointer. */
   onFolderMenu: (grid: string, folder: string, x: number, y: number) => void;
-  /**
-   * Make a grid named what was typed into the row at the end of the list.
-   * Answers whether it was made, so a name that is refused stays in the
-   * field to be fixed rather than vanishing.
-   */
-  onCreateGrid: (name: string) => Promise<boolean>;
-  /** Optional modal trigger for creating a new category when in icons-only mode. */
-  onOpenCreateGridModal?: () => void;
+  onNewCategory: () => void;
+  onNewSmartView: () => void;
   /** Clippings dropped onto a row. */
   onDrop: (ids: string[], grid: string, folder?: string) => void;
   /** External URLs dragged from From Notes straight onto a category, nested category, or Library/Inbox. */
   onDropNoteLinks?: (urls: string[], grid: string, folder?: string) => void;
+  /** Clippings dropped onto the plus: a new category to put them in. */
+  onDropNew: (ids: string[]) => void;
+  /** The same for links dragged from From Notes. */
+  onDropNewNoteLinks: (urls: string[]) => void;
   /** A row dropped on another row: reordered, moved, or turned into the other kind. */
   onRailDrop: (drop: RailDrop) => void;
   /** A width the person dragged, to be remembered for this device. */
   onResize: (width: number) => void;
   /** Sidebar mode changed via drag-snap or double-click on the resize edge. */
   onModeChange?: (mode: SidebarMode) => void;
+  /** The categories folded shut last time, by name. */
+  foldedGrids?: () => readonly string[];
+  /** A category was folded or unfolded: every folded one, to be remembered. */
+  onFoldChange?: (folded: string[]) => void;
   /** The rail appearing or going, so the wall can be laid out again. */
   onLayout: () => void;
 }
+
+/** How near the left edge a carried card has to come for the shut drawer to open. */
+const DRAWER_REACH = 44;
+/** How near an end of the list a carried card scrolls it, and by how much a frame, in pixels. */
+const LIFT_SCROLL_EDGE = 48;
+const LIFT_SCROLL_STEP = 7;
 
 export class Sidebar {
   private backdrop: HTMLElement;
   private root: HTMLElement;
   private drawerHead: HTMLElement;
+  private drawerTitle: HTMLElement;
   private list: HTMLElement;
   /** The tablet's fold button, in a strip under the list. */
   private foldBtn: HTMLElement;
@@ -109,7 +121,12 @@ export class Sidebar {
   /** Mobile / narrow slide-over drawer state (never shifts layout width). */
   private drawerMode = false;
   private drawerOpen = false;
-  /** Folders collapsed by grid name. Session state: a fold is not a setting. */
+  /** The drawer was opened by a carried card, so it shuts when the card is let go. */
+  private openedByLift = false;
+  /** Where a carried card is over the rail, and the frame that scrolls for it. */
+  private liftPoint: LiftPoint | null = null;
+  private liftScrollFrame = 0;
+  /** Categories folded shut, by name. Change it through setFolded, which remembers it. */
   private folded = new Set<string>();
   /** Spring-loaded drag-hover timer to auto-expand folded parent categories. */
   private springTimer = 0;
@@ -127,8 +144,6 @@ export class Sidebar {
    * mid-word by a card landing.
    */
   private renaming: { grid: string; folder: string | null; value: string; commit: (name: string) => Promise<boolean> } | null = null;
-  /** The name typed into the New grid row, while it is a field. */
-  private creating: { value: string } | null = null;
   /**
    * The rows that can be picked up and moved, by their element. Kept here
    * because the rail is rebuilt on every wall refresh: the gesture reads the
@@ -143,6 +158,8 @@ export class Sidebar {
   private pendingRail: RailDrop | null = null;
   /** The row a carried card from the wall is over, if one is. */
   private targetMarkRow: HTMLElement | null = null;
+  /** Redraws for what the library now holds, once no row is being pressed. */
+  private repaint: () => void = () => this.apply();
   /** Eats the click a lifted row's finger leaves behind (see lift-gesture.ts). */
   private armClickSwallow: () => void = () => {};
 
@@ -152,6 +169,7 @@ export class Sidebar {
     width: number
   ) {
     this.width = clampSidebarWidth(width);
+    for (const name of handlers.foldedGrids?.() ?? []) this.folded.add(name);
     this.backdrop = container.createDiv({ cls: "goko-sidebar-backdrop" });
     this.backdrop.onclick = (e) => {
       e.stopPropagation();
@@ -159,7 +177,7 @@ export class Sidebar {
     };
     this.root = container.createDiv({ cls: "goko-sidebar" });
     this.drawerHead = this.root.createDiv({ cls: "goko-sidebar-drawer-head" });
-    this.drawerHead.createSpan({ cls: "goko-sidebar-drawer-title", text: "Library" });
+    this.drawerTitle = this.drawerHead.createSpan({ cls: "goko-sidebar-drawer-title" });
     const closeBtn = this.drawerHead.createEl("button", {
       cls: "goko-sidebar-drawer-close",
       attr: { type: "button", title: "Close sidebar" },
@@ -186,9 +204,11 @@ export class Sidebar {
     };
     this.handle = this.root.createDiv({ cls: "goko-sidebar-handle" });
     this.handle.setAttribute("aria-hidden", "true");
+    ignoreSwipe(this.handle);
     this.installResize();
     this.installDrawerSwipe();
     this.installLift();
+    this.repaint = holdWhilePressed(this.list, () => this.apply());
     this.apply();
   }
 
@@ -253,10 +273,7 @@ export class Sidebar {
   setMode(mode: SidebarMode): void {
     if (this.mode === mode) return;
     this.mode = mode;
-    if (mode !== "expanded") {
-      this.creating = null;
-      this.renaming = null;
-    }
+    if (mode !== "expanded") this.renaming = null;
     this.apply();
   }
 
@@ -303,7 +320,7 @@ export class Sidebar {
     this.searching = searching;
     this.showingFromNotes = Boolean(fromNotes.active);
     this.fromNotesCount = fromNotes.count ?? this.fromNotesCount;
-    this.apply();
+    this.repaint();
   }
 
   /** The rail stands aside on a pane too narrow to give it room, switching to a slide-over drawer. */
@@ -327,7 +344,7 @@ export class Sidebar {
    */
   rename(grid: string, folder: string | null, commit: (name: string) => Promise<boolean>): boolean {
     if (!this.shown) return false;
-    if (folder) this.folded.delete(grid);
+    if (folder) this.setFolded(grid, false);
     this.renaming = { grid, folder, value: folder ? folderLeafName(folder) : grid, commit };
     this.render();
     return this.list.querySelector(".goko-sidebar-rename") !== null;
@@ -335,7 +352,23 @@ export class Sidebar {
 
   /** Unfolds a category so newly created nested categories are immediately visible. */
   expand(grid: string): void {
-    if (this.folded.delete(grid)) this.render();
+    if (this.setFolded(grid, false)) this.render();
+  }
+
+  /** Folds a category or opens it, and has it remembered. Returns whether that changed anything. */
+  private setFolded(grid: string, folded: boolean): boolean {
+    if (this.folded.has(grid) === folded) return false;
+    if (folded) this.folded.add(grid);
+    else this.folded.delete(grid);
+    this.handlers.onFoldChange?.([...this.folded]);
+    return true;
+  }
+
+  /** Carries a fold over to a category's new name, or forgets it when the category is gone. */
+  moveFold(from: string, to: string | null): void {
+    if (from === to || !this.folded.delete(from)) return;
+    if (to !== null) this.folded.add(to);
+    this.handlers.onFoldChange?.([...this.folded]);
   }
 
   /** Where a row is on screen, for a panel opened beside it. */
@@ -426,6 +459,9 @@ export class Sidebar {
     // desktop's has the toolbar toggle and the edge to double-click.
     const tablet = !drawer && paneTier(paneWidth) === "tablet";
     this.root.toggleClass("is-tablet", tablet);
+    // The rail's own fold button is the only one while the rail is there; the
+    // toolbar's is for getting back a rail that is not.
+    this.container.toggleClass("has-rail-fold", tablet && shown);
     this.paintFold();
     this.backdrop.toggleClass("is-showing", drawer && shown);
     this.root.style.width = targetRootWidth;
@@ -439,11 +475,13 @@ export class Sidebar {
   /** Names the fold button for what it will do next. */
   private paintFold(): void {
     const icons = this.mode === "icons";
-    const label = icons ? "Expand sidebar" : "Icons only";
+    const label = icons ? "Expand sidebar" : "Collapse sidebar to icons";
     this.foldBtn.empty();
+    // The icon alone says what the button does: the panel closing toward the
+    // left edge, or opening back out. The name lives in the label and tooltip.
     setIcon(this.foldBtn, icons ? "panel-left-open" : "panel-left-close");
-    if (!icons) this.foldBtn.createSpan({ cls: "goko-sidebar-fold-label", text: label });
     this.foldBtn.setAttribute("aria-label", label);
+    this.foldBtn.setAttribute("title", label);
   }
 
   private render(): void {
@@ -455,7 +493,7 @@ export class Sidebar {
     this.movableRows.clear();
 
     // The two rows that are not boards: everything there is, and what has
-    // not been filed yet. Above the rule, because neither can be renamed,
+    // not been filed yet. Above the caption, because neither can be renamed,
     // reordered, deleted or dropped into — they are the two ways of looking
     // at the library rather than places inside it.
     //
@@ -463,11 +501,10 @@ export class Sidebar {
     // is a thing you sweep your eye across; the inbox is a chore. Putting the
     // chore at the top made the plugin open onto work to be done rather than
     // onto what it is for.
+    this.drawerTitle.setText(appName());
     this.libraryRow(model.all.count);
     this.row(model.home, { home: true });
     if (this.handlers.onPickFromNotes) this.fromNotesRow(this.fromNotesCount);
-
-    this.list.createDiv({ cls: "goko-sidebar-rule" });
 
     if (model.grids.length > 0) this.caption("Categories");
     for (const grid of model.grids) this.row(grid, {});
@@ -490,7 +527,19 @@ export class Sidebar {
   ): void {
     this.savedViews = views;
     this.activeSavedViewId = activeId;
-    if (this.model) this.render();
+    if (this.model) this.repaint();
+  }
+
+  /**
+   * Whether a row carries its own More button.
+   *
+   * A pointer has the right click. A finger gets the button: in the drawer on
+   * every row, since a tap there goes to the place and shuts the drawer, and
+   * beside the wall on the row that is picked, as the table does it.
+   */
+  private showsMore(row: HTMLElement): boolean {
+    if (this.drawerMode) return true;
+    return this.root.hasClass("is-tablet") && this.mode !== "icons" && row.hasClass("is-on");
   }
 
   private savedViewRow(entry: { id: string; name: string; count: number }): void {
@@ -505,7 +554,7 @@ export class Sidebar {
     setIcon(glyph, "funnel");
     row.createSpan({ cls: "goko-sidebar-name", text: entry.name });
     row.createSpan({ cls: "goko-sidebar-count", text: entry.count > 0 ? String(entry.count) : "" });
-    if (this.drawerMode && this.handlers.onSavedViewMenu) {
+    if (this.showsMore(row) && this.handlers.onSavedViewMenu) {
       const more = row.createSpan({
         cls: "goko-sidebar-more",
         attr: { title: "Saved view options" },
@@ -529,64 +578,35 @@ export class Sidebar {
     };
   }
 
-  /**
-   * The row that makes a grid. A click turns it into a field for the name,
-   * where the grid is made on Enter: in place, in the list it will join,
-   * rather than in a panel in the middle of the window. Its icon and colour
-   * are the row's own menu afterwards.
-   */
+  /** The row that makes a category or, under a finger, a smart view. Each has its window. */
   private addRow(): void {
     const add = this.list.createEl("button", { cls: "goko-sidebar-add" });
-    if (this.mode === "icons") {
-      add.setAttribute("title", "New category");
-    }
-    const glyph = add.createSpan({ cls: "goko-sidebar-glyph" });
-    setIcon(glyph, "plus");
-    if (!this.creating || this.mode === "icons") {
-      add.createSpan({ cls: "goko-sidebar-name", text: "New category" });
-      add.onclick = (event) => {
-        event.stopPropagation();
-        if (this.mode === "icons" && this.handlers.onOpenCreateGridModal) {
-          this.handlers.onOpenCreateGridModal();
-          return;
-        }
-        if (this.mode === "icons") {
-          this.setMode("expanded");
-          this.handlers.onModeChange?.("expanded");
-        }
-        this.creating = { value: "" };
-        this.render();
-      };
-      return;
-    }
-
-    const state = this.creating;
-    const input = add.createEl("input", { cls: "goko-sidebar-rename", type: "text", placeholder: "Category name" });
-    input.value = state.value;
-    let settled = false;
-    const finish = async (keep: boolean): Promise<void> => {
-      if (settled) return;
-      settled = true;
-      const name = input.value.trim();
-      if (keep && name && !(await this.handlers.onCreateGrid(name))) {
-        settled = false;
-        input.focus();
+    setIcon(add.createSpan({ cls: "goko-sidebar-glyph" }), "plus");
+    // The plus says enough on screen; its name is for a pointer's tooltip
+    // and a screen reader.
+    add.setAttribute("title", "New category");
+    add.setAttribute("aria-label", "New category");
+    this.makeTarget(add, null);
+    add.onclick = (event) => {
+      event.stopPropagation();
+      if (!this.drawerMode) {
+        this.handlers.onNewCategory();
         return;
       }
-      this.creating = null;
-      this.render();
+      // A finger has no right click, which is where a pointer finds the other one.
+      const menu = new Menu();
+      menu.addItem((item) =>
+        item.setTitle("New category").setIcon("folder-plus").onClick(() => this.handlers.onNewCategory())
+      );
+      menu.addItem((item) =>
+        item
+          .setTitle("New smart view")
+          .setIcon("wand-2")
+          .onClick(() => this.handlers.onNewSmartView())
+      );
+      const rect = add.getBoundingClientRect();
+      menu.showAtPosition({ x: rect.left, y: rect.bottom + 4 }, add.doc);
     };
-    input.oninput = () => {
-      state.value = input.value;
-    };
-    input.onkeydown = (event: KeyboardEvent) => {
-      event.stopPropagation();
-      if (event.key === "Enter") void finish(true);
-      else if (event.key === "Escape") void finish(false);
-    };
-    input.onblur = () => void finish(Boolean(input.value.trim()));
-    input.onclick = (event) => event.stopPropagation();
-    window.setTimeout(() => input.focus(), 0);
   }
 
   /** Every clipping in the vault. Not a grid: nothing is filed into it. */
@@ -594,11 +614,11 @@ export class Sidebar {
     const row = this.list.createEl("button", { cls: "goko-sidebar-row is-system" });
     if (this.showingAll && !this.showingFromNotes && !this.activeSavedViewId) row.addClass("is-on");
     if (this.mode === "icons") {
-      row.setAttribute("title", count > 0 ? `Library (${count})` : "Library");
+      row.setAttribute("title", count > 0 ? `${appName()} (${count})` : appName());
     }
     const glyph = row.createSpan({ cls: "goko-sidebar-glyph" });
     setIcon(glyph, "book-open");
-    row.createSpan({ cls: "goko-sidebar-name", text: "Library" });
+    row.createSpan({ cls: "goko-sidebar-name", text: appName() });
     row.createSpan({ cls: "goko-sidebar-count", text: count > 0 ? String(count) : "" });
     if (this.searching && count === 0) row.addClass("is-none");
     row.onclick = (event) => {
@@ -708,22 +728,28 @@ export class Sidebar {
     // including the ones that never fold, and it pushed the whole rail in to
     // make room for two arrows. Only under the pointer, where the count
     // steps aside for it — a row is read for its name and its number, and
-    // the arrow is for when you have decided to act on it.
+    // the arrow is for when you have decided to act on it. A finger has no
+    // pointer to bring it up with, so on a touch screen it always shows, right
+    // after the name (see the stylesheet).
     const folders = entry.folders;
     if (folders.length > 0) {
+      const folded = this.folded.has(name);
       row.addClass("is-foldable");
-      if (this.folded.has(name)) row.addClass("is-folded");
-      const twist = row.createSpan({ cls: "goko-sidebar-twist" });
-      setIcon(twist, this.folded.has(name) ? "chevron-right" : "chevron-down");
+      if (folded) row.addClass("is-folded");
+      const label = `${folded ? "Expand" : "Collapse"} ${name}`;
+      const twist = row.createSpan({
+        cls: "goko-sidebar-twist",
+        attr: { role: "button", title: label, "aria-label": label },
+      });
+      setIcon(twist, folded ? "chevron-right" : "chevron-down");
       twist.onclick = (event) => {
         event.stopPropagation();
-        if (this.folded.has(name)) this.folded.delete(name);
-        else this.folded.add(name);
+        this.setFolded(name, !folded);
         this.render();
       };
     }
 
-    if (this.drawerMode && !options.home) {
+    if (this.showsMore(row)) {
       const more = row.createSpan({
         cls: "goko-sidebar-more",
         attr: { title: "Category options" },
@@ -755,7 +781,9 @@ export class Sidebar {
     // not one board among the others.
     if (!options.home) this.makeMovable(row, { kind: entry.smart ? "view" : "grid", grid: name });
 
-    if (this.folded.has(name)) return;
+    // The icons-only rail has no room for the arrow, so nothing is folded there:
+    // a folded category's children would have no way back.
+    if (this.folded.has(name) && !this.root.hasClass("is-compact")) return;
     const orderedFolders = orderFoldersTree(folders);
     for (const held of orderedFolders) {
       const depth = folderDepth(held.folder.name);
@@ -809,7 +837,7 @@ export class Sidebar {
         sub.setAttribute("title", held.count > 0 ? `${subTip} (${held.count})` : subTip);
       }
       if (this.searching && held.count === 0) sub.addClass("is-none");
-      if (this.drawerMode) {
+      if (this.showsMore(sub)) {
         const more = sub.createSpan({
           cls: "goko-sidebar-more",
           attr: { title: "Subcategory options" },
@@ -1013,14 +1041,51 @@ export class Sidebar {
    * rail, what the finger is over is the wall behind it.
    */
   markLiftTarget(point: LiftPoint): boolean {
+    // Shut, the drawer has no rows to be carried to. Its edge shows while a
+    // card is in the air, and reaching for it brings the rest.
+    if (this.drawerMode && !this.drawerOpen) {
+      const edge = this.container.getBoundingClientRect().left + DRAWER_REACH;
+      if (point.x > edge) return false;
+      this.openedByLift = true;
+      this.openDrawer();
+    }
     const row = this.dropRowAt(point);
     this.markTargetRow(row);
+    this.scrollForLift(point);
     return row !== null;
   }
 
-  /** What a carried card let go here would be filed into, if anything. */
-  dropTargetAt(point: LiftPoint): { grid: string; folder: string } | null {
+  /** Held near the end of the list, a carried card brings the rows past it. */
+  private scrollForLift(point: LiftPoint | null): void {
+    this.liftPoint = point;
+    if (!point || this.liftScrollFrame) return;
+    const win = this.root.win;
+    const step = (): void => {
+      this.liftScrollFrame = 0;
+      const at = this.liftPoint;
+      if (!at) return;
+      const box = this.list.getBoundingClientRect();
+      const by =
+        at.x > box.right || at.x < box.left
+          ? 0
+          : at.y < box.top + LIFT_SCROLL_EDGE
+            ? -LIFT_SCROLL_STEP
+            : at.y > box.bottom - bottomInset(this.list) - LIFT_SCROLL_EDGE
+              ? LIFT_SCROLL_STEP
+              : 0;
+      const before = this.list.scrollTop;
+      if (by !== 0) this.list.scrollTop = before + by;
+      if (this.list.scrollTop === before) return;
+      this.markTargetRow(this.dropRowAt(at));
+      this.liftScrollFrame = win.requestAnimationFrame(step);
+    };
+    this.liftScrollFrame = win.requestAnimationFrame(step);
+  }
+
+  /** What a carried card let go here would be filed into, if anything: "new" is the plus. */
+  dropTargetAt(point: LiftPoint): { grid: string; folder: string } | "new" | null {
     const row = this.dropRowAt(point);
+    if (row?.hasClass("goko-sidebar-add")) return "new";
     const grid = row?.dataset.grid;
     if (!grid) return null;
     return { grid, folder: row.dataset.folder ?? "" };
@@ -1033,7 +1098,7 @@ export class Sidebar {
   }
 
   /**
-   * Rows that take a clipping: a grid or one of its folders.
+   * Rows that take a clipping: a grid, one of its folders, or the plus.
    *
    * "All clippings" is marked droppable too, but it is a way of looking at
    * the library rather than a place in it, and filing a card there means
@@ -1041,8 +1106,10 @@ export class Sidebar {
    * this.
    */
   private dropRows(): HTMLElement[] {
-    const rows = Array.from(this.list.querySelectorAll<HTMLElement>(".goko-sidebar-row.is-droppable"));
-    return rows.filter((row) => (row.dataset.grid ?? "") !== "");
+    const rows = Array.from(this.list.querySelectorAll<HTMLElement>(".is-droppable"));
+    return rows.filter(
+      (row) => (row.dataset.grid ?? "") !== "" || row.hasClass("goko-sidebar-add")
+    );
   }
 
   private movableRowAt(point: LiftPoint): HTMLElement | null {
@@ -1073,13 +1140,13 @@ export class Sidebar {
   }
 
   /**
-   * A row that takes clippings dragged off the wall.
+   * A row that takes clippings dragged off the wall. No grid is the plus.
    *
    * dragover has to cancel the event on every move rather than once, or the
    * browser goes back to refusing the drop halfway across the row — the same
    * rule the wall's own drop target is written against.
    */
-  private makeTarget(row: HTMLElement, grid: string, folder?: string): void {
+  private makeTarget(row: HTMLElement, grid: string | null, folder?: string): void {
     // Marked as well as wired: while a card is in flight every row that can
     // take it says so, rather than each one waiting to be found.
     row.addClass("is-droppable");
@@ -1097,13 +1164,13 @@ export class Sidebar {
       event.dataTransfer.dropEffect = "move";
       row.addClass("is-target");
       // Spring-loaded expand: hovering a dragged item over a folded parent category opens its subcategories after 450ms.
-      if (!folder && this.folded.has(grid) && this.springGrid !== grid) {
+      if (grid !== null && !folder && this.folded.has(grid) && this.springGrid !== grid) {
         clearSpring();
         this.springGrid = grid;
         this.springTimer = window.setTimeout(() => {
           this.springTimer = 0;
           this.springGrid = "";
-          if (this.folded.delete(grid)) this.render();
+          if (this.setFolded(grid, false)) this.render();
         }, 450);
       }
     });
@@ -1120,7 +1187,9 @@ export class Sidebar {
         event.preventDefault();
         event.stopPropagation();
         const ids = clipRaw.split("\n").filter(Boolean);
-        if (ids.length > 0) this.handlers.onDrop(ids, grid, folder);
+        if (ids.length === 0) return;
+        if (grid === null) this.handlers.onDropNew(ids);
+        else this.handlers.onDrop(ids, grid, folder);
         return;
       }
       const noteRaw = event.dataTransfer?.getData(NOTE_LINK_DRAG_TYPE);
@@ -1128,7 +1197,9 @@ export class Sidebar {
         event.preventDefault();
         event.stopPropagation();
         const urls = noteRaw.split("\n").filter(Boolean);
-        if (urls.length > 0) this.handlers.onDropNoteLinks?.(urls, grid, folder);
+        if (urls.length === 0) return;
+        if (grid === null) this.handlers.onDropNewNoteLinks(urls);
+        else this.handlers.onDropNoteLinks?.(urls, grid, folder);
       }
     });
   }
@@ -1142,7 +1213,12 @@ export class Sidebar {
    * deciding where to aim.
    */
   setDropHint(lifted: boolean): void {
+    if (!lifted) this.scrollForLift(null);
     this.root.toggleClass("is-dropping", lifted);
+    if (!lifted && this.openedByLift) {
+      this.openedByLift = false;
+      this.closeDrawer();
+    }
     // The hint going down is the card having been let go, wherever it was
     // let go: a row left lit under a gesture that ended elsewhere would go on
     // promising a drop nothing is going to deliver.

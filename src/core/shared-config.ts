@@ -4,7 +4,8 @@ import type { BasesConjunction, BasesField, BasesFilterRule, BasesOperator, Save
 import type { AnnotationExportStyle } from "./export-annotations";
 import { readFolderWidth } from "./folders";
 import type { FolderSpace } from "./folders";
-import { MAX_GRID_DESCRIPTION, isGridColor, isViewMode } from "./spaces";
+import { copySavedView } from "./saved-views";
+import { MAX_GRID_DESCRIPTION, isGridColor } from "./spaces";
 import type { GridSpace } from "./spaces";
 import {
   DEFAULT_ITEM_ICON_COLORS,
@@ -67,6 +68,7 @@ export interface SharedConfig {
   itemIconColors?: ItemIconColorMap;
   /** Vault-wide display & export preferences. */
   showDetailedProgress?: boolean;
+  showStatusFilters?: boolean;
   wallShowTitle?: boolean;
   wallShowTags?: boolean;
   wallShowCategory?: boolean;
@@ -96,6 +98,7 @@ export const SHARED_CONFIG_KEYS: readonly (keyof SharedConfig)[] = [
   "itemIconColorMode",
   "itemIconColors",
   "showDetailedProgress",
+  "showStatusFilters",
   "wallShowTitle",
   "wallShowTags",
   "wallShowCategory",
@@ -151,11 +154,7 @@ export function sharedOf(settings: GokoSettings): SharedConfig {
     filterProperties: [...settings.filterProperties],
   };
   if (settings.savedFilters?.length) {
-    out.savedFilters = settings.savedFilters.map((v) => ({
-      id: v.id,
-      name: v.name,
-      filter: { match: v.filter.match, rules: v.filter.rules.map((r) => ({ ...r })) },
-    }));
+    out.savedFilters = settings.savedFilters.map(copySavedView);
   }
   if (settings.archivedNoteLinks?.length) {
     out.archivedNoteLinks = [...settings.archivedNoteLinks];
@@ -182,6 +181,9 @@ export function sharedOf(settings: GokoSettings): SharedConfig {
   }
   if (settings.showDetailedProgress !== DEFAULT_SETTINGS.showDetailedProgress) {
     out.showDetailedProgress = settings.showDetailedProgress;
+  }
+  if (settings.showStatusFilters !== DEFAULT_SETTINGS.showStatusFilters) {
+    out.showStatusFilters = settings.showStatusFilters;
   }
   if (settings.wallShowTitle !== DEFAULT_SETTINGS.wallShowTitle) {
     out.wallShowTitle = settings.wallShowTitle;
@@ -236,6 +238,7 @@ export function isDefaultShared(shared: SharedConfig): boolean {
     shared.itemIconColorMode === undefined &&
     shared.itemIconColors === undefined &&
     shared.showDetailedProgress === undefined &&
+    shared.showStatusFilters === undefined &&
     shared.wallShowTitle === undefined &&
     shared.wallShowTags === undefined &&
     shared.wallShowCategory === undefined &&
@@ -257,11 +260,7 @@ export function withShared(
     homeGridIcon: shared.homeGridIcon,
     homeGridLook: shared.homeGridLook,
     filterProperties: [...shared.filterProperties],
-    savedFilters: shared.savedFilters ? shared.savedFilters.map((v) => ({
-      id: v.id,
-      name: v.name,
-      filter: { match: v.filter.match, rules: v.filter.rules.map((r) => ({ ...r })) },
-    })) : [],
+    savedFilters: (shared.savedFilters ?? []).map(copySavedView),
     archivedNoteLinks: shared.archivedNoteLinks ? [...shared.archivedNoteLinks] : [],
     noteLinkFolders: shared.noteLinkFolders ? [...shared.noteLinkFolders] : [],
     readerModeDomains: shared.readerModeDomains ? [...shared.readerModeDomains] : [],
@@ -274,6 +273,7 @@ export function withShared(
       ? normalizeItemIconColors(shared.itemIconColors)
       : { ...DEFAULT_ITEM_ICON_COLORS },
     showDetailedProgress: shared.showDetailedProgress ?? DEFAULT_SETTINGS.showDetailedProgress,
+    showStatusFilters: shared.showStatusFilters ?? DEFAULT_SETTINGS.showStatusFilters,
     wallShowTitle: shared.wallShowTitle ?? DEFAULT_SETTINGS.wallShowTitle,
     wallShowTags: shared.wallShowTags ?? DEFAULT_SETTINGS.wallShowTags,
     wallShowCategory: shared.wallShowCategory ?? DEFAULT_SETTINGS.wallShowCategory,
@@ -374,7 +374,6 @@ function readGrid(grid: GridSpace): GridSpace {
   if (typeof out.description !== "string" || !out.description.trim()) delete out.description;
   else out.description = out.description.trim().slice(0, MAX_GRID_DESCRIPTION);
   if (out.autoReference !== true) delete out.autoReference;
-  if (!isViewMode(out.defaultViewMode)) delete out.defaultViewMode;
   if (Array.isArray(out.defaultTags)) {
     const clean = out.defaultTags.filter((t): t is string => typeof t === "string" && t.trim().length > 0);
     if (clean.length > 0) out.defaultTags = clean;
@@ -402,7 +401,6 @@ function readFolder(value: unknown): FolderSpace | null {
   const out: FolderSpace = { name: folder.name, icon: folder.icon, grid: folder.grid, width };
   if (isGridColor(folder.color)) out.color = folder.color;
   if (folder.autoReference === true) out.autoReference = true;
-  if (isViewMode(folder.defaultViewMode)) out.defaultViewMode = folder.defaultViewMode;
   if (Array.isArray(folder.defaultTags)) {
     const clean = folder.defaultTags.filter((t): t is string => typeof t === "string" && t.trim().length > 0);
     if (clean.length > 0) out.defaultTags = clean;
@@ -464,7 +462,11 @@ function readSavedView(value: unknown): SavedBasesView | null {
       });
     }
   }
-  return { id: v.id, name: v.name.trim(), filter: { match, rules } };
+  const view: SavedBasesView = { id: v.id, name: v.name.trim(), filter: { match, rules } };
+  if (typeof v.place?.grid === "string" && typeof v.place.folder === "string") {
+    view.place = { grid: v.place.grid, folder: v.place.folder };
+  }
+  return view;
 }
 
 function isColorMode(value: unknown): value is StatusColorMode {
@@ -542,6 +544,9 @@ export function parseShared(raw: unknown, fallback: SharedConfig): SharedConfig 
   if (typeof from.showDetailedProgress === "boolean" && from.showDetailedProgress !== DEFAULT_SETTINGS.showDetailedProgress) {
     out.showDetailedProgress = from.showDetailedProgress;
   }
+  if (typeof from.showStatusFilters === "boolean" && from.showStatusFilters !== DEFAULT_SETTINGS.showStatusFilters) {
+    out.showStatusFilters = from.showStatusFilters;
+  }
   if (typeof from.wallShowTitle === "boolean" && from.wallShowTitle !== DEFAULT_SETTINGS.wallShowTitle) {
     out.wallShowTitle = from.wallShowTitle;
   }
@@ -614,6 +619,10 @@ export function extractLegacyLocalShared(raw: unknown): Partial<SharedConfig> | 
   }
   if (parsed.showDetailedProgress !== undefined) {
     legacy.showDetailedProgress = parsed.showDetailedProgress;
+    hasAny = true;
+  }
+  if (parsed.showStatusFilters !== undefined) {
+    legacy.showStatusFilters = parsed.showStatusFilters;
     hasAny = true;
   }
   if (parsed.wallShowTitle !== undefined) {
@@ -692,6 +701,9 @@ export function mergeLegacyLocalShared(
   }
   if (merged.showDetailedProgress === undefined && legacy.showDetailedProgress !== undefined) {
     merged.showDetailedProgress = legacy.showDetailedProgress;
+  }
+  if (merged.showStatusFilters === undefined && legacy.showStatusFilters !== undefined) {
+    merged.showStatusFilters = legacy.showStatusFilters;
   }
   if (merged.wallShowTitle === undefined && legacy.wallShowTitle !== undefined) {
     merged.wallShowTitle = legacy.wallShowTitle;
@@ -797,9 +809,9 @@ const FENCE = "```";
 export function serializeShared(shared: SharedConfig, lineage: readonly string[] = []): string {
   const body = lineage.length === 0 ? shared : { ...shared, lineage };
   return [
-    "# Goko",
+    "# Library",
     "",
-    "The grids and folders in this vault, shared by every device that opens it. Written by the Goko plugin; change them in the app rather than here.",
+    "The categories and subcategories in this vault, shared by every device that opens it. Written by the Library plugin; change them in the app rather than here.",
     "",
     `${FENCE}json`,
     JSON.stringify(body, null, 2),

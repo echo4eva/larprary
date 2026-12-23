@@ -1,5 +1,6 @@
 import { setGlyph } from "./glyph";
 import { attachTip, retip } from "./core/tip";
+import { opensMenu } from "./menu-button";
 
 /** Which kind of thing the bar is acting on. A selection is one or the other. */
 export type SelectionKind = "folders" | "clippings";
@@ -97,7 +98,7 @@ export class ActionBar {
       const { x, y } = anchorOf(grid);
       handlers.onMoveToGrid(x, y);
     });
-    this.folder = this.button("folder", "Move to folder", "", () => {
+    this.folder = this.button("folder", "Move to subcategory", "", () => {
       const { x, y } = anchorOf(this.folder);
       handlers.onMoveToFolder(x, y);
     });
@@ -161,10 +162,7 @@ export class ActionBar {
     attachTip(button, label, shortcut);
     button.setAttribute("aria-label", label);
 
-    button.onclick = (event: MouseEvent) => {
-      event.stopPropagation();
-      onClick();
-    };
+    opensMenu(button, onClick);
     return button;
   }
 
@@ -177,7 +175,7 @@ export class ActionBar {
     // handful of clippings raises and the actions are not.
     this.count.setText(
       kind === "folders"
-        ? `${n} ${n === 1 ? "folder" : "folders"} selected`
+        ? `${n} ${n === 1 ? "subcategory" : "subcategories"} selected`
         : n === 1
           ? "1 selected"
           : `${n} selected`

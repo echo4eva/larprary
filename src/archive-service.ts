@@ -1,3 +1,4 @@
+import { appName } from "./core/app-name";
 import { App, Notice, Platform, TFile, normalizePath, requestUrl } from "obsidian";
 import {
   ArchiveDeps,
@@ -7,9 +8,9 @@ import {
   NO_YTDLP,
   archiveAll,
   isDeviceLimit,
-  sourceVideoCandidates,
 } from "./core/archive";
-import { MediaCache } from "./core/cache";
+import { MediaCache, VIDEO_REMOVED } from "./core/cache";
+import { pinterestPinId } from "./core/pinterest";
 import type { CacheEntry } from "./core/cache";
 import { readDimensions } from "./core/dimensions";
 import {
@@ -53,14 +54,18 @@ import { renderPdfCover } from "./pdf-cover";
 import { planFileMove } from "./core/media-refs";
 import { ClippingIndex } from "./index-store";
 import { hashUrl } from "./core/hash";
-import { dedupeMedia, normalizeUrl, sourceVideoKeyFor } from "./core/normalize";
+import { downloadInName, namedHash, postNameOf } from "./core/post-name";
+import type { PostName } from "./core/post-name";
+import { dedupeMedia, normalizeUrl, quotedMediaKeyFor, sourceVideoKeyFor } from "./core/normalize";
 import { pinimgStandIn } from "./core/pinterest";
 import { isOpaque } from "./core/alpha";
+import type { ResolvedLink } from "./core/resolve";
 import { fxApiUrl, isThreadsUrl, parseFxTweet, supportsSourceDownload, xStatus } from "./core/resolve";
 import { youtubeDurationCap } from "./core/youtube";
 import { sniffVideoUrl } from "./sniff";
 import { USER_AGENT } from "./capture";
 import { placePageVideo } from "./core/page-video";
+import { isTikTokUrl, parseTikTokPage, tiktokHeaders, tiktokMirror, tiktokPostId } from "./core/tiktok";
 import { headerValue } from "./core/response-headers";
 import type { CanonicalMedia } from "./core/normalize";
 import { extractPageImage, knownHostThumbnail, needsPageCover } from "./core/page-cover";
@@ -84,6 +89,8 @@ interface SourceVideoOptions {
   maxSeconds?: number;
   /** The clipping's title, for naming it if the video does not arrive. */
   title?: string;
+  /** The post its file is named for. */
+  post?: PostName | null;
   /** Where a problem the person can fix goes; a toast unless said otherwise. */
   report?: ProblemSink;
 }
@@ -178,6 +185,37 @@ export class ArchiveService {
     }
   }
 
+  private downloads = new Map<string, string>();
+  private downloadsAt = -Infinity;
+
+  /**
+   * The file a download is in already, by the hash in its name. The folder is
+   * read once for a run of questions: a pass over the library asks for every
+   * item still missing something.
+   */
+  private held(download: string): string | null {
+    const now = performance.now();
+    if (now - this.downloadsAt > 1000) {
+      this.downloads.clear();
+      const folder = this.app.vault.getFolderByPath(normalizePath(this.settings().attachmentFolder));
+      for (const file of folder?.children ?? []) {
+        const name = file instanceof TFile ? downloadInName(file.name) : "";
+        if (name) this.downloads.set(name, file.path);
+      }
+      this.downloadsAt = now;
+    }
+    const path = this.downloads.get(download);
+    return path && this.app.vault.getFileByPath(path) ? path : null;
+  }
+
+  /** The post a clipping is of, its author read from the note where the address does not say. */
+  private postOf(record: ClippingRecord): PostName | null {
+    const file = this.app.vault.getFileByPath(record.path);
+    const author: unknown = file ? this.app.metadataCache.getFileCache(file)?.frontmatter?.author : "";
+    const first: unknown = Array.isArray(author) ? author[0] : author;
+    return postNameOf(record.source, typeof first === "string" ? first : "");
+  }
+
   private deps(): ArchiveDeps {
     return {
       fetch: async (url, headers) => {
@@ -190,6 +228,7 @@ export class ArchiveService {
       },
       exists: (path) =>
         Promise.resolve(this.app.vault.getFileByPath(normalizePath(path)) !== null),
+      held: (hash) => this.held(hash),
       write: async (path, data) => {
         await this.app.vault.createBinary(normalizePath(path), data);
       },
@@ -257,7 +296,7 @@ export class ArchiveService {
         // One file that cannot be read must not end the pass. Thrown from
         // here, it would leave the files after it without, the cache unsaved,
         // and every launch stopping at the same file again.
-        console.warn(`Goko: could not make a still for ${entry.file} (${String(error)})`);
+        console.warn(`${appName()}: could not make a still for ${entry.file} (${String(error)})`);
       }
     }
 
@@ -323,7 +362,7 @@ export class ArchiveService {
       } catch (error) {
         // Almost always the file landing twice, another device or an earlier
         // pass having written it. adoptDerived picks it up next time round.
-        console.warn(`Goko: could not write ${path} (${String(error)})`);
+        console.warn(`${appName()}: could not write ${path} (${String(error)})`);
         return false;
       }
       this.cache.setThumb(entry.key, path, rendered.width, rendered.height);
@@ -481,17 +520,29 @@ export class ArchiveService {
     settle = true,
     report: ProblemSink = this.announceNow
   ): Promise<void> {
+    if (this.leaveAlone(record.path)) return;
     this.adoptLocalMedia(record);
     const downloadVideos = this.settings().downloadVideos;
-    const canonical = dedupeMedia(record.media).filter((m) => {
+    const canonical = dedupeMedia(record.media).map((m) => {
+      // A deleted video that may come back: its entry knows the address.
+      const gone = downloadVideos ? this.cache.byRemoved(m.url) : undefined;
+      return gone && !gone.failed ? { ...m, key: gone.key, url: gone.key } : m;
+    }).filter((m) => {
       // An embedded file in the vault is already archived by definition.
       if (!/^https?:\/\//i.test(m.url)) return false;
+      // A video named by its page is a document and not a file: what came back
+      // was HTML, and the failure was written down as the page's own, which
+      // also kept its thumbnail from being fetched below.
+      if (knownHostThumbnail(m.url)) return false;
       // When full video downloads are off, skip remote videos so only images/thumbnails are saved.
       if (!downloadVideos && m.kind === "video") return false;
       const entry = this.cache.get(m.key);
       if (entry?.file) return false;
       return retryFailed || !entry?.failed;
     });
+    const post = this.postOf(record);
+    const quoted = record.post && postNameOf(record.post.quoted.url, record.post.quoted.handle);
+    for (const m of canonical) m.post = m.aside === "quote" ? quoted : post;
     let outcomes: ArchiveOutcome[] = [];
     if (canonical.length > 0) {
       await this.ensureFolder();
@@ -507,6 +558,7 @@ export class ArchiveService {
     // re-archive every ref is already on disk, and the post's own video
     // would otherwise never be fetched.
     await this.archiveSourceVideo(record, retryFailed, report);
+    await this.archiveQuotedMedia(record, retryFailed);
 
     // Nothing inline, or everything inline failed, so the page's own preview
     // image is the only thing left that could cover this tile. An SVG is no
@@ -532,6 +584,11 @@ export class ArchiveService {
     if (record.source) {
       keys.add(normalizeUrl(record.source));
       keys.add(sourceVideoKeyFor(record.source));
+      keys.add(quotedMediaKeyFor(record.source));
+    }
+    for (const media of record.media) {
+      const held = this.cache.byFile(media.url);
+      if (held) keys.add(held.key);
     }
     await this.deriveAssets(keys);
     await this.saveCache();
@@ -566,7 +623,8 @@ export class ArchiveService {
    * entries that described it are dropped, and those that only had it as
    * their still lose the still, so the next pass can draw one again.
    */
-  async forget(drop: readonly string[], unthumb: readonly string[]): Promise<void> {
+  async forget(drop: readonly string[], unthumb: readonly string[], keep: readonly string[] = []): Promise<void> {
+    for (const key of keep) this.cache.removeVideo(key);
     for (const key of drop) this.cache.delete(key);
     for (const key of unthumb) this.cache.forgetThumb(key);
     await this.saveCache();
@@ -688,14 +746,82 @@ export class ArchiveService {
       // written back. The copy yt-dlp used to fetch was what covered the
       // tile then, so the embed is given an entry of its own instead, keyed
       // by its vault path as dedupeMedia keys it.
-      if (own.embedded) this.adoptLocalFile(own.key, own.file, "video");
-      return;
+      const gone = own.embedded ? this.cache.byRemoved(own.file) : undefined;
+      if (gone?.failed === VIDEO_REMOVED && !retryFailed) return;
+      if (!gone) {
+        if (own.embedded) this.adoptLocalFile(own.key, own.file, "video");
+        return;
+      }
     }
+    const post = this.postOf(record);
+    if (await this.archiveXVideo(record.source, retryFailed, post)) return;
     await this.downloadSourceVideoFor(record.source, retryFailed, {
       ...this.sourceVideoLimits(record.source),
       title: record.title,
+      post,
       report,
     });
+  }
+
+  /** Posts asked for their video since Obsidian started; see archiveXVideo. */
+  private askedX = new Set<string>();
+
+  /**
+   * The video of an X post that a note names no video for, which is every one
+   * the Web Clipper writes: it saves a post's pictures and leaves its video
+   * out. Asked of the resolver, as a link clipped here is, so a phone gets it
+   * too. True when there is nothing left for yt-dlp to do.
+   *
+   * Once a session, because an address that failed is not written down (see
+   * downloadPageVideo) and a video over the size limit would otherwise be
+   * downloaded again on every pass.
+   */
+  private async archiveXVideo(source: string, retryFailed: boolean, name: PostName | null): Promise<boolean> {
+    const status = xStatus(source);
+    if (!status || !this.settings().useResolvers) return false;
+    const key = sourceVideoKeyFor(source);
+    const existing = this.cache.get(key);
+    if (existing?.file) return true;
+    if (!retryFailed && (this.askedX.has(key) || (existing?.failed && !isDeviceLimit(existing.failed)))) return false;
+    this.askedX.add(key);
+
+    const post = await this.readXPost(status, source, true);
+    if (!post) return false;
+    const video = post.media.find((item) => item.kind === "video");
+    if (video) return (await this.downloadPageVideo(source, video.url, name)) !== null;
+    this.cache.mergeOutcome({ key, kind: "video", failed: "the post has no video" });
+    return true;
+  }
+
+  /**
+   * The picture or video of the post a post quotes, when the note names none
+   * that will do: the Web Clipper leaves a quoted video out, and a link
+   * clipped with videos off holds its still. Asked for once a session.
+   */
+  private async archiveQuotedMedia(record: ClippingRecord, retryFailed: boolean): Promise<void> {
+    const status = xStatus(record.source);
+    if (!record.post || !status || !this.settings().useResolvers) return;
+    const key = quotedMediaKeyFor(record.source);
+    const wantsVideo = this.settings().downloadVideos;
+    const inNote = record.media.filter((item) => item.aside === "quote");
+    if (inNote.some((item) => item.kind === "video") || (inNote.length > 0 && !wantsVideo)) return;
+    const existing = this.cache.get(key);
+    // A still fetched while videos were off is asked about again.
+    if (existing?.file && !(wantsVideo && existing.kind === "image")) return;
+    if (!retryFailed && (existing?.failed || this.askedX.has(key))) return;
+    this.askedX.add(key);
+
+    const post = await this.readXPost(status, record.source, wantsVideo);
+    if (!post) return;
+    const quoted = post.quote?.media ?? [];
+    const pick = quoted.find((item) => item.kind === "video") ?? (inNote.length > 0 ? undefined : quoted[0]);
+    if (!pick || (existing?.file && pick.kind === "image")) {
+      if (!existing?.file) this.cache.mergeOutcome({ key, kind: "image", failed: "the quoted post has nothing more" });
+      return;
+    }
+    await this.ensureFolder();
+    const [outcome] = await archiveAll([{ key, url: pick.url, kind: pick.kind, alt: "", post: post.quote && postNameOf(post.quote.url, post.quote.handle) }], record.source, this.deps(), 1);
+    if (outcome) this.cache.mergeOutcome(outcome);
   }
 
   /**
@@ -745,12 +871,10 @@ export class ArchiveService {
     // downloaded. Checked before any recorded failure is believed, because
     // "yt-dlp not available" was a fact about a device, not about the post.
     const folder = normalizePath(this.settings().attachmentFolder);
-    for (const candidate of sourceVideoCandidates(key, folder)) {
-      const path = normalizePath(candidate);
-      if (this.app.vault.getFileByPath(path)) {
-        this.cache.mergeOutcome({ key, kind: "video", file: path });
-        return path;
-      }
+    const held = this.held(`${hashUrl(key)}-video`);
+    if (held) {
+      this.cache.mergeOutcome({ key, kind: "video", file: held });
+      return held;
     }
 
     // A failure the device that recorded it could not have avoided says
@@ -762,6 +886,11 @@ export class ArchiveService {
     // again would cost a full yt-dlp run per post on every pass, to learn the
     // same thing. A missing yt-dlp needs no such guard; noticing it is free.
     if (existing?.failed === NEEDS_FFMPEG && !retryFailed && !ffmpegPath()) return null;
+
+    if (isTikTokUrl(source)) {
+      const path = await this.archiveTikTok(source, key, retryFailed, options.post);
+      if (path) return path;
+    }
 
     // Threads has no yt-dlp extractor and hides its video from every
     // server-side fetch, so its route is the webview sniff; everything
@@ -787,7 +916,7 @@ export class ArchiveService {
     }
 
     await this.ensureFolder();
-    const path = normalizePath(`${folder}/${hashUrl(key)}-video.${result.extension}`);
+    const path = normalizePath(`${folder}/${namedHash(hashUrl(key), options.post)}-video.${result.extension}`);
 
     if (!this.app.vault.getFileByPath(path)) {
       await this.app.vault.createBinary(path, result.data);
@@ -800,6 +929,36 @@ export class ArchiveService {
       bytes: result.data.byteLength,
     });
     return path;
+  }
+
+  /**
+   * A TikTok's video, asked of TikTok itself and then of a community mirror,
+   * so that a phone gets it too. Null leaves it to yt-dlp. Once a session,
+   * for the reason archiveXVideo gives.
+   */
+  private async archiveTikTok(source: string, key: string, retryFailed: boolean, name?: PostName | null): Promise<string | null> {
+    if (!retryFailed && this.askedX.has(key)) return null;
+    this.askedX.add(key);
+    let id = tiktokPostId(source);
+    try {
+      const page = await requestUrl({ url: source, headers: { "User-Agent": USER_AGENT }, throw: false });
+      const post = page.status === 200 ? parseTikTokPage(page.text, source) : null;
+      if (post) {
+        // A post of photos has no video, here or at the mirror.
+        if (!post.video || post.bytes > this.settings().maxBytes) return null;
+        id = tiktokPostId(post.link.url) || id;
+        const path = await this.downloadPageVideo(
+          source,
+          post.video,
+          postNameOf(post.link.url, post.link.author) ?? name,
+          tiktokHeaders(headerValue(page.headers, "set-cookie"))
+        );
+        if (path) return path;
+      }
+    } catch (error) {
+      console.warn(`${appName()}: TikTok did not answer for ${source} (${String(error)})`);
+    }
+    return id && this.settings().useResolvers ? this.downloadPageVideo(source, tiktokMirror(id), name) : null;
   }
 
   /**
@@ -902,7 +1061,12 @@ export class ArchiveService {
    * the vault from ever asking yt-dlp. Left unwritten, the slot is exactly
    * as it was, and whichever route runs next records its own outcome.
    */
-  private async downloadPageVideo(source: string, url: string): Promise<string | null> {
+  private async downloadPageVideo(
+    source: string,
+    url: string,
+    post?: PostName | null,
+    headers: Record<string, string> = {}
+  ): Promise<string | null> {
     if (!source) return null;
 
     const key = sourceVideoKeyFor(source);
@@ -911,19 +1075,17 @@ export class ArchiveService {
 
     // A file already in the slot wins, as it does on the yt-dlp route.
     const folder = normalizePath(this.settings().attachmentFolder);
-    for (const candidate of sourceVideoCandidates(key, folder)) {
-      const path = normalizePath(candidate);
-      if (this.app.vault.getFileByPath(path)) {
-        this.cache.mergeOutcome({ key, kind: "video", file: path });
-        return path;
-      }
+    const held = this.held(`${hashUrl(key)}-video`);
+    if (held) {
+      this.cache.mergeOutcome({ key, kind: "video", file: held });
+      return held;
     }
 
     try {
       const response = await requestUrl({
         url,
         method: "GET",
-        headers: { "User-Agent": USER_AGENT },
+        headers: { "User-Agent": USER_AGENT, ...headers },
         throw: false,
       });
       const data = response.arrayBuffer;
@@ -932,12 +1094,13 @@ export class ArchiveService {
         url,
         key,
         folder,
-        this.settings().maxBytes
+        this.settings().maxBytes,
+        post
       );
       if ("failed" in placed) {
         // The source rather than the address, which is signed and would
         // only be noise here once it has expired.
-        console.warn(`Goko: the page's own video for ${source} was not saved (${placed.failed})`);
+        console.warn(`${appName()}: the page's own video for ${source} was not saved (${placed.failed})`);
         return null;
       }
 
@@ -949,7 +1112,7 @@ export class ArchiveService {
       this.cache.mergeOutcome({ key, kind: "video", file: path, bytes: data.byteLength });
       return path;
     } catch (error) {
-      console.warn(`Goko: the page's own video for ${source} was not saved (${String(error)})`);
+      console.warn(`${appName()}: the page's own video for ${source} was not saved (${String(error)})`);
       return null;
     }
   }
@@ -961,11 +1124,11 @@ export class ArchiveService {
    */
   async archiveResolved(
     source: string,
-    media: Array<{ url: string; kind: "image" | "video" }>,
+    media: Array<{ url: string; kind: "image" | "video"; post?: PostName | null }>,
     onProgress?: (done: number, total: number) => void,
     onStage?: (label: string) => void,
     sourceVideoUrl?: string,
-    video: Pick<SourceVideoOptions, "title" | "report"> = {}
+    video: Pick<SourceVideoOptions, "title" | "report" | "post"> = {}
   ): Promise<{ byUrl: Map<string, string>; sourceVideo: string | null }> {
     const downloadVideos = this.settings().downloadVideos;
     const byUrl = new Map<string, string>();
@@ -977,6 +1140,7 @@ export class ArchiveService {
       url: m.url,
       kind: m.kind,
       alt: "",
+      post: m.post,
     }));
 
     let haveVideo = false;
@@ -998,7 +1162,7 @@ export class ArchiveService {
     if (downloadVideos) {
       if (!haveVideo && sourceVideoUrl) {
         onStage?.("Fetching video…");
-        sourceVideo = await this.downloadPageVideo(source, sourceVideoUrl);
+        sourceVideo = await this.downloadPageVideo(source, sourceVideoUrl, video.post);
       }
       if (!haveVideo && !sourceVideo && this.fetchesSourceVideo(source)) {
         onStage?.("Fetching video…");
@@ -1054,7 +1218,7 @@ export class ArchiveService {
     } catch (error) {
       // Almost always the file landing twice, another device or an earlier
       // pass having written it. adoptDerived picks it up next time round.
-      console.warn(`Goko: could not write ${target} (${String(error)})`);
+      console.warn(`${appName()}: could not write ${target} (${String(error)})`);
       return null;
     }
     return { path: target, width: cover.width, height: cover.height };
@@ -1150,7 +1314,7 @@ export class ArchiveService {
     } catch (error) {
       // Almost always the file landing twice, another device or an earlier
       // pass having written it. adoptDerived picks it up next time round.
-      console.warn(`Goko: could not write ${target} (${String(error)})`);
+      console.warn(`${appName()}: could not write ${target} (${String(error)})`);
       return null;
     }
     return { path: target, width: still.width, height: still.height };
@@ -1181,7 +1345,7 @@ export class ArchiveService {
     } catch (error) {
       // Almost always the file landing twice, another device or an earlier
       // pass having written it. adoptDerived picks it up next time round.
-      console.warn(`Goko: could not write ${target} (${String(error)})`);
+      console.warn(`${appName()}: could not write ${target} (${String(error)})`);
       return null;
     }
     return { path: target, width: drawn.width, height: drawn.height };
@@ -1210,9 +1374,13 @@ export class ArchiveService {
     if (!candidate) {
       const status = xStatus(record.source);
       if (status && this.settings().useResolvers) {
-        const xThumb = await this.fetchXCover(status, record.source);
-        if (xThumb) {
-          candidate = { key, url: xThumb, kind: "image", alt: record.title };
+        const post = await this.readXPost(status, record.source, false);
+        const image = post?.media.find((item) => item.kind === "image")?.url;
+        if (image) candidate = { key, url: image, kind: "image", alt: record.title };
+        else if (post) {
+          // Its page has only the author's face to offer in place of a picture.
+          this.cache.mergeOutcome({ key, kind: "image", failed: "no preview image" });
+          return;
         }
       }
     }
@@ -1239,15 +1407,16 @@ export class ArchiveService {
     }
 
     await this.ensureFolder();
-    const [outcome] = await archiveAll([candidate], record.source, this.deps(), 1);
+    const [outcome] = await archiveAll([{ ...candidate, post: this.postOf(record) }], record.source, this.deps(), 1);
     if (outcome) this.cache.mergeOutcome(outcome);
   }
 
-  /** Grabs the first photo or video thumbnail for an X/Twitter clipping (e.g. from Web Clipper). */
-  private async fetchXCover(
+  /** What the resolver says of an X post, or null when it could not be asked. */
+  private async readXPost(
     status: { user: string; id: string },
-    sourceUrl: string
-  ): Promise<string | null> {
+    sourceUrl: string,
+    downloadVideos: boolean
+  ): Promise<ResolvedLink | null> {
     try {
       const response = await requestUrl({
         url: fxApiUrl(status),
@@ -1256,9 +1425,7 @@ export class ArchiveService {
         throw: false,
       });
       if (response.status < 200 || response.status >= 300) return null;
-      const parsed = parseFxTweet(response.json, sourceUrl, { downloadVideos: false });
-      const firstImage = parsed?.media.find((m) => m.kind === "image");
-      return firstImage?.url ?? null;
+      return parseFxTweet(response.json, sourceUrl, { downloadVideos });
     } catch {
       return null;
     }
@@ -1287,6 +1454,9 @@ export class ArchiveService {
       return { image: "", read: false };
     }
   }
+
+  /** A note whose pictures something else is already fetching. Set from the plugin. */
+  leaveAlone: (path: string) => boolean = () => false;
 
   /**
    * Background pass: fills in whatever is missing without blocking. The grid
@@ -1324,9 +1494,83 @@ export class ArchiveService {
     }
   }
 
+  /** Asks a site again for a post's video; "" when it has none to give. Set from the plugin. */
+  videoAddress: (source: string) => Promise<string> = () => Promise.resolve("");
+  private catchingUp = false;
+
+  /**
+   * Downloads the videos of everything saved while videos were not kept, and
+   * with `again` those deleted since. Returns how many arrived and whether it got to the
+   * end, or null when it is already running.
+   */
+  async catchUpVideos(
+    again: boolean,
+    onProgress: (done: number, total: number) => void
+  ): Promise<{ videos: number; finished: boolean } | null> {
+    if (this.catchingUp) return null;
+    this.catchingUp = true;
+    const problems: VideoProblem[] = [];
+    const held = (): number =>
+      new Set(this.cache.entries().flatMap((entry) => (entry.kind === "video" && entry.file ? [entry.file] : []))).size;
+    let took = false;
+    try {
+      // A background pass under way skips whatever it already went past.
+      while (this.running) await new Promise((resolve) => window.setTimeout(resolve, 300));
+      this.running = took = true;
+      await this.absorbFromDisk();
+      if (again) this.cache.allowRemoved();
+      this.askedX.clear();
+      const before = held();
+      const records = this.index.records().filter((record) => this.mayHoldVideo(record) && (again || !this.videoDeleted(record)));
+      let done = 0;
+      for (const record of records) {
+        if (!this.catchingUp || !this.settings().downloadVideos) break;
+        onProgress(done, records.length);
+        try {
+          if (record.source && !this.cache.get(sourceVideoKeyFor(record.source))?.file) {
+            const address = await this.videoAddress(record.source);
+            if (address) await this.downloadPageVideo(record.source, address, this.postOf(record));
+          }
+          await this.archiveRecord(record, false, true, (problem) => problems.push(problem));
+        } catch (error) {
+          console.warn(`${appName()}: no video for ${record.path} (${String(error)})`);
+        }
+        done++;
+      }
+      await this.saveCache();
+      return { videos: Math.max(0, held() - before), finished: done === records.length };
+    } finally {
+      if (took) this.running = false;
+      this.catchingUp = false;
+      this.announce(problems);
+    }
+  }
+
+  stopCatchingUp(): void {
+    this.catchingUp = false;
+  }
+
+  /** Whether one of its videos was deleted to save space. */
+  private videoDeleted(record: ClippingRecord): boolean {
+    const keys = record.source ? [normalizeUrl(record.source), sourceVideoKeyFor(record.source), quotedMediaKeyFor(record.source)] : [];
+    const entries = [
+      ...keys.map((key) => this.cache.get(key)),
+      ...record.media.map((item) => this.cache.byRemoved(item.url) ?? this.cache.get(normalizeUrl(item.url))),
+    ];
+    return entries.some((entry) => entry?.failed === VIDEO_REMOVED);
+  }
+
+  private mayHoldVideo(record: ClippingRecord): boolean {
+    return (
+      this.fetchesSourceVideo(record.source) ||
+      pinterestPinId(record.source) !== null ||
+      record.media.some((item) => (item.kind === "video" && /^https?:/i.test(item.url)) || this.cache.byRemoved(item.url))
+    );
+  }
+
   async archiveEverything(): Promise<ArchiveSummary> {
     if (this.running) {
-      new Notice("Goko: already archiving");
+      new Notice(`${appName()}: already archiving`);
       return this.summary();
     }
     this.running = true;
@@ -1361,7 +1605,7 @@ export class ArchiveService {
 
   notifyResult(result: ArchiveSummary): void {
     new Notice(
-      `Goko: ${result.ok} media downloaded, ${result.failed} failed`
+      `${appName()}: ${result.ok} media downloaded, ${result.failed} failed`
     );
   }
 }

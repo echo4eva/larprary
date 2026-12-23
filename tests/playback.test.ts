@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
   choosePlaying,
+  followProgress,
+  retryDelay,
   showsPosterAgain,
   visibilityAction,
   visibleRatio,
@@ -17,6 +19,13 @@ describe("choosePlaying", () => {
 
   it("plays a half-visible candidate", () => {
     expect(choosePlaying([{ id: "a", centerDistance: 10, ratio: 0.5 }], 4)).toEqual(["a"]);
+  });
+
+  it("lets one that is going on go on until none of it shows", () => {
+    const at = (ratio: number, held: boolean) => choosePlaying([{ id: "a", centerDistance: 10, ratio, held }], 4);
+    expect(at(0.05, true)).toEqual(["a"]);
+    expect(at(0.05, false)).toEqual([]);
+    expect(at(0, true)).toEqual([]);
   });
 
   it("caps the number playing", () => {
@@ -181,5 +190,28 @@ describe("showsPosterAgain", () => {
     // Off-screen tiles keep their src in a data attribute until they near the
     // viewport; load() there would run the selection algorithm over nothing.
     expect(showsPosterAgain(video({ hasSource: false }))).toBe(false);
+  });
+});
+
+describe("retryDelay", () => {
+  it("waits longer each time, and then leaves it", () => {
+    const delays = Array.from({ length: 6 }, (_, tries) => retryDelay(tries));
+    expect(delays).toEqual([300, 600, 1200, 2400, 4800, null]);
+  });
+});
+
+describe("followProgress", () => {
+  it("calls a video with a frame to go on to stuck sooner than one still loading", () => {
+    const { seen, stuck } = followProgress(undefined, 0, true, 1000);
+    expect(stuck).toBe(false);
+    expect(followProgress(seen, 0, true, 3400).stuck).toBe(false);
+    expect(followProgress(seen, 0, true, 3500).stuck).toBe(true);
+    expect(followProgress(seen, 0, false, 6900).stuck).toBe(false);
+    expect(followProgress(seen, 0, false, 7000).stuck).toBe(true);
+  });
+
+  it("starts over whenever the clock moves, back to the start of a loop as well", () => {
+    const { seen } = followProgress({ time: 7.9, since: 0 }, 0.1, true, 5000);
+    expect(followProgress(seen, 0.1, true, 5600).stuck).toBe(false);
   });
 });

@@ -1,4 +1,5 @@
 import { extensionOf } from "./formats";
+import { pdfPathOf } from "./pdf";
 import { domainOf } from "./scan";
 import type { ClippingRecord } from "./scan";
 import type { TileModel } from "./tile";
@@ -50,6 +51,22 @@ export function epubPathOf(record: ClippingRecord): string | null {
   return null;
 }
 
+/**
+ * Whether the clipping is a document to read in the vault, whatever link it
+ * also carries: a PDF or an EPUB that is saved here.
+ *
+ * Asked of the files rather than of the tile alone, whose picture says so only
+ * for a PDF, and only once its first page has been drawn.
+ *
+ * @param archived the file archived for a media key, or "" for none.
+ */
+export function readsInVault(model: TileModel, archived: (key: string) => string): boolean {
+  if (model.isDocument) return true;
+  const epub = epubPathOf(model.record);
+  if (epub && !/^https?:\/\//i.test(epub)) return true;
+  return pdfPathOf(model.record, archived) !== "";
+}
+
 /** Saved EPUB CFI location from frontmatter, or "". */
 export function readEpubCfi(record: ClippingRecord): string {
   return (record.properties.epub_cfi?.[0] ?? "").trim();
@@ -89,6 +106,16 @@ function rawProgress(record: ClippingRecord): number | null {
   const parsed = Number(raw);
   if (!Number.isFinite(parsed)) return null;
   return Math.max(0, Math.min(100, Math.round(parsed)));
+}
+
+/**
+ * The percentage still written in a clipping's frontmatter, whatever its
+ * status says, or 0 when there is none. Setting Seen, Reference or no status
+ * removes the line, so this is what a later return to the progress scale can
+ * pick up.
+ */
+export function savedProgress(record: ClippingRecord): number {
+  return rawProgress(record) ?? 0;
 }
 
 /** 0..100 completion percentage reconciled with status. */
@@ -163,7 +190,12 @@ export function itemKindBadge(model: TileModel): ItemKindBadge {
   if (epubPathOf(model.record) || isEpubPath(model.filePath)) {
     return { code: "epub", icon: "book-open", short: "EPUB", label: "EPUB book" };
   }
-  if (model.isDocument || extensionOf(model.filePath) === "pdf" || model.record.media.some((m) => extensionOf(m.url) === "pdf")) {
+  if (
+    model.isDocument ||
+    [model.filePath, model.record.cover, ...model.record.media.map((m) => m.url)].some(
+      (path) => extensionOf(path) === "pdf"
+    )
+  ) {
     return { code: "pdf", icon: "file-text", short: "PDF", label: "PDF document" };
   }
   const host = domainOf(model.record.source);

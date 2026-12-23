@@ -1,5 +1,9 @@
-import { Platform, setIcon } from "obsidian";
+import { holdWhilePressed } from "./press-hold";
+import { appName } from "./core/app-name";
+import { bottomInset } from "./core/insets";
+import { Menu, Platform, setIcon } from "obsidian";
 import { DRAG_TYPE, NOTE_LINK_DRAG_TYPE } from "./core/drag";
+import { BARS_HIDE_AFTER, barsAtRest, stepBarScroll } from "./core/bar-scroll";
 import type { LiftPoint } from "./core/lift";
 import { LiftGesture, LiftGhost, paintLiftPill, swallowLiftClicks } from "./lift-gesture";
 import type { DensityStage } from "./core/density";
@@ -11,7 +15,7 @@ import { openChoice } from "./core/open-choice";
 import type { OpenChoice } from "./core/open-choice";
 import { matchesScanFolders } from "./core/note-links";
 import type { NoteLinkEntry } from "./core/note-links";
-import { nextStatus } from "./core/reading";
+import { nextStatus, readStatus } from "./core/reading";
 import type { ReadingStatus } from "./core/reading";
 import {
   ALL_TABLE_COLUMN_DEFS,
@@ -19,6 +23,7 @@ import {
   DEFAULT_TABLE_COLUMNS,
   TABLE_COLUMN_DEFS,
   filterByReadingStatus,
+  listRowFacts,
   normalizeColumnOrder,
   readingCounts,
   reorderColumn,
@@ -35,15 +40,17 @@ import type {
   TableSortDirection,
 } from "./core/table";
 import type { TileModel } from "./core/tile";
-import { inlineRowOpenLabel } from "./core/detail-actions";
+import { nativeAppFor, planInlineOpen } from "./core/detail-actions";
+import { openInApp } from "./core/system";
 import {
   TABLET_OPEN_ROW_HEIGHT,
   coveredCells,
   pinsInlineBlock,
   showsInlineBlock,
   retapClosesRow,
+  revealOpened,
+  TAPPED_KEPT,
   showsRowMore,
-  showsTabletRowBar,
 } from "./core/inline-block";
 import { inlineBlockWidth } from "./core/inline-layout";
 import {
@@ -61,13 +68,31 @@ import {
 } from "./core/virtual-window";
 import type { VirtualBlock } from "./core/virtual-window";
 import { InlineInspector } from "./inline-inspector";
-import { paneTier } from "./tier";
+import { opensMenu } from "./menu-button";
+import { SidewaysPan } from "./sideways-pan";
+import { ignoreSwipe } from "./tier";
+import { COPY, PLAY_LABELS } from "./core/settings-copy";
 
-/** How narrow the table's own area must be before its rows carry a second line. */
-const NARROW_ROW_PANE = 680;
+/** How narrow the window must be before the table is a list on any device. */
+const NARROW_WINDOW = 680;
+
+/** A list row at the usual text size; the real one is measured once it is drawn. */
+const LIST_ROW_HEIGHT = 60;
+/** Whether a click on a row landed where its checkbox is. A list row takes it for the box. */
+function onRowCheck(event: MouseEvent): boolean {
+  return (event.target as HTMLElement).closest(".hub-col-check") !== null;
+}
+
+/** How long after a tap in the list the open details growing still scrolls them into view. */
+const COVER_LANDS_MS = 600;
+/** Long enough for a smooth scroll to end. */
+const BARS_PASS_MS = 700;
 
 /** How narrow it must be before the columns share that width instead of scrolling. */
 const NARROW_TABLE_PANE = 640;
+
+/** The orders the links found in notes can stand in. */
+type NotesSort = "recent" | "refs" | "title" | "source" | "note";
 
 interface VirtualTableState {
   tbody: HTMLElement;
@@ -81,7 +106,10 @@ interface VirtualTableState {
 
 export interface TableViewHandlers {
   onSelect: (ids: string[]) => void;
-  onOpenQuotes?: (id: string) => void;
+  /** A row's note or quote count was tapped: show that kind in the details. */
+  onOpenAnnotations?: (id: string, kind: "notes" | "quotes") => void;
+  /** Whether the item is a document read in the vault, link or no link. */
+  inVault: (model: TileModel) => boolean;
   onOpen: (model: TileModel, opts?: { preferMarkdown?: boolean; externalBrowser?: boolean }) => void;
   /** Which layout this pane is: a phone's, a tablet's or a desktop's, so
    * a plain open knows where it goes. Read per gesture, like the view reads
@@ -113,6 +141,8 @@ export interface TableViewHandlers {
   onSetTableColumnWidths: (widths: Partial<Record<TableColumnId, number>>) => void;
   getShowDetailedProgress?: () => boolean;
   onSetShowDetailedProgress?: (show: boolean) => void;
+  getShowStatusFilters?: () => boolean;
+  onSetShowStatusFilters?: (show: boolean) => void;
   getWallDisplay?: () => {
     title: boolean;
     tags: boolean;
@@ -134,8 +164,11 @@ export interface TableViewHandlers {
   onOpenFilterMenu?: (x: number, y: number, anchor?: HTMLElement) => void;
   onClearAllFilters?: () => void;
   onOpenFromNotes?: () => void;
+  onOpenGuide?: () => void;
   getSidebarMode?: () => SidebarMode;
   onCycleSidebar?: () => void;
+  /** The height of the bars that lie over the wall, on touch. */
+  onBarsHeight?: (px: number) => void;
   onOpenMoreMenu?: (x: number, y: number) => void;
   getActiveFilterCount?: () => number;
   onReadingFilterChanged?: (filter: ReadingFilter) => void;
@@ -173,12 +206,28 @@ export class HubTableView {
   private headingEl: HTMLElement;
   private countEl: HTMLElement;
   private statusBar: HTMLElement;
+  private renderStatusBar: () => void;
   private searchInput: HTMLInputElement;
+  /** Beside the search on a phone: the buttons that end the status bar elsewhere. */
+  private toolsEl: HTMLElement;
   private tableSegBtn: HTMLButtonElement;
   private wallSegBtn: HTMLButtonElement;
-  private boardSegBtn: HTMLButtonElement;
   private scroller: HTMLElement;
   private navObserver: ResizeObserver | null = null;
+  /** On touch the bars lie over the list and slide away as it scrolls down. */
+  private readonly slidingBars = Platform.isMobile;
+  private barScroll = barsAtRest();
+  /** Until when a scroll of our own takes the bars with it. */
+  private barsPassBy = 0;
+  private sidewaysPan: SidewaysPan | null = null;
+  /** How far down the list starts, to clear the bars over it; 0 with a mouse. */
+  private barsInset = 0;
+  /** The item whose details were last brought into view, so a repaint does not scroll again. */
+  private revealedId = "";
+  /** When that was, or when the list was last tapped since. */
+  private revealedAt = 0;
+  /** How far down the list that tap was. */
+  private tappedAt = 0;
   private layoutMode: "table" | "wall" = "table";
   private viewMode: ViewMode = "table";
   private layoutInitialized = false;
@@ -203,7 +252,7 @@ export class HubTableView {
   private armClickSwallow: () => void = () => {};
   private visibleNoteUrls: string[] = [];
   private visibleNoteByUrl = new Map<string, NoteLinkEntry>();
-  private notesSortCol: "recent" | "refs" | "title" | "source" | "note" = "recent";
+  private notesSortCol: NotesSort = "recent";
   private notesSortDir: "asc" | "desc" = "desc";
   private notesColWidths: Partial<Record<"link" | "source" | "note", number>> = {};
   private wallSelectionMode = false;
@@ -248,10 +297,10 @@ export class HubTableView {
   private rowBar: HTMLElement | null = null;
   /** What the hidden-cell pass last measured, so a vertical scroll step skips it. */
   private coveredKey = "";
-  /** The row a tap opened on the tablet, and when: see retapClosesRow. */
-  private tabletOpenedRow: { id: string; at: number } | null = null;
+  /** The row a tap opened, and when: see retapClosesRow. */
+  private openedRow: { id: string; at: number } | null = null;
   private rowBarModelId = "";
-  private rowBarPrimaryLabel = "";
+  private rowBarOpenName = "";
 
   constructor(
     container: HTMLElement,
@@ -274,8 +323,13 @@ export class HubTableView {
       };
       this.setSidebarMode(this.handlers.getSidebarMode?.() ?? "expanded");
     }
-    this.headingEl = left.createSpan({ cls: "hub-toolbar-heading", text: "Library" });
+    this.headingEl = left.createSpan({ cls: "hub-toolbar-heading", text: appName() });
     this.countEl = left.createSpan({ cls: "hub-toolbar-count", text: "" });
+    // On a phone the places are in a drawer, and the name of the one on screen
+    // is where a thumb goes to change it.
+    this.headingEl.onclick = () => {
+      if (this.handlers.getLayoutTier() === "phone") this.handlers.onCycleSidebar?.();
+    };
 
     const right = this.toolbar.createDiv({ cls: "hub-toolbar-right" });
     const searchWrap = right.createDiv({ cls: "hub-search-wrap" });
@@ -302,7 +356,12 @@ export class HubTableView {
       }
     });
 
-    const clipBtn = right.createEl("button", { cls: "hub-btn hub-btn-primary" });
+    this.toolsEl = right.createDiv({ cls: "goko-toolbar-tools" });
+
+    const clipBtn = right.createEl("button", {
+      cls: "hub-btn hub-btn-primary",
+      attr: { type: "button", "aria-label": "Clip URL" },
+    });
     setIcon(clipBtn.createSpan({ cls: "hub-btn-icon" }), "plus");
     clipBtn.createSpan({ text: "Clip URL" });
     clipBtn.onclick = () => this.handlers.onClipClipboard();
@@ -310,10 +369,8 @@ export class HubTableView {
     const seg = right.createDiv({ cls: "hub-seg" });
     this.tableSegBtn = seg.createEl("button", { cls: "hub-seg-btn is-active", text: "Table" });
     this.wallSegBtn = seg.createEl("button", { cls: "hub-seg-btn", text: "Wall" });
-    this.boardSegBtn = seg.createEl("button", { cls: "hub-seg-btn", text: "Board" });
     this.tableSegBtn.onclick = () => this.handlers.onSwitchMode("table");
     this.wallSegBtn.onclick = () => this.handlers.onSwitchMode("wall");
-    this.boardSegBtn.onclick = () => this.handlers.onSwitchMode("board");
 
     if (this.handlers.onOpenMoreMenu) {
       const moreBtn = right.createEl("button", {
@@ -321,21 +378,22 @@ export class HubTableView {
         attr: { type: "button", title: "More actions (Import, Export, Tags, Shortcuts)" },
       });
       setIcon(moreBtn, "more-horizontal");
-      moreBtn.onclick = (e) => {
-        e.stopPropagation();
+      opensMenu(moreBtn, () => {
         const rect = moreBtn.getBoundingClientRect();
         this.handlers.onOpenMoreMenu?.(rect.right, rect.bottom + 4);
-      };
+      });
     }
 
     // Secondary slim status filter bar
     this.statusBar = this.root.createDiv({ cls: "hub-status-bar" });
+    this.renderStatusBar = holdWhilePressed(this.statusBar, () => this.drawStatusBar());
 
     // Scrollable table area
     this.scroller = this.root.createDiv({ cls: "hub-table-scroller" });
     this.scroller.addEventListener(
       "scroll",
       () => {
+        this.followScroll(this.scroller);
         if (!this.virtualState || this.virtualFrame) return;
         this.virtualFrame = window.requestAnimationFrame(() => {
           this.virtualFrame = 0;
@@ -346,7 +404,29 @@ export class HubTableView {
       { passive: true }
     );
 
+    this.scroller.addEventListener(
+      "click",
+      (event) => {
+        this.revealedAt = Date.now();
+        this.tappedAt = event.clientY - this.scroller.getBoundingClientRect().top + this.scroller.scrollTop;
+      },
+      { capture: true }
+    );
+
     this.installLift();
+    if (Platform.isTablet) {
+      // Obsidian opens its sidebars on a sideways swipe unless the touch begins
+      // in something marked so. Here the swipe is the table's, at its ends and
+      // when it happens to fit as well, or one swipe would mean two things.
+      ignoreSwipe(this.scroller);
+      this.sidewaysPan = new SidewaysPan(
+        this.scroller,
+        (target) =>
+          target.closest("thead, input, textarea, [contenteditable='true'], .goko-row-slider") ===
+          null,
+        () => this.liftGesture?.abort()
+      );
+    }
 
     // Keep the parent view's --hub-nav-h in sync with the top nav bar height
     // so the Wall viewport always starts cleanly below it without overlap,
@@ -357,12 +437,19 @@ export class HubTableView {
           ? this.root.offsetHeight || this.toolbar.offsetHeight
           : this.toolbar.offsetHeight;
       if (h > 0) container.style.setProperty("--hub-nav-h", `${h}px`);
+      this.measureBars();
       if (this.virtualState && this.scroller.clientHeight > 0) {
         this.syncVirtualSlice(false);
       }
       // Only re-check table fit when the outer root box itself changes width
       // (never in response to scroller scrollbar toggles, which would oscillate).
       const rootW = this.root.clientWidth;
+      if (rootW > 0 && this.listMode() !== this.root.hasClass("is-list-mode")) {
+        // Rows and buttons are drawn differently on either side of the line.
+        this.renderStatusBar();
+        this.bodyDirty = true;
+        if (this.shown && this.layoutMode === "table") this.renderBody();
+      }
       if (!this.isDraggingCol && rootW > 0 && Math.abs(rootW - this.lastRootW) >= 4) {
         this.lastRootW = rootW;
         this.refitTableWidth?.();
@@ -375,8 +462,30 @@ export class HubTableView {
       this.navObserver.observe(this.root);
       this.navObserver.observe(this.toolbar);
       this.navObserver.observe(this.statusBar);
+      // A longer heading narrows the field without resizing the toolbar, and
+      // the placeholder is chosen by the field's width.
+      this.navObserver.observe(this.searchInput);
     }
     syncNavHeight();
+    // A change that waited for a field to be left is drawn once it is.
+    this.scroller.addEventListener("focusout", () => {
+      this.root.win.setTimeout(() => {
+        if (this.bodyDirty && this.shown && this.layoutMode === "table") this.renderBody();
+      }, 0);
+    });
+  }
+
+  /** The item a step along the rows as they are listed, or null past either end. */
+  neighbor(id: string, direction: -1 | 1): TileModel | null {
+    const at = this.visibleIds.indexOf(id);
+    const next = at < 0 ? undefined : this.visibleIds[at + direction];
+    return this.models.find((model) => model.id === next) ?? null;
+  }
+
+  /** Scrolls the row of an item into view. */
+  reveal(id: string): void {
+    const index = this.visibleIds.indexOf(id);
+    if (index >= 0) this.scrollRowIntoView(index);
   }
 
   /**
@@ -438,6 +547,72 @@ export class HubTableView {
     });
   }
 
+  private measureBars(): void {
+    if (!this.slidingBars) return;
+    const h = this.toolbar.offsetHeight + this.statusBar.offsetHeight;
+    // A tab in the background measures nothing, and the bars are still there.
+    if (this.toolbar.offsetHeight === 0 || h === this.barsInset) return;
+    this.barsInset = h;
+    this.root.parentElement?.style.setProperty("--goko-bars-h", `${h}px`);
+    this.handlers.onBarsHeight?.(h);
+  }
+
+  /** One scroll step of the table or the wall: slides the bars away or back. */
+  followScroll(list: HTMLElement): void {
+    if (!this.slidingBars) return;
+    this.barScroll = stepBarScroll(this.barScroll, {
+      scrollTop: list.scrollTop,
+      maxScroll: list.scrollHeight - list.clientHeight,
+      viewport: list.clientHeight,
+      bars: this.barsInset,
+    });
+    if (this.barsInUse()) {
+      if (this.barScroll.hidden) this.barScroll = { ...this.barScroll, hidden: false, travel: 0 };
+    } else if (list.scrollTop > this.barsInset && Date.now() < this.barsPassBy) {
+      this.barScroll = { hidden: true, top: list.scrollTop, travel: BARS_HIDE_AFTER };
+    }
+    this.root.parentElement?.toggleClass("is-bars-away", this.barScroll.hidden);
+  }
+
+  /**
+   * The scroll about to happen brings opened details into view, so the bars go
+   * as soon as they are passed instead of waiting for a finger to mean it.
+   * Answers whether they will: in use, they stay.
+   */
+  letBarsPass(): boolean {
+    if (!this.slidingBars || this.barsInUse()) return false;
+    this.barsPassBy = Date.now() + BARS_PASS_MS;
+    return true;
+  }
+
+  /** Whether the bars over the top have slid away. */
+  barsAway(): boolean {
+    return this.barScroll.hidden;
+  }
+
+  /** Picking several items keeps what to do with them in the bar, and so on. */
+  private barsInUse(): boolean {
+    return (
+      this.isPicking() ||
+      this.colsPopover !== null ||
+      this.filterPopover !== null ||
+      this.searchInput.doc.activeElement === this.searchInput
+    );
+  }
+
+  private isPicking(): boolean {
+    return this.layoutMode === "wall"
+      ? this.wallSelectionMode || this.wallSelectedCount > 1
+      : this.mode === "notes"
+        ? this.notesSelectionMode || this.selectedNoteUrls.size > 1
+        : this.selectionMode || this.selectedIds.size > 1;
+  }
+
+  private showBars(): void {
+    this.barScroll = barsAtRest();
+    this.root.parentElement?.removeClass("is-bars-away");
+  }
+
   /** The rows in the body right now, which is what a carried row can be one of. */
   private paintedRows(): HTMLElement[] {
     return Array.from(this.scroller.querySelectorAll<HTMLElement>("tr.hub-row"));
@@ -445,6 +620,7 @@ export class HubTableView {
 
   destroy(): void {
     this.liftGesture?.abort();
+    this.sidewaysPan?.destroy();
     if (this.virtualFrame) {
       window.cancelAnimationFrame(this.virtualFrame);
       this.virtualFrame = 0;
@@ -481,9 +657,10 @@ export class HubTableView {
     this.root.toggleClass("is-wall-mode", isWall);
     this.tableSegBtn.toggleClass("is-active", mode === "table");
     this.wallSegBtn.toggleClass("is-active", mode === "wall");
-    this.boardSegBtn.toggleClass("is-active", mode === "board");
     this.closeFilterPopover();
     this.closeColumnsPopover();
+    // Another list is on screen now, at a place of its own.
+    this.showBars();
     if (!isWall) {
       this.bodyDirty = true;
     }
@@ -493,8 +670,20 @@ export class HubTableView {
     this.syncInline();
   }
 
+  /** Greys the Wall button out where there is no wall to switch to. */
+  setWallAvailable(available: boolean): void {
+    this.wallSegBtn.disabled = !available;
+    if (available) this.wallSegBtn.removeAttribute("title");
+    else this.wallSegBtn.setAttribute("title", "From vault only has a table");
+  }
+
   get isVisible(): boolean {
     return this.shown && this.layoutMode === "table";
+  }
+
+  /** The status of each item, which is all the wall's bar has to know of them. */
+  private statuses(): Array<{ status: ReadingStatus }> {
+    return this.models.map((m) => ({ status: readStatus(m.record, m.kind, m.isDocument) }));
   }
 
   showWallHeader(heading: string, models: TileModel[]): void {
@@ -502,8 +691,7 @@ export class HubTableView {
     this.bodyDirty = true;
     this.wallTotalCount = models.length;
     this.headingEl.setText(heading);
-    const projected = models.map((m) => toTableRow(m));
-    const counts = readingCounts(projected);
+    const counts = readingCounts(this.statuses());
     this.countEl.setText(
       counts.unread > 0
         ? `${models.length} items · ${counts.unread} unread`
@@ -527,6 +715,7 @@ export class HubTableView {
 
   setReadingFilter(filter: ReadingFilter): void {
     this.readingFilter = filter;
+    this.dropHiddenPicks();
     this.renderStatusBar();
     this.renderBody();
   }
@@ -543,8 +732,18 @@ export class HubTableView {
     return openChoice(
       this.handlers.getLayoutTier(),
       { shift: e.shiftKey, modifier: e.metaKey || e.ctrlKey || e.altKey },
-      model?.isDocument === true
+      model ? this.handlers.inVault(model) : false
     );
+  }
+
+  /** Opens a row, in the app its link belongs to when a touch screen has one. */
+  private openRow(e: MouseEvent, model: TileModel): void {
+    const choice = this.openChoiceFor(e, model);
+    const source = model.record.source ?? "";
+    const plain = !e.metaKey && !e.ctrlKey && !e.altKey;
+    const app = plain && choice.externalBrowser ? nativeAppFor(source) : null;
+    if (app) openInApp(app.address, source, this.scroller.win);
+    else this.handlers.onOpen(model, choice);
   }
 
   setSelected(ids: string[]): void {
@@ -598,12 +797,13 @@ export class HubTableView {
     this.syncInline();
   }
 
-  /** Whether the selected row carries the tablet Open button and More button. */
-  private tabletRowBarActive(): boolean {
+  /** Whether the selected row stands open, with its details under it. */
+  private rowOpen(): boolean {
     return (
       this.inlinePaint !== null &&
-      showsTabletRowBar({
+      showsInlineBlock({
         tier: this.handlers.getLayoutTier(),
+        // A hidden tab has no block: it has nothing on screen to keep steady.
         tableShowing: this.shown && this.layoutMode === "table" && this.mode === "clippings",
         selectionCount: this.selectedIds.size,
         selectionMode: this.selectionMode,
@@ -612,19 +812,16 @@ export class HubTableView {
     );
   }
 
+  /** Whether the open row carries the Open and More buttons itself, as a tablet's does. */
+  private tabletRowBarActive(): boolean {
+    return this.handlers.getLayoutTier() === "tablet" && this.rowOpen();
+  }
+
   /** The row the block describes, if this pane and this selection have one. */
   private inlineModel(): TileModel | null {
-    if (!this.inline || !this.inlinePaint || this.selectedIds.size !== 1) return null;
+    if (!this.inline || !this.rowOpen()) return null;
     const id = [...this.selectedIds][0];
-    const shown = showsInlineBlock({
-      tier: this.handlers.getLayoutTier(),
-      // A hidden tab has no block: it has nothing on screen to keep steady.
-      tableShowing: this.shown && this.layoutMode === "table" && this.mode === "clippings",
-      selectionCount: this.selectedIds.size,
-      selectionMode: this.selectionMode,
-      inspectorHidden: this.handlers.getInspectorHidden?.() ?? false,
-    });
-    return shown ? (this.models.find((model) => model.id === id) ?? null) : null;
+    return this.models.find((model) => model.id === id) ?? null;
   }
 
   /**
@@ -659,7 +856,7 @@ export class HubTableView {
       return;
     }
     const header = this.headerHeight();
-    this.inlineHead = header;
+    this.inlineHead = header + this.barsInset;
     const tabletOpen = this.tabletRowBarActive();
     const rowHeight = this.virtualState?.rowHeight ?? this.estimatedRowHeight();
     const rowExtra = tabletOpen ? Math.max(0, TABLET_OPEN_ROW_HEIGHT - rowHeight) : 0;
@@ -685,6 +882,33 @@ export class HubTableView {
     // the offsets have to be told about before the rows around it can land.
     if (changed) this.syncVirtualSlice(true);
     this.pinInline();
+    if (this.revealedId === model.id) return;
+    this.revealedId = model.id;
+    this.revealedAt = Date.now();
+    this.revealInline();
+  }
+
+  /** Scrolls the list until the row that was just opened, and its details, are on screen. */
+  private revealInline(): void {
+    if (!this.inlineBlock) return;
+    const real = this.measureOpenRow();
+    if (!real) return;
+    const top = this.scroller.scrollTop;
+    // A fold opened in the details may take the row off the top, but not itself.
+    const inDetails = this.tappedAt > real.slotTop;
+    const by = revealOpened(
+      {
+        top: top + this.inlineHead - this.barsInset,
+        bars: this.barsAway() ? 0 : this.barsInset,
+        barsGo: () => this.letBarsPass(),
+        passed: top > this.barsInset,
+        bottom: top + this.scroller.clientHeight - bottomInset(this.scroller),
+      },
+      Math.max(real.rowTop, inDetails ? this.tappedAt - TAPPED_KEPT : 0),
+      real.slotTop + this.inlineBlock.height,
+      inDetails ? undefined : real.rowTop
+    );
+    if (by !== 0) this.scroller.scrollTo({ top: top + by, behavior: "smooth" });
   }
 
   /**
@@ -697,19 +921,19 @@ export class HubTableView {
       this.rowBar?.remove();
       this.rowBar = null;
       this.rowBarModelId = "";
-      this.rowBarPrimaryLabel = "";
+      this.rowBarOpenName = "";
       return;
     }
     const rec = model.record;
-    const label = inlineRowOpenLabel({
+    const open = planInlineOpen({
       tier: this.handlers.getLayoutTier(),
       source: rec.source ?? "",
-      inVault: Boolean(model.isDocument),
+      inVault: this.handlers.inVault(model),
     });
     if (
       this.rowBar?.isConnected &&
       this.rowBarModelId === model.id &&
-      this.rowBarPrimaryLabel === label
+      this.rowBarOpenName === open.name
     ) {
       return;
     }
@@ -719,13 +943,13 @@ export class HubTableView {
 
     const openBtn = actions.createEl("button", {
       cls: "goko-row-open-button",
-      attr: { type: "button", title: label, "aria-label": label },
+      attr: { type: "button", title: open.name, "aria-label": open.name },
     });
-    setIcon(openBtn.createSpan({ cls: "goko-row-open-glyph" }), "globe");
-    openBtn.createSpan({ cls: "goko-row-open-label", text: label });
+    setIcon(openBtn.createSpan({ cls: "goko-row-open-glyph" }), open.icon);
+    openBtn.createSpan({ cls: "goko-row-open-label", text: open.text });
     openBtn.onclick = (e) => {
       e.stopPropagation();
-      this.handlers.onOpen(model, this.openChoiceFor(e, model));
+      this.openRow(e, model);
     };
 
     const moreBtn = actions.createEl("button", {
@@ -733,19 +957,18 @@ export class HubTableView {
       attr: { type: "button", title: "More", "aria-label": "More actions" },
     });
     setIcon(moreBtn, "more-horizontal");
-    moreBtn.onclick = (e) => {
-      e.stopPropagation();
+    opensMenu(moreBtn, () => {
       const rect = moreBtn.getBoundingClientRect();
       if (this.handlers.onInlineMore) {
         this.handlers.onInlineMore(model, rect.right, rect.bottom + 4);
       } else {
         this.handlers.onContextMenu([model.id], rect.right, rect.bottom + 4);
       }
-    };
+    });
 
     this.rowBar = bar;
     this.rowBarModelId = model.id;
-    this.rowBarPrimaryLabel = label;
+    this.rowBarOpenName = open.name;
   }
 
   /**
@@ -760,11 +983,14 @@ export class HubTableView {
     this.inlineBlock = { ...this.inlineBlock, height };
     this.syncVirtualSlice(true);
     this.pinInline();
+    // The cover arrived, or a fold in it was opened: a tap is still being answered.
+    if (Date.now() - this.revealedAt < COVER_LANDS_MS && !this.inline?.isEditing()) this.revealInline();
   }
 
   /** Closes the block and gives the list back the height it was holding. */
   private dropInlineBlock(): void {
     this.syncRowBar(null);
+    this.revealedId = "";
     if (!this.inlineBlock) return;
     this.inlineBlock = null;
     this.inlineHead = 0;
@@ -802,7 +1028,7 @@ export class HubTableView {
       this.rowBar.style.transform = `translate(${left}px, ${Math.round(rowTop)}px)`;
       // Only a sideways scroll, a pane resize or another row or label moves the
       // buttons relative to the cells; a vertical step leaves the answer as it was.
-      this.hideCoveredCells(`${this.rowBarModelId}|${this.rowBarPrimaryLabel}|${left}|${pane}`);
+      this.hideCoveredCells(`${this.rowBarModelId}|${this.rowBarOpenName}|${left}|${pane}`);
     }
   }
 
@@ -812,7 +1038,7 @@ export class HubTableView {
    * between two slices, or the row has scrolled out of the window).
    */
   private measureOpenRow(): { rowTop: number; slotTop: number } | null {
-    const row = this.scroller.querySelector<HTMLElement>("tr.goko-tablet-open-row");
+    const row = this.scroller.querySelector<HTMLElement>("tr.goko-open-row");
     const slot = this.scroller.querySelector<HTMLElement>("tr.hub-inline-slot");
     if (!row || !slot) return null;
     const origin =
@@ -1003,7 +1229,7 @@ export class HubTableView {
 
   private scrollRowIntoView(index: number): void {
     const rowH = this.virtualState?.rowHeight ?? this.estimatedRowHeight();
-    const headerH = 32;
+    const headerH = 32 + this.barsInset;
     const top = index * rowH;
     const bottom = top + rowH;
     const viewTop = this.scroller.scrollTop;
@@ -1052,7 +1278,7 @@ export class HubTableView {
     const modeChanged = this.mode !== "clippings";
     const sameHeading = this.headingEl.textContent === heading;
     const valid = new Set(models.map((m) => m.id));
-    const nextSel = new Set(selectedIds.filter((id) => valid.has(id)));
+    const nextSel = this.shownPicks(models, selectedIds.filter((id) => valid.has(id)));
     const sameSel =
       nextSel.size === this.selectedIds.size &&
       [...nextSel].every((id) => this.selectedIds.has(id));
@@ -1062,9 +1288,15 @@ export class HubTableView {
       models.every((m, i) => m.id === this.models[i].id && m.signature === this.models[i].signature);
 
     this.mode = "clippings";
+    if (modeChanged) {
+      // Picking links in From vault ends with leaving it.
+      this.notesSelectionMode = false;
+      this.selectedNoteUrls.clear();
+    }
     this.lastNoteLinksRef = null;
     this.models = models;
     this.selectedIds = nextSel;
+    if (nextSel.size < selectedIds.length) this.handlers.onSelect([...nextSel]);
     if (!sameHeading) this.headingEl.setText(heading);
     if (modeChanged) this.scroller.scrollTop = 0;
     this.renderStatusBar();
@@ -1105,29 +1337,103 @@ export class HubTableView {
     this.renderBody();
   }
 
-  private renderStatusBar(): void {
+  /**
+   * All, Unread, Reading, Seen, Done and Reference, with how many of each.
+   *
+   * They can be switched off, but a status that is narrowing the list keeps
+   * them up: hidden, there would be nothing to say why items are missing and no
+   * way back to All.
+   */
+  private appendStatusPills(rows: Parameters<typeof readingCounts>[0], onPick: () => void): void {
+    const shown = this.handlers.getShowStatusFilters?.() ?? true;
+    if (!shown && this.readingFilter === "all") return;
+    const counts = readingCounts(rows);
+    const pills: Array<{ id: ReadingFilter; label: string }> = [
+      { id: "all", label: `All (${rows.length})` },
+      { id: "unread", label: `Unread (${counts.unread})` },
+      { id: "reading", label: `Reading (${counts.reading})` },
+      { id: "seen", label: `Seen (${counts.seen})` },
+      { id: "done", label: `Done (${counts.done})` },
+      { id: "reference", label: `Reference (${counts.reference})` },
+    ];
+    for (const p of pills) {
+      const btn = this.statusBar.createEl("button", {
+        cls: `hub-filter-pill${this.readingFilter === p.id ? " is-active" : ""}`,
+        text: p.label,
+      });
+      btn.onclick = () => {
+        this.readingFilter = p.id;
+        onPick();
+      };
+    }
+  }
+
+  /** One labelled switch in the Display or the Columns menu. */
+  private appendSwitchRow(
+    host: HTMLElement,
+    label: string,
+    on: boolean,
+    commit: (on: boolean) => void,
+    icon?: string
+  ): void {
+    const row = host.createDiv({ cls: "hub-display-row" });
+    if (icon) setIcon(row.createSpan({ cls: "hub-display-icon" }), icon);
+    row.createSpan({ cls: "hub-display-label", text: label });
+    const toggle = row.createDiv({
+      cls: `checkbox-container hub-display-switch${on ? " is-enabled" : ""}`,
+    });
+    const input = toggle.createEl("input", { type: "checkbox", attr: { tabindex: "-1" } });
+    input.checked = on;
+    row.onclick = (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      on = !on;
+      input.checked = on;
+      toggle.toggleClass("is-enabled", on);
+      commit(on);
+    };
+  }
+
+  /** The switch for the status pills, the same one in both menus. */
+  private appendStatusFiltersSwitch(host: HTMLElement, icon?: string): void {
+    const save = this.handlers.onSetShowStatusFilters;
+    if (!save) return;
+    const on = this.handlers.getShowStatusFilters?.() ?? true;
+    this.appendSwitchRow(
+      host,
+      "Status filters",
+      on,
+      (next) => {
+        save(next);
+        // Hiding the pills drops the status they were narrowing to.
+        if (!next && this.readingFilter !== "all") {
+          this.readingFilter = "all";
+          if (this.layoutMode === "wall") this.handlers.onReadingFilterChanged?.("all");
+          else this.renderBody();
+        }
+        this.renderStatusBar();
+      },
+      icon
+    );
+  }
+
+  private drawStatusBar(): void {
     this.statusBar.empty();
+    this.toolsEl.empty();
+    const list = this.listMode();
+    this.root.toggleClass("is-list-mode", list);
+    const tools = list ? this.toolsEl : this.statusBar;
+    if (this.barScroll.hidden && this.barsInUse()) this.showBars();
+    const picking = this.isPicking();
+    this.statusBar.toggleClass("is-picking", picking);
     if (this.layoutMode === "wall") {
-      const projected = this.models.map((m) => toTableRow(m));
-      const counts = readingCounts(projected);
-      const pills: Array<{ id: ReadingFilter; label: string }> = [
-        { id: "all", label: `All (${projected.length})` },
-        { id: "unread", label: `Unread (${counts.unread})` },
-        { id: "reading", label: `Reading (${counts.reading})` },
-        { id: "seen", label: `Seen (${counts.seen})` },
-        { id: "done", label: `Done (${counts.done})` },
-        { id: "reference", label: `Reference (${counts.reference})` },
-      ];
-      for (const p of pills) {
-        const btn = this.statusBar.createEl("button", {
-          cls: `hub-filter-pill${this.readingFilter === p.id ? " is-active" : ""}`,
-          text: p.label,
-        });
-        btn.onclick = () => {
-          this.readingFilter = p.id;
-          this.handlers.onReadingFilterChanged?.(p.id);
+      // A phone has room for the statuses or for what to do with the picked
+      // items, not for both.
+      if (!list || !picking) {
+        this.appendStatusPills(this.statuses(), () => {
+          this.handlers.onReadingFilterChanged?.(this.readingFilter);
           this.renderStatusBar();
-        };
+        });
       }
 
       const multiActive = this.wallSelectionMode || this.wallSelectedCount > 1;
@@ -1136,7 +1442,7 @@ export class HubTableView {
         const pickedIds = this.handlers.getWallSelectedIds?.() ?? [];
         this.statusBar.createSpan({
           cls: "hub-sel-count hub-filter-right",
-          text: count > 0 ? `${count} selected` : "Click cards to select",
+          text: count > 0 ? `${count} selected` : Platform.isMobile ? "Tap to select" : "Click cards to select",
         });
 
         if (count > 0 && pickedIds.length > 0) {
@@ -1173,9 +1479,9 @@ export class HubTableView {
 
         if (this.handlers.onOpenFilterMenu) {
           const activeFilters = this.handlers.getActiveFilterCount?.() ?? 0;
-          const filterBtn = this.statusBar.createEl("button", {
+          const filterBtn = tools.createEl("button", {
             cls: `hub-filter-pill hub-filter-btn${rightCls()}${activeFilters > 0 ? " is-active" : ""}`,
-            attr: { title: "Filter items by tags, category, status, and more" },
+            attr: { "aria-label": "Filter", title: "Filter items by tags, category, status, and more" },
           });
           setIcon(filterBtn.createSpan({ cls: "hub-filter-icon" }), "funnel");
           filterBtn.createSpan({ text: activeFilters > 0 ? `Filter (${activeFilters})` : "Filter" });
@@ -1188,9 +1494,9 @@ export class HubTableView {
         }
 
         if (this.handlers.getWallDisplay && this.handlers.onSetWallDisplay) {
-          const dispBtn = this.statusBar.createEl("button", {
+          const dispBtn = tools.createEl("button", {
             cls: `hub-filter-pill hub-filter-btn${rightCls()}`,
-            attr: { title: "Wall layout, tile size, sort order, and card display" },
+            attr: { "aria-label": "Display", title: "Wall layout, tile size, sort order, and card display" },
           });
           setIcon(dispBtn.createSpan({ cls: "hub-filter-icon" }), "sliders-horizontal");
           dispBtn.createSpan({ text: "Display" });
@@ -1205,9 +1511,9 @@ export class HubTableView {
           };
         }
 
-        const selectBtn = this.statusBar.createEl("button", {
+        const selectBtn = tools.createEl("button", {
           cls: `hub-filter-pill hub-filter-btn${rightCls()}`,
-          attr: { title: "Select multiple cards for bulk actions (or Shift+click cards)" },
+          attr: { "aria-label": "Select", title: "Select multiple cards for bulk actions (or Shift+click cards)" },
         });
         setIcon(selectBtn.createSpan({ cls: "hub-filter-icon" }), "check-square");
         selectBtn.createSpan({ text: "Select" });
@@ -1240,7 +1546,7 @@ export class HubTableView {
       this.notesUnsavedPillEl = null;
       this.notesAllPillEl = null;
       this.notesArchiveBtnEl = null;
-      for (const p of pills) {
+      for (const p of list && picking ? [] : pills) {
         const btn = this.statusBar.createEl("button", {
           cls: `hub-filter-pill${this.notesFilter === p.id ? " is-active" : ""}`,
           text: p.label,
@@ -1257,17 +1563,20 @@ export class HubTableView {
         };
       }
 
-      const mostLinkedBtn = this.statusBar.createEl("button", {
-        cls: `hub-filter-pill${this.notesSortCol === "refs" ? " is-active" : ""}`,
-        text: "Most linked",
-        attr: { title: "Sort by how many vault notes reference each link" },
-      });
-      mostLinkedBtn.onclick = () => {
-        this.notesSortCol = this.notesSortCol === "refs" ? "recent" : "refs";
-        this.scroller.scrollTop = 0;
-        this.renderStatusBar();
-        this.renderBody();
-      };
+      // A list has every order in its header.
+      if (!list) {
+        const mostLinkedBtn = this.statusBar.createEl("button", {
+          cls: `hub-filter-pill${this.notesSortCol === "refs" ? " is-active" : ""}`,
+          text: "Most linked",
+          attr: { title: "Sort by how many vault notes reference each link" },
+        });
+        mostLinkedBtn.onclick = () => {
+          this.notesSortCol = this.notesSortCol === "refs" ? "recent" : "refs";
+          this.scroller.scrollTop = 0;
+          this.renderStatusBar();
+          this.renderBody();
+        };
+      }
 
       const multiNotes = this.notesSelectionMode || this.selectedNoteUrls.size > 1;
       if (multiNotes) {
@@ -1276,8 +1585,12 @@ export class HubTableView {
           cls: "hub-sel-count hub-filter-right",
           text:
             count > 0
-              ? `${count} selected · right-click or drag to category`
-              : "Click links to select",
+              ? Platform.isMobile
+                ? `${count} selected`
+                : `${count} selected · right-click or drag to category`
+              : Platform.isMobile
+                ? "Tap to select"
+                : "Click links to select",
         });
 
         if (count > 0) {
@@ -1288,15 +1601,14 @@ export class HubTableView {
             });
             setIcon(catBtn.createSpan({ cls: "hub-filter-icon" }), "folder-input");
             catBtn.createSpan({ text: "Add to category" });
-            catBtn.onclick = (e) => {
-              e.stopPropagation();
+            opensMenu(catBtn, () => {
               const rect = catBtn.getBoundingClientRect();
               this.handlers.onBulkAddNoteLinks?.(
                 [...this.selectedNoteUrls],
                 rect.left,
                 rect.bottom + 4
               );
-            };
+            });
           }
           if (this.notesFilter === "archived") {
             const restoreBtn = this.statusBar.createEl("button", {
@@ -1343,7 +1655,7 @@ export class HubTableView {
         return;
       }
 
-      const folderBtn = this.statusBar.createEl("button", {
+      const folderBtn = tools.createEl("button", {
         cls: `hub-filter-pill hub-filter-btn hub-filter-right${scanFolders.length > 0 ? " is-active" : ""}`,
       });
       this.filterButtonEl = folderBtn;
@@ -1353,9 +1665,9 @@ export class HubTableView {
         this.toggleFolderPicker(folderBtn);
       };
 
-      const selectBtn = this.statusBar.createEl("button", {
+      const selectBtn = tools.createEl("button", {
         cls: "hub-filter-pill hub-filter-btn",
-        attr: { title: "Select multiple links to add to a category, archive, or drag in bulk (or Shift+click rows)" },
+        attr: { "aria-label": "Select", title: "Select multiple links to add to a category, archive, or drag in bulk (or Shift+click rows)" },
       });
       setIcon(selectBtn.createSpan({ cls: "hub-filter-icon" }), "check-square");
       selectBtn.createSpan({ text: "Select" });
@@ -1378,9 +1690,9 @@ export class HubTableView {
           : archivedCount > 0
             ? `Archived links (${archivedCount})`
             : "Archived links";
-      const archiveToggle = this.statusBar.createEl("button", {
+      const archiveToggle = tools.createEl("button", {
         cls: `hub-archive-btn${this.notesFilter === "archived" ? " is-active" : ""}`,
-        attr: { type: "button", title: trashLabel },
+        attr: { type: "button", title: trashLabel, "aria-label": trashLabel },
       });
       this.notesArchiveBtnEl = archiveToggle;
       setIcon(archiveToggle, "trash-2");
@@ -1417,25 +1729,12 @@ export class HubTableView {
     this.closeFilterPopover();
 
     const projected = this.models.map((m) => toTableRow(m));
-    const counts = readingCounts(projected);
-    const pills: Array<{ id: ReadingFilter; label: string }> = [
-      { id: "all", label: `All (${projected.length})` },
-      { id: "unread", label: `Unread (${counts.unread})` },
-      { id: "reading", label: `Reading (${counts.reading})` },
-      { id: "seen", label: `Seen (${counts.seen})` },
-      { id: "done", label: `Done (${counts.done})` },
-      { id: "reference", label: `Reference (${counts.reference})` },
-    ];
-    for (const p of pills) {
-      const btn = this.statusBar.createEl("button", {
-        cls: `hub-filter-pill${this.readingFilter === p.id ? " is-active" : ""}`,
-        text: p.label,
-      });
-      btn.onclick = () => {
-        this.readingFilter = p.id;
+    if (!list || !picking) {
+      this.appendStatusPills(projected, () => {
+        this.dropHiddenPicks();
         this.renderStatusBar();
         this.renderBody();
-      };
+      });
     }
 
     const multiActive = this.selectionMode || this.selectedIds.size > 1;
@@ -1443,7 +1742,7 @@ export class HubTableView {
       const count = this.selectedIds.size;
       this.statusBar.createSpan({
         cls: "hub-sel-count hub-filter-right",
-        text: count > 0 ? `${count} selected` : "Click rows to select",
+        text: count > 0 ? `${count} selected` : Platform.isMobile ? "Tap to select" : "Click rows to select",
       });
 
       if (count > 0) {
@@ -1483,9 +1782,9 @@ export class HubTableView {
 
       if (this.handlers.onOpenFilterMenu) {
         const activeFilters = this.handlers.getActiveFilterCount?.() ?? 0;
-        const filterBtn = this.statusBar.createEl("button", {
+        const filterBtn = tools.createEl("button", {
           cls: `hub-filter-pill hub-filter-btn${rightCls()}${activeFilters > 0 ? " is-active" : ""}`,
-          attr: { title: "Filter items by tags, category, status, and more" },
+          attr: { "aria-label": "Filter", title: "Filter items by tags, category, status, and more" },
         });
         setIcon(filterBtn.createSpan({ cls: "hub-filter-icon" }), "funnel");
         filterBtn.createSpan({ text: activeFilters > 0 ? `Filter (${activeFilters})` : "Filter" });
@@ -1497,9 +1796,9 @@ export class HubTableView {
         };
       }
 
-      const colsBtn = this.statusBar.createEl("button", {
+      const colsBtn = tools.createEl("button", {
         cls: `hub-filter-pill hub-filter-btn${rightCls()}`,
-        attr: { title: "Show, hide, and drag to reorder table columns" },
+        attr: { "aria-label": "Columns", title: "Show, hide, and drag to reorder table columns" },
       });
       setIcon(colsBtn.createSpan({ cls: "hub-filter-icon" }), "columns-3");
       colsBtn.createSpan({ text: "Columns" });
@@ -1513,9 +1812,9 @@ export class HubTableView {
         this.openColumnsPopover(rect.left, rect.bottom + 4, colsBtn);
       };
 
-      const selectBtn = this.statusBar.createEl("button", {
+      const selectBtn = tools.createEl("button", {
         cls: "hub-filter-pill hub-filter-btn",
-        attr: { title: "Select multiple items for bulk actions (or Shift+click rows)" },
+        attr: { "aria-label": "Select", title: "Select multiple items for bulk actions (or Shift+click rows)" },
       });
       setIcon(selectBtn.createSpan({ cls: "hub-filter-icon" }), "check-square");
       selectBtn.createSpan({ text: "Select" });
@@ -1538,6 +1837,14 @@ export class HubTableView {
     const btn = this.sidebarToggleBtn;
     if (!btn) return;
     btn.empty();
+    const phone = this.handlers.getLayoutTier() === "phone";
+    btn.toggleClass("is-place", phone);
+    if (phone) {
+      // After the name of the place on screen: this is where another is chosen.
+      setIcon(btn, "chevron-down");
+      btn.setAttribute("title", "Categories");
+      return;
+    }
     const icon =
       mode === "expanded"
         ? "panel-left-close"
@@ -1564,11 +1871,10 @@ export class HubTableView {
       });
       setIcon(moveBtn.createSpan({ cls: "hub-filter-icon" }), "folder-input");
       moveBtn.createSpan({ text: "Move" });
-      moveBtn.onclick = (e) => {
-        e.stopPropagation();
+      opensMenu(moveBtn, () => {
         const rect = moveBtn.getBoundingClientRect();
         this.handlers.onBulkMove?.(ids, rect.left, rect.bottom + 4);
-      };
+      });
     }
 
     if (this.handlers.onBulkTag) {
@@ -1591,11 +1897,10 @@ export class HubTableView {
       });
       setIcon(statusBtn.createSpan({ cls: "hub-filter-icon" }), "check-circle-2");
       statusBtn.createSpan({ text: "Status" });
-      statusBtn.onclick = (e) => {
-        e.stopPropagation();
+      opensMenu(statusBtn, () => {
         const rect = statusBtn.getBoundingClientRect();
         this.handlers.onBulkStatus?.(ids, rect.left, rect.bottom + 4);
-      };
+      });
     }
 
     if (this.handlers.onBulkDelete) {
@@ -1678,44 +1983,48 @@ export class HubTableView {
       setDisplay({ ...state });
     };
 
-    // 3. Card display & playback switches
+    // 3. When videos play. Nothing hovers under a finger.
+    const playRow = pop.createDiv({ cls: "hub-display-select-row" });
+    playRow.createSpan({ cls: "hub-display-title", text: COPY.autoplayVideo.name });
+    const playSelect = playRow.createEl("select", { cls: "dropdown hub-display-select" });
+    const touch = this.handlers.getLayoutTier() !== "desktop";
+    playSelect.createEl("option", { value: "view", text: PLAY_LABELS.view });
+    playSelect.createEl("option", { value: "hover", text: touch ? "When opened" : PLAY_LABELS.hover });
+    playSelect.value = state.autoplayVideo ? "view" : "hover";
+    playSelect.onchange = () => {
+      state.autoplayVideo = playSelect.value === "view";
+      setDisplay({ ...state });
+    };
+
+    // 4. Card display switches
     const listEl = pop.createDiv({ cls: "hub-cols-list hub-cols-sep" });
     const rows: Array<{
-      key: "title" | "tags" | "category" | "groupSubfolders" | "autoplayVideo";
+      key: "title" | "tags" | "category" | "groupSubfolders";
       label: string;
       icon: string;
     }> = [
       { key: "title", label: "Title on hover", icon: "type" },
       { key: "tags", label: "Tags on hover", icon: "tag" },
       { key: "category", label: "Category badge", icon: "folder" },
-      { key: "groupSubfolders", label: "Group subfolders", icon: "folders" },
-      { key: "autoplayVideo", label: "Autoplay videos", icon: "play" },
+      { key: "groupSubfolders", label: "Group subcategories", icon: "folders" },
     ];
 
+    // Nothing hovers on a phone.
+    const phone = this.handlers.getLayoutTier() === "phone";
     for (const r of rows) {
-      const row = listEl.createDiv({ cls: "hub-display-row" });
-      const iconEl = row.createSpan({ cls: "hub-display-icon" });
-      setIcon(iconEl, r.icon);
-      row.createSpan({ cls: "hub-display-label", text: r.label });
-
-      const toggle = row.createDiv({
-        cls: `checkbox-container hub-display-switch${state[r.key] ? " is-enabled" : ""}`,
-      });
-      const input = toggle.createEl("input", { type: "checkbox", attr: { tabindex: "-1" } });
-      input.checked = state[r.key];
-
-      const commitToggle = (): void => {
-        state[r.key] = !state[r.key];
-        input.checked = state[r.key];
-        toggle.toggleClass("is-enabled", state[r.key]);
-        setDisplay({ ...state });
-      };
-      row.onclick = (e) => {
-        e.preventDefault();
-        e.stopPropagation();
-        commitToggle();
-      };
+      if (phone && (r.key === "title" || r.key === "tags")) continue;
+      this.appendSwitchRow(
+        listEl,
+        r.label,
+        state[r.key],
+        (on) => {
+          state[r.key] = on;
+          setDisplay({ ...state });
+        },
+        r.icon
+      );
     }
+    this.appendStatusFiltersSwitch(listEl, "funnel");
 
     const place = (): void => {
       const vw = doc.documentElement.clientWidth;
@@ -1840,7 +2149,9 @@ export class HubTableView {
 
         row.onpointerdown = (e: PointerEvent) => {
           if (e.button !== 0) return;
-          e.preventDefault();
+          // A finger on the row may be scrolling the list; the grip is what it drags by.
+          const drags = e.pointerType !== "touch" || grip.contains(e.target as Node);
+          if (drags) e.preventDefault();
           dragId = id;
           dropTarget = null;
           dragging = false;
@@ -1850,6 +2161,7 @@ export class HubTableView {
             if (!dragId) return;
             if (!dragging && Math.abs(ev.clientY - startY) < 4) return;
             dragging = true;
+            if (!drags) return;
             clearDropMarks();
             const srcRow = listEl.querySelector<HTMLElement>(`.hub-col-opt[data-col-id="${dragId}"]`);
             srcRow?.addClass("is-dragging");
@@ -1886,7 +2198,7 @@ export class HubTableView {
             }
           };
 
-          const onUp = (): void => {
+          const onUp = (ev: PointerEvent): void => {
             doc.removeEventListener("pointermove", onMove, true);
             doc.removeEventListener("pointerup", onUp, true);
             doc.removeEventListener("pointercancel", onUp, true);
@@ -1908,7 +2220,7 @@ export class HubTableView {
               this.handlers.onSetTableColumnOrder(nextOrder);
               paint();
               this.renderBody();
-            } else if (!wasDragging && !isPinned) {
+            } else if (!wasDragging && !isPinned && ev.type === "pointerup") {
               toggleColumn();
             }
           };
@@ -1919,26 +2231,17 @@ export class HubTableView {
         };
       }
 
-      if (this.handlers.onSetShowDetailedProgress) {
-        const footer = listEl.createDiv({ cls: "hub-cols-sep" });
-        let enabled = Boolean(this.handlers.getShowDetailedProgress?.());
-        const toggleRow = footer.createDiv({ cls: "hub-display-row" });
-        toggleRow.createSpan({ cls: "hub-display-label", text: "Detailed progress" });
-        const sw = toggleRow.createDiv({
-          cls: `checkbox-container hub-display-switch${enabled ? " is-enabled" : ""}`,
-        });
-        const input = sw.createEl("input", { type: "checkbox", attr: { tabindex: "-1" } });
-        input.checked = enabled;
-        toggleRow.onclick = (e) => {
-          e.preventDefault();
-          e.stopPropagation();
-          enabled = !enabled;
-          input.checked = enabled;
-          sw.toggleClass("is-enabled", enabled);
-          this.handlers.onSetShowDetailedProgress?.(enabled);
+      const footer = listEl.createDiv({ cls: "hub-cols-sep" });
+      const saveDetailed = this.handlers.onSetShowDetailedProgress;
+      // The list has one way to show it, the bar.
+      if (saveDetailed && !this.listMode()) {
+        const detailed = Boolean(this.handlers.getShowDetailedProgress?.());
+        this.appendSwitchRow(footer, "Detailed progress", detailed, (on) => {
+          saveDetailed(on);
           this.renderBody();
-        };
+        });
       }
+      this.appendStatusFiltersSwitch(footer);
     };
 
     paint();
@@ -1986,12 +2289,32 @@ export class HubTableView {
     return raw.filter((id) => valid.has(id));
   }
 
+  /**
+   * Whether each item is one row of two lines rather than a cell per column.
+   *
+   * A phone has no width for columns, and neither has a window dragged as
+   * narrow as one. The columns that are switched on fill the second line.
+   */
+  private listMode(): boolean {
+    // Behind another tab the pane measures nothing, which is not a narrow one.
+    if (this.lastRootW > 0 && this.root.clientWidth === 0) return this.root.hasClass("is-list-mode");
+    return (
+      this.handlers.getLayoutTier() === "phone" || this.root.win.innerWidth <= NARROW_WINDOW
+    );
+  }
+
+  /**
+   * Whether the columns share the table's width rather than keep their own and
+   * scroll. On a tablet they never share it: a finger can scroll to the rest.
+   */
+  private sharesWidth(avail: number): boolean {
+    return (
+      this.handlers.getLayoutTier() === "desktop" && avail > 0 && avail < NARROW_TABLE_PANE
+    );
+  }
+
   private estimatedRowHeight(): number {
-    const w = this.scroller.clientWidth || this.root.clientWidth;
-    // 52 is a row with the second line under its title, which a phone always
-    // shows and a wider pane shows only while it is too narrow for columns.
-    const twoLines = paneTier(w) === "phone" || (w > 0 && w <= NARROW_ROW_PANE);
-    return twoLines ? 52 : 35;
+    return this.listMode() ? LIST_ROW_HEIGHT : 35;
   }
 
   private mountVirtualTable(
@@ -2013,7 +2336,9 @@ export class HubTableView {
     };
     const maxScroll = Math.max(
       0,
-      contentRowsHeight(total, rowHeight, this.inlineBlock) - (this.scroller.clientHeight || 0)
+      contentRowsHeight(total, rowHeight, this.inlineBlock) +
+        this.barsInset -
+        (this.scroller.clientHeight || 0)
     );
     const targetScroll = Math.min(Math.max(0, preserveScrollTop), maxScroll);
     this.syncVirtualSlice(true, targetScroll);
@@ -2088,7 +2413,10 @@ export class HubTableView {
     const state = this.virtualState;
     if (!state || !state.tbody.isConnected) return;
 
-    const scrollTop = scrollTopOverride ?? this.scroller.scrollTop;
+    const scrollTop = Math.max(
+      0,
+      (scrollTopOverride ?? this.scroller.scrollTop) - this.barsInset
+    );
     const viewportH = this.scroller.clientHeight || this.root.clientHeight || 640;
     const block = this.inlineBlock;
     const win = computeVirtualWindow(
@@ -2178,7 +2506,9 @@ export class HubTableView {
           this.models.length === 0
             ? hasExternalFilter
               ? "Adjust your search or clear active filters to see everything here."
-              : "Clip a URL, drop a PDF or EPUB here, or pull links from your vault."
+              : this.handlers.getLayoutTier() === "phone"
+                ? "Clip a link, a photo or a file, or pull links from your vault."
+                : "Clip a URL, drop a PDF or EPUB here, or pull links from your vault."
             : "Switch back to All to see every item in this view.",
       });
       const actions = empty.createDiv({ cls: "hub-empty-actions" });
@@ -2209,6 +2539,13 @@ export class HubTableView {
           });
           fromVaultBtn.onclick = () => this.handlers.onOpenFromNotes?.();
         }
+        if (this.handlers.onOpenGuide) {
+          const guideBtn = actions.createEl("button", {
+            text: "Open guide",
+            attr: { type: "button" },
+          });
+          guideBtn.onclick = () => this.handlers.onOpenGuide?.();
+        }
       } else {
         const showAllBtn = actions.createEl("button", {
           text: "Show all",
@@ -2224,11 +2561,12 @@ export class HubTableView {
       return;
     }
 
-    const customWidths = this.handlers.getTableColumnWidths();
-    const hasCustomWidths = Object.keys(customWidths).length > 0;
+    const list = this.listMode();
+    const hasCustomWidths = !list && Object.keys(this.handlers.getTableColumnWidths()).length > 0;
     const table = this.scroller.createEl("table", {
       cls: [
         "hub-table",
+        list ? "goko-list" : "",
         showCheckboxes ? "is-selecting" : "",
         hasCustomWidths ? "has-custom-widths" : "",
       ]
@@ -2268,6 +2606,111 @@ export class HubTableView {
       this.handlers.getTableColumnOrder(),
       this.activeColumns()
     );
+    if (list) {
+      this.paintListHead(hrow, {
+        sort: ALL_TABLE_COLUMN_DEFS.map((d) => ({ key: d.sortKey, label: d.label })),
+        by: this.sortCol,
+        dir: this.sortDir,
+        count: `${filtered.length} ${filtered.length === 1 ? "item" : "items"}`,
+        pick: (key) => this.sortBy(key),
+      });
+    } else {
+      this.layOutColumns(table, colgroup, thead, hrow, orderedVisibleIds, showCheckboxes);
+    }
+
+    const tbody = table.createEl("tbody");
+    const colSpan = (list ? 1 : orderedVisibleIds.length) + (showCheckboxes ? 1 : 0);
+    this.mountVirtualTable(
+      tbody,
+      sorted.length,
+      colSpan,
+      (i, targetBody) =>
+        this.paintRow(targetBody, sorted[i], showCheckboxes, orderedVisibleIds, list),
+      prevScroll
+    );
+    // After the list: the block needs the row height the table just settled
+    // on, and the row it belongs to needs to be in `visibleIds` to be found.
+    this.syncInline();
+  }
+
+  /** Those of the picked items the status pill leaves on screen. */
+  private shownPicks(models: TileModel[], ids: Iterable<string>): Set<string> {
+    const picked = new Set(ids);
+    if (this.readingFilter === "all" || picked.size === 0) return picked;
+    const rows = models.filter((model) => picked.has(model.id)).map((model) => toTableRow(model));
+    return new Set(filterByReadingStatus(rows, this.readingFilter).map((row) => row.id));
+  }
+
+  /** Nothing out of sight stays picked, or Delete would take it too. */
+  private dropHiddenPicks(): void {
+    const shown = this.shownPicks(this.models, this.selectedIds);
+    if (shown.size === this.selectedIds.size) return;
+    this.selectedIds = shown;
+    this.handlers.onSelect([...shown]);
+  }
+
+  /** Sorts by a column, or turns the order around when it already is. */
+  private sortBy(key: TableSortColumn): void {
+    if (this.sortCol === key) {
+      this.sortDir = this.sortDir === "asc" ? "desc" : "asc";
+    } else {
+      this.sortCol = key;
+      this.sortDir = key === "created" ? "desc" : "asc";
+    }
+    this.renderBody();
+  }
+
+  /**
+   * The list's header: what it is sorted by, which opens the other orders, and
+   * how many rows there are. It takes the place of the column headers, which a
+   * list has none of.
+   */
+  private paintListHead<K extends string>(
+    hrow: HTMLElement,
+    options: {
+      sort: ReadonlyArray<{ key: K; label: string }>;
+      by: K;
+      dir: TableSortDirection;
+      count: string;
+      pick: (key: K) => void;
+    }
+  ): void {
+    const th = hrow.createEl("th", { cls: "hub-th goko-list-head" });
+    const bar = th.createDiv({ cls: "goko-list-bar" });
+    const current = options.sort.find((s) => s.key === options.by);
+    const button = bar.createEl("button", {
+      cls: "goko-list-sort",
+      attr: { type: "button", "aria-label": `Sorted by ${current?.label ?? "order"}. Change the order` },
+    });
+    button.createSpan({ text: current?.label ?? "Sort" });
+    const arrow = options.dir === "asc" ? "arrow-up" : "arrow-down";
+    setIcon(button.createSpan({ cls: "goko-list-arrow" }), arrow);
+    opensMenu(button, () => {
+      const menu = new Menu();
+      for (const { key, label } of options.sort) {
+        const on = key === options.by;
+        menu.addItem((item) => {
+          item.setTitle(label).onClick(() => options.pick(key));
+          if (on) item.setIcon(arrow).setChecked(true);
+        });
+      }
+      const rect = button.getBoundingClientRect();
+      menu.showAtPosition({ x: rect.left, y: rect.bottom + 4 });
+    });
+    bar.createSpan({ cls: "goko-list-count", text: options.count });
+  }
+
+  /** The columns, their headers and widths: everything a list row does without. */
+  private layOutColumns(
+    table: HTMLElement,
+    colgroup: HTMLElement,
+    thead: HTMLElement,
+    hrow: HTMLElement,
+    orderedVisibleIds: TableColumnId[],
+    showCheckboxes: boolean
+  ): void {
+    const customWidths = this.handlers.getTableColumnWidths();
+    const hasCustomWidths = Object.keys(customWidths).length > 0;
     const defById = new Map(ALL_TABLE_COLUMN_DEFS.map((d) => [d.id, d]));
     const cols: Array<{ id: TableColumnId; key: TableSortColumn; label: string; cls: string }> =
       orderedVisibleIds
@@ -2297,6 +2740,19 @@ export class HubTableView {
     const colMinPx = (id: TableColumnId): number =>
       id === "title" ? 160 : id === "note" ? 110 : id === "added" ? 76 : 90;
     const totalWeight = cols.reduce((acc, c) => acc + colWeight(c.id), 0) || 100;
+    // Until the columns are given widths of their own. A tablet can scroll to
+    // the ones that do not fit, so there each is wide enough to be read.
+    const roomy = this.handlers.getLayoutTier() === "tablet";
+    const colStartPx = (id: TableColumnId): number =>
+      !roomy
+        ? colMinPx(id)
+        : id === "title"
+          ? 260
+          : id === "note"
+            ? 180
+            : id === "added"
+              ? 90
+              : 130;
 
     const applyAutoWidths = (): void => {
       table.removeClass("has-custom-widths");
@@ -2320,7 +2776,7 @@ export class HubTableView {
       // size them to 100% of the pane, with no horizontal scroll. A phone
       // does so even before its pane has been measured; a wider one only
       // while it really is that narrow.
-      if (paneTier(avail) === "phone" || (avail > 0 && avail < NARROW_TABLE_PANE)) {
+      if (this.sharesWidth(avail)) {
         table.setCssProps({ width: "100%" });
         if (this.scroller.scrollLeft !== 0) this.scroller.scrollLeft = 0;
         for (const c of cols) {
@@ -2336,12 +2792,19 @@ export class HubTableView {
       for (const c of cols) {
         const fallback =
           avail > 0
-            ? Math.max(colMinPx(c.id), Math.round((colWeight(c.id) / totalWeight) * avail))
-            : Math.max(colMinPx(c.id), colWeight(c.id) * 8);
+            ? Math.max(colStartPx(c.id), Math.round((colWeight(c.id) / totalWeight) * avail))
+            : Math.max(colStartPx(c.id), colWeight(c.id) * 8);
         const saved = widths[c.id];
         const w = typeof saved === "number" && saved >= colMinPx(c.id) ? saved : fallback;
         resolved.set(c.id, w);
         sum += w;
+      }
+      // A title nobody has sized gives up its share before the table scrolls.
+      const title = resolved.get("title") ?? 0;
+      if (roomy && avail > 0 && sum > avail && widths.title === undefined) {
+        const given = Math.max(0, Math.min(sum - avail, title - colStartPx("title")));
+        resolved.set("title", title - given);
+        sum -= given;
       }
 
       // When columns fit within the viewport (not actively dragging), use pure 100%
@@ -2395,19 +2858,14 @@ export class HubTableView {
       if (active) th.addClass("is-sorted");
       th.onclick = () => {
         if (performance.now() < suppressSortUntil) return;
-        if (this.sortCol === col.key) {
-          this.sortDir = this.sortDir === "asc" ? "desc" : "asc";
-        } else {
-          this.sortCol = col.key;
-          this.sortDir = col.key === "created" ? "desc" : "asc";
-        }
-        this.renderBody();
+        this.sortBy(col.key);
       };
 
       const resizer = th.createSpan({
         cls: "hub-col-resizer",
         attr: { title: "Drag to resize column (double-click to reset widths)" },
       });
+      ignoreSwipe(resizer);
       resizer.onclick = (e) => e.stopPropagation();
       resizer.ondblclick = (e) => {
         e.stopPropagation();
@@ -2480,37 +2938,27 @@ export class HubTableView {
       };
     }
 
-    if (hasCustomWidths) {
+    if (hasCustomWidths || roomy) {
       applyTableWidth(customWidths, true);
       this.refitTableWidth = () => applyTableWidth(this.handlers.getTableColumnWidths(), true);
     } else {
       applyAutoWidths();
     }
-
-    const tbody = table.createEl("tbody");
-    const colSpan = orderedVisibleIds.length + (showCheckboxes ? 1 : 0);
-    this.mountVirtualTable(
-      tbody,
-      sorted.length,
-      colSpan,
-      (i, targetBody) => this.paintRow(targetBody, sorted[i], showCheckboxes, orderedVisibleIds),
-      prevScroll
-    );
-    // After the list: the block needs the row height the table just settled
-    // on, and the row it belongs to needs to be in `visibleIds` to be found.
-    this.syncInline();
   }
 
   private paintRow(
     tbody: HTMLElement,
     row: TableRowView,
     showCheckboxes: boolean,
-    visibleColumns: TableColumnId[]
+    visibleColumns: TableColumnId[],
+    list: boolean
   ): void {
     const tr = tbody.createEl("tr", { cls: "hub-row" });
     const isSelected = this.selectedIds.has(row.id);
     if (isSelected) tr.addClass("is-selected");
-    const tabletOpen = isSelected && this.tabletRowBarActive();
+    const open = isSelected && this.rowOpen();
+    const tabletOpen = open && this.tabletRowBarActive();
+    if (open) tr.addClass("goko-open-row");
     if (tabletOpen) tr.addClass("goko-tablet-open-row");
 
     // Read back by the lift, which finds the row under the finger rather than
@@ -2576,15 +3024,15 @@ export class HubTableView {
       if (
         !this.selectionMode &&
         retapClosesRow({
-          rowOpen: tabletOpen,
+          rowOpen: open,
           tappedOpenRow: isSelected,
           modified: e.shiftKey || e.metaKey || e.ctrlKey || e.altKey,
           sinceOpened:
-            this.tabletOpenedRow?.id === row.id ? Date.now() - this.tabletOpenedRow.at : Infinity,
+            this.openedRow?.id === row.id ? Date.now() - this.openedRow.at : Infinity,
         })
       ) {
         // Tapping the open row again shuts it: nothing is picked afterwards.
-        this.tabletOpenedRow = null;
+        this.openedRow = null;
         this.selectedIds.clear();
         this.handlers.onSelect([]);
         this.renderStatusBar();
@@ -2599,14 +3047,14 @@ export class HubTableView {
         });
         return;
       }
-      toggleRow(e.shiftKey, false);
-      this.tabletOpenedRow = this.tabletRowBarActive() ? { id: row.id, at: Date.now() } : null;
+      toggleRow(e.shiftKey, onRowCheck(e));
+      this.openedRow = this.rowOpen() ? { id: row.id, at: Date.now() } : null;
     };
 
     tr.ondblclick = (e) => {
       if (this.selectionMode) return;
       e.preventDefault();
-      this.handlers.onOpen(row.model, this.openChoiceFor(e, row.model));
+      this.openRow(e, row.model);
     };
 
     tr.oncontextmenu = (e) => {
@@ -2640,6 +3088,11 @@ export class HubTableView {
       };
     }
 
+    if (list) {
+      this.paintListCell(tr, row, visibleColumns);
+      return;
+    }
+
     for (const colId of visibleColumns) {
       switch (colId) {
         case "title": {
@@ -2653,16 +3106,6 @@ export class HubTableView {
 
           const textStack = titleWrap.createDiv({ cls: "hub-title-stack" });
           textStack.createSpan({ cls: "hub-title-text", text: row.title });
-          // Mobile-only compact subline (hidden on desktop >= 640px)
-          const mobileMeta = textStack.createDiv({ cls: "hub-mobile-sub" });
-          if (row.source) mobileMeta.createSpan({ text: row.source });
-          if (row.source && row.badge.label) mobileMeta.createSpan({ text: " · " });
-          if (row.badge.label) {
-            mobileMeta.createSpan({
-              cls: `hub-mobile-status is-${row.badge.tone}`,
-              text: row.badge.label,
-            });
-          }
 
           if (row.quoteCount > 0) {
             const preview =
@@ -2683,7 +3126,7 @@ export class HubTableView {
               this.selectedIds = new Set([row.id]);
               this.lastAnchorId = row.id;
               this.handlers.onSelect([row.id]);
-              this.handlers.onOpenQuotes?.(row.id);
+              this.handlers.onOpenAnnotations?.(row.id, "quotes");
               this.renderStatusBar();
               this.renderBody();
             };
@@ -2708,7 +3151,7 @@ export class HubTableView {
               this.selectedIds = new Set([row.id]);
               this.lastAnchorId = row.id;
               this.handlers.onSelect([row.id]);
-              this.handlers.onOpenQuotes?.(row.id);
+              this.handlers.onOpenAnnotations?.(row.id, "notes");
               this.renderStatusBar();
               this.renderBody();
             };
@@ -2721,7 +3164,7 @@ export class HubTableView {
           });
           openBtn.onclick = (e) => {
             e.stopPropagation();
-            this.handlers.onOpen(row.model, this.openChoiceFor(e, row.model));
+            this.openRow(e, row.model);
           };
 
           if (!tabletOpen && showsRowMore(this.handlers.getLayoutTier(), isSelected)) {
@@ -2730,15 +3173,14 @@ export class HubTableView {
               attr: { type: "button", title: "Item actions" },
             });
             setIcon(rowMoreBtn, "more-horizontal");
-            rowMoreBtn.onclick = (e) => {
-              e.stopPropagation();
+            opensMenu(rowMoreBtn, () => {
               const rect = rowMoreBtn.getBoundingClientRect();
               const targets =
                 this.selectedIds.has(row.id) && this.selectedIds.size > 1
                   ? [...this.selectedIds]
                   : [row.id];
               this.handlers.onContextMenu(targets, rect.right, rect.bottom + 4);
-            };
+            });
           }
           break;
         }
@@ -2824,44 +3266,8 @@ export class HubTableView {
           break;
         }
         case "progress": {
-          const detailed = Boolean(this.handlers.getShowDetailedProgress?.());
           const progTd = tr.createEl("td", { cls: "hub-col-progress" });
-          if (row.status === "none") break;
-          const progWrap = progTd.createDiv({
-            cls: `hub-progress-cell${detailed ? "" : " is-bar-only"}`,
-          });
-          if (!detailed && row.badge.pct !== null) {
-            const barBtn = progWrap.createEl("button", {
-              cls: "hub-progress-bar-btn",
-              attr: {
-                type: "button",
-                title: `${row.badge.label} · Click to cycle status`,
-                "aria-label": `Status ${row.badge.label}. Click to cycle status.`,
-              },
-            });
-            const track = barBtn.createDiv({ cls: "hub-progress-track" });
-            const fill = track.createDiv({ cls: `hub-progress-fill is-${row.badge.tone}` });
-            fill.style.width = `${row.badge.pct}%`;
-            barBtn.onclick = (e) => {
-              e.stopPropagation();
-              this.handlers.onCycleStatus(row.id, nextStatus(row.status));
-            };
-          } else {
-            if (row.badge.pct !== null) {
-              const track = progWrap.createDiv({ cls: "hub-progress-track" });
-              const fill = track.createDiv({ cls: `hub-progress-fill is-${row.badge.tone}` });
-              fill.style.width = `${row.badge.pct}%`;
-            }
-            const pill = progWrap.createEl("button", {
-              cls: `hub-status-pill is-${row.badge.tone}`,
-              text: row.badge.label,
-              attr: { title: `Status: ${row.badge.label}. Click to cycle.` },
-            });
-            pill.onclick = (e) => {
-              e.stopPropagation();
-              this.handlers.onCycleStatus(row.id, nextStatus(row.status));
-            };
-          }
+          if (row.status !== "none") this.paintProgress(progTd, row);
           break;
         }
         case "added": {
@@ -2870,6 +3276,104 @@ export class HubTableView {
           break;
         }
       }
+    }
+  }
+
+  /** One link found in a note, as a list row: its title, then its site and the note. */
+  private paintNoteLinkListCell(tr: HTMLElement, entry: NoteLinkEntry): void {
+    const cell = tr.createEl("td", { cls: "goko-list-cell" }).createDiv({ cls: "goko-list-item" });
+    setIcon(cell.createSpan({ cls: "hub-kind-icon is-web" }), "globe");
+    const lines = cell.createDiv({ cls: "goko-list-lines" });
+    lines
+      .createDiv({ cls: "goko-list-line" })
+      .createSpan({ cls: "hub-title-text", text: entry.title });
+    const under = lines.createDiv({ cls: "goko-list-line goko-list-under" });
+    const notes = entry.occurrences.length;
+    const from = entry.occurrences[0]?.noteTitle ?? "";
+    under.createSpan({
+      cls: "goko-list-facts",
+      text: [entry.domain, from && notes > 1 ? `${from} +${notes - 1}` : from]
+        .filter(Boolean)
+        .join(" · "),
+    });
+    if (entry.savedPath) under.createSpan({ cls: "goko-list-date", text: "Saved" });
+    setIcon(cell.createSpan({ cls: "goko-list-more" }), "more-horizontal");
+  }
+
+  /** An item's status: its bar, or its name where that is asked for or there is no bar. */
+  private paintProgress(host: HTMLElement, row: TableRowView): void {
+    const detailed = Boolean(this.handlers.getShowDetailedProgress?.());
+    const progWrap = host.createDiv({
+      cls: `hub-progress-cell${detailed ? "" : " is-bar-only"}`,
+    });
+    if (!detailed && row.badge.pct !== null) {
+      const barBtn = progWrap.createEl("button", {
+        cls: "hub-progress-bar-btn",
+        attr: {
+          type: "button",
+          title: `${row.badge.label} · Click to cycle status`,
+          "aria-label": `Status ${row.badge.label}. Click to cycle status.`,
+        },
+      });
+      const track = barBtn.createDiv({ cls: "hub-progress-track" });
+      const fill = track.createDiv({ cls: `hub-progress-fill is-${row.badge.tone}` });
+      fill.style.width = `${row.badge.pct}%`;
+      barBtn.onclick = (e) => {
+        e.stopPropagation();
+        this.handlers.onCycleStatus(row.id, nextStatus(row.status));
+      };
+    } else {
+      if (row.badge.pct !== null) {
+        const track = progWrap.createDiv({ cls: "hub-progress-track" });
+        const fill = track.createDiv({ cls: `hub-progress-fill is-${row.badge.tone}` });
+        fill.style.width = `${row.badge.pct}%`;
+      }
+      const pill = progWrap.createEl("button", {
+        cls: `hub-status-pill is-${row.badge.tone}`,
+        text: row.badge.label,
+        attr: { title: `Status: ${row.badge.label}. Click to cycle.` },
+      });
+      pill.onclick = (e) => {
+        e.stopPropagation();
+        this.handlers.onCycleStatus(row.id, nextStatus(row.status));
+      };
+    }
+  }
+
+  /** One item as a list row: its title and status, then the columns that are on. */
+  private paintListCell(tr: HTMLElement, row: TableRowView, columns: TableColumnId[]): void {
+    const cell = tr.createEl("td", { cls: "goko-list-cell" }).createDiv({ cls: "goko-list-item" });
+    setIcon(cell.createSpan({ cls: `hub-kind-icon is-${row.kind.code}` }), row.kind.icon);
+    const lines = cell.createDiv({ cls: "goko-list-lines" });
+    const top = lines.createDiv({ cls: "goko-list-line" });
+    top.createSpan({ cls: "hub-title-text", text: row.title });
+    if (columns.includes("progress") && row.status !== "none") {
+      // Shown, not pressed: a thumb scrolling the list would change it in passing.
+      const { label, pct, tone } = row.badge;
+      if (pct === null) top.createSpan({ cls: "goko-list-status", text: label });
+      else if (pct > 0) {
+        const track = top.createDiv({
+          cls: "hub-progress-track goko-list-progress",
+          attr: { role: "img", "aria-label": `${label}, ${pct}%` },
+        });
+        track.createDiv({ cls: `hub-progress-fill is-${tone}` }).style.width = `${pct}%`;
+      }
+    }
+
+    const under = lines.createDiv({ cls: "goko-list-line goko-list-under" });
+    under.createSpan({ cls: "goko-list-facts", text: listRowFacts(row, columns).join(" · ") });
+    const counts: Array<[string, number]> = [
+      ["quote", row.quoteCount],
+      ["sticky-note", row.noteCount],
+    ];
+    for (const [icon, count] of counts) {
+      if (count === 0) continue;
+      const mark = under.createSpan({ cls: "goko-list-mark" });
+      setIcon(mark, icon);
+      mark.createSpan({ text: String(count) });
+    }
+    if (columns.includes("added")) {
+      under.createSpan({ cls: "goko-list-date", text: row.addedLabel });
     }
   }
 
@@ -2952,7 +3456,7 @@ export class HubTableView {
           this.notesFilter === "archived"
             ? "No archived links"
             : this.notesFilter === "unsaved"
-              ? "All note links are saved in your Library"
+              ? `All note links are saved in your ${appName()}`
               : "No external links found in notes",
       });
       empty.createDiv({
@@ -2965,11 +3469,13 @@ export class HubTableView {
       return;
     }
 
-    const hasCustomWidths = Object.keys(this.notesColWidths).length > 0;
+    const list = this.listMode();
+    const hasCustomWidths = !list && Object.keys(this.notesColWidths).length > 0;
     const table = this.scroller.createEl("table", {
       cls: [
         "hub-table",
         "hub-notes-table",
+        list ? "goko-list" : "",
         showCheckboxes ? "is-selecting" : "",
         hasCustomWidths ? "has-custom-widths" : "",
       ]
@@ -3006,6 +3512,50 @@ export class HubTableView {
       };
     }
 
+    if (list) {
+      this.paintListHead<NotesSort>(hrow, {
+        sort: [
+          { key: "recent", label: "Newest" },
+          { key: "title", label: "Link" },
+          { key: "source", label: "Source" },
+          { key: "note", label: "From note" },
+          { key: "refs", label: "Most linked" },
+        ],
+        by: this.notesSortCol,
+        dir: this.notesSortCol === "recent" || this.notesSortCol === "refs" ? "desc" : this.notesSortDir,
+        count: `${filtered.length} ${filtered.length === 1 ? "link" : "links"}`,
+        pick: (key) => {
+          if (this.notesSortCol === key) {
+            this.notesSortDir = this.notesSortDir === "asc" ? "desc" : "asc";
+          } else {
+            this.notesSortCol = key;
+            this.notesSortDir = "asc";
+          }
+          this.renderStatusBar();
+          this.renderBody();
+        },
+      });
+    } else {
+      this.layOutNoteColumns(table, colgroup, hrow, showCheckboxes);
+    }
+
+    const tbody = table.createEl("tbody");
+    this.mountVirtualTable(
+      tbody,
+      filtered.length,
+      (list ? 1 : 3) + (showCheckboxes ? 1 : 0),
+      (i, targetBody) => this.paintNoteLinkRow(targetBody, filtered[i], showCheckboxes, list),
+      preserveScrollTop
+    );
+  }
+
+  private layOutNoteColumns(
+    table: HTMLElement,
+    colgroup: HTMLElement,
+    hrow: HTMLElement,
+    showCheckboxes: boolean
+  ): void {
+    const hasCustomWidths = Object.keys(this.notesColWidths).length > 0;
     type NotesColId = "link" | "source" | "note";
     const noteCols: Array<{
       id: NotesColId;
@@ -3039,7 +3589,7 @@ export class HubTableView {
 
     const applyNotesTableWidth = (fitToViewport = true, anchorCol?: NotesColId): void => {
       const avail = Math.max(0, (this.root.clientWidth || this.scroller.clientWidth) - checkColWidth);
-      if (paneTier(avail) === "phone" || (avail > 0 && avail < NARROW_TABLE_PANE)) {
+      if (this.sharesWidth(avail)) {
         table.setCssProps({ width: "100%" });
         if (this.scroller.scrollLeft !== 0) this.scroller.scrollLeft = 0;
         for (const c of noteCols) {
@@ -3129,6 +3679,7 @@ export class HubTableView {
         cls: "hub-col-resizer",
         attr: { title: "Drag to resize column (double-click to reset widths)" },
       });
+      ignoreSwipe(resizer);
       resizer.onclick = (e) => e.stopPropagation();
       resizer.ondblclick = (e) => {
         e.stopPropagation();
@@ -3197,18 +3748,14 @@ export class HubTableView {
     } else {
       applyNotesAutoWidths();
     }
-
-    const tbody = table.createEl("tbody");
-    this.mountVirtualTable(
-      tbody,
-      filtered.length,
-      3 + (showCheckboxes ? 1 : 0),
-      (i, targetBody) => this.paintNoteLinkRow(targetBody, filtered[i], showCheckboxes),
-      preserveScrollTop
-    );
   }
 
-  private paintNoteLinkRow(tbody: HTMLElement, entry: NoteLinkEntry, showCheckboxes: boolean): void {
+  private paintNoteLinkRow(
+    tbody: HTMLElement,
+    entry: NoteLinkEntry,
+    showCheckboxes: boolean,
+    list: boolean
+  ): void {
     const tr = tbody.createEl("tr", { cls: "hub-row" });
     const isSelected = this.selectedNoteUrls.has(entry.url);
     if (isSelected) tr.addClass("is-selected");
@@ -3275,7 +3822,13 @@ export class HubTableView {
         this.handlers.onOpenNoteLinkUrl(entry.url, false);
         return;
       }
-      toggleNoteRow(e.shiftKey, false);
+      // A list row has no buttons of its own: what can be done with the link is
+      // in its menu, and the tap is what asks for it.
+      if (list && !this.notesSelectionMode && !e.shiftKey && !onRowCheck(e)) {
+        this.handlers.onNoteLinksContextMenu?.([entry], e.clientX, e.clientY);
+        return;
+      }
+      toggleNoteRow(e.shiftKey, onRowCheck(e));
     };
 
     tr.ondblclick = (e) => {
@@ -3317,6 +3870,11 @@ export class HubTableView {
       };
     }
 
+    if (list) {
+      this.paintNoteLinkListCell(tr, entry);
+      return;
+    }
+
     // 1. Link title + inline hover Open button (no gray button chrome, exact 34px row height)
     const tdLink = tr.createEl("td", { cls: "hub-col-title" });
     const wrap = tdLink.createDiv({ cls: "hub-title-cell" });
@@ -3335,13 +3893,6 @@ export class HubTableView {
         this.handlers.onOpenNoteLinkUrl(entry.url, false);
       }
     };
-    // Mobile-only compact subline
-    const mobileMeta = stack.createDiv({ cls: "hub-mobile-sub" });
-    mobileMeta.createSpan({ text: entry.domain });
-    if (firstOcc) {
-      mobileMeta.createSpan({ text: " · " });
-      mobileMeta.createSpan({ text: firstOcc.noteTitle });
-    }
 
     const actions = wrap.createDiv({ cls: "hub-row-actions" });
     const openBtn = actions.createEl("button", {
@@ -3370,7 +3921,7 @@ export class HubTableView {
         const savedBtn = actions.createEl("button", {
           cls: "hub-save-btn is-saved-link",
           text: "Saved",
-          attr: { title: "Already in Library, click to view" },
+          attr: { title: `Already in ${appName()}, click to view` },
         });
         savedBtn.onclick = (e) => {
           e.stopPropagation();
@@ -3380,7 +3931,7 @@ export class HubTableView {
         const saveBtn = actions.createEl("button", {
           cls: "hub-save-btn",
           text: "+ Save",
-          attr: { title: "Save into Library" },
+          attr: { title: `Save into ${appName()}` },
         });
         saveBtn.onclick = (e) => {
           e.stopPropagation();
@@ -3406,15 +3957,14 @@ export class HubTableView {
       attr: { type: "button", title: "Link actions" },
     });
     setIcon(noteMoreBtn, "more-horizontal");
-    noteMoreBtn.onclick = (e) => {
-      e.stopPropagation();
+    opensMenu(noteMoreBtn, () => {
       const rect = noteMoreBtn.getBoundingClientRect();
       const targets =
         this.selectedNoteUrls.has(entry.url) && this.selectedNoteUrls.size > 1
           ? this.noteLinks.filter((n) => this.selectedNoteUrls.has(n.url))
           : [entry];
       this.handlers.onNoteLinksContextMenu?.(targets, rect.right, rect.bottom + 4);
-    };
+    });
 
     // 2. Domain (clickable to filter)
     const tdSrc = tr.createEl("td", { cls: "hub-col-source" });

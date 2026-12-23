@@ -1,3 +1,4 @@
+import { appName } from "./core/app-name";
 import { App, Notice, TAbstractFile, TFile, TFolder, normalizePath } from "obsidian";
 import type { Placement } from "./core/placement";
 import {
@@ -47,6 +48,12 @@ export interface MoveResult {
   paths: string[];
 }
 
+/** A file that was moved: where it was, and where it is. */
+export interface NoteMove {
+  from: string;
+  to: string;
+}
+
 export class PlacementService {
   constructor(
     private app: App,
@@ -74,24 +81,24 @@ export class PlacementService {
    * The two keys are written in one call so they can never disagree after a
    * move: a folder belongs to one grid, and moving to a grid without naming
    * a folder takes the clipping out of whichever folder it was in.
+   *
+   * `arriving` is false when it is the category that was renamed or moved,
+   * with its clippings in it. They have not come to it from anywhere, so the
+   * status and the tags it gives what arrives are not written over theirs.
    */
-  async move(paths: readonly string[], grid: string, folder = ""): Promise<MoveResult> {
+  async move(
+    paths: readonly string[],
+    grid: string,
+    folder = "",
+    arriving = true
+  ): Promise<MoveResult> {
     const s = this.settings();
     const placement: Placement = { grid: this.folderName(grid), folder };
-    const autoRef = isAutoReferenceDestination(
-      grid,
-      folder,
-      s.grids,
-      s.folders,
-      s.homeGridName
-    );
-    const defaultTags = defaultTagsForDestination(
-      grid,
-      folder,
-      s.grids,
-      s.folders,
-      s.homeGridName
-    );
+    const autoRef =
+      arriving && isAutoReferenceDestination(grid, folder, s.grids, s.folders, s.homeGridName);
+    const defaultTags = arriving
+      ? defaultTagsForDestination(grid, folder, s.grids, s.folders, s.homeGridName)
+      : [];
     if (this.byFolders) return this.moveFiles(paths, placement, autoRef, defaultTags);
     return { moved: await this.writeKeys(paths, placement, autoRef, defaultTags), paths: [...paths] };
   }
@@ -151,7 +158,7 @@ export class PlacementService {
         }
         moved++;
       } catch (error) {
-        new Notice(`Library: could not move ${file.name} (${String(error)})`);
+        new Notice(`${appName()}: could not move ${file.name} (${String(error)})`);
       }
     }
     return { moved, paths: now };
@@ -194,7 +201,7 @@ export class PlacementService {
         });
         written++;
       } catch (error) {
-        new Notice(`Library: could not move ${path} (${String(error)})`);
+        new Notice(`${appName()}: could not move ${path} (${String(error)})`);
       }
     }
     return written;
@@ -260,7 +267,7 @@ export class PlacementService {
     try {
       await this.app.fileManager.renameFile(source, target);
     } catch (error) {
-      new Notice(`Goko: could not rename the ${from} folder (${String(error)})`);
+      new Notice(`${appName()}: could not rename the ${from} folder (${String(error)})`);
     }
   }
 
@@ -274,7 +281,7 @@ export class PlacementService {
     try {
       await this.app.fileManager.renameFile(source, target);
     } catch (error) {
-      new Notice(`Goko: could not rename the ${from} folder (${String(error)})`);
+      new Notice(`${appName()}: could not rename the ${from} folder (${String(error)})`);
     }
   }
 
@@ -294,14 +301,14 @@ export class PlacementService {
     if (!source) return false;
     const target = this.folderFor(to.grid, to.folder ?? "");
     if (await this.app.vault.adapter.exists(target)) {
-      new Notice(`Goko: there is already a folder at ${target}`);
+      new Notice(`${appName()}: there is already a folder at ${target}`);
       return false;
     }
     try {
       await this.app.fileManager.renameFile(source, target);
       return true;
     } catch (error) {
-      new Notice(`Goko: could not move ${source.path} (${String(error)})`);
+      new Notice(`${appName()}: could not move ${source.path} (${String(error)})`);
       return false;
     }
   }
@@ -319,9 +326,12 @@ export class PlacementService {
    * at clippings, and losing the clippings because the board they were on is
    * gone is not a trade anyone would make on purpose. What is left after the
    * notes have moved out — an empty folder, or a subfolder holding nothing —
-   * goes to the vault's trash, where Obsidian puts everything it removes.
+   * goes to the vault's trash, where Obsidian puts everything it removes. A
+   * note that could not be moved out keeps its folder: it would go with it.
+   *
+   * Returns where each note was and where it is now, for an undo to follow.
    */
-  async removeGrid(grid: string, folder = ""): Promise<string[]> {
+  async removeGrid(grid: string, folder = ""): Promise<NoteMove[]> {
     if (!this.byFolders) return [];
     const source = this.app.vault.getFolderByPath(this.folderFor(grid, folder));
     if (!source) return [];
@@ -338,23 +348,43 @@ export class PlacementService {
     // Back to where unfiled clippings live: the clippings folder itself when
     // a grid goes, and the grid's own folder when one of its folders goes.
     const home = folder ? this.folderFor(grid) : this.root();
-    const landed: string[] = [];
+    const landed: NoteMove[] = [];
     for (const note of notes) {
+      const from = note.path;
       const target = freePath(`${home}/${note.name}`, this.takenBeside(`${home}/${note.name}`));
       try {
         await this.app.fileManager.renameFile(note, target);
-        landed.push(target);
+        landed.push({ from, to: target });
       } catch (error) {
-        new Notice(`Goko: could not move ${note.name} out of ${grid} (${String(error)})`);
+        new Notice(`${appName()}: could not move ${note.name} out of ${grid} (${String(error)})`);
       }
     }
+
+    if (landed.length < notes.length) return landed;
 
     try {
       await this.app.fileManager.trashFile(source);
     } catch (error) {
-      new Notice(`Goko: could not remove the ${grid} folder (${String(error)})`);
+      new Notice(`${appName()}: could not remove the ${grid} folder (${String(error)})`);
     }
     return landed;
+  }
+
+  /**
+   * Takes back what removeGrid moved out: every file to the very path it had,
+   * whose folder is made again where it has gone.
+   */
+  async putBack(moves: readonly NoteMove[]): Promise<void> {
+    for (const { from, to } of moves) {
+      const file = this.app.vault.getAbstractFileByPath(to);
+      if (!(file instanceof TFile)) continue;
+      await this.ensureFolder(from.slice(0, from.lastIndexOf("/")));
+      try {
+        await this.app.fileManager.renameFile(file, freePath(from, this.takenBeside(from)));
+      } catch (error) {
+        new Notice(`${appName()}: could not move ${file.name} back (${String(error)})`);
+      }
+    }
   }
 
   /**

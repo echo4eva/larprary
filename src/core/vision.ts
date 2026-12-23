@@ -23,6 +23,7 @@
  * runs the program.
  */
 
+import { appName } from "./app-name";
 import type { Annotation } from "./annotate";
 import type { ClippingRecord } from "./scan";
 import { NOTE_KEY, SUMMARY_KEY, plainProse } from "./scan";
@@ -469,7 +470,7 @@ export function parseCliResult(stdout: string): { text: string | null; error: st
 
 /** What went wrong with a Claude Code run, in the words a person can act on. */
 export function describeCliFailure(run: CliRun, error: string | null): string {
-  if (run.missing) return "Claude Code was not found — install it, or set its path under Settings → Goko → AI descriptions";
+  if (run.missing) return `Claude Code was not found — install it, or set its path under Settings → ${appName()} → AI descriptions`;
   if (run.timedOut) return "Claude Code took too long — try again, or lower the effort";
 
   const said = `${error ?? ""}\n${run.stderr}`.toLowerCase();

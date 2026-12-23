@@ -8,7 +8,7 @@ import {
   extractImportUrls,
 } from "../src/core/import-export";
 import type { ClippingRecord } from "../src/core/scan";
-import { defaultTagsForDestination, defaultViewModeForDestination } from "../src/core/spaces";
+import { defaultTagsForDestination } from "../src/core/spaces";
 
 function makeRecord(partial: Partial<ClippingRecord> & { path: string }): ClippingRecord {
   return {
@@ -118,8 +118,8 @@ describe("import-export", () => {
 
 describe("per-category defaults", () => {
   const grids = [
-    { name: "Design", icon: "palette", defaultViewMode: "wall" as const, defaultTags: ["design"] },
-    { name: "Papers", icon: "file-text", defaultViewMode: "table" as const, defaultTags: ["research"] },
+    { name: "Design", icon: "palette", defaultTags: ["design"] },
+    { name: "Papers", icon: "file-text", defaultTags: ["research"] },
   ];
   const folders = [
     { name: "UI", icon: "folder", grid: "Design", width: 1 as const, defaultTags: ["ui"] },
@@ -128,7 +128,6 @@ describe("per-category defaults", () => {
       icon: "folder",
       grid: "Design",
       width: 1 as const,
-      defaultViewMode: "table" as const,
       defaultTags: ["motion", "design"],
     },
   ];
@@ -141,19 +140,5 @@ describe("per-category defaults", () => {
     ]);
     expect(defaultTagsForDestination("Papers", "", grids, folders, "Inbox")).toEqual(["research"]);
     expect(defaultTagsForDestination("Inbox", "", grids, folders, "Inbox")).toEqual([]);
-  });
-
-  it("resolves deepest nested folder default view mode, falling back to parent category", () => {
-    expect(defaultViewModeForDestination("Design", "", grids, folders, "Inbox")).toBe("wall");
-    expect(defaultViewModeForDestination("Design", "UI", grids, folders, "Inbox")).toBe("wall");
-    expect(defaultViewModeForDestination("Design", "UI/Motion", grids, folders, "Inbox")).toBe(
-      "table"
-    );
-    expect(defaultViewModeForDestination("Inbox", "", grids, folders, "Inbox")).toBeNull();
-  });
-
-  it("resolves a grid that opens as a whiteboard", () => {
-    const boards = [{ name: "inspiration", icon: "layout-grid", defaultViewMode: "board" as const }];
-    expect(defaultViewModeForDestination("inspiration", "", boards, [], "Inbox")).toBe("board");
   });
 });

@@ -89,7 +89,8 @@ export function buildWebClipperTemplate(opts: WebClipperTemplateOptions): WebCli
     { name: "source", value: "{{url}}", type: "text" },
     { name: "author", value: "{{author|split:\", \"|wikilink|join}}", type: "multitext" },
     { name: "published", value: "{{published}}", type: "date" },
-    { name: "created", value: "{{date}}", type: "date" },
+    // The date and time, which orders a day's clippings; `{{date}}` is only the day.
+    { name: "created", value: "{{time}}", type: "datetime" },
     { name: "description", value: "{{description}}", type: "text" },
     { name: "tags", value: tags.join(", "), type: "multitext" },
   ];

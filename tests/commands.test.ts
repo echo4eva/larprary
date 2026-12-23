@@ -22,7 +22,6 @@ const actions = {
   redo: noop,
   editGrid: noop,
   deleteGrid: noop,
-  manageGrids: noop,
   toggleFacet: noop,
   clearFilters: noop,
   clip: noop,

@@ -13,3 +13,20 @@ export function keyIs(event: { key: string; code?: string }, letter: string): bo
   if (event.key.toLowerCase() === want) return true;
   return event.code === `Key${want.toUpperCase()}`;
 }
+
+/** Fields that take every key for themselves. */
+const TYPED_INTO = "input, textarea, select, [contenteditable='true']";
+/** Controls that Space presses, and that leave the other keys alone. */
+const PRESSED_BY_SPACE = "button, [role='button']";
+
+/**
+ * Whether a key pressed on `target` is the wall's to act on, rather than the
+ * field's it was typed into or the button's it was meant to press.
+ */
+export function isWallKey(
+  event: { code?: string },
+  target: { closest?: (selector: string) => unknown } | null
+): boolean {
+  if (target?.closest?.(TYPED_INTO)) return false;
+  return event.code !== "Space" || !target?.closest?.(PRESSED_BY_SPACE);
+}

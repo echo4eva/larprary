@@ -89,14 +89,28 @@ const EXCLUDED = new Set(["svgz"]);
 export type MediaKind = "image" | "video";
 
 /** Lowercased extension without the dot, ignoring query and fragment. */
+const SCHEME = /^\s*[a-z][a-z\d+.-]*:/i;
+
+/**
+ * Whether text could be an absolute address. Without a scheme it cannot, and
+ * asking URL makes it throw, which takes far longer than the answer is worth:
+ * most of what the wall asks about is a path in the vault, several times for
+ * every item it holds.
+ */
+export function mayBeAddress(text: string): boolean {
+  return SCHEME.test(text);
+}
+
 export function extensionOf(urlOrPath: string): string {
-  let path = urlOrPath;
-  try {
-    const parsed = new URL(urlOrPath);
-    path = parsed.pathname;
-  } catch {
-    path = urlOrPath.split(/[?#]/)[0];
+  let path = "";
+  if (mayBeAddress(urlOrPath)) {
+    try {
+      path = new URL(urlOrPath).pathname;
+    } catch {
+      // Not an address after all.
+    }
   }
+  path ||= urlOrPath.split(/[?#]/)[0];
   const name = path.split("/").pop() ?? "";
   const dot = name.lastIndexOf(".");
   return dot > 0 ? name.slice(dot + 1).toLowerCase() : "";
@@ -192,6 +206,23 @@ export function kindForMime(mime: string): MediaKind | null {
   // the extension keeps one answer for both ways a file can arrive.
   const ext = MIME_TO_EXT[key];
   return ext ? kindForExtension(ext) : null;
+}
+
+/**
+ * What a file is and the extension to keep it under, or null when it is
+ * nothing the wall takes.
+ *
+ * By its own extension first, the test a drop is let in by. A RAW photo, a
+ * PSD or, from the Files app, an EPUB often comes with no type at all, and
+ * one that does have a type should not be renamed after it. The type decides
+ * for what has no such name, which is anything off the clipboard.
+ */
+export function formatOf(name: string, type: string): { kind: MediaKind; ext: string } | null {
+  const ext = extensionOf(name);
+  const named = kindForExtension(ext);
+  if (named) return { kind: named, ext };
+  const kind = kindForMime(type);
+  return kind ? { kind, ext: extensionForMime(type) } : null;
 }
 
 /** Extension for a clipboard or response MIME type. */

@@ -12,6 +12,7 @@
  * can give, several of them unhelpful, are testable with a fake.
  */
 
+import { appName } from "./app-name";
 import { mimeForPath } from "./file-clip";
 
 /** What export is called where it goes through the share sheet. */
@@ -109,12 +110,12 @@ export function shareNotice(outcome: ShareOutcome): string | null {
     case "cancelled":
       return null;
     case "empty":
-      return "Goko: nothing archived to save yet";
+      return `${appName()}: nothing archived to save yet`;
     case "unsupported":
-      return "Goko: this device cannot hand these files to another app";
+      return `${appName()}: this device cannot hand these files to another app`;
     case "blocked":
-      return `Goko: the files are ready, tap ${SAVE_A_COPY} again`;
+      return `${appName()}: the files are ready, tap ${SAVE_A_COPY} again`;
     case "failed":
-      return "Goko: could not save a copy";
+      return `${appName()}: could not save a copy`;
   }
 }

@@ -1,4 +1,4 @@
-import { sourceVideoCandidates } from "./archive";
+import { isSourceVideo } from "./archive";
 import { dedupeMedia, sourceVideoKeyFor } from "./normalize";
 import type { MediaRef } from "./scan";
 
@@ -42,14 +42,12 @@ export function ownVideo(
   record: { source: string; media: MediaRef[] },
   archivedFile: (key: string) => string | undefined
 ): OwnVideo | null {
-  const slot = new Set(
-    sourceVideoCandidates(sourceVideoKeyFor(record.source), "").map(basename)
-  );
+  const slot = sourceVideoKeyFor(record.source);
   for (const media of dedupeMedia(record.media)) {
     if (media.kind !== "video") continue;
     const embedded = !/^https?:\/\//i.test(media.url);
     const file = embedded ? media.url : archivedFile(media.key);
-    if (!file || slot.has(basename(file))) continue;
+    if (!file || isSourceVideo(basename(file), slot)) continue;
     return { key: media.key, file, embedded };
   }
   return null;

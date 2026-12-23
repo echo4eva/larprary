@@ -7,6 +7,7 @@ import {
   readingCounts,
   reorderColumn,
   sortTableRows,
+  listRowFacts,
   toTableRow,
   visibleTableColumns,
 } from "../src/core/table";
@@ -63,6 +64,19 @@ describe("Zotero compact table helpers", () => {
     expect(sortTableRows(rows, "created", "desc").map((r) => r.id)).toEqual(["b", "a", "c"]);
     expect(filterByReadingStatus(rows, "reading").map((r) => r.id)).toEqual(["b"]);
     expect(readingCounts(rows)).toEqual({ none: 0, unread: 1, reading: 1, seen: 0, done: 1, reference: 0 });
+  });
+
+  it("writes a list row's second line from the columns that are on, in their order", () => {
+    const row = toTableRow(
+      tile("a", { source: "https://example.com/a", properties: { tags: ["one", "#two"], author: ["Grace"] } }),
+      2026
+    );
+    expect(listRowFacts(row, ["title", "author", "source", "tags", "note", "progress", "added"])).toEqual([
+      "Grace",
+      "example.com",
+      "#one #two",
+    ]);
+    expect(listRowFacts(row, ["title", "category"])).toEqual(["Inbox"]);
   });
 
   it("projects and sorts optional note, category, and author columns", () => {

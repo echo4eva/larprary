@@ -1,3 +1,4 @@
+import { appName } from "./core/app-name";
 import { setIcon } from "obsidian";
 
 /**
@@ -24,6 +25,6 @@ export function setGlyph(element: HTMLElement, ...names: string[]): string {
     if (element.querySelector("svg")) return name;
   }
   element.empty();
-  console.warn("Goko: no icon drew for any of", names);
+  console.warn(`${appName()}: no icon drew for any of`, names);
   return "";
 }

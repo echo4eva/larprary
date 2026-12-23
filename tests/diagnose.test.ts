@@ -27,14 +27,14 @@ function base() {
 describe("buildDiagnostics", () => {
   it("reports a healthy tile as ok with its cover", () => {
     const report = buildDiagnostics(base());
-    expect(report).toContain("1 in this grid, 1 tiled");
+    expect(report).toContain("1 in this category, 1 tiled");
     expect(report).toContain('ok: "Clippings/O.md" -> image local Attachments/Clippings/32814825d7a3-maxresdefault.jpg');
   });
 
   it("names a grid value that fell back to home", () => {
     const report = buildDiagnostics({ ...base(), registered: ["Other"], activeGrid: "Other" });
-    expect(report).toContain('FALLBACK: "Clippings/O.md" names unregistered grid "Gaming" -> home');
-    expect(report).toContain("0 in this grid");
+    expect(report).toContain('FALLBACK: "Clippings/O.md" names unregistered category "Gaming" -> home');
+    expect(report).toContain("0 in this category");
   });
 
   it("shows a dropped cover with its media and cache state", () => {
