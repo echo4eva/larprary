@@ -53,8 +53,8 @@ export function installPinchPeek(root: HTMLElement): () => void {
     }
     const canvas = root.doc.body.createEl("canvas", { cls: "goko-pinched" });
     const context = canvas.getContext("2d");
-    const still = from.poster ? new Image() : null;
-    if (still) still.src = from.poster;
+    const under = from.previousElementSibling;
+    const still = under instanceof HTMLImageElement ? under : null;
     let frame = 0;
     const draw = (): void => {
       const playing = from.readyState >= 2;

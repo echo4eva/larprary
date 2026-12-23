@@ -21,6 +21,13 @@ describe("choosePlaying", () => {
     expect(choosePlaying([{ id: "a", centerDistance: 10, ratio: 0.5 }], 4)).toEqual(["a"]);
   });
 
+  it("lets one that is going on go on until none of it shows", () => {
+    const at = (ratio: number, held: boolean) => choosePlaying([{ id: "a", centerDistance: 10, ratio, held }], 4);
+    expect(at(0.05, true)).toEqual(["a"]);
+    expect(at(0.05, false)).toEqual([]);
+    expect(at(0, true)).toEqual([]);
+  });
+
   it("caps the number playing", () => {
     const candidates = Array.from({ length: 10 }, (_, i) => ({
       id: `i${i}`,

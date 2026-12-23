@@ -340,8 +340,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `Copy diagnostics` says what each video on the wall is doing.
 - On a phone or a tablet, videos further down the wall stood still until
   `Play videos` was switched away and back. Every video scrolled past stayed
-  loaded until there was no room for the next. Now only those playing are, up to
-  12 at once, and one that gets stuck is started again.
+  loaded until there was no room for the next. Now only those playing or about
+  to are, up to 12 at once, and one that gets stuck is started again.
+- On a phone or a tablet, a video's card keeps its thumbnail until the video
+  shows. It stood empty while the video loaded, and flickered as it stopped.
 - On a phone or a tablet, pinching a picture or a video on the wall or in the
   details enlarges it under your fingers. Letting go puts it back.
 - A file downloaded from a post is named after its artist and the post's ID,

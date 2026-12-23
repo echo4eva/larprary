@@ -37,6 +37,8 @@ export interface PlaybackCandidate {
   id: string;
   centerDistance: number;
   ratio: number;
+  /** Going already, where stopping and starting again would be seen: it goes on while any of it shows. */
+  held?: boolean;
 }
 
 /**
@@ -47,7 +49,7 @@ export interface PlaybackCandidate {
  */
 export function choosePlaying(candidates: PlaybackCandidate[], max: number): string[] {
   return [...candidates]
-    .filter((c) => c.ratio >= MIN_RATIO)
+    .filter((c) => c.ratio >= MIN_RATIO || (c.held && c.ratio > 0))
     .sort((a, b) => a.centerDistance - b.centerDistance)
     .slice(0, Math.max(0, max))
     .map((c) => c.id);
@@ -125,12 +127,16 @@ export function retryDelay(tries: number): number | null {
 
 /* On touch: how often a scroll is followed, in milliseconds, and how far it
    may have come since for a video to be started in the middle of it. */
-const FOLLOW_MS = 150;
-const FLING_PX = 240;
+const FOLLOW_MS = 100;
+const FLING_PX = 160;
 
 /* On touch: the most that move at once. A phone or tablet has only so many
    video decoders to share, and past them none of the new ones start. */
 const TOUCH_MAX = 12;
+
+/* On touch: how many of those about to come into view are fetched ahead, out
+   of what the ones in view leave of TOUCH_MAX. */
+const AHEAD = 4;
 
 /* A video that says it plays and stands still is stuck after this long: soon
    once it has a frame to go on to, later while it may still be loading. */
@@ -168,8 +174,8 @@ type Playable = HTMLVideoElement | HTMLImageElement;
  * src back to its still thumbnail; playing it means swapping in the
  * original. Video uses preload="none" until it nears the viewport.
  *
- * On touch a video holds its file only while it plays. One that keeps it
- * keeps a decoder too, and scrolled past enough of them a phone or tablet
+ * On touch a video holds its file only while it plays or is about to. One
+ * that keeps it keeps a decoder too, and scrolled past enough of them a phone or tablet
  * has none left: the next says it is playing and never shows a frame.
  */
 export class PlaybackController {
@@ -226,6 +232,20 @@ export class PlaybackController {
     this.doc.addEventListener("pointerup", this.onGesture, true);
     this.doc.addEventListener("click", this.onGesture, true);
     this.root.addEventListener("pause", this.onPause, true);
+    this.root.addEventListener("timeupdate", this.onTime, true);
+  }
+
+  private onTime = (event: Event): void => {
+    const video = event.target as HTMLVideoElement;
+    if (video.currentTime > 0 && this.wanted.has(video)) this.show(video);
+  };
+
+  /** Lays a video over its picture once it has a frame to show. */
+  private show(video: HTMLVideoElement): void {
+    if (!video.dataset.still || video.hasClass("is-showing")) return;
+    video.addClass("is-showing");
+    // The next may be fetched now that this one is going.
+    this.follow();
   }
 
   private onVisibility = (): void => {
@@ -349,14 +369,24 @@ export class PlaybackController {
 
   /** On touch a video is fetched to be played, unless its file is what sizes or draws its card. */
   private waitsForPlay(video: HTMLVideoElement): boolean {
-    return this.touch && video.poster !== "" && Boolean(video.dataset.src) && !video.dataset.sizing;
+    return this.touch && Boolean(video.dataset.still) && Boolean(video.dataset.src) && !video.dataset.sizing;
   }
 
   /** Lets go of a video's file, and its decoder with it. The card shows its picture. */
   private unload(video: HTMLVideoElement): void {
     if (!video.hasAttribute("src")) return;
+    video.removeClass("is-showing");
     video.removeAttribute("src");
     video.load();
+  }
+
+  /** On touch: out of view and coming back or coming soon, it waits with its file at hand. */
+  private standBy(video: HTMLVideoElement): void {
+    this.letGo(video);
+    if (!video.paused) video.pause();
+    if (video.hasAttribute("src")) return;
+    video.preload = "auto";
+    video.src = video.dataset.src ?? "";
   }
 
   /** Playing again would go on from where it is stuck, so its file is read afresh. */
@@ -437,7 +467,13 @@ export class PlaybackController {
       if (!element.src && element.dataset.src) element.src = element.dataset.src;
       if (element.paused) {
         void element.play().then(
-          () => this.startedAt.set(element, performance.now()),
+          () => {
+            this.startedAt.set(element, performance.now());
+            if (!element.dataset.still || !("requestVideoFrameCallback" in element)) return;
+            element.requestVideoFrameCallback(() => {
+              if (this.wanted.has(element) && element.hasAttribute("src")) this.show(element);
+            });
+          },
           () => {
             if (this.wanted.has(element)) this.playLater(element);
           }
@@ -509,17 +545,19 @@ export class PlaybackController {
         id: String(index),
         centerDistance: Math.abs(rect.top + rect.height / 2 - rootCenter),
         ratio: visibleRatio(rect, rootRect),
+        held: this.touch && element instanceof HTMLVideoElement && this.wanted.has(element),
       };
     });
 
     const playing = new Set(choosePlaying(candidates, this.touch ? TOUCH_MAX : Number.POSITIVE_INFINITY));
-    // Those leaving first, so what they held is free for those arriving.
-    elements.forEach((element, index) => {
-      if (!playing.has(String(index))) this.stop(element);
-    });
     const top = this.root.scrollTop;
     const flung = this.touch && Math.abs(top - this.followedTop) > FLING_PX;
     this.followedTop = top;
+    const ahead = this.touch ? this.ahead(elements, candidates, playing, rootRect.height, flung) : new Set<HTMLVideoElement>();
+    // Those leaving first, so what they held is free for those arriving.
+    elements.forEach((element, index) => {
+      if (!playing.has(String(index)) && !(element instanceof HTMLVideoElement && ahead.has(element))) this.stop(element);
+    });
     if (flung) {
       this.follow();
       return;
@@ -527,6 +565,35 @@ export class PlaybackController {
     elements.forEach((element, index) => {
       if (playing.has(String(index))) this.play(element);
     });
+    for (const video of ahead) this.standBy(video);
+  }
+
+  /**
+   * On touch: the videos just out of view that may have their files at hand.
+   * New ones only once everything in view is going, which comes first.
+   */
+  private ahead(
+    elements: readonly Playable[],
+    candidates: readonly PlaybackCandidate[],
+    playing: ReadonlySet<string>,
+    reach: number,
+    flung: boolean
+  ): Set<HTMLVideoElement> {
+    const settled =
+      !flung &&
+      elements.every(
+        (element, index) =>
+          !playing.has(String(index)) || !(element instanceof HTMLVideoElement) || (!element.paused && element.readyState >= 3)
+      );
+    const near = candidates
+      .filter((c) => !playing.has(c.id) && c.centerDistance <= reach)
+      .sort((a, b) => a.centerDistance - b.centerDistance)
+      .map((c) => elements[Number(c.id)])
+      .filter(
+        (element): element is HTMLVideoElement =>
+          element instanceof HTMLVideoElement && this.waitsForPlay(element) && (settled || element.hasAttribute("src"))
+      );
+    return new Set(near.slice(0, Math.max(0, Math.min(AHEAD, TOUCH_MAX - playing.size))));
   }
 
   /** What each video on the wall is doing, for Copy diagnostics. */
@@ -539,7 +606,7 @@ export class PlaybackController {
       const shown = Math.round(visibleRatio(element.getBoundingClientRect(), root) * 100);
       const failed = element.error ? `, error ${element.error.code} ${element.error.message}` : "";
       lines.push(
-        `video ${file}: ${shown}% in view, ${element.paused ? "paused" : "playing"}, ready ${element.readyState}, tried again ${this.tries.get(element) ?? 0}${failed}`
+        `video ${file}: ${shown}% in view, ${element.paused ? "paused" : "playing"}, thumbnail ${element.dataset.still || element.poster ? "yes" : "no"}, ready ${element.readyState}, tried again ${this.tries.get(element) ?? 0}${failed}`
       );
     }
     return lines;
@@ -550,6 +617,7 @@ export class PlaybackController {
     this.doc.removeEventListener("pointerup", this.onGesture, true);
     this.doc.removeEventListener("click", this.onGesture, true);
     this.root.removeEventListener("pause", this.onPause, true);
+    this.root.removeEventListener("timeupdate", this.onTime, true);
     for (const timer of this.timers) window.clearTimeout(timer);
     this.timers.clear();
     this.wanted.clear();

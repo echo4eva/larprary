@@ -3835,7 +3835,7 @@ export class GridRenderer {
       video.loop = true;
       video.playsInline = true;
       video.preload = model.remote ? "metadata" : "none";
-      if (still && !model.remote) video.poster = still;
+      if (still && !model.remote) this.layStill(video, still);
       if (model.remote) video.src = original;
       else video.dataset.src = original;
 
@@ -3868,7 +3868,7 @@ export class GridRenderer {
         }, delay);
       });
       // A poster paints immediately; without one, wait for the first frame.
-      if (still && !model.remote) video.addClass("is-loaded");
+      if (still && !model.remote) video.toggleClass("is-loaded", !video.dataset.still);
       else video.addEventListener("loadeddata", () => video.addClass("is-loaded"), { once: true });
       element.media = video;
     } else {
@@ -4079,6 +4079,27 @@ export class GridRenderer {
   }
 
   /**
+   * Gives a video on the wall its picture. A phone or tablet gets it as an
+   * image of its own under the video, which playback then lays over it: there
+   * a video that lets its file go, or is only fetching it, often draws neither
+   * a frame nor its poster, and the card stood empty.
+   */
+  private layStill(video: HTMLVideoElement, still: string): void {
+    if (!this.nativeScroll) {
+      video.poster = still;
+      return;
+    }
+    const image = createEl("img", { cls: "goko-still" });
+    image.alt = "";
+    image.decoding = "async";
+    image.draggable = false;
+    image.src = still;
+    video.before(image);
+    video.dataset.still = "1";
+    video.addClass("goko-over-still");
+  }
+
+  /**
    * A folder's card: a collage of its members' covers, its name and a count,
    * and on hover (or after a long press) four corner handles that drag it to
    * one, two or every column. Not pooled: there are a handful at most, and a
@@ -4173,7 +4194,7 @@ export class GridRenderer {
         video.loop = true;
         video.playsInline = true;
         video.preload = member.remote ? "metadata" : "none";
-        if (still && !member.remote) video.poster = still;
+        if (still && !member.remote) this.layStill(video, still);
         if (member.remote) video.src = original;
         else video.dataset.src = original;
       } else {
