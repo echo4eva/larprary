@@ -342,6 +342,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `Play videos` was switched away and back. Every video scrolled past stayed
   loaded until there was no room for the next. Now only those playing or about
   to are, up to 12 at once, and one that gets stuck is started again.
+- On a phone or a tablet, a video that was only slow was taken for stuck and
+  started again, over and over, so it showed its first frames and went back.
+  It is now given time, and goes on from where it was.
+- On a phone or a tablet, the wall's videos and GIFs are read once each, one at
+  a time, and played from memory. Each video asked Obsidian for its file in many
+  pieces, which held up everything else in the app while several started.
 - On a phone or a tablet, the wall shows small copies of large pictures, kept
   on that device and never in the vault. Full screen, and pinching a picture on
   the wall, still show the file itself.

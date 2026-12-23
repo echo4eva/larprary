@@ -433,6 +433,8 @@ export class GridRenderer {
   onHoverMedia:
     | ((media: HTMLVideoElement | HTMLImageElement | Array<HTMLVideoElement | HTMLImageElement> | null) => void)
     | null = null;
+  /** Videos are being read, which comes before drawing small copies. */
+  mediaBusy: () => boolean = () => false;
   /** A card's picture was swapped for another file in place. Set by the
       view, so playback can say whether a GIF swapped onto its still should
       be moving. */
@@ -553,14 +555,16 @@ export class GridRenderer {
      * marquee, none of which a scroll box would improve.
      */
     this.nativeScroll = Platform.isMobile;
-    this.copies = this.nativeScroll ? new SmallCopies(app) : null;
+    this.copies = this.nativeScroll ? new SmallCopies(app, () => this.mediaBusy()) : null;
     if (this.nativeScroll) {
       this.viewport.addClass("is-native-scroll");
       this.scroller = this.viewport.createDiv({ cls: "goko-scroll" });
       this.canvas = this.scroller.createDiv({ cls: "goko-canvas" });
       this.onScroll = () => this.readScroll();
       this.viewport.addEventListener("scroll", this.onScroll, { passive: true });
-      this.viewport.addEventListener("scroll", () => this.copies?.moved(), { passive: true });
+      const moved = () => this.copies?.moved();
+      this.viewport.addEventListener("scroll", moved, { passive: true });
+      this.viewport.addEventListener("pointerdown", moved, { passive: true, capture: true });
     } else {
       this.canvas = this.viewport.createDiv({ cls: "goko-canvas" });
       // The browser scrolls a clipped box to keep a caret in sight, which would
@@ -3813,9 +3817,11 @@ export class GridRenderer {
       if (model.animated && still && original) {
         image.dataset.stillSrc = still;
         image.dataset.animatedSrc = original;
+        if (!model.remote) image.dataset.path = model.filePath;
       } else {
         delete image.dataset.stillSrc;
         delete image.dataset.animatedSrc;
+        delete image.dataset.path;
       }
       element.signature = model.signature;
       return;
@@ -3893,7 +3899,10 @@ export class GridRenderer {
       video.preload = model.remote ? "metadata" : "none";
       if (still && !model.remote) this.layStill(video, still, model.posterPath);
       if (model.remote) video.src = original;
-      else video.dataset.src = original;
+      else {
+        video.dataset.src = original;
+        video.dataset.path = model.filePath;
+      }
 
       if (model.provisional) {
         video.dataset.sizing = "1";
@@ -3918,7 +3927,8 @@ export class GridRenderer {
         const delay = retryDelay(failures++);
         if (delay === null) return;
         window.setTimeout(() => {
-          if (!video.isConnected) return;
+          // Or playback has started it over meanwhile.
+          if (!video.isConnected || !video.error) return;
           video.load();
           this.onMediaSwapped?.(video);
         }, delay);
@@ -3946,6 +3956,7 @@ export class GridRenderer {
       if (model.animated && still) {
         image.dataset.stillSrc = still;
         image.dataset.animatedSrc = original;
+        if (!model.remote) image.dataset.path = model.filePath;
       }
 
       if (model.provisional) {
@@ -4251,7 +4262,10 @@ export class GridRenderer {
         video.preload = member.remote ? "metadata" : "none";
         if (still && !member.remote) this.layStill(video, still, member.posterPath);
         if (member.remote) video.src = original;
-        else video.dataset.src = original;
+        else {
+          video.dataset.src = original;
+          video.dataset.path = member.filePath;
+        }
       } else {
         const image = slot.createEl("img");
         image.decoding = "async";
@@ -4263,6 +4277,7 @@ export class GridRenderer {
         if (member.animated && still) {
           image.dataset.stillSrc = still;
           image.dataset.animatedSrc = original;
+          if (!member.remote) image.dataset.path = member.filePath;
         }
         image.addEventListener("error", () => slot.addClass("is-broken"), { once: true });
       }

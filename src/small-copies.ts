@@ -14,8 +14,10 @@ interface SmallCopy {
 }
 
 const STORE = "copies";
-/** The wall has stood still for this long before the next copy is drawn. */
-const QUIET_MS = 400;
+/** The wall has been left alone for this long before the next copy is drawn. */
+const QUIET_MS = 1500;
+/** Between two copies, for whatever else the app has to do. */
+const BREATH_MS = 200;
 
 const rest = (ms: number): Promise<void> => new Promise((resolve) => window.setTimeout(resolve, ms));
 
@@ -39,9 +41,12 @@ export class SmallCopies {
   private movedAt = 0;
   private closed = false;
 
-  constructor(private app: App) {}
+  constructor(
+    private app: App,
+    private busy: () => boolean
+  ) {}
 
-  /** The wall is being scrolled, which comes before drawing copies for it. */
+  /** The wall is being scrolled or touched, which comes before drawing copies for it. */
   moved(): void {
     this.movedAt = performance.now();
   }
@@ -93,6 +98,7 @@ export class SmallCopies {
     this.working = true;
     try {
       while (this.waiting.size > 0 && !this.closed) {
+        if (this.busy()) this.moved();
         const quiet = performance.now() - this.movedAt;
         if (quiet < QUIET_MS) {
           await rest(QUIET_MS - quiet);
@@ -102,8 +108,7 @@ export class SmallCopies {
         const url = await this.make(path);
         this.waiting.delete(path);
         if (url) for (const hand of done) hand(url);
-        // A breath between two, for whatever else the app has to do.
-        await rest(30);
+        await rest(BREATH_MS);
       }
     } finally {
       this.working = false;

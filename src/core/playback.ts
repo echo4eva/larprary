@@ -134,14 +134,24 @@ const FLING_PX = 160;
    video decoders to share, and past them none of the new ones start. */
 const TOUCH_MAX = 12;
 
-/* On touch: how many of those about to come into view are fetched ahead, out
-   of what the ones in view leave of TOUCH_MAX. */
-const AHEAD = 4;
+/* On touch: how many of those about to come into view have their files read
+   ahead, and how many just gone from it keep theirs open, out of what the
+   ones in view leave of TOUCH_MAX. */
+const AHEAD = 6;
+const KEPT = 3;
+
+/* A player now and then refuses a file held in memory that it takes the next
+   time. After this many it is played from the vault instead. */
+const MEMORY_TRIES = 3;
 
 /* A video that says it plays and stands still is stuck after this long: soon
    once it has a frame to go on to, later while it may still be loading. */
-const STALLED_MS = 700;
-const LOADING_MS = 2500;
+const STALLED_MS = 2500;
+const LOADING_MS = 6000;
+
+/* On touch: how many videos may be started at a time. Each costs the most in
+   its first moments, and all of a screen at once was felt in everything else. */
+const STARTS = 2;
 
 /** What a video was seen doing, and since when. */
 export interface Progress {
@@ -160,7 +170,22 @@ export function followProgress(
   return { seen, stuck: now - seen.since >= (loaded ? STALLED_MS : LOADING_MS) };
 }
 
+/** Where a phone or a tablet has its videos and GIFs from, by their path in the vault. */
+export interface MediaFiles {
+  /** Where to play a file from now, or "" while it is still to be read. */
+  url(path: string): string;
+  /** The files needed from here on, soonest first. Any asked for before and not named again are left. */
+  want(paths: readonly string[]): void;
+  /** Would not play from memory: from the vault itself, then. */
+  refuse(path: string): void;
+  onReady: () => void;
+}
+
 type Playable = HTMLVideoElement | HTMLImageElement;
+
+function pathsOf(elements: Iterable<Playable>): string[] {
+  return [...elements].flatMap(({ dataset }) => (dataset.path && (dataset.src || dataset.animatedSrc) ? [dataset.path] : []));
+}
 
 /**
  * Drives autoplay for video tiles and animated GIF tiles from one observer.
@@ -196,8 +221,13 @@ export class PlaybackController {
   private startedAt = new Map<HTMLVideoElement, number>();
   private progress = new Map<HTMLVideoElement, Progress>();
   private watch = 0;
+  private readonly touch: boolean;
+  /** On touch: videos near the screen that need their file to have a shape or a picture at all. */
+  private bare = new Set<HTMLVideoElement>();
   private followTimer = 0;
   private followedTop = 0;
+  /** Which way the wall was last scrolled, which is where the next ones come from. */
+  private heading: 1 | -1 = 1;
   private timers = new Set<number>();
   /** The document listened to, since the wall may move to another window. */
   private readonly doc: Document;
@@ -205,9 +235,11 @@ export class PlaybackController {
   constructor(
     private root: HTMLElement,
     enabled: boolean,
-    private touch = false
+    private files: MediaFiles | null = null
   ) {
     this.enabled = enabled;
+    this.touch = files !== null;
+    if (files) files.onReady = this.onReady;
 
     this.observer = new IntersectionObserver(
       (entries) => {
@@ -217,7 +249,10 @@ export class PlaybackController {
           if (entry.intersectionRatio > 0 && element instanceof HTMLVideoElement && !this.waitsForPlay(element)) {
             if (element.preload === "none") element.preload = "metadata";
             const pending = element.dataset.src;
-            if (pending && !element.src) element.src = pending;
+            if (pending && !element.src) {
+              if (this.files && element.dataset.path) this.bare.add(element);
+              else element.src = pending;
+            }
           }
         }
         this.follow();
@@ -233,6 +268,24 @@ export class PlaybackController {
     this.doc.addEventListener("click", this.onGesture, true);
     this.root.addEventListener("pause", this.onPause, true);
     this.root.addEventListener("timeupdate", this.onTime, true);
+  }
+
+  /** A file has been read: what stood waiting for it can go. */
+  private onReady = (): void => {
+    for (const video of this.bare) {
+      const url = this.sourceOf(video);
+      if (!url && video.isConnected) continue;
+      this.bare.delete(video);
+      if (url && !video.src) video.src = url;
+    }
+    if (this.enabled) this.schedule();
+    else for (const element of this.hovered) this.play(element);
+  };
+
+  /** Where to play it from: "" while its file is still to be read. */
+  private sourceOf(element: Playable): string {
+    const { path, src, animatedSrc } = element.dataset;
+    return (this.files && path ? this.files.url(path) : (src ?? animatedSrc)) ?? "";
   }
 
   private onTime = (event: Event): void => {
@@ -269,7 +322,8 @@ export class PlaybackController {
   /** A pause nobody here asked for: stop() takes a video out of wanted first. */
   private onPause = (event: Event): void => {
     const video = event.target as HTMLVideoElement;
-    if (!this.wanted.has(video)) return;
+    // Or it was paused only to be nudged, and is going again.
+    if (!this.wanted.has(video) || !video.paused) return;
     if (performance.now() - (this.startedAt.get(video) ?? Infinity) > SETTLED_MS) this.tries.delete(video);
     this.playLater(video);
   };
@@ -330,6 +384,7 @@ export class PlaybackController {
     // three seconds in has answered a question nobody asked. It also made the
     // wall feel stateful — the same card behaved differently depending on how
     // long you had hovered it an hour ago.
+    this.files?.want(pathsOf(this.hovered));
     for (const element of this.hovered) this.play(element, true);
   }
 
@@ -380,19 +435,27 @@ export class PlaybackController {
     video.load();
   }
 
-  /** On touch: out of view and coming back or coming soon, it waits with its file at hand. */
+  /** On touch: just out of view, it waits with its file at hand. */
   private standBy(video: HTMLVideoElement): void {
     this.letGo(video);
     if (!video.paused) video.pause();
-    if (video.hasAttribute("src")) return;
-    video.preload = "auto";
-    video.src = video.dataset.src ?? "";
   }
 
-  /** Playing again would go on from where it is stuck, so its file is read afresh. */
+  /** Loads a stuck video afresh, and goes on from where it was rather than show its first frames again. */
   private startOver(video: HTMLVideoElement): void {
+    const at = video.currentTime;
+    const { path } = video.dataset;
+    const tries = this.tries.get(video) ?? 0;
+    if (this.files && path && at === 0 && tries >= MEMORY_TRIES && video.src.startsWith("blob:")) this.files.refuse(path);
     if (this.waitsForPlay(video)) this.unload(video);
     else video.load();
+    if (at > 0) video.addEventListener("loadedmetadata", () => (video.currentTime = at), { once: true });
+    this.play(video);
+  }
+
+  /** What gets a player going again that only lost its footing, with its picture left as it is. */
+  private nudge(video: HTMLVideoElement): void {
+    video.pause();
     this.play(video);
   }
 
@@ -413,7 +476,8 @@ export class PlaybackController {
       const tries = this.tries.get(video) ?? 0;
       if (tries >= MAX_RETRIES) continue;
       this.tries.set(video, tries + 1);
-      this.startOver(video);
+      if (tries === 0 && video.currentTime > 0) this.nudge(video);
+      else this.startOver(video);
     }
   };
 
@@ -438,6 +502,7 @@ export class PlaybackController {
         this.ratios.delete(element);
         if (element instanceof HTMLVideoElement) {
           this.letGo(element);
+          this.bare.delete(element);
           this.startedAt.delete(element);
           if (this.touch) this.unload(element);
         }
@@ -464,7 +529,12 @@ export class PlaybackController {
       this.wanted.add(element);
       if (!this.watch) this.watch = window.setInterval(this.checkProgress, 350);
       // In view before the observer had its say: a jump down the wall.
-      if (!element.src && element.dataset.src) element.src = element.dataset.src;
+      if (!element.src && element.dataset.src) {
+        const url = this.sourceOf(element);
+        // Still being read: onReady comes back to it.
+        if (!url) return;
+        element.src = url;
+      }
       if (element.paused) {
         void element.play().then(
           () => {
@@ -485,7 +555,7 @@ export class PlaybackController {
       element.dataset.played = "1";
       return;
     }
-    const original = element.dataset.animatedSrc;
+    const original = element.dataset.animatedSrc ? this.sourceOf(element) : "";
     if (original && element.src !== original) element.src = original;
   }
 
@@ -552,6 +622,7 @@ export class PlaybackController {
     const playing = new Set(choosePlaying(candidates, this.touch ? TOUCH_MAX : Number.POSITIVE_INFINITY));
     const top = this.root.scrollTop;
     const flung = this.touch && Math.abs(top - this.followedTop) > FLING_PX;
+    if (top !== this.followedTop) this.heading = top > this.followedTop ? 1 : -1;
     this.followedTop = top;
     const ahead = this.touch ? this.ahead(elements, candidates, playing, rootRect.height, flung) : new Set<HTMLVideoElement>();
     // Those leaving first, so what they held is free for those arriving.
@@ -559,17 +630,38 @@ export class PlaybackController {
       if (!playing.has(String(index)) && !(element instanceof HTMLVideoElement && ahead.has(element))) this.stop(element);
     });
     if (flung) {
+      // Nothing new for what only flies by, and nothing taken from what still plays.
+      this.files?.want(pathsOf(elements.filter((element) => element instanceof HTMLVideoElement && element.hasAttribute("src"))));
       this.follow();
       return;
     }
-    elements.forEach((element, index) => {
-      if (playing.has(String(index))) this.play(element);
-    });
-    for (const video of ahead) this.standBy(video);
+    if (!this.files) {
+      elements.forEach((element, index) => {
+        if (playing.has(String(index))) this.play(element);
+      });
+      return;
+    }
+    for (const video of ahead) if (video.hasAttribute("src")) this.standBy(video);
+    // Those nearest the middle first, both read and started.
+    const first = candidates
+      .filter((c) => playing.has(c.id))
+      .sort((a, b) => a.centerDistance - b.centerDistance)
+      .map((c) => elements[Number(c.id)]);
+    this.files.want(pathsOf([...first, ...this.bare, ...ahead]));
+    let starts = 0;
+    for (const element of first) {
+      const starting = element instanceof HTMLVideoElement && !element.src && this.sourceOf(element) !== "";
+      if (starting && starts === STARTS) {
+        this.follow();
+        continue;
+      }
+      if (starting) starts++;
+      this.play(element);
+    }
   }
 
   /**
-   * On touch: the videos just out of view that may have their files at hand.
+   * On touch: the videos just out of view whose files may be read ahead.
    * New ones only once everything in view is going, which comes first.
    */
   private ahead(
@@ -586,14 +678,23 @@ export class PlaybackController {
           !playing.has(String(index)) || !(element instanceof HTMLVideoElement) || (!element.paused && element.readyState >= 3)
       );
     const near = candidates
-      .filter((c) => !playing.has(c.id) && c.centerDistance <= reach)
+      .filter((c) => !playing.has(c.id) && c.centerDistance <= reach * 1.5)
       .sort((a, b) => a.centerDistance - b.centerDistance)
       .map((c) => elements[Number(c.id)])
       .filter(
         (element): element is HTMLVideoElement =>
-          element instanceof HTMLVideoElement && this.waitsForPlay(element) && (settled || element.hasAttribute("src"))
+          element instanceof HTMLVideoElement &&
+          this.waitsForPlay(element) &&
+          (element.hasAttribute("src") || (settled && this.comesNext(element)))
       );
-    return new Set(near.slice(0, Math.max(0, Math.min(AHEAD, TOUCH_MAX - playing.size))));
+    const open = near.filter((video) => video.hasAttribute("src")).slice(0, Math.max(0, Math.min(KEPT, TOUCH_MAX - playing.size)));
+    return new Set([...open, ...near.filter((video) => !video.hasAttribute("src")).slice(0, AHEAD)]);
+  }
+
+  private comesNext(element: Playable): boolean {
+    const { top, bottom } = this.root.getBoundingClientRect();
+    const box = element.getBoundingClientRect();
+    return this.heading > 0 ? box.top >= bottom : box.bottom <= top;
   }
 
   /** What each video on the wall is doing, for Copy diagnostics. */
@@ -602,11 +703,11 @@ export class PlaybackController {
     const lines = [`videos play ${this.enabled ? "in view" : "on hover"}, document ${this.doc.hidden ? "hidden" : "visible"}`];
     for (const element of this.ratios.keys()) {
       if (!(element instanceof HTMLVideoElement)) continue;
-      const file = decodeURIComponent((element.src || element.dataset.src || "").split(/[?#]/)[0].split("/").pop() ?? "");
+      const file = decodeURIComponent((element.dataset.src || element.src || "").split(/[?#]/)[0].split("/").pop() ?? "");
       const shown = Math.round(visibleRatio(element.getBoundingClientRect(), root) * 100);
       const failed = element.error ? `, error ${element.error.code} ${element.error.message}` : "";
       lines.push(
-        `video ${file}: ${shown}% in view, ${element.paused ? "paused" : "playing"}, thumbnail ${element.dataset.still || element.poster ? "yes" : "no"}, ready ${element.readyState}, tried again ${this.tries.get(element) ?? 0}${failed}`
+        `video ${file}: ${shown}% in view, ${element.paused ? "paused" : "playing"}, thumbnail ${element.dataset.still || element.poster ? "yes" : "no"}, from ${!element.src ? "nothing yet" : element.src.startsWith("blob:") ? "memory" : "the file"}, ready ${element.readyState}, tried again ${this.tries.get(element) ?? 0}${failed}`
       );
     }
     return lines;
@@ -631,5 +732,6 @@ export class PlaybackController {
     this.observer = null;
     this.ratios.clear();
     this.hovered.clear();
+    this.bare.clear();
   }
 }

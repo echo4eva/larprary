@@ -93,6 +93,7 @@ import type GokoPlugin from "./main";
 import { Palette } from "./palette";
 import { resourceUrl } from "./convert";
 import { PlaybackController } from "./core/playback";
+import { WallMediaFiles } from "./core/media-files";
 import { isHttpUrl } from "./core/resolve";
 import { ProgressBar } from "./core/progress";
 import {
@@ -311,6 +312,7 @@ export class GokoView extends ItemView {
   private grid: GridRenderer | null = null;
   private observer: ResizeObserver | null = null;
   private playback: PlaybackController | null = null;
+  private mediaFiles: WallMediaFiles | null = null;
   private progress: ProgressBar | null = null;
   private actionBar: ActionBar | null = null;
   private ruleStrip: RuleStrip | null = null;
@@ -584,7 +586,14 @@ export class GokoView extends ItemView {
     };
     const wall = this.grid.viewportEl;
     this.registerDomEvent(wall, "scroll", () => this.tableView?.followScroll(wall), { passive: true });
-    this.playback = new PlaybackController(this.grid.viewportEl, this.look().autoplayVideo, Platform.isMobile);
+    this.mediaFiles = Platform.isMobile
+      ? new WallMediaFiles({
+          stat: (path) => this.app.vault.getFileByPath(normalizePath(path))?.stat ?? null,
+          read: (path) => this.app.vault.adapter.readBinary(normalizePath(path)),
+          resource: (path) => resourceUrl(this.app.vault, path),
+        })
+      : null;
+    this.playback = new PlaybackController(this.grid.viewportEl, this.look().autoplayVideo, this.mediaFiles);
 
     // Out of the pointer's way but for its buttons, so a drop, a pan or a
     // right-click on an empty wall still reaches the wall underneath.
@@ -631,6 +640,7 @@ export class GokoView extends ItemView {
 
     // Hovering a card plays it even when autoplay is off, which is the only
     // way a video moves on such a wall.
+    this.grid.mediaBusy = () => this.mediaFiles?.busy ?? false;
     this.grid.onHoverMedia = (media) => this.playback?.hover(media);
     this.grid.onMediaSwapped = (media) => this.playback?.settle(media);
 
@@ -1979,6 +1989,7 @@ export class GokoView extends ItemView {
     this.observer?.disconnect();
     this.observer = null;
     this.playback?.destroy();
+    this.mediaFiles?.close();
     this.playback = null;
     this.readyShare = null;
     this.plugin.capture.onProgress = null;

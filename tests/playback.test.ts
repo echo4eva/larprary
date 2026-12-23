@@ -204,10 +204,10 @@ describe("followProgress", () => {
   it("calls a video with a frame to go on to stuck sooner than one still loading", () => {
     const { seen, stuck } = followProgress(undefined, 0, true, 1000);
     expect(stuck).toBe(false);
-    expect(followProgress(seen, 0, true, 1600).stuck).toBe(false);
-    expect(followProgress(seen, 0, true, 1700).stuck).toBe(true);
-    expect(followProgress(seen, 0, false, 3400).stuck).toBe(false);
-    expect(followProgress(seen, 0, false, 3500).stuck).toBe(true);
+    expect(followProgress(seen, 0, true, 3400).stuck).toBe(false);
+    expect(followProgress(seen, 0, true, 3500).stuck).toBe(true);
+    expect(followProgress(seen, 0, false, 6900).stuck).toBe(false);
+    expect(followProgress(seen, 0, false, 7000).stuck).toBe(true);
   });
 
   it("starts over whenever the clock moves, back to the start of a loop as well", () => {
