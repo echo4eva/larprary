@@ -160,6 +160,6 @@ bin/inspo ~/my-vault --board inspiration --json
 
 ## license
 
-free software under the [GPL, version 3](LICENSE). larprary is a changed version of someone else's plugin, and [NOTICE](NOTICE) says whose.
+free software under the [GPL, version 3](LICENSE). larprary is a changed version of [Goko](https://github.com/artem-levchenko/obsidian-goko) by Artem Levchenko, which began as Oriko by Trevor Tarakjian. the full notices are in [NOTICE](NOTICE).
 
 something broken? [tell me](https://github.com/echo4eva/larprary/issues/new).
