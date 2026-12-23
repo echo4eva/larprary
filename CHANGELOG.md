@@ -57,7 +57,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   like the other windows and fit a phone with its keyboard up. The delete windows
   say where things go and whether Undo brings them back.
 - The plugin is called Larprary, in its menus, windows, settings, messages and
-  commands. `Plain name` in settings has it say Library instead.
+  commands. `Boring name` in settings has it say Library instead.
 - Menus, windows, settings and messages say category and subcategory
   throughout. The guide and the README are rewritten, and Larprary opens in front
   of the guide the first time.

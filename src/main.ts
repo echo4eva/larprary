@@ -1,4 +1,4 @@
-import { appName, usePlainName } from "./core/app-name";
+import { appName, useBoringName } from "./core/app-name";
 import {
   MarkdownView,
   Notice,
@@ -2225,7 +2225,7 @@ export default class GokoPlugin extends Plugin {
         SHARED_CONFIG_KEYS.some((key) => Object.prototype.hasOwnProperty.call(data, key))
     );
     this.settings = Object.assign({}, DEFAULT_SETTINGS, data ?? {});
-    usePlainName(this.settings.plainName);
+    useBoringName(this.settings.boringName);
     // Read before anything saves, because the first save writes the key and
     // makes every vault look like one that has run this version before. A
     // vault that ran an older one is settled here as shown, so it stays so.

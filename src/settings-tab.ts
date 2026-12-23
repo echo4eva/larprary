@@ -1,4 +1,4 @@
-import { appName, usePlainName, withAppName } from "./core/app-name";
+import { appName, useBoringName, withAppName } from "./core/app-name";
 import { AbstractInputSuggest, App, Notice, Platform, PluginSettingTab, SecretComponent, Setting, setIcon } from "obsidian";
 import type { ButtonComponent, IconName, SettingDefinition, SettingDefinitionItem } from "obsidian";
 import { parseRules } from "./core/rules";
@@ -609,9 +609,9 @@ export class GokoSettingTab extends PluginSettingTab {
             },
           },
           {
-            name: "Plain name",
+            name: "Boring name",
             desc: "Call it Library instead of Larprary. The command palette and the ribbon follow after a restart.",
-            control: { type: "toggle", key: "plainName" },
+            control: { type: "toggle", key: "boringName" },
           },
           {
             name: `Open ${appName()} when Obsidian starts`,
@@ -1186,9 +1186,9 @@ export class GokoSettingTab extends PluginSettingTab {
           this.update();
         });
       }
-      case "plainName": {
-        settings.plainName = value === true;
-        usePlainName(settings.plainName);
+      case "boringName": {
+        settings.boringName = value === true;
+        useBoringName(settings.boringName);
         this.plugin.manifest.name = appName();
         return this.plugin.saveSettings().then(() => {
           for (const leaf of this.app.workspace.getLeavesOfType(VIEW_TYPE_GRID)) {

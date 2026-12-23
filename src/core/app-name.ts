@@ -11,7 +11,7 @@ export function appName(): string {
   return name;
 }
 
-export function usePlainName(plain: boolean): void {
+export function useBoringName(plain: boolean): void {
   name = plain ? "Library" : "Larprary";
 }
 
