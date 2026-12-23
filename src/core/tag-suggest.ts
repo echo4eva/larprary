@@ -71,11 +71,53 @@ export function knownSpelling(known: readonly KnownValue[], typed: string): stri
   return known.find((entry) => entry.value.toLowerCase() === query)?.value ?? typed;
 }
 
+/** A tag as it is compared: without its mark, in one case. */
+const bare = (tag: string): string => tag.trim().replace(/^#+/, "").toLowerCase();
+
+/** The tags a frontmatter value holds, as they are written. */
+function tagsIn(held: unknown): string[] {
+  const list = Array.isArray(held) ? held : typeof held === "string" ? [held] : [];
+  return list.map((tag) => String(tag).trim()).filter(Boolean);
+}
+
+/** The two lists an item's tags are read from; undefined for a key it has not got. */
+export interface TagLists {
+  tags: unknown;
+  categories: unknown;
+}
+
+/**
+ * An item's lists after a change to its tags. What is removed leaves both,
+ * since either is shown as a tag of the item; what is added goes to `tags`,
+ * unless one of them holds it already. A list left empty is undefined, for
+ * its key to be taken out.
+ */
+export function changeTags(
+  held: TagLists,
+  add: readonly string[],
+  remove: readonly string[]
+): TagLists {
+  const gone = new Set(remove.map(bare));
+  const keep = (value: unknown): string[] => tagsIn(value).filter((tag) => !gone.has(bare(tag)));
+  const categories = keep(held.categories);
+  const there = new Set(categories.map(bare));
+  const more = add.map((tag) => tag.trim().replace(/^#+/, "")).filter((tag) => tag && !there.has(bare(tag)));
+  const tags = withTags(keep(held.tags), more);
+  return {
+    tags: tags.length > 0 ? tags : undefined,
+    // Left as it was written unless something came out of it.
+    categories:
+      categories.length === tagsIn(held.categories).length
+        ? held.categories
+        : categories.length > 0
+          ? categories
+          : undefined,
+  };
+}
+
 /** A note's `tags` with more added: each once, however it was spelled or written. */
 export function withTags(held: unknown, more: readonly string[]): string[] {
-  const list = Array.isArray(held) ? held : typeof held === "string" ? [held] : [];
-  const bare = (tag: string): string => tag.replace(/^#+/, "").toLowerCase();
-  const tags = list.map((tag) => String(tag).trim()).filter(Boolean);
+  const tags = tagsIn(held);
   const seen = new Set(tags.map(bare));
   for (const tag of more) {
     if (seen.has(bare(tag))) continue;

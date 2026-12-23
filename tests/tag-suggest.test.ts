@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { knownSpelling, suggestValues, typedValues, withTags } from "../src/core/tag-suggest";
+import {
+  changeTags,
+  knownSpelling,
+  suggestValues,
+  typedValues,
+  withTags,
+} from "../src/core/tag-suggest";
 
 const KNOWN = [
   { value: "archive", count: 4 },
@@ -13,6 +19,31 @@ const offered = (typed: string, chosen: string[] = [], limit = 5) =>
   suggestValues(KNOWN, new Set(chosen), typed, limit);
 const values = (typed: string, chosen: string[] = [], limit = 5) =>
   offered(typed, chosen, limit).options.map((o) => o.value);
+
+describe("changeTags", () => {
+  it("takes a tag out of whichever list holds it, however it is written", () => {
+    expect(changeTags({ tags: ["#Design", "type"], categories: ["design", "Books"] }, [], ["design"])).toEqual({
+      tags: ["type"],
+      categories: ["Books"],
+    });
+    expect(changeTags({ tags: undefined, categories: "design" }, [], ["Design"])).toEqual({
+      tags: undefined,
+      categories: undefined,
+    });
+  });
+
+  it("adds to tags, and not again what a category already says", () => {
+    const held = { tags: "type", categories: ["Books"] };
+    expect(changeTags(held, ["#new", "books", "Type"], [])).toEqual({
+      tags: ["type", "new"],
+      categories: ["Books"],
+    });
+  });
+
+  it("leaves categories as they are written when nothing comes out of them", () => {
+    expect(changeTags({ tags: ["a"], categories: "Books" }, [], ["a"]).categories).toBe("Books");
+  });
+});
 
 describe("suggestValues", () => {
   it("puts the exact value first, then the start of one, then the start of a part", () => {

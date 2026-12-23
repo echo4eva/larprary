@@ -116,6 +116,8 @@ import {
   type ViewPlace,
 } from "./core/bases-filter";
 import { carriedPlace, repointViews, standingPlace } from "./core/saved-views";
+import { changeTags } from "./core/tag-suggest";
+import type { TagLists } from "./core/tag-suggest";
 import { FilterModal } from "./bases-filter";
 import { BulkTagModal } from "./bulk-tag-modal";
 import { formatItemAnnotationsMarkdown } from "./core/export-annotations";
@@ -4448,7 +4450,6 @@ export class GokoView extends ItemView {
     record = true
   ): Promise<void> {
     if (toAdd.length === 0 && toRemove.length === 0) return;
-    const removeSet = new Set(toRemove.map((t) => t.trim().replace(/^#+/, "").toLowerCase()));
     const before: KeysBefore[] = [];
     let updated = 0;
     for (const id of ids) {
@@ -4456,33 +4457,11 @@ export class GokoView extends ItemView {
       if (!(file instanceof TFile)) continue;
       try {
         await this.app.fileManager.processFrontMatter(file, (fm: Record<string, unknown>) => {
-          before.push({ path: id, values: { tags: fm.tags, categories: fm.categories } });
-          const cur: string[] = Array.isArray(fm.tags)
-            ? fm.tags.map((v) => String(v).trim()).filter(Boolean)
-            : typeof fm.tags === "string" && fm.tags.trim()
-              ? [fm.tags.trim()]
-              : [];
-          const next = cur.filter(
-            (t) => !removeSet.has(t.replace(/^#+/, "").toLowerCase())
-          );
-          const seen = new Set(next.map((t) => t.replace(/^#+/, "").toLowerCase()));
-          for (const add of toAdd) {
-            const clean = add.trim().replace(/^#+/, "");
-            if (!clean || seen.has(clean.toLowerCase())) continue;
-            seen.add(clean.toLowerCase());
-            next.push(clean);
-          }
-          if (next.length > 0) fm.tags = next;
-          else delete fm.tags;
-          // The window lists `categories` among an item's tags, so one of
-          // those has to come off as well.
-          if (removeSet.size > 0 && fm.categories !== undefined) {
-            const old: unknown[] = Array.isArray(fm.categories) ? fm.categories : [fm.categories];
-            const kept = old.filter(
-              (v) => !removeSet.has(String(v).trim().replace(/^#+/, "").toLowerCase())
-            );
-            if (kept.length === 0) delete fm.categories;
-            else if (kept.length < old.length) fm.categories = kept;
+          const held: TagLists = { tags: fm.tags, categories: fm.categories };
+          before.push({ path: id, values: { ...held } });
+          for (const [key, value] of Object.entries(changeTags(held, toAdd, toRemove))) {
+            if (value === undefined) delete fm[key];
+            else fm[key] = value;
           }
         });
         updated++;
