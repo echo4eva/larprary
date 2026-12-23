@@ -3208,7 +3208,18 @@ export class HubTableView {
     const lines = cell.createDiv({ cls: "goko-list-lines" });
     const top = lines.createDiv({ cls: "goko-list-line" });
     top.createSpan({ cls: "hub-title-text", text: row.title });
-    if (columns.includes("progress") && row.status !== "none") this.paintProgress(top, row);
+    if (columns.includes("progress") && row.status !== "none") {
+      // Shown, not pressed: a thumb scrolling the list would change it in passing.
+      const { label, pct, tone } = row.badge;
+      if (pct === null) top.createSpan({ cls: "goko-list-status", text: label });
+      else if (pct > 0) {
+        const track = top.createDiv({
+          cls: "hub-progress-track goko-list-progress",
+          attr: { role: "img", "aria-label": `${label}, ${pct}%` },
+        });
+        track.createDiv({ cls: `hub-progress-fill is-${tone}` }).style.width = `${pct}%`;
+      }
+    }
 
     const under = lines.createDiv({ cls: "goko-list-line goko-list-under" });
     under.createSpan({ cls: "goko-list-facts", text: listRowFacts(row, columns).join(" · ") });

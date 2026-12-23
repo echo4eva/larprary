@@ -11414,7 +11414,8 @@ body.is-mobile .hub-status-pill {
 
 .is-list-mode .hub-search-wrap {
   order: 10;
-  flex: 1 1 0;
+  /* Wide enough, less the three tools, to start a row of its own. */
+  flex: 1 1 calc(100% - 140px);
   width: auto;
   min-width: 0;
   max-width: none;
@@ -11657,14 +11658,15 @@ body.is-mobile .hub-status-pill {
   line-height: calc(23 * var(--goko-px, 1px));
 }
 
-.goko-list-line .hub-progress-cell {
+.goko-list-line .goko-list-progress {
   flex: none;
-  /* A thumb scrolling the list would change a status in passing. */
-  pointer-events: none;
+  width: 40px;
 }
 
-.goko-list-line .hub-progress-track {
-  width: 40px;
+.goko-list-status {
+  flex: none;
+  font-size: calc(13 * var(--goko-px, 1px));
+  color: var(--text-faint);
 }
 
 .goko-list-under {
