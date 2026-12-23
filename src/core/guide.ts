@@ -136,7 +136,7 @@ export function guideMarkdown(settings: GuideSettings): string {
     "",
     `A video keeps only its picture until you turn on **${COPY.downloadVideos.name}**. Videos from sites like YouTube also need yt-dlp and ffmpeg on a computer, which are under **${HEADINGS.tools}** in the settings.`,
     "",
-    `Library connects only to the sites you clip, to \`api.fxtwitter.com\` for posts on X, and to an AI provider if you set one up. **${COPY.useResolvers.name}** turns the X one off.`,
+    `Library connects only to the sites you clip, to \`api.fxtwitter.com\` for posts on X, to \`tnktok.com\` when TikTok refuses a video, and to an AI provider if you set one up. **${COPY.useResolvers.name}** turns those two off.`,
     "",
     `You can delete this note. **${COPY.openGuide.button}**, in the command palette and in Library's settings under **${HEADINGS.help}**, writes it again.`,
     "",

@@ -64,6 +64,7 @@ import { youtubeDurationCap } from "./core/youtube";
 import { sniffVideoUrl } from "./sniff";
 import { USER_AGENT } from "./capture";
 import { placePageVideo } from "./core/page-video";
+import { isTikTokUrl, parseTikTokPage, tiktokHeaders, tiktokMirror, tiktokPostId } from "./core/tiktok";
 import { headerValue } from "./core/response-headers";
 import type { CanonicalMedia } from "./core/normalize";
 import { extractPageImage, knownHostThumbnail, needsPageCover } from "./core/page-cover";
@@ -722,7 +723,7 @@ export class ArchiveService {
     });
   }
 
-  /** X posts asked for their video since Obsidian started; see archiveXVideo. */
+  /** Posts asked for their video since Obsidian started; see archiveXVideo. */
   private askedX = new Set<string>();
 
   /**
@@ -848,6 +849,11 @@ export class ArchiveService {
     // same thing. A missing yt-dlp needs no such guard; noticing it is free.
     if (existing?.failed === NEEDS_FFMPEG && !retryFailed && !ffmpegPath()) return null;
 
+    if (isTikTokUrl(source)) {
+      const path = await this.archiveTikTok(source, key, retryFailed);
+      if (path) return path;
+    }
+
     // Threads has no yt-dlp extractor and hides its video from every
     // server-side fetch, so its route is the webview sniff; everything
     // else goes through yt-dlp. Each route records its own failure.
@@ -885,6 +891,35 @@ export class ArchiveService {
       bytes: result.data.byteLength,
     });
     return path;
+  }
+
+  /**
+   * A TikTok's video, asked of TikTok itself and then of a community mirror,
+   * so that a phone gets it too. Null leaves it to yt-dlp. Once a session,
+   * for the reason archiveXVideo gives.
+   */
+  private async archiveTikTok(source: string, key: string, retryFailed: boolean): Promise<string | null> {
+    if (!retryFailed && this.askedX.has(key)) return null;
+    this.askedX.add(key);
+    let id = tiktokPostId(source);
+    try {
+      const page = await requestUrl({ url: source, headers: { "User-Agent": USER_AGENT }, throw: false });
+      const post = page.status === 200 ? parseTikTokPage(page.text, source) : null;
+      if (post) {
+        // A post of photos has no video, here or at the mirror.
+        if (!post.video || post.bytes > this.settings().maxBytes) return null;
+        id = tiktokPostId(post.link.url) || id;
+        const path = await this.downloadPageVideo(
+          source,
+          post.video,
+          tiktokHeaders(headerValue(page.headers, "set-cookie"))
+        );
+        if (path) return path;
+      }
+    } catch (error) {
+      console.warn(`${appName()}: TikTok did not answer for ${source} (${String(error)})`);
+    }
+    return id && this.settings().useResolvers ? this.downloadPageVideo(source, tiktokMirror(id)) : null;
   }
 
   /**
@@ -987,7 +1022,11 @@ export class ArchiveService {
    * the vault from ever asking yt-dlp. Left unwritten, the slot is exactly
    * as it was, and whichever route runs next records its own outcome.
    */
-  private async downloadPageVideo(source: string, url: string): Promise<string | null> {
+  private async downloadPageVideo(
+    source: string,
+    url: string,
+    headers: Record<string, string> = {}
+  ): Promise<string | null> {
     if (!source) return null;
 
     const key = sourceVideoKeyFor(source);
@@ -1008,7 +1047,7 @@ export class ArchiveService {
       const response = await requestUrl({
         url,
         method: "GET",
-        headers: { "User-Agent": USER_AGENT },
+        headers: { "User-Agent": USER_AGENT, ...headers },
         throw: false,
       });
       const data = response.arrayBuffer;

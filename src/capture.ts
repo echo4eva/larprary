@@ -45,6 +45,7 @@ import {
   threadsPostCode,
 } from "./core/resolve";
 import { instagramWithheld } from "./core/instagram-html";
+import { isTikTokUrl, parseTikTokPage } from "./core/tiktok";
 import { ThreadsEmbed, isThreadsAvatar, parseThreadsEmbed, threadsEmbedUrl } from "./core/threads";
 import { hasMediaToArchive, pictureRefused } from "./core/page-video";
 import { knownHostThumbnail } from "./core/page-cover";
@@ -760,6 +761,12 @@ export class CaptureService {
 
     const insta = instagramPost(url);
     if (insta) return this.resolveInstagram(insta, url);
+
+    if (isTikTokUrl(url)) {
+      const html = await this.fetchText(url);
+      const post = html ? parseTikTokPage(html, url) : null;
+      if (post) return post.link;
+    }
 
     if (amazonProduct(url)) {
       const product = await this.resolveAmazon(url);

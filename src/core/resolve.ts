@@ -396,7 +396,9 @@ const DOWNLOADABLE_HOSTS = new Set([
   "mobile.x.com",
   "mobile.twitter.com",
   "tiktok.com",
+  "m.tiktok.com",
   "vm.tiktok.com",
+  "vt.tiktok.com",
   // Read from the list the thumbnail lookup uses. Two copies had drifted:
   // m.youtube.com, the address mobile Safari shares, got a cover and never
   // a video.

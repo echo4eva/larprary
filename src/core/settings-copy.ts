@@ -179,7 +179,7 @@ export const COPY = copy({
     name: "Download videos",
     desc: "Keep full video files in the vault instead of only their thumbnail image.",
     lines: onOff(
-      "Videos and GIFs are downloaded, including those of items you already saved.",
+      "Videos and GIFs are downloaded, also for items already saved. YouTube has its own setting below.",
       "Only the thumbnail image is saved. Better for Obsidian Sync storage limits."
     ),
     aliases: ["video", "thumbnail", "sync", "storage", "youtube", "shorts", "mp4"],
@@ -202,12 +202,12 @@ export const COPY = copy({
   },
   useResolvers: {
     name: "Use community media resolvers",
-    desc: "X doesn't publish post media directly, so Library asks api.fxtwitter.com using only the handle and ID.",
+    desc: "Asks api.fxtwitter.com for the media of X posts, and tnktok.com for a TikTok that TikTok refuses. They get only the post's ID and handle.",
     lines: onOff(
       "Posts from X get their photos and video thumbnails (plus videos if Download videos is on).",
       "Posts from X fall back to whatever preview image X gives crawlers."
     ),
-    aliases: ["fxtwitter", "twitter", "x.com", "instagram", "privacy", "mirror"],
+    aliases: ["fxtwitter", "twitter", "x.com", "tiktok", "tnktok", "instagram", "privacy", "mirror"],
   },
 
   // Video tools
@@ -408,7 +408,7 @@ export function descParts(entry: SettingCopy): string[] {
  * do is silently nothing, so the row says which machine does it.
  */
 export const NEEDS_COMPUTER = {
-  downloadVideos: "Phones and tablets can't run yt-dlp, so a video clipped here keeps its thumbnail.",
+  downloadVideos: "Phones and tablets can't run yt-dlp, so videos from sites like Vimeo and Reddit keep their thumbnail here.",
   youtubeVideoMinutes: "This needs yt-dlp, so a phone or tablet downloads no videos of any length.",
   providerCli: "Claude Code runs on a computer only, so a phone or tablet cannot describe clippings with it.",
 } as const;
@@ -463,7 +463,7 @@ const INSTALL: Record<VideoTool, Record<DesktopOs, string>> = {
 };
 
 const WITHOUT: Record<VideoTool, string> = {
-  "yt-dlp": "Without it, videos from YouTube, TikTok, Vimeo and Reddit stay a cover image.",
+  "yt-dlp": "Without it, videos from YouTube, Vimeo and Reddit stay a cover image.",
   ffmpeg: "Without it, videos Obsidian can't play get no picture, and posts with separate sound aren't downloaded.",
 };
 

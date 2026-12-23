@@ -33,13 +33,16 @@ the pin's public data from `www.pinterest.com` (a `pin.it` short link passes
 through `api.pinterest.com` on the way there), and its pictures and video from
 Pinterest's own servers, `i.pinimg.com` and `v1.pinimg.com`.
 
-**One community mirror, for X.** X does not publish the address of a post's
+**Two community mirrors, for X and TikTok.** X does not publish the address of a post's
 video to anything but its own player, so Larprary asks `api.fxtwitter.com` — a
 community service run by neither X nor us — and that request carries the
 handle and post id of the link you clipped. Nothing else is sent, and nothing
-about you goes with it. This is the setting **Use community media resolvers**
+about you goes with it. A TikTok is read from TikTok itself; only when TikTok
+refuses the video does Larprary ask `www.tnktok.com`, which is told the number
+of the post. This is the setting **Use community media resolvers**
 under Settings → Downloads. It is on by default; turn it off and posts from X
-fall back to whatever poster image the site gives its own crawlers.
+fall back to whatever poster image the site gives its own crawlers, and TikTok
+is the only one asked for its videos.
 
 **AI description, if you enable it.** This is off by default and does nothing
 until you turn it on. Which way the request goes depends on the provider you

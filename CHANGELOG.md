@@ -20,6 +20,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   item or a selection in the right-click menu, or all of them in settings. A
   video deleted in the file list leaves its thumbnail too. They are not
   downloaded again until `Download videos` is turned off and on.
+- A TikTok is saved with its cover, caption and author, and with
+  `Download videos` on its video too, on phones and tablets as well. Before, it
+  was a card called "TikTok - Make Your Day" with no picture.
 - `Change picture`, or `Add picture` for an item without one, in every item's
   menu on every device: choose a file, paste a picture, or give a link to one.
   For posts whose site hides the picture. `Use the original` takes it back.
@@ -313,7 +316,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   address cut by an ellipsis and its copy button at the end of the row, and
   tag and category chips are cut by an ellipsis instead of overlapping. In a
   lane narrower than 280 pt the Status pill says `Ref.`.
-
+- With `Autoplay videos` on, videos in view could stand still after Obsidian
+  was opened again, until the wall was scrolled. One that the system pauses or
+  refuses is now started again, and a touch starts it where only a touch may.
+- A downloaded video that fails to load once keeps its card and its thumbnail,
+  and is tried again.
 
 ## [1.2.5] - 2026-12-15
 

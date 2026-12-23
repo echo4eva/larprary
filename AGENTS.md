@@ -69,8 +69,9 @@ class restyle each other in the same vault; animation names are global, so
 the later stylesheet also replaces the other's animations.
 
 **Network.** Requests go to the service being read, under the plugin's own
-User-Agent — never one pretending to be another client. The one third party is
-`api.fxtwitter.com`, and `PRIVACY.md` says so. A new host means a line in
+User-Agent — never one pretending to be another client. The third parties are
+`api.fxtwitter.com` and, when TikTok refuses a video, `www.tnktok.com`, and
+`PRIVACY.md` says so. A new host means a line in
 `PRIVACY.md` in the same change.
 
 **Undocumented endpoints degrade, they do not break.** Instagram's and

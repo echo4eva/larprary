@@ -54,6 +54,7 @@ clippings folder.
 | An article or product page | Its preview image, title, author and date, plus the article's own text |
 | A picture, video, PDF or EPUB | The file itself, as its own item |
 | An Instagram, X or Threads post | The post's pictures |
+| A TikTok | Its cover, caption and author |
 | A Pinterest pin | Its picture |
 | A YouTube video | Its cover and a link to watch it |
 | Something already saved | The item you already have |
