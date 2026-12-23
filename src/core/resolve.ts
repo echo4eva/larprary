@@ -859,10 +859,15 @@ export function parseAmazonPage(html: string, sourceUrl: string): ResolvedLink {
  * that vanished in three seconds.
  *
  * The title is left empty on purpose: noteNameFor falls back to the host and
- * the path, which is a better name than a guess dressed up as a title.
+ * the path, which is a better name than a guess dressed up as a title. An X
+ * post's address is the exception, since it says whose post it is.
  */
 export function bareLink(url: string): ResolvedLink {
-  return { url, title: "", description: "", author: "", published: "", media: [] };
+  const status = xStatus(url);
+  // x.com/i/status/… is X's address for a post without naming anyone.
+  const author = status && status.user !== "i" ? `@${status.user}` : "";
+  const title = status ? (author ? `Post by ${author} on X` : "Post on X") : "";
+  return { url, title, description: "", author, published: "", media: [] };
 }
 
 /**

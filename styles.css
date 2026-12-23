@@ -2094,7 +2094,7 @@ body.is-mobile .goko-rule-strip button.goko-rule-strip-no {
 .goko-progress {
   position: absolute;
   right: calc(var(--goko-inspector-w, 0px) + 14px);
-  bottom: 14px;
+  bottom: calc(14px + var(--goko-bottom-inset, 0px));
   z-index: 30;
   max-width: min(320px, calc(100% - var(--goko-sidebar-w, 0px) - var(--goko-inspector-w, 0px) - 28px));
   border: 1px solid var(--background-modifier-border);

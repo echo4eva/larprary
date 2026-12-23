@@ -228,6 +228,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- On a phone, the message that says how far a clip has come is above Obsidian's
+  bottom bar and no longer under it.
+- A post on X that is only words keeps its author, title and text. It was saved
+  as a bare link. When X's post cannot be read at all, the item says whose post
+  it is.
 - On a phone, an opened item's details end above Obsidian's bottom bar. Their
   last lines were behind it.
 - A YouTube video saved with the Obsidian Web Clipper shows its thumbnail and

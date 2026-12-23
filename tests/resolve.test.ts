@@ -303,6 +303,11 @@ describe("parsePageMeta", () => {
 });
 
 describe("bareLink", () => {
+  it("names whose post an X link is when the post could not be read", () => {
+    expect(bareLink("https://x.com/someone/status/1234567890").title).toBe("Post by @someone on X");
+    expect(bareLink("https://x.com/i/status/1234567890")).toMatchObject({ title: "Post on X", author: "" });
+  });
+
   it("is a clipping made of nothing but its address", () => {
     expect(bareLink("https://medium.com/@a/b")).toEqual({
       url: "https://medium.com/@a/b",

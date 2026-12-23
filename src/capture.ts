@@ -587,7 +587,10 @@ export class CaptureService {
     quiet = false
   ): Promise<string | null> {
     const pin = canonicalPinUrl(url) ?? (link ? canonicalPinUrl(link.url) : null);
-    if (scanAvailable() && !pin && !link?.withheld) {
+    // Nor is an X post photographed once its words are known: what X shows a
+    // reader who is not signed in is mostly the invitation to do so.
+    const post = Boolean(link?.description && xStatus(link.url));
+    if (scanAvailable() && !pin && !post && !link?.withheld) {
       const outcome = await this.scanAndSave(url, created, grid, link?.article, quiet);
       if (outcome.ok) return outcome.path;
       console.warn(`${appName()}: scan of ${url} failed (${outcome.reason})`);
@@ -659,10 +662,10 @@ export class CaptureService {
     if (direct) return directMediaLink(url, direct);
 
     const status = xStatus(url);
-    if (status && this.settings().useResolvers) {
-      const viaResolver = await this.resolveX(status, url);
-      if (viaResolver && viaResolver.media.length > 0) return viaResolver;
-    }
+    // The answer is kept whether or not the post has a picture: X's own page
+    // is titled "X" and says nothing else to a reader who is not signed in, so
+    // reading that instead cost a post of only words its words.
+    if (status) return this.settings().useResolvers ? this.resolveX(status, url) : null;
 
     const insta = instagramPost(url);
     if (insta) return this.resolveInstagram(insta, url);
