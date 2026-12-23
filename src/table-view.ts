@@ -1,3 +1,4 @@
+import { bottomInset } from "./core/insets";
 import { Menu, Platform, setIcon } from "obsidian";
 import { DRAG_TYPE, NOTE_LINK_DRAG_TYPE } from "./core/drag";
 import { barsAtRest, stepBarScroll } from "./core/bar-scroll";
@@ -45,6 +46,7 @@ import {
   pinsInlineBlock,
   showsInlineBlock,
   retapClosesRow,
+  revealOpened,
   showsRowMore,
 } from "./core/inline-block";
 import { inlineBlockWidth } from "./core/inline-layout";
@@ -72,6 +74,8 @@ const NARROW_WINDOW = 680;
 
 /** A list row at the usual text size; the real one is measured once it is drawn. */
 const LIST_ROW_HEIGHT = 60;
+/** How long after a row is opened its details growing still scrolls them into view. */
+const COVER_LANDS_MS = 600;
 
 /** How narrow it must be before the columns share that width instead of scrolling. */
 const NARROW_TABLE_PANE = 640;
@@ -204,6 +208,9 @@ export class HubTableView {
   private sidewaysPan: SidewaysPan | null = null;
   /** How far down the list starts, to clear the bars over it; 0 with a mouse. */
   private barsInset = 0;
+  /** The item whose details were last brought into view, so a repaint does not scroll again. */
+  private revealedId = "";
+  private revealedAt = 0;
   private layoutMode: "table" | "wall" = "table";
   private viewMode: ViewMode = "table";
   private layoutInitialized = false;
@@ -808,6 +815,28 @@ export class HubTableView {
     // the offsets have to be told about before the rows around it can land.
     if (changed) this.syncVirtualSlice(true);
     this.pinInline();
+    if (this.revealedId === model.id) return;
+    this.revealedId = model.id;
+    this.revealedAt = Date.now();
+    this.revealInline();
+  }
+
+  /** Scrolls a phone's list until the details that just opened are on screen. */
+  private revealInline(): void {
+    if (!this.inlineBlock || this.handlers.getLayoutTier() !== "phone") return;
+    const real = this.measureOpenRow();
+    if (!real) return;
+    const top = this.scroller.scrollTop;
+    const by = revealOpened(
+      {
+        top: top + this.inlineHead - this.barsInset,
+        bars: this.barsInset,
+        bottom: top + this.scroller.clientHeight - bottomInset(this.scroller),
+      },
+      real.rowTop,
+      real.slotTop + this.inlineBlock.height
+    );
+    if (by > 0) this.scroller.scrollTo({ top: top + by, behavior: "smooth" });
   }
 
   /**
@@ -882,11 +911,14 @@ export class HubTableView {
     this.inlineBlock = { ...this.inlineBlock, height };
     this.syncVirtualSlice(true);
     this.pinInline();
+    // The cover arrived: that is still the tap that opened it being answered.
+    if (Date.now() - this.revealedAt < COVER_LANDS_MS) this.revealInline();
   }
 
   /** Closes the block and gives the list back the height it was holding. */
   private dropInlineBlock(): void {
     this.syncRowBar(null);
+    this.revealedId = "";
     if (!this.inlineBlock) return;
     this.inlineBlock = null;
     this.inlineHead = 0;
@@ -1729,6 +1761,14 @@ export class HubTableView {
     const btn = this.sidebarToggleBtn;
     if (!btn) return;
     btn.empty();
+    const phone = this.handlers.getLayoutTier() === "phone";
+    btn.toggleClass("is-place", phone);
+    if (phone) {
+      // After the name of the place on screen: this is where another is chosen.
+      setIcon(btn, "chevron-down");
+      btn.setAttribute("title", "Categories");
+      return;
+    }
     const icon =
       mode === "expanded"
         ? "panel-left-close"
@@ -1881,7 +1921,10 @@ export class HubTableView {
       { key: "autoplayVideo", label: "Autoplay videos", icon: "play" },
     ];
 
+    // Nothing hovers on a phone.
+    const phone = this.handlers.getLayoutTier() === "phone";
     for (const r of rows) {
+      if (phone && (r.key === "title" || r.key === "tags")) continue;
       this.appendSwitchRow(
         listEl,
         r.label,
@@ -2018,7 +2061,9 @@ export class HubTableView {
 
         row.onpointerdown = (e: PointerEvent) => {
           if (e.button !== 0) return;
-          e.preventDefault();
+          // A finger on the row may be scrolling the list; the grip is what it drags by.
+          const drags = e.pointerType !== "touch" || grip.contains(e.target as Node);
+          if (drags) e.preventDefault();
           dragId = id;
           dropTarget = null;
           dragging = false;
@@ -2028,6 +2073,7 @@ export class HubTableView {
             if (!dragId) return;
             if (!dragging && Math.abs(ev.clientY - startY) < 4) return;
             dragging = true;
+            if (!drags) return;
             clearDropMarks();
             const srcRow = listEl.querySelector<HTMLElement>(`.hub-col-opt[data-col-id="${dragId}"]`);
             srcRow?.addClass("is-dragging");
@@ -2064,7 +2110,7 @@ export class HubTableView {
             }
           };
 
-          const onUp = (): void => {
+          const onUp = (ev: PointerEvent): void => {
             doc.removeEventListener("pointermove", onMove, true);
             doc.removeEventListener("pointerup", onUp, true);
             doc.removeEventListener("pointercancel", onUp, true);
@@ -2086,7 +2132,7 @@ export class HubTableView {
               this.handlers.onSetTableColumnOrder(nextOrder);
               paint();
               this.renderBody();
-            } else if (!wasDragging && !isPinned) {
+            } else if (!wasDragging && !isPinned && ev.type === "pointerup") {
               toggleColumn();
             }
           };
@@ -2099,7 +2145,8 @@ export class HubTableView {
 
       const footer = listEl.createDiv({ cls: "hub-cols-sep" });
       const saveDetailed = this.handlers.onSetShowDetailedProgress;
-      if (saveDetailed) {
+      // The list has one way to show it, the bar.
+      if (saveDetailed && !this.listMode()) {
         const detailed = Boolean(this.handlers.getShowDetailedProgress?.());
         this.appendSwitchRow(footer, "Detailed progress", detailed, (on) => {
           saveDetailed(on);

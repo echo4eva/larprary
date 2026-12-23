@@ -47,7 +47,8 @@ import {
 } from "./core/selection";
 import type { Rect } from "./core/selection";
 import { setGlyph } from "./glyph";
-import { retapClosesRow } from "./core/inline-block";
+import { retapClosesRow, revealOpened } from "./core/inline-block";
+import { bottomInset } from "./core/insets";
 import { planWallInspector } from "./core/wall-inspector";
 import type { WallInspectorPlan } from "./core/wall-inspector";
 import { WallInlineInspector } from "./wall-inline-inspector";
@@ -117,6 +118,8 @@ export interface IslandPocketModel {
 }
 
 const GAP = 6;
+/** Of an opened card's picture, what stays on screen above its details. */
+const DETAILS_PICTURE_KEPT = 140;
 
 /**
  * How tall an island's heading is, in content units.
@@ -442,6 +445,8 @@ export class GridRenderer {
    * the pane being used, with nothing open over it.
    */
   takesKeys: () => boolean = () => true;
+  /** Whether opening a card scrolls to its details, which a phone has no room to show otherwise. */
+  revealsDetails: () => boolean = () => false;
   onSelectionChanged: (ids: string[]) => void = () => {};
   onDeleteRequested: (ids: string[]) => void = () => {};
   onPropertiesRequested: (ids: string[]) => void = () => {};
@@ -2362,13 +2367,33 @@ export class GridRenderer {
     // the last selected card leaves taps opening cards again.
     if (next.size === 0) this.touchSelecting = false;
     if (changed && this.wallInlinePaint && this.baseLayout.positions.length > 0) {
+      const before = this.wallInspectorPlan?.tappedId;
       this.applyWallInspectorLayout(false);
       this.render();
       this.applyCamera();
+      if (this.wallInspectorPlan && this.wallInspectorPlan.tappedId !== before) this.revealDetails();
     } else {
       this.paintSelection();
     }
     if (changed) this.onSelectionChanged([...next]);
+  }
+
+  /** Scrolls a phone's wall until the details that just opened are on screen. */
+  private revealDetails(): void {
+    const plan = this.wallInspectorPlan;
+    if (!plan || !this.revealsDetails()) return;
+    const { y, zoom } = this.getCamera();
+    const by = revealOpened(
+      {
+        top: -this.topInset,
+        bars: this.topInset,
+        bottom: this.viewportSize().height - bottomInset(this.viewport),
+      },
+      // Enough of the picture stays above them to say whose they are.
+      (plan.detailFrame.y - DETAILS_PICTURE_KEPT) * zoom + y,
+      plan.blobBottom * zoom + y
+    );
+    if (by > 0) this.animateCamera({ ...this.getCamera(), y: y - by });
   }
 
   private paintSelection(): void {

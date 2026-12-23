@@ -19,7 +19,7 @@ const QUOTE_LOOK: CardMetaOptions = {
   quoteEditControls: false,
 };
 /** Narrower than this, two columns of cards are too thin to read. */
-const TWO_COLUMNS_MIN = 340;
+const TWO_COLUMNS_MIN = 420;
 
 /** One kind's cards: what they say, and how to draw the heading and each one. */
 interface NotesCards {

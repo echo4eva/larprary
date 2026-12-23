@@ -62,6 +62,30 @@ export function showsRowMore(tier: LayoutTier, selected: boolean): boolean {
   return tier !== "tablet" || selected;
 }
 
+/**
+ * How far to scroll so that details just opened can be seen, in pixels.
+ *
+ * As far as brings their end into view, and never so far that `keep`, the top
+ * of what they belong to, leaves it. On a phone a row near the bottom, or any
+ * card one column wide, opens its details below the edge of the screen, and a
+ * tap that shows nothing reads as a tap that did nothing.
+ *
+ * The bars over the top slide away with the scroll. Where the room under them
+ * is too little, the scroll is made long enough to take the whole of them away.
+ */
+export function revealOpened(
+  view: { top: number; bars: number; bottom: number },
+  keep: number,
+  end: number
+): number {
+  const need = end - view.bottom;
+  if (need <= 0) return 0;
+  const under = keep - view.top;
+  if (need <= under - view.bars) return Math.round(need);
+  const by = under > view.bars ? Math.min(under, Math.max(need, view.bars + 1)) : under - view.bars;
+  return Math.max(0, Math.round(by));
+}
+
 /** A second tap this soon after the one that opened a row is half of a double-tap. */
 export const RETAP_GUARD_MS = 450;
 

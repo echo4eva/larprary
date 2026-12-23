@@ -8,6 +8,7 @@ import {
   progressPillName,
   showsInlineBlock,
   retapClosesRow,
+  revealOpened,
   showsInlineReadingBar,
   showsRowMore,
   statusForProgress,
@@ -254,5 +255,30 @@ describe("retapClosesRow", () => {
 
   it("leaves a modified tap to range and open handling", () => {
     expect(retapClosesRow({ ...TAP, modified: true })).toBe(false);
+  });
+});
+
+describe("revealOpened", () => {
+  const view = { top: 60, bars: 140, bottom: 700 };
+
+  it("stays put when the details already fit", () => {
+    expect(revealOpened(view, 300, 690)).toBe(0);
+  });
+
+  it("scrolls just far enough to show their end", () => {
+    expect(revealOpened(view, 500, 900)).toBe(200);
+  });
+
+  it("stops when the row they belong to reaches the top", () => {
+    expect(revealOpened(view, 500, 1400)).toBe(440);
+  });
+
+  it("takes the bars away when the room under them is too little", () => {
+    expect(revealOpened(view, 220, 1400)).toBe(160);
+    expect(revealOpened(view, 210, 800)).toBe(141);
+  });
+
+  it("leaves a row no scroll could clear of the bars where it is", () => {
+    expect(revealOpened(view, 190, 1400)).toBe(0);
   });
 });

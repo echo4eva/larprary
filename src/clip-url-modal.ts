@@ -35,7 +35,7 @@ export class ClipUrlModal extends Modal {
     contentEl.empty();
     contentEl.addClass("goko-edit");
     this.modalEl.addClass("goko-edit-modal");
-    this.setTitle("Clip URL");
+    this.setTitle("Clip");
 
     const row = detailRow(contentEl, "link", "Link", "source");
     row.addClass("goko-clip-source");

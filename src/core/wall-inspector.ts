@@ -20,9 +20,11 @@ export const WALL_DETAIL_DEFAULT_H = 337;
 export const WALL_NOTES_DEFAULT_H = 160;
 /**
  * A tapped card narrower than this (frame width, in pt) has no room for a lane
- * of its own. Extra small's 119 pt cards are under it; Small's 251 pt are not.
+ * of its own. Extra small's 119 pt cards are under it on a tablet and Small's
+ * 251 pt are not; on a phone both are, since two columns there leave a lane
+ * where the status words are cut short.
  */
-export const WALL_FOOT_MAX_W = 160;
+export const WALL_FOOT_MAX_W = 210;
 
 export interface WallRect {
   x: number;
