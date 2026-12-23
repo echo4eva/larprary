@@ -45,6 +45,7 @@ import {
   threadsPostCode,
 } from "./core/resolve";
 import { instagramWithheld } from "./core/instagram-html";
+import { isRedditShare, postReader, redditShared } from "./core/posts";
 import { isTikTokUrl, parseTikTokPage } from "./core/tiktok";
 import { ThreadsEmbed, isThreadsAvatar, parseThreadsEmbed, threadsEmbedUrl } from "./core/threads";
 import { hasMediaToArchive, pictureRefused } from "./core/page-video";
@@ -665,7 +666,7 @@ export class CaptureService {
     const pin = canonicalPinUrl(url) ?? (link ? canonicalPinUrl(link.url) : null);
     // Nor is an X post photographed once its words are known: what X shows a
     // reader who is not signed in is mostly the invitation to do so.
-    const post = Boolean(link?.description && xStatus(link.url));
+    const post = Boolean(link?.description && (xStatus(link.url) || postReader(link.url)));
     if (scanAvailable() && !pin && !post && !link?.withheld) {
       const outcome = await this.scanAndSave(url, created, grid, link?.article, quiet);
       if (outcome.ok) return outcome.path;
@@ -742,8 +743,19 @@ export class CaptureService {
       ? await this.resolveInstagram(insta, source)
       : pin
         ? await this.resolvePinterest(pin)
-        : null;
+        : await this.readPost(source);
     return link?.sourceVideoUrl || link?.media.find((item) => item.kind === "video")?.url || "";
+  }
+
+  /** A post read from where its site says the most about it; see core/posts.ts. */
+  private async readPost(url: string): Promise<ResolvedLink | null> {
+    let at = url;
+    if (isRedditShare(url)) at = redditShared((await this.fetchText(url)) ?? "");
+    const reader = postReader(at);
+    const body = reader && (await this.fetchText(reader.address));
+    const link = body ? reader.read(body) : null;
+    if (link && !this.settings().downloadVideos) delete link.sourceVideoUrl;
+    return link;
   }
 
   private async resolve(url: string): Promise<ResolvedLink | null> {
@@ -767,6 +779,9 @@ export class CaptureService {
       const post = html ? parseTikTokPage(html, url) : null;
       if (post) return post.link;
     }
+
+    const read = await this.readPost(url);
+    if (read) return read;
 
     if (amazonProduct(url)) {
       const product = await this.resolveAmazon(url);

@@ -23,6 +23,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A TikTok is saved with its cover, caption and author, and with
   `Download videos` on its video too, on phones and tablets as well. Before, it
   was a card called "TikTok - Make Your Day" with no picture.
+- Posts on Bluesky, pixiv and Reddit are saved with all their pictures at full
+  size, their words and their author, and Reddit's share links are followed.
+  With `Download videos` on, Bluesky's videos come too, and those Reddit videos
+  that Reddit offers as one file. The rest of Reddit's still need yt-dlp.
 - `Change picture`, or `Add picture` for an item without one, in every item's
   menu on every device: choose a file, paste a picture, or give a link to one.
   For posts whose site hides the picture. `Use the original` takes it back.

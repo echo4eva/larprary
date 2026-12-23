@@ -75,7 +75,8 @@ User-Agent — never one pretending to be another client. The third parties are
 `PRIVACY.md` in the same change.
 
 **Undocumented endpoints degrade, they do not break.** Instagram's and
-Threads' embeds, Pinterest's pin resource and Obsidian's bundled `/lib/` files
+Threads' embeds, Reddit's, TikTok's page data, Pinterest's pin resource,
+pixiv's work resource and Obsidian's bundled `/lib/` files
 are not APIs. Each use falls back to the page's `og:image`, so a change on
 their side returns a clip to a lesser picture instead of losing it.
 

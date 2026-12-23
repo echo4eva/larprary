@@ -31,7 +31,10 @@ reads the same public embed a browser would — Instagram's own, from Instagram,
 and Threads' own, from Threads. A Pinterest pin is read from Pinterest itself:
 the pin's public data from `www.pinterest.com` (a `pin.it` short link passes
 through `api.pinterest.com` on the way there), and its pictures and video from
-Pinterest's own servers, `i.pinimg.com` and `v1.pinimg.com`.
+Pinterest's own servers, `i.pinimg.com` and `v1.pinimg.com`. Bluesky, pixiv and
+Reddit are read the same way, from what each publishes itself:
+`public.api.bsky.app` and `bsky.social`, `www.pixiv.net`, and
+`embed.reddit.com`, with the pictures and videos from their own servers.
 
 **Two community mirrors, for X and TikTok.** X does not publish the address of a post's
 video to anything but its own player, so Larprary asks `api.fxtwitter.com` — a
