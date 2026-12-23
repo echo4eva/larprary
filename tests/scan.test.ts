@@ -353,6 +353,14 @@ it("finds a cover whose folder has moved, and leaves an address or a missing fil
   expect(coverOf("https://example.com/p.png")).toBe("https://example.com/p.png");
 });
 
+it("finds a cover the plugin made by name once its folder is renamed, but not one with an ordinary name", () => {
+  const byName = (link: string): string | null =>
+    ["scan-2026-01-02 030405.png", "cover.png"].includes(link) ? `media/${link}` : null;
+  const coverOf = (cover: string): string => scanClipping("Clippings/C.md", { cover }, "", byName).cover;
+  expect(coverOf("attachments/scan-2026-01-02 030405.png")).toBe("media/scan-2026-01-02 030405.png");
+  expect(coverOf("attachments/cover.png")).toBe("attachments/cover.png");
+});
+
 describe("scanClipping embeds written as markdown links", () => {
   // The vault as Obsidian answers for a note in Clippings/: a bare name, a
   // path from the root, and a path relative to the note.

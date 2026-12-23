@@ -4,6 +4,7 @@ import { xStatus } from "./resolve";
 import { readBoardSpot } from "./board";
 import type { BoardSpot } from "./board";
 import { extensionOf, kindForExtension, mayBeAddress } from "./formats";
+import { isPluginOwned } from "./media-refs";
 import { TAKE_KEY, takeText } from "./inspo";
 import { extractNoteEntriesFromMarkdown } from "./notes";
 import type { NoteEntry } from "./notes";
@@ -509,9 +510,16 @@ export function scanClipping(
   const excerpt = flattened.slice(0, EXCERPT_BUDGET);
 
   // Resolved as an embed is: the written path goes stale when the folder it
-  // names moves, and Obsidian still finds the file by the end of it.
+  // names moves, and Obsidian still finds the file by the end of it. A folder
+  // renamed leaves no such end to match, so a file the plugin named is looked
+  // for by its name alone. Only those: they carry a hash or the second they
+  // were made, where a `cover.png` elsewhere may be another picture.
   const written = str(frontmatter.cover);
-  const cover = written && !isRemote(written) ? (resolve?.(written) ?? written) : written;
+  const name = written.slice(written.lastIndexOf("/") + 1);
+  const cover =
+    written && !isRemote(written)
+      ? (resolve?.(written) ?? (isPluginOwned(name) ? resolve?.(name) : null) ?? written)
+      : written;
   const grid = str(frontmatter.grid);
   const folder = str(frontmatter.folder);
 

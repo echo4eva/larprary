@@ -907,9 +907,25 @@ export default class GokoPlugin extends Plugin {
     if (file.extension === "md" || !this.app.workspace.layoutReady) return;
     const exists = (path: string): boolean =>
       this.app.vault.getFileByPath(normalizePath(path)) !== null;
+    // Taken before anything is awaited, while the index still has the old path.
+    const covered =
+      oldPath === null ? [] : this.index.records().filter((record) => record.cover === oldPath);
     // First, so that the notes read below find the entry, and its still, at
     // the new place and have nothing to draw.
     if (oldPath !== null) await this.archiver.followMove(oldPath, file.path);
+    // Obsidian keeps links up to date when a file moves, but `cover:` is a
+    // plain path to it, so that one is ours to correct.
+    for (const { path } of covered) {
+      const note = this.app.vault.getFileByPath(path);
+      if (!note) continue;
+      try {
+        await this.app.fileManager.processFrontMatter(note, (fm: Record<string, unknown>) => {
+          fm.cover = file.path;
+        });
+      } catch (error) {
+        new Notice(`${appName()}: could not update the cover of ${note.basename} (${String(error)})`);
+      }
+    }
     for (const path of notesToReread(this.index.records(), file, oldPath, exists)) {
       const note = this.app.vault.getFileByPath(path);
       if (!note) continue;
