@@ -129,8 +129,13 @@ const MAX_FILING_CONCURRENCY = 2;
  */
 const USED_GRIDS_SETTLE_MS = 600;
 
-/** Set on this device while the videos of older items are still being fetched. */
+/**
+ * Set on this device while the videos of older items are still being fetched:
+ * true when the deleted ones are wanted back as well, "missing" when not.
+ */
 const CATCHING_UP = "goko-videos-catching-up";
+/** Set on this device once they have been, or the fetch was stopped. */
+const CAUGHT_UP = "goko-videos-caught-up";
 
 export default class GokoPlugin extends Plugin {
   settings: GokoSettings = DEFAULT_SETTINGS;
@@ -751,7 +756,8 @@ export default class GokoPlugin extends Plugin {
           unloadable: state?.unloadable ?? [],
           filtered: state?.filtered ?? false,
         });
-        await navigator.clipboard.writeText(report);
+        const text = [report, ...(state?.playback ?? [])].join("\n");
+        await navigator.clipboard.writeText(text);
         new Notice(`${appName()}: diagnostics copied to the clipboard`);
       },
     });
@@ -799,7 +805,11 @@ export default class GokoPlugin extends Plugin {
         return this.syncUsedGrids();
       });
       void rebuilt.then(() => {
-        if (this.settings.downloadVideos && this.app.loadLocalStorage(CATCHING_UP)) void this.catchUpVideos();
+        // Also once where videos were kept before older ones were fetched at all.
+        const left: unknown = this.app.loadLocalStorage(CATCHING_UP);
+        if (this.settings.downloadVideos && (left || !this.app.loadLocalStorage(CAUGHT_UP))) {
+          void this.catchUpVideos(left === true);
+        }
         this.arrivals.count();
         void this.noteLinks.scanAll();
         // Archiving runs behind the grid, which is already showing remote
@@ -1160,19 +1170,20 @@ export default class GokoPlugin extends Plugin {
     const was = this.settings.downloadVideos;
     this.settings.downloadVideos = on;
     await this.saveSettings();
-    if (on && !was) void this.catchUpVideos();
+    if (on && !was) void this.catchUpVideos(true);
     else if (!on) this.stopCatchingUp();
   }
 
   private stopCatchingUp(): void {
     this.app.saveLocalStorage(CATCHING_UP, null);
+    this.app.saveLocalStorage(CAUGHT_UP, true);
     this.archiver.stopCatchingUp();
   }
 
   /** Kept in this device's storage until it is done, so closing Obsidian half way is no loss. */
-  private async catchUpVideos(): Promise<void> {
-    this.app.saveLocalStorage(CATCHING_UP, true);
-    const result = await this.archiver.catchUpVideos((done, total) =>
+  private async catchUpVideos(again: boolean): Promise<void> {
+    this.app.saveLocalStorage(CATCHING_UP, again || "missing");
+    const result = await this.archiver.catchUpVideos(again, (done, total) =>
       this.capture.onProgress?.({
         fraction: total > 0 ? done / total : null,
         label: "Downloading videos\u2026",
@@ -1183,7 +1194,10 @@ export default class GokoPlugin extends Plugin {
     );
     if (!result) return;
     this.capture.onProgress?.(null);
-    if (result.finished) this.app.saveLocalStorage(CATCHING_UP, null);
+    if (result.finished) {
+      this.app.saveLocalStorage(CATCHING_UP, null);
+      this.app.saveLocalStorage(CAUGHT_UP, true);
+    }
     if (result.videos > 0) {
       new Notice(`${appName()}: downloaded ${result.videos} ${result.videos === 1 ? "video" : "videos"}`);
     }

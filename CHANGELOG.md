@@ -14,8 +14,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   have the whole of it. It works for posts clipped here and by the Web Clipper.
 - Turning on `Download videos` also downloads the videos and GIFs of items
   already saved, once and in the background, with a count and a Stop button.
-  Closing Obsidian half way does not lose the rest. Turning on `Autoplay videos`
-  turns it on as well.
+  Closing Obsidian half way does not lose the rest. Setting `Play videos`
+  to `In view` turns it on as well.
 - Downloaded videos can be deleted while their items keep the thumbnail: one
   item or a selection in the right-click menu, or all of them in settings. A
   video deleted in the file list leaves its thumbnail too. They are not
@@ -320,7 +320,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   address cut by an ellipsis and its copy button at the end of the row, and
   tag and category chips are cut by an ellipsis instead of overlapping. In a
   lane narrower than 280 pt the Status pill says `Ref.`.
-- With `Autoplay videos` on, videos in view could stand still after Obsidian
+- With videos set to play in view, those in view could stand still after Obsidian
   was opened again, until the wall was scrolled. One that the system pauses or
   refuses is now started again, and a touch starts it where only a touch may.
 - A downloaded video that fails to load once keeps its card and its thumbnail,
@@ -328,6 +328,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Opening an item that is cut off at the top scrolls up to show all of it, as
   one cut off at the bottom already scrolled down. Both work on the wall on
   every device, and in the table on a phone or tablet.
+- `Play videos` replaces the `Autoplay videos` switch, in the wall's Display menu
+  and in settings: `In view` plays each video until it is scrolled away, and
+  `On hover` plays the one under the pointer.
+- Videos on the wall never played on a computer whose system animations are
+  turned off, not in view and not under the pointer. On Windows that is the
+  `Animation effects` switch.
+- A video scrolled into view could stand still, though it was all on screen.
+- Where `Download videos` was on already, the videos of older items were never
+  fetched. They are now, once, without those that were deleted on purpose.
+- `Copy diagnostics` says what each video on the wall is doing.
 
 ## [1.2.5] - 2026-12-15
 

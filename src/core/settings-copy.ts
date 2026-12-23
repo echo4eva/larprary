@@ -79,6 +79,9 @@ const onOff = (on: string, off: string): DescLine[] => [
   { label: "When off", text: off },
 ];
 
+/** When the wall's videos play. */
+export const PLAY_LABELS = { view: "In view", hover: "On hover" } as const;
+
 export const COPY = copy({
   // Clippings
   clippingsFolder: {
@@ -127,12 +130,15 @@ export const COPY = copy({
 
   // Wall
   autoplayVideo: {
-    name: "Autoplay videos",
-    lines: onOff(
-      "Videos play while they're visible, which uses more memory. This also turns on Download videos.",
-      "Videos play only while you hover over them."
-    ),
-    aliases: ["video", "play", "motion", "memory"],
+    name: "Play videos",
+    lines: [
+      {
+        label: PLAY_LABELS.view,
+        text: "Each video plays until you scroll it away. Uses more memory, and turns on Download videos.",
+      },
+      { label: PLAY_LABELS.hover, text: "A video plays while you point at it. On a touch screen, once you open it." },
+    ],
+    aliases: ["autoplay", "video", "play", "motion", "memory", "hover"],
   },
   openVideosMuted: {
     name: "Open videos muted",

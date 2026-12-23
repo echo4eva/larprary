@@ -71,6 +71,7 @@ import { InlineInspector } from "./inline-inspector";
 import { opensMenu } from "./menu-button";
 import { SidewaysPan } from "./sideways-pan";
 import { ignoreSwipe } from "./tier";
+import { COPY, PLAY_LABELS } from "./core/settings-copy";
 
 /** How narrow the window must be before the table is a list on any device. */
 const NARROW_WINDOW = 680;
@@ -1979,10 +1980,23 @@ export class HubTableView {
       setDisplay({ ...state });
     };
 
-    // 3. Card display & playback switches
+    // 3. When videos play. Nothing hovers under a finger.
+    const playRow = pop.createDiv({ cls: "hub-display-select-row" });
+    playRow.createSpan({ cls: "hub-display-title", text: COPY.autoplayVideo.name });
+    const playSelect = playRow.createEl("select", { cls: "dropdown hub-display-select" });
+    const touch = this.handlers.getLayoutTier() !== "desktop";
+    playSelect.createEl("option", { value: "view", text: PLAY_LABELS.view });
+    playSelect.createEl("option", { value: "hover", text: touch ? "When opened" : PLAY_LABELS.hover });
+    playSelect.value = state.autoplayVideo ? "view" : "hover";
+    playSelect.onchange = () => {
+      state.autoplayVideo = playSelect.value === "view";
+      setDisplay({ ...state });
+    };
+
+    // 4. Card display switches
     const listEl = pop.createDiv({ cls: "hub-cols-list hub-cols-sep" });
     const rows: Array<{
-      key: "title" | "tags" | "category" | "groupSubfolders" | "autoplayVideo";
+      key: "title" | "tags" | "category" | "groupSubfolders";
       label: string;
       icon: string;
     }> = [
@@ -1990,7 +2004,6 @@ export class HubTableView {
       { key: "tags", label: "Tags on hover", icon: "tag" },
       { key: "category", label: "Category badge", icon: "folder" },
       { key: "groupSubfolders", label: "Group subcategories", icon: "folders" },
-      { key: "autoplayVideo", label: "Autoplay videos", icon: "play" },
     ];
 
     // Nothing hovers on a phone.

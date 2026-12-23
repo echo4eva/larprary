@@ -11,6 +11,7 @@ import { facetLabel } from "./core/filter";
 import {
   ARRIVAL_LABELS,
   COPY,
+  PLAY_LABELS,
   HEADINGS,
   INSTALL_LABEL,
   NEEDS_COMPUTER,
@@ -812,7 +813,7 @@ export class GokoSettingTab extends PluginSettingTab {
         items: [
           {
             ...words(COPY.autoplayVideo),
-            control: { type: "toggle", key: "autoplayVideo" },
+            control: { type: "dropdown", key: "autoplayVideo", options: PLAY_LABELS },
           },
           {
             ...words(COPY.openVideosMuted),
@@ -1121,6 +1122,7 @@ export class GokoSettingTab extends PluginSettingTab {
 
   getControlValue(key: string): unknown {
     if (key === "maxSizeMb") return Math.round(this.plugin.settings.maxBytes / 1048576);
+    if (key === "autoplayVideo") return this.plugin.settings.autoplayVideo ? "view" : "hover";
     if (key === "aiConcurrency") return String(clampConcurrency(this.plugin.settings.aiConcurrency));
     if (key === "noteLinkFoldersText") return (this.plugin.settings.noteLinkFolders ?? []).join("\n");
     if (key === "readerModeDomainsText") return (this.plugin.settings.readerModeDomains ?? []).join("\n");
@@ -1183,7 +1185,7 @@ export class GokoSettingTab extends PluginSettingTab {
         break;
       }
       case "autoplayVideo": {
-        settings.autoplayVideo = value === true;
+        settings.autoplayVideo = value === "view" || value === true;
         // Only a video that is in the vault can play.
         if (settings.autoplayVideo) return this.plugin.setDownloadVideos(true).then(() => this.refreshDomState());
         break;

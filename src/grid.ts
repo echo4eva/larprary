@@ -3006,8 +3006,7 @@ export class GridRenderer {
    * The playable inside the card the pointer is over, or null.
    *
    * Reported from the hover pass, which already tracks which card that is and
-   * already stands down for Reduce Motion, a pan, a selection and a held
-   * space. Every one of those is a moment the wall should not also start
+   * already stands down for a pan, a selection and a held space. Every one of those is a moment the wall should not also start
    * playing something, so following it is the answer rather than a
    * coincidence.
    */
@@ -3033,9 +3032,7 @@ export class GridRenderer {
    * of invisible segments.
    *
    * Kept apart from applyHover because the two answer to different rules:
-   * that one drives playback and stands down for Reduce Motion, while this
-   * is the only way
-   * to see a post's other pictures without opening it. Turning it off with
+   * that one drives playback, while this is the only way to see a post's other pictures without opening it. Turning it off with
    * animations would hide content, not restraint.
    */
   private applyScrub(): void {
@@ -3179,10 +3176,6 @@ export class GridRenderer {
    */
   private applyHover(): void {
     if (!this.pointer || this.panning || this.selecting || this.spaceHeld) {
-      this.clearHover();
-      return;
-    }
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
       this.clearHover();
       return;
     }

@@ -210,6 +210,7 @@ import type { TileModel } from "./core/tile";
 import { NO_MODIFIERS, openChoice } from "./core/open-choice";
 import { paneTier } from "./tier";
 import type { LayoutTier } from "./core/tier";
+import { COPY, PLAY_LABELS } from "./core/settings-copy";
 
 export const VIEW_TYPE_GRID = "goko";
 
@@ -624,6 +625,7 @@ export class GokoView extends ItemView {
       for (const media of this.grid?.mountedMedia() ?? []) {
         this.playback?.observe(media);
       }
+      this.playback?.follow();
     };
 
     // Hovering a card plays it even when autoplay is off, which is the only
@@ -2993,10 +2995,11 @@ export class GokoView extends ItemView {
   }
 
   /** The session state the wall painted with, for the diagnostics command. */
-  diagnosticState(): { grid: string; unloadable: Array<[string, string]>; filtered: boolean } {
+  diagnosticState(): { grid: string; unloadable: Array<[string, string]>; filtered: boolean; playback: string[] } {
     return {
       grid: this.activeGrid().name,
       unloadable: [...this.unloadable.entries()],
+      playback: this.playback?.report() ?? [],
       filtered: !isFilterEmpty(this.activeFilter()) || !isBasesFilterEmpty(this.basesFilter),
     };
   }
@@ -7006,20 +7009,20 @@ export class GokoView extends ItemView {
       },
       {
         icon: "play",
-        label: "Autoplay videos",
+        label: COPY.autoplayVideo.name,
         // A submenu rather than a row that flips, so this one has the same
         // way back to All grids the other three have.
-        detail: this.mark(look.autoplayVideo ? "On" : "Off", own?.autoplayVideo !== undefined),
+        detail: this.mark(look.autoplayVideo ? PLAY_LABELS.view : PLAY_LABELS.hover, own?.autoplayVideo !== undefined),
         submenu: [
           {
             icon: "",
-            label: "On",
+            label: PLAY_LABELS.view,
             detailIcon: look.autoplayVideo ? "check" : undefined,
             onSelect: () => void this.setLookKey("autoplayVideo", true),
           },
           {
             icon: "",
-            label: "Off",
+            label: PLAY_LABELS.hover,
             detailIcon: look.autoplayVideo ? undefined : "check",
             onSelect: () => void this.setLookKey("autoplayVideo", false),
           },

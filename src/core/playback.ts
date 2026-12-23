@@ -128,6 +128,11 @@ type Playable = HTMLVideoElement | HTMLImageElement;
 /**
  * Drives autoplay for video tiles and animated GIF tiles from one observer.
  *
+ * Reduce Motion is not asked here. Windows reports it whenever its animation
+ * effects are off, and a wall told to play its videos stood still there with
+ * nothing to say why. Playing in view is only ever on because someone chose
+ * it, and the pointer resting on a card is a request of its own.
+ *
  * A GIF in an img tag cannot be paused, so stopping it means swapping the
  * src back to its still thumbnail; playing it means swapping in the
  * original. Video uses preload="none" until it nears the viewport.
@@ -160,7 +165,7 @@ export class PlaybackController {
        is actually on screen. */
     private maxConcurrent = Number.POSITIVE_INFINITY
   ) {
-    this.enabled = enabled && !PlaybackController.prefersReducedMotion();
+    this.enabled = enabled;
 
     this.observer = new IntersectionObserver(
       (entries) => {
@@ -185,10 +190,6 @@ export class PlaybackController {
     this.doc.addEventListener("pointerup", this.onGesture, true);
     this.doc.addEventListener("click", this.onGesture, true);
     this.root.addEventListener("pause", this.onPause, true);
-  }
-
-  private static prefersReducedMotion(): boolean {
-    return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   }
 
   private onVisibility = (): void => {
@@ -230,7 +231,7 @@ export class PlaybackController {
   }
 
   setEnabled(on: boolean): void {
-    this.enabled = on && !PlaybackController.prefersReducedMotion();
+    this.enabled = on;
     if (this.enabled) {
       this.schedule();
       return;
@@ -264,14 +265,7 @@ export class PlaybackController {
     this.playHovered();
   }
 
-  /**
-   * Guarded against Reduce Motion here as well as by the caller. Autoplay's
-   * own flag already folds it in, so without this the one path that ignores
-   * that flag would be the one path that ignores the preference too.
-   */
   private playHovered(): void {
-    if (this.hovered.size === 0) return;
-    if (PlaybackController.prefersReducedMotion()) return;
     // From the beginning, every time. Pausing where it stopped and carrying
     // on from there is what a player does, and this is not a player: the
     // pointer arriving is a request to see the clip, and a clip that resumes
@@ -293,8 +287,17 @@ export class PlaybackController {
       this.schedule();
       return;
     }
-    if (this.hovered.has(element) && !PlaybackController.prefersReducedMotion()) this.play(element);
+    if (this.hovered.has(element)) this.play(element);
     else this.stop(element);
+  }
+
+  /**
+   * The wall moved under its cards. The observer alone cannot say so: it
+   * reports a card coming near the screen, not the one already near it that
+   * then comes into view.
+   */
+  follow(): void {
+    if (this.enabled) this.schedule();
   }
 
   observe(element: Playable): void {
@@ -335,6 +338,8 @@ export class PlaybackController {
       // where apply() runs on every scroll.
       if (fromStart && element.currentTime > 0) element.currentTime = 0;
       this.wanted.add(element);
+      // In view before the observer had its say: a jump down the wall.
+      if (!element.src && element.dataset.src) element.src = element.dataset.src;
       if (element.paused) {
         void element.play().then(
           () => this.startedAt.set(element, performance.now()),
@@ -412,6 +417,22 @@ export class PlaybackController {
       if (playing.has(String(index))) this.play(element);
       else this.stop(element);
     });
+  }
+
+  /** What each video on the wall is doing, for Copy diagnostics. */
+  report(): string[] {
+    const root = this.root.getBoundingClientRect();
+    const lines = [`videos play ${this.enabled ? "in view" : "on hover"}, document ${this.doc.hidden ? "hidden" : "visible"}`];
+    for (const element of this.ratios.keys()) {
+      if (!(element instanceof HTMLVideoElement)) continue;
+      const file = decodeURIComponent((element.src || element.dataset.src || "").split(/[?#]/)[0].split("/").pop() ?? "");
+      const shown = Math.round(visibleRatio(element.getBoundingClientRect(), root) * 100);
+      const failed = element.error ? `, error ${element.error.code} ${element.error.message}` : "";
+      lines.push(
+        `video ${file}: ${shown}% in view, ${element.paused ? "paused" : "playing"}, ready ${element.readyState}, tried again ${this.tries.get(element) ?? 0}${failed}`
+      );
+    }
+    return lines;
   }
 
   destroy(): void {

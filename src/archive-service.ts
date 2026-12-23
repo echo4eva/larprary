@@ -1460,10 +1460,11 @@ export class ArchiveService {
 
   /**
    * Downloads the videos of everything saved while videos were not kept, and
-   * those deleted since. Returns how many arrived and whether it got to the
+   * with `again` those deleted since. Returns how many arrived and whether it got to the
    * end, or null when it is already running.
    */
   async catchUpVideos(
+    again: boolean,
     onProgress: (done: number, total: number) => void
   ): Promise<{ videos: number; finished: boolean } | null> {
     if (this.catchingUp) return null;
@@ -1477,10 +1478,10 @@ export class ArchiveService {
       while (this.running) await new Promise((resolve) => window.setTimeout(resolve, 300));
       this.running = took = true;
       await this.absorbFromDisk();
-      this.cache.allowRemoved();
+      if (again) this.cache.allowRemoved();
       this.askedX.clear();
       const before = held();
-      const records = this.index.records().filter((record) => this.mayHoldVideo(record));
+      const records = this.index.records().filter((record) => this.mayHoldVideo(record) && (again || !this.videoDeleted(record)));
       let done = 0;
       for (const record of records) {
         if (!this.catchingUp || !this.settings().downloadVideos) break;
@@ -1507,6 +1508,16 @@ export class ArchiveService {
 
   stopCatchingUp(): void {
     this.catchingUp = false;
+  }
+
+  /** Whether one of its videos was deleted to save space. */
+  private videoDeleted(record: ClippingRecord): boolean {
+    const keys = record.source ? [normalizeUrl(record.source), sourceVideoKeyFor(record.source), quotedMediaKeyFor(record.source)] : [];
+    const entries = [
+      ...keys.map((key) => this.cache.get(key)),
+      ...record.media.map((item) => this.cache.byRemoved(item.url) ?? this.cache.get(normalizeUrl(item.url))),
+    ];
+    return entries.some((entry) => entry?.failed === VIDEO_REMOVED);
   }
 
   private mayHoldVideo(record: ClippingRecord): boolean {
