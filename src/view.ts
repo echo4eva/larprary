@@ -247,6 +247,9 @@ const REVEAL_WINDOW_MS = 20000;
 /** How long the pane has to hold still before the wall is laid out for it. */
 const RESIZE_SETTLE_MS = 120;
 
+/** Why an undo failed that had a folder on disk to move; the notice before it says more. */
+const FOLDER_STAYED = "its folder could not be moved";
+
 /** Said where a subcategory cannot be made or moved to; see holdsFolders. */
 const NO_FOLDERS_THERE =
   "Library: with categories kept as folders in the vault, only a category can have subcategories";
@@ -6624,16 +6627,22 @@ export class GokoView extends ItemView {
       return gone.map(({ from, to }) => ({ from, to }));
     };
 
-    const gone = await travel(moves);
-    if (gone.length === 0) return;
+    const went = await travel(moves);
+    if (went.length === 0) return;
+    // Those at their new place, which is what undo has left to bring back.
+    let gone = went;
     this.remember(
       {
         label,
         undo: async () => {
-          await travel(gone.map(({ from, to }) => ({ from: to, to: from })).reverse());
+          const back = await travel(gone.map(({ from, to }) => ({ from: to, to: from })).reverse());
+          const all = back.length === gone.length;
+          gone = gone.filter(({ to }) => !back.some(({ from }) => from.grid === to.grid && from.folder === to.folder));
+          if (!all) throw new Error(FOLDER_STAYED);
         },
         redo: async () => {
-          await travel(gone);
+          gone = await travel(went);
+          if (gone.length === 0) throw new Error(FOLDER_STAYED);
         },
       },
       message
@@ -8598,15 +8607,18 @@ export class GokoView extends ItemView {
       ? carriedPlace({ grid: this.gridKey(), folder: this.openFolder }, asFolder, asGrid)
       : null;
 
-    const nextGrids = insertBeside(
-      settings.grids,
-      grid,
-      (g) => g.name === (beside?.grid ?? gridKey),
-      beside?.after ?? true
-    );
-    settings.grids.splice(0, settings.grids.length, ...nextGrids);
-    settings.folders.splice(index, 1);
-    this.carryPlaces(asFolder, asGrid);
+    const defineAsGrid = (): void => {
+      const now = this.plugin.settings;
+      now.grids = insertBeside(
+        now.grids,
+        grid,
+        (g) => g.name === (beside?.grid ?? gridKey),
+        beside?.after ?? true
+      );
+      now.folders = now.folders.filter((f) => f.grid !== gridKey || f.name !== name);
+      this.carryPlaces(asFolder, asGrid);
+    };
+    defineAsGrid();
     await this.plugin.saveSettings();
 
     const inParent = { grid: this.gridNameFor(gridKey), folder: name };
@@ -8642,7 +8654,13 @@ export class GokoView extends ItemView {
           const following = now.activeGrid === leaf;
           if (following) now.activeGrid = inParent.grid;
           await this.plugin.saveSettings();
-          if (this.byFolders) await this.plugin.placement.relocate({ grid: leaf }, inParent);
+          if (this.byFolders && !(await this.plugin.placement.relocate({ grid: leaf }, inParent))) {
+            defineAsGrid();
+            if (following) this.plugin.settings.activeGrid = leaf;
+            await this.plugin.saveSettings();
+            this.refresh();
+            throw new Error(FOLDER_STAYED);
+          }
           await this.refile(back, asGrid, asFolder);
           if (following) this.spaceBar?.setActive(this.activeGrid());
           this.refresh();
@@ -8685,19 +8703,23 @@ export class GokoView extends ItemView {
 
     const last = settings.folders.filter((f) => f.grid === into).at(-1)?.name ?? null;
     const anchor = beside?.folder ?? last;
-    settings.folders = insertBeside(
-      settings.folders,
-      folder,
-      (f) => f.grid === into && f.name === anchor,
-      beside?.folder ? beside.after : true
-    );
-    settings.grids.splice(index, 1);
-    delete settings.gridTileSizes[name];
-    const inside = settings.activeGrid === name;
-    if (inside) settings.activeGrid = into;
     const asGrid = { grid: name, folder: "" };
     const asFolder = { grid: into, folder: name };
-    this.carryPlaces(asGrid, asFolder);
+    const defineAsFolder = (): void => {
+      const now = this.plugin.settings;
+      now.folders = insertBeside(
+        now.folders,
+        folder,
+        (f) => f.grid === into && f.name === anchor,
+        beside?.folder ? beside.after : true
+      );
+      now.grids = now.grids.filter((g) => g.name !== name);
+      delete now.gridTileSizes[name];
+      this.carryPlaces(asGrid, asFolder);
+    };
+    const inside = settings.activeGrid === name;
+    defineAsFolder();
+    if (inside) settings.activeGrid = into;
     await this.plugin.saveSettings();
 
     const defineAsGrid = (): void => {
@@ -8739,17 +8761,24 @@ export class GokoView extends ItemView {
           // folder it became, rather than left inside a folder that is gone.
           const now = this.plugin.settings;
           const following = now.activeGrid === into && this.openFolder === name;
-          if (following) {
-            now.activeGrid = name;
-            this.openFolder = null;
-            this.spaceBar?.setFolder(null);
-          }
+          if (following) now.activeGrid = name;
           await this.plugin.saveSettings();
-          if (this.byFolders) {
-            await this.plugin.placement.relocate({ grid: into, folder: name }, { grid: name });
+          if (
+            this.byFolders &&
+            !(await this.plugin.placement.relocate({ grid: into, folder: name }, { grid: name }))
+          ) {
+            defineAsFolder();
+            if (following) this.plugin.settings.activeGrid = into;
+            await this.plugin.saveSettings();
+            this.refresh();
+            throw new Error(FOLDER_STAYED);
           }
           await this.refile(back, asFolder, asGrid);
-          if (following) this.spaceBar?.setActive(this.activeGrid());
+          if (following) {
+            this.openFolder = null;
+            this.spaceBar?.setFolder(null);
+            this.spaceBar?.setActive(this.activeGrid());
+          }
           this.refresh();
         },
         redo: () => this.demoteGrid(name, into, beside, false),
