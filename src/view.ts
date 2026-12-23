@@ -132,7 +132,15 @@ import { SpaceBar } from "./space-bar";
 import { Sidebar } from "./sidebar";
 import { moveBeside, nextSidebarMode, resolveSidebarMode, sidebarModel } from "./core/sidebar";
 import type { RailDrop, SidebarMode } from "./core/sidebar";
-import { demotedFolder, demotionRefusal, insertBeside, promotedGrid, promotionRefusal } from "./core/regrid";
+import {
+  demotedFolder,
+  demotionRefusal,
+  inOrderOf,
+  insertBeside,
+  placeKey,
+  promotedGrid,
+  promotionRefusal,
+} from "./core/regrid";
 import type { NarrowTarget } from "./core/palette-query";
 import {
   isAutoReferenceDestination,
@@ -5709,7 +5717,7 @@ export class GokoView extends ItemView {
       redo: () => this.applyPropertiesModalResult(before.map((b) => b.file.path), result, false),
     };
 
-    if (ids.length === 1) {
+    if (ids.length === 1 && !result.delta) {
       const file = this.app.vault.getAbstractFileByPath(normalizePath(ids[0]));
       if (!(file instanceof TFile)) return;
       try {
@@ -8469,7 +8477,7 @@ export class GokoView extends ItemView {
     const from = grids.findIndex((grid) => grid.name === name);
     const to = grids.findIndex((grid) => grid.name === beside);
     if (from < 0 || to < 0) return;
-    await this.putInOrder(grids, moveBeside(grids, from, to, after), `Move ${name}`);
+    await this.putInOrder("grids", moveBeside(grids, from, to, after).map(placeKey), `Move ${name}`);
   }
 
   /** The same for a folder, among its own grid's folders. */
@@ -8483,7 +8491,7 @@ export class GokoView extends ItemView {
     const from = folders.findIndex((folder) => folder.grid === grid && folder.name === name);
     const to = folders.findIndex((folder) => folder.grid === grid && folder.name === beside);
     if (from < 0 || to < 0) return;
-    await this.putInOrder(folders, moveBeside(folders, from, to, after), `Move ${name}`);
+    await this.putInOrder("folders", moveBeside(folders, from, to, after).map(placeKey), `Move ${name}`);
   }
 
   /** A drop on the rail, whichever of its five meanings it has. */
@@ -8717,19 +8725,30 @@ export class GokoView extends ItemView {
   }
 
   /**
-   * Rewrites a list in place, so everything holding the settings' own array
-   * sees the new order, and records the old order as its undo.
+   * Puts the categories or the subcategories in the order of `next`, and
+   * records the old order as its undo.
+   *
+   * By name and in the settings' list as it is each time: a sync, or a
+   * category deleted since, puts another list there than the one this began
+   * with, and what was added to it meanwhile has to stay.
    */
-  private async putInOrder<T>(list: T[], next: readonly T[], label: string, record = true): Promise<void> {
-    const was = [...list];
-    list.splice(0, list.length, ...next);
+  private async putInOrder(
+    key: "grids" | "folders",
+    next: readonly string[],
+    label: string,
+    record = true
+  ): Promise<void> {
+    const settings = this.plugin.settings;
+    const was = settings[key].map(placeKey);
+    if (key === "grids") settings.grids = inOrderOf(settings.grids, next);
+    else settings.folders = inOrderOf(settings.folders, next);
     await this.plugin.saveSettings();
     this.refresh();
     if (!record) return;
     this.remember({
       label,
-      undo: () => this.putInOrder(list, was, label, false),
-      redo: () => this.putInOrder(list, next, label, false),
+      undo: () => this.putInOrder(key, was, label, false),
+      redo: () => this.putInOrder(key, next, label, false),
     });
   }
 

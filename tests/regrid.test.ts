@@ -2,7 +2,9 @@ import { describe, expect, it } from "vitest";
 import {
   demotedFolder,
   demotionRefusal,
+  inOrderOf,
   insertBeside,
+  placeKey,
   promotedGrid,
   promotionRefusal,
 } from "../src/core/regrid";
@@ -13,6 +15,30 @@ const craft: GridSpace = { name: "Craft", icon: "hammer", color: "orange" };
 const tabletop: GridSpace = { name: "Tabletop", icon: "layout-grid" };
 const recent: GridSpace = { name: "Recent", icon: "clock", rules: { tags: ["new"] } };
 const leather: FolderSpace = { name: "Leather", icon: "folder", grid: "Craft", width: 1 };
+
+describe("inOrderOf", () => {
+  const names = (list: readonly GridSpace[]): string[] => list.map((g) => g.name);
+
+  it("puts an old order back into the list as it is now", () => {
+    const was = [craft, tabletop, recent].map(placeKey);
+    // Recolored on another device since, which the old order must not undo.
+    const now: GridSpace[] = [recent, { ...craft, color: "blue" }, tabletop];
+    const back = inOrderOf(now, was);
+    expect(names(back)).toEqual(["Craft", "Tabletop", "Recent"]);
+    expect(back[0].color).toBe("blue");
+  });
+
+  it("keeps what was added since and passes over what went", () => {
+    const added: GridSpace = { name: "New", icon: "star" };
+    const back = inOrderOf([recent, added, craft], [craft, tabletop, recent].map(placeKey));
+    expect(names(back)).toEqual(["Craft", "New", "Recent"]);
+  });
+
+  it("tells subcategories of one name apart by their category", () => {
+    const other: FolderSpace = { ...leather, grid: "Tabletop" };
+    expect(inOrderOf([other, leather], [leather, other].map(placeKey))).toEqual([leather, other]);
+  });
+});
 
 describe("promotionRefusal", () => {
   it("lets a folder become a grid under a name no grid has", () => {

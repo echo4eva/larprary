@@ -96,6 +96,26 @@ export function demotedFolder(grid: GridSpace, into: string): FolderSpace {
   };
 }
 
+/** Names one category, or one subcategory of one, in its list. */
+export function placeKey(entry: { name: string; grid?: string }): string {
+  return `${entry.grid ?? ""}/${entry.name}`;
+}
+
+/**
+ * `list` with the entries `order` names put in that order. One it does not
+ * name keeps its place, and a name with no entry any more is passed over.
+ */
+export function inOrderOf<T extends { name: string; grid?: string }>(
+  list: readonly T[],
+  order: readonly string[]
+): T[] {
+  const rank = new Map(order.map((key, at) => [key, at]));
+  const rankOf = (entry: T): number => rank.get(placeKey(entry)) ?? -1;
+  const named = list.filter((entry) => rankOf(entry) >= 0).sort((a, b) => rankOf(a) - rankOf(b));
+  let next = 0;
+  return list.map((entry) => (rankOf(entry) >= 0 ? named[next++] : entry));
+}
+
 /**
  * `list` with `item` put just before or after the entry `at` picks out, or
  * at the end when it picks nothing out.
