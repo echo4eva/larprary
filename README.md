@@ -4,9 +4,9 @@
 
 larprary is a plugin for [Obsidian](https://obsidian.md). save links, posts, pics, vids, and stuff.
 
-every one is a normal note in your vault, with its pictures on your own device.
+[try it out before u install](https://larprary.echo4eva.com)
 
-![the wall, with one thing clicked open](media/wall.jpg)
+![wall](media/wall.jpg)
 
 ## who is this for
 
@@ -22,12 +22,12 @@ every one is a normal note in your vault, with its pictures on your own device.
 
 | you save | you get |
 | :-- | :-- |
-| an article | thumbnail and metadata stuff, plus the words |
+| an article | thumbnail and metadata stuff |
 | a picture, vid, pdf/epub | the file on your device, should work great with obsidian sync and similar |
 | a post from social media | its picture and contents |
 | links scattered in your vault | a way to review/categorize them! |
 
-social media means instagram, x, threads, bluesky, reddit, pixiv, tiktok, pinterest and youtube.
+works with instagram, x, threads, bluesky, reddit, pixiv, tiktok, pinterest and youtube.
 
 ## what you can do with it
 
@@ -36,116 +36,68 @@ social media means instagram, x, threads, bluesky, reddit, pixiv, tiktok, pinter
 - search and filter
 - open things in obsidian's own browser/reader on desktop
 - highlight and take notes on pdfs, epubs and web pages (mostly a desktop thing)
-- import a pile of links or your bookmarks, and export to markdown, csv or zotero
+- import bookmarks, export to zotero
 - use the same larprary on any desktop, tablet or phone that has sync
 
 ## pics
 
-click anything and its details open right there. this is the table:
+table
 
-![the table, with one book clicked open](media/table.jpg)
+![table](media/table.jpg)
 
-reading a book, with your highlights and notes on the side:
+epub reader
 
-![a book open next to its highlights and notes](media/reader.jpg)
+![epub reader](media/reader.jpg)
 
-ipad:
+ipad
 
-![the wall on an ipad, with one thing tapped open](media/ipad.jpg)
+![ipad](media/ipad.jpg)
 
-phone:
+phone
 
 <p align="center">
-<img src="media/phone.jpg" width="31%" alt="the wall on a phone">
-<img src="media/phone-open.jpg" width="31%" alt="one thing tapped open on a phone">
-<img src="media/phone-table.jpg" width="31%" alt="the table on a phone">
+<img src="media/phone.jpg" width="31%" alt="phone wall">
+<img src="media/phone-open.jpg" width="31%" alt="phone details">
+<img src="media/phone-table.jpg" width="31%" alt="phone table">
 </p>
 
 ## install
 
-you need Obsidian 1.13 or newer.
+needs Obsidian 1.13 or newer.
 
-1. in Obsidian, go to **Settings → Community plugins → Browse** and get **BRAT**. it installs plugins straight from github
+1. install **BRAT** from **Settings → Community plugins → Browse**
 2. in **Settings → BRAT**, press **Add beta plugin** and paste `echo4eva/larprary`
-3. that's it, updates come on their own
+
+BRAT updates it for you.
 
 <details>
-<summary>or do it by hand</summary>
+<summary>without BRAT</summary>
 
-put `main.js`, `manifest.json` and `styles.css` from the [latest release](https://github.com/echo4eva/larprary/releases/latest) in `<your vault>/.obsidian/plugins/larprary/`, then turn on **Larprary** in **Settings → Community plugins**.
+put `main.js`, `manifest.json` and `styles.css` from the [latest release](https://github.com/echo4eva/larprary/releases/latest) in `<your vault>/.obsidian/plugins/larprary/`, then turn on **Larprary** in **Settings → Community plugins**. you have to update it yourself.
 
 </details>
 
-## saving stuff
+## how to save stuff
 
-- **computer:** copy a link and press **Clip URL**, or drop a link or file onto larprary
-- **phone or tablet:** press **Clip URL** and paste the link
-- **obsidian web clipper:** anything it puts in your clippings folder shows up
+- **computer:** copy a link and press **Clip URL**, or drop a link or file on it
+- **phone/tablet:** press **Clip URL** and paste the link
+- **obsidian web clipper:** save to your clippings folder
 
 <details>
-<summary>save from the share button on iphone/ipad</summary>
+<summary>iphone/ipad share button</summary>
 
-in the Shortcuts app, make a shortcut called **Save to Larprary**:
+make a shortcut in the Shortcuts app:
 
 1. turn on **Show in Share Sheet** and let it receive URLs
 2. add **Get URLs from Input**
-3. add **URL Encode** on the result
-4. add **Open URLs** with `obsidian://larprary?url=` followed by the encoded text
-
-**Shared links go to** in the settings picks the category.
+3. add **URL Encode**
+4. add **Open URLs** with `obsidian://larprary?url=` and then the encoded text
 
 </details>
 
-## downloading videos
+## videos
 
-turn on **Download videos** in the settings. a lot of sites, like youtube, also need two free programs on your computer, [yt-dlp](https://github.com/yt-dlp/yt-dlp) and [ffmpeg](https://ffmpeg.org). **Settings → Larprary → Video tools** can install them for you with Homebrew or winget.
-
-phones can't run those. a video you save there keeps its picture, and your computer downloads the rest.
-
-## your stuff is yours
-
-no account, no server, no tracking.
-
-- it goes online to the sites you save from, `api.fxtwitter.com` for x posts, and `www.tnktok.com` when tiktok says no. **Use community media resolvers** turns those last two off
-- ai descriptions are off unless you set them up. then the thing you saved goes to the one you picked: Anthropic, OpenAI, or Claude Code on your computer
-- the only programs it runs are yt-dlp, ffmpeg and Claude Code if you have them, and Homebrew or winget when you press install
-
-the whole thing is in [PRIVACY.md](PRIVACY.md).
-
-## nerd stuff
-
-<details>
-<summary>where the files go</summary>
-
-notes go in `Clippings` and media in `Attachments/Clippings`. you can change both in the settings, but that doesn't move what's already there.
-
-a category is a `grid` property in the note, and a subcategory is a `folder` property. want real folders? turn on **Categories follow folders**:
-
-```
-Clippings/                     the inbox
-Clippings/Payments/            a category
-Clippings/Payments/Checkout/   a subcategory
-```
-
-then moving an item moves its note, and the other way around. **Move clippings into category folders** moves the ones you already have.
-
-</details>
-
-<details>
-<summary>sort sites automatically</summary>
-
-domain rules in the settings give everything from a site the same properties:
-
-```
-dribbble.com        categories: inspiration
-*.behance.net       categories: portfolio, categories: branding
-github.com          categories: code
-```
-
-</details>
-
-<details>
-<summary>get the video tools yourself</summary>
+turn on **Download videos** in the settings. youtube and some other sites also need [yt-dlp](https://github.com/yt-dlp/yt-dlp) and [ffmpeg](https://ffmpeg.org) on your computer. get them in **Settings → Larprary → Video tools**, or:
 
 ```bash
 # mac
@@ -159,29 +111,64 @@ winget install Gyan.FFmpeg
 sudo apt install yt-dlp ffmpeg
 ```
 
+phones can't run them. your computer downloads those videos next time you open Obsidian on it.
+
+## your stuff is yours
+
+everything stays in your vault. no account, no tracking.
+
+- it connects to the sites you save from. x posts go through `api.fxtwitter.com`, and tiktoks go through `www.tnktok.com` if tiktok blocks the download. **Use community media resolvers** turns both off
+- ai descriptions are off by default. they send the item to Anthropic, OpenAI or Claude Code, whichever you pick
+- outside your vault it only runs yt-dlp, ffmpeg and Claude Code. the install button runs Homebrew or winget
+
+more in [PRIVACY.md](PRIVACY.md).
+
+## nerd stuff
+
+<details>
+<summary>folders</summary>
+
+notes go in `Clippings`, media in `Attachments/Clippings`. you can change both in the settings.
+
+categories are a `grid` property and subcategories are a `folder` property. if you want real folders, turn on **Categories follow folders**:
+
+```
+Clippings/                     inbox
+Clippings/Payments/            category
+Clippings/Payments/Checkout/   subcategory
+```
+
 </details>
 
 <details>
-<summary>print a category as text</summary>
+<summary>domain rules</summary>
 
-for scripts. a `take` property says what to borrow from a reference, and shows on its card on the wall:
+put these in the settings to categorize by site:
 
-```yaml
-grid: inspiration
-take: Bold flat shapes, one accent color, no gradients
+```
+dribbble.com        categories: inspiration
+*.behance.net       categories: portfolio, categories: branding
+github.com          categories: code
 ```
 
-`bin/inspo` only needs Node:
+</details>
+
+<details>
+<summary>bin/inspo</summary>
+
+prints a category as text. needs Node.
 
 ```bash
 bin/inspo ~/my-vault --board inspiration --limit 12
 bin/inspo ~/my-vault --board inspiration --json
 ```
 
+add a `take` property to a note to say what you like about it. it shows on the card too.
+
 </details>
 
 ## license
 
-free software under the [GPL, version 3](LICENSE). larprary is a changed version of [Goko](https://github.com/artem-levchenko/obsidian-goko) by Artem Levchenko, which began as Oriko by Trevor Tarakjian. the full notices are in [NOTICE](NOTICE).
+[GPL 3](LICENSE). changed version of [Goko](https://github.com/artem-levchenko/obsidian-goko) by Artem Levchenko, which began as Oriko by Trevor Tarakjian. see [NOTICE](NOTICE).
 
-something broken? [tell me](https://github.com/echo4eva/larprary/issues/new).
+[report a bug](https://github.com/echo4eva/larprary/issues/new)
