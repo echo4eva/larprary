@@ -1577,15 +1577,25 @@ body.goko-resizing {
 /* Same reason as the tips: a tapped card would keep its hover state, and
    the pills it reveals, long after the finger had gone. */
 @media (hover: hover) {
-  /* Clip the bottom 20px of the media (safely behind the >=36px solid caption bar) so
-     bright thumbnail pixels cannot anti-alias or bleed around the bottom rounded corners. */
+  /* Clip the bottom 24px of the media (safely behind the >=36px solid caption bar) so
+     bright thumbnail pixels cannot anti-alias or bleed around the bottom rounded corners.
+     Only once the bar is solid: clipped while it was still fading in, the picture lost
+     its foot first and the card flashed an empty strip. An animation, since a change
+     from no clip at all is not one a transition can hold back. */
   .goko-tile:hover .goko-frame:has(.goko-caption) {
     background: var(--background-primary);
   }
 
   .goko-tile:hover .goko-frame:has(.goko-caption) .goko-media,
   .goko-tile:hover .goko-frame:has(.goko-caption) .goko-reel-clip {
-    clip-path: inset(0 0 24px 0);
+    animation: goko-tuck 1ms linear 120ms forwards;
+  }
+
+  @keyframes goko-tuck {
+    from,
+    to {
+      clip-path: inset(0 0 24px 0);
+    }
   }
 
   .goko-tile:hover .goko-meta {
@@ -1637,6 +1647,11 @@ body.goko-resizing {
      opacity the wall fades on hover, so this only holds them back. */
   .goko-viewport.is-tiny .goko-tile:hover .goko-meta {
     transition-delay: 420ms;
+  }
+
+  .goko-viewport.is-tiny .goko-tile:hover .goko-frame:has(.goko-caption) .goko-media,
+  .goko-viewport.is-tiny .goko-tile:hover .goko-frame:has(.goko-caption) .goko-reel-clip {
+    animation-delay: 540ms;
   }
 
   /* Above the selection ring's layer, so a magnified card is over its
@@ -11883,7 +11898,7 @@ body.is-tablet .hub-col-resizer.is-resizing::after {
 
   .goko-tile.has-wall-inspector:hover .goko-frame:has(.goko-caption) .goko-media,
   .goko-tile.has-wall-inspector:hover .goko-frame:has(.goko-caption) .goko-reel-clip {
-    clip-path: none;
+    animation: none;
   }
 
   .goko-viewport .goko-tile.has-wall-inspector:hover .goko-meta {
