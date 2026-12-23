@@ -15,7 +15,7 @@ import { openChoice } from "./core/open-choice";
 import type { OpenChoice } from "./core/open-choice";
 import { matchesScanFolders } from "./core/note-links";
 import type { NoteLinkEntry } from "./core/note-links";
-import { nextStatus } from "./core/reading";
+import { nextStatus, readStatus } from "./core/reading";
 import type { ReadingStatus } from "./core/reading";
 import {
   ALL_TABLE_COLUMN_DEFS,
@@ -681,13 +681,17 @@ export class HubTableView {
     return this.shown && this.layoutMode === "table";
   }
 
+  /** The status of each item, which is all the wall's bar has to know of them. */
+  private statuses(): Array<{ status: ReadingStatus }> {
+    return this.models.map((m) => ({ status: readStatus(m.record, m.kind, m.isDocument) }));
+  }
+
   showWallHeader(heading: string, models: TileModel[]): void {
     this.models = models;
     this.bodyDirty = true;
     this.wallTotalCount = models.length;
     this.headingEl.setText(heading);
-    const projected = models.map((m) => toTableRow(m));
-    const counts = readingCounts(projected);
+    const counts = readingCounts(this.statuses());
     this.countEl.setText(
       counts.unread > 0
         ? `${models.length} items · ${counts.unread} unread`
@@ -1423,11 +1427,10 @@ export class HubTableView {
     const picking = this.isPicking();
     this.statusBar.toggleClass("is-picking", picking);
     if (this.layoutMode === "wall") {
-      const projected = this.models.map((m) => toTableRow(m));
       // A phone has room for the statuses or for what to do with the picked
       // items, not for both.
       if (!list || !picking) {
-        this.appendStatusPills(projected, () => {
+        this.appendStatusPills(this.statuses(), () => {
           this.handlers.onReadingFilterChanged?.(this.readingFilter);
           this.renderStatusBar();
         });

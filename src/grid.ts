@@ -189,6 +189,10 @@ const ENTER_STAGGER_MS = 0;
 const ENTER_STAGGER_CAP = 0;
 const OVERSCAN = 600;
 const MAX_OVERSCAN = 1500;
+/** The same on touch, where a flick covers more than a wheel does before the next frame. */
+const TOUCH_OVERSCAN = 1200;
+/** On touch, how many screens away a picture may be to have its small copy drawn ahead. */
+const COPY_SCREENS = 20;
 /**
  * At or below this many tiles the whole wall is mounted and never recycled.
  * See shouldMountAll in layout.ts for why, and why the figure is deliberately
@@ -555,7 +559,7 @@ export class GridRenderer {
      * marquee, none of which a scroll box would improve.
      */
     this.nativeScroll = Platform.isMobile;
-    this.copies = this.nativeScroll ? new SmallCopies(app, () => this.mediaBusy()) : null;
+    this.copies = this.nativeScroll ? new SmallCopies(app, () => this.mediaBusy(), (known) => this.nextCopy(known)) : null;
     if (this.nativeScroll) {
       this.viewport.addClass("is-native-scroll");
       this.scroller = this.viewport.createDiv({ cls: "goko-scroll" });
@@ -1119,6 +1123,9 @@ export class GridRenderer {
     if (this.nativeScroll) {
       this.camera = target;
       this.applyCamera(true);
+      // Where the wall is, not where it is going: the cards on screen stay
+      // while the scroller travels, and each step of it reports itself.
+      this.readScroll();
       return;
     }
     const start = { ...this.camera };
@@ -1217,6 +1224,7 @@ export class GridRenderer {
       }
     }
     this.relayout();
+    this.copies?.moved();
     if (!options.replace) this.repaintMetas();
   }
 
@@ -3417,9 +3425,15 @@ export class GridRenderer {
           return { src: media.currentSrc, letter: "" };
         }
         const tile = this.tiles.find((candidate) => candidate.id === id);
-        if (!tile || tile.kind !== "note") return null;
-        const name = domainOf(tile.record.source) || tile.record.title;
-        return { src: "", letter: (name[0] ?? "\u2014").toUpperCase() };
+        if (!tile) return null;
+        if (tile.kind === "note") {
+          const name = domainOf(tile.record.source) || tile.record.title;
+          return { src: "", letter: (name[0] ?? "\u2014").toUpperCase() };
+        }
+        // A video, or a card picked and then scrolled away from.
+        const path = tile.posterPath || (tile.kind === "image" ? tile.filePath : "");
+        const remote = tile.remote && !tile.posterPath;
+        return path ? { src: this.copies?.ready(path) || this.sourceFor(path, remote), letter: "" } : null;
       })
       .filter((face): face is { src: string; letter: string } => face !== null);
 
@@ -3446,6 +3460,13 @@ export class GridRenderer {
   private release(tile: TileElement): void {
     if (this.leaving.has(tile)) return;
     if (this.hoveredId === tile.id) this.hoveredId = null;
+    // Not used again on touch. The webview of iOS keeps a layer of what an
+    // element showed before, and drew a card's old picture over the details
+    // of the one that had taken its element.
+    if (this.nativeScroll) {
+      tile.root.remove();
+      return;
+    }
     tile.root.setCssStyles({ display: "none" });
     tile.root.removeClass("is-gliding");
     tile.root.removeClass("is-entering");
@@ -3630,6 +3651,33 @@ export class GridRenderer {
         this.swapImage(image, drawn);
       });
     });
+  }
+
+  /** The picture nearest to what is on screen that a card will want a copy of and has none, or null. */
+  private nextCopy(known: (path: string) => boolean): string | null {
+    if (this.viewport.clientWidth === 0) return null;
+    const band = this.visibleBand();
+    const middle = band.top + band.height / 2;
+    let nearest: string | null = null;
+    let best = band.height * COPY_SCREENS;
+    for (const position of this.layout.positions) {
+      const away = Math.abs(position.y + position.h / 2 - middle);
+      if (away >= best) continue;
+      const model = this.byId.get(position.id);
+      if (!model || model.remote || model.kind === "note") continue;
+      // As paintContent has it: a video by its still, a GIF by its own.
+      const path = model.kind === "video" ? model.posterPath : model.posterPath ? "" : model.filePath;
+      if (!path || known(path)) continue;
+      if (
+        model.kind !== "video" &&
+        !(wantsCopy(model.provisional ? 0 : model.width) && copyStands(position.w, window.devicePixelRatio))
+      ) {
+        continue;
+      }
+      nearest = path;
+      best = away;
+    }
+    return nearest;
   }
 
   private swapImage(image: HTMLImageElement, next: string): void {
@@ -4088,17 +4136,31 @@ export class GridRenderer {
    * falls back to the window around the camera. Removal still works either
    * way: the layout only holds positions for tiles that currently exist, so a
    * deleted clipping drops out of this list and is released by the caller.
+   *
+   * On touch it is the window at any size: a phone or a tablet has no memory
+   * to spare for cards nobody is near, and opens a small copy of a picture in
+   * the frame its card is drawn in, so a rebuilt card is not seen arriving.
    */
   private visiblePositions(): Position[] {
-    if (shouldMountAll(this.layout.positions.length, MOUNT_ALL_BUDGET)) {
+    if (!this.nativeScroll && shouldMountAll(this.layout.positions.length, MOUNT_ALL_BUDGET)) {
       return this.layout.positions;
     }
 
     const band = this.visibleBand();
     // Overscan is a screen-space budget, so it grows in content units as you
     // zoom out. Capped, or a far-out view would mount hundreds of tiles.
-    const overscan = Math.min(OVERSCAN / this.camera.zoom, MAX_OVERSCAN);
-    return visibleRange(this.layout.positions, band.top, band.height, overscan);
+    const overscan = Math.min((this.nativeScroll ? TOUCH_OVERSCAN : OVERSCAN) / this.camera.zoom, MAX_OVERSCAN);
+    const visible = visibleRange(this.layout.positions, band.top, band.height, overscan);
+    // A card being carried stays however far the wall goes under it: the
+    // gesture began on its element, and ends with it.
+    if (this.dragging.size > 0) {
+      const there = new Set(visible.map((p) => p.id));
+      for (const id of this.dragging) {
+        const position = this.mounted.has(id) && !there.has(id) ? this.positionById.get(id) : undefined;
+        if (position) visible.push(position);
+      }
+    }
+    return visible;
   }
 
   render(): void {

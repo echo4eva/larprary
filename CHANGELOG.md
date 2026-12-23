@@ -348,6 +348,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - On a phone or a tablet, the wall's videos and GIFs are read once each, one at
   a time, and played from memory. Each video asked Obsidian for its file in many
   pieces, which held up everything else in the app while several started.
+- A large library no longer freezes for a moment whenever something in it
+  changes, or while searching. With 5,000 items that was seconds on a slow
+  device, on computers as well.
+- On a phone or a tablet, only the cards near the screen are kept ready, however
+  few there are, and small copies of the pictures further down are made while
+  the wall is left alone.
+- Opening the library reads several notes at once.
 - On a phone or a tablet, the wall shows small copies of large pictures, kept
   on that device and never in the vault. Full screen, and pinching a picture on
   the wall, still show the file itself.

@@ -1,4 +1,5 @@
 import type { CacheEntry } from "./cache";
+import { mayBeAddress } from "./formats";
 import type { PostName } from "./post-name";
 import type { Aside, MediaRef } from "./scan";
 
@@ -73,6 +74,7 @@ export const AMAZON_IMAGE_HOST = /(^|\.)(media-amazon\.com|ssl-images-amazon\.co
 export const AMAZON_IMAGE_MODIFIER = /^(\/images\/I\/[^/.]+)\.[^/]+(\.[A-Za-z0-9]+)$/;
 
 export function normalizeUrl(url: string): string {
+  if (!mayBeAddress(url)) return url;
   let parsed: URL;
   try {
     parsed = new URL(url);

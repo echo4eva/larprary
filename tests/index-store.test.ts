@@ -148,10 +148,18 @@ describe("shuffleRecords", () => {
  * matters for a note written a moment ago.
  */
 function fakeApp(files: Map<string, string>): unknown {
+  // One object to a path, as in a vault.
+  const held = new Map<string, { path: string }>();
+  const fileAt = (path: string): { path: string } | null => {
+    if (!files.has(path)) return null;
+    if (!held.has(path)) held.set(path, { path });
+    return held.get(path) ?? null;
+  };
   return {
     vault: {
       cachedRead: (file: { path: string }) => Promise.resolve(files.get(file.path) ?? ""),
-      getMarkdownFiles: () => [...files.keys()].map((path) => ({ path })),
+      getMarkdownFiles: () => [...files.keys()].map(fileAt),
+      getFileByPath: fileAt,
     },
     metadataCache: { getFileCache: () => undefined },
   };
@@ -239,5 +247,48 @@ describe("the index by source", () => {
     await index.handleRename({ path: "Clippings/b.md" } as never, "Clippings/a.md");
 
     expect(index.bySource("https://e.com/post")?.path).toBe("Clippings/b.md");
+  });
+});
+
+describe("ClippingIndex addresses", () => {
+  const setUp = (notes: Record<string, string>) => {
+    const files = Object.keys(notes).map((path) => ({ path, stat: { mtime: 1, ctime: 1, size: 1 } }));
+    const app = {
+      vault: {
+        getMarkdownFiles: () => [...files],
+        getFileByPath: (path: string) => files.find((one) => one.path === path) ?? null,
+        cachedRead: (file: { path: string }) => Promise.resolve(notes[file.path]),
+      },
+      metadataCache: { getFileCache: () => null, getFirstLinkpathDest: () => null },
+    };
+    const parse = (yaml: string) => ({ source: /source: (.*)/.exec(yaml)?.[1] ?? "" });
+    const index = new ClippingIndex(app as never, () => "Clippings", parse);
+    return { index, files };
+  };
+  const note = (source: string) => `---\nsource: ${source}\n---\nwords`;
+
+  it("reads every note of a library larger than one batch", async () => {
+    const many = Object.fromEntries(Array.from({ length: 100 }, (_, i) => [`Clippings/${i}.md`, note(`https://a.example/${i}`)]));
+    const { index } = setUp(many);
+    await index.rebuild();
+    expect(index.records()).toHaveLength(100);
+    expect(index.bySource("https://a.example/77")?.path).toBe("Clippings/77.md");
+  });
+
+  it("does not bring back a note deleted while the library is read", async () => {
+    const { index, files } = setUp({ "Clippings/a.md": note("https://a.example/1"), "Clippings/b.md": note("https://a.example/2") });
+    const reading = index.rebuild();
+    files.splice(0, 1);
+    index.handleDelete("Clippings/a.md");
+    await reading;
+    expect(index.records().map((record) => record.path)).toEqual(["Clippings/b.md"]);
+    expect(index.bySource("https://a.example/1")).toBeUndefined();
+  });
+
+  it("keeps the last of two notes with one address when the first goes", async () => {
+    const { index } = setUp({ "Clippings/a.md": note("https://a.example/1"), "Clippings/b.md": note("https://a.example/1") });
+    await index.rebuild();
+    index.handleDelete("Clippings/a.md");
+    expect(index.bySource("https://a.example/1")?.path).toBe("Clippings/b.md");
   });
 });

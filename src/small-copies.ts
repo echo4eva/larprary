@@ -19,6 +19,12 @@ const QUIET_MS = 1500;
 /** Between two copies, for whatever else the app has to do. */
 const BREATH_MS = 200;
 
+/**
+ * How many copies are at hand at once; the rest are a read away in storage.
+ * More than are ever on cards, so one in use is not let go of.
+ */
+const AT_HAND = 500;
+
 const rest = (ms: number): Promise<void> => new Promise((resolve) => window.setTimeout(resolve, ms));
 
 /**
@@ -40,21 +46,33 @@ export class SmallCopies {
   private working = false;
   private movedAt = 0;
   private closed = false;
+  /** Every file a copy was looked into for, by path. */
+  private known = new Set<string>();
 
+  /**
+   * `ahead` names the picture nearest to where the wall is that `known` turns
+   * down, or null when there is none worth a copy before it is come upon.
+   */
   constructor(
     private app: App,
-    private busy: () => boolean
+    private busy: () => boolean,
+    private ahead: (known: (path: string) => boolean) => string | null
   ) {}
 
-  /** The wall is being scrolled or touched, which comes before drawing copies for it. */
+  /** The wall changed, or is being scrolled or touched, which comes before drawing copies for it. */
   moved(): void {
     this.movedAt = performance.now();
+    if (!this.working) void this.work();
   }
 
   /** The copy of a file at hand, or "". */
   ready(path: string): string {
     const held = this.urls.get(path);
-    return held && held.mtime === this.app.vault.getFileByPath(normalizePath(path))?.stat.mtime ? held.url : "";
+    if (!held || held.mtime !== this.app.vault.getFileByPath(normalizePath(path))?.stat.mtime) return "";
+    // Last in the map is last used.
+    this.urls.delete(path);
+    this.urls.set(path, held);
+    return held.url;
   }
 
   /**
@@ -71,8 +89,8 @@ export class SmallCopies {
   /** Draws a copy when the wall is quiet, one at a time, and hands it over. */
   request(path: string, done: (url: string) => void): void {
     const waiting = this.waiting.get(path);
-    if (waiting) waiting.push(done);
-    else this.waiting.set(path, [done]);
+    this.waiting.delete(path);
+    this.waiting.set(path, [...(waiting ?? []), done]);
     if (!this.working) void this.work();
   }
 
@@ -90,23 +108,37 @@ export class SmallCopies {
     if (before) URL.revokeObjectURL(before.url);
     if (this.closed) return "";
     const url = URL.createObjectURL(blob);
+    this.urls.delete(path);
     this.urls.set(path, { mtime, url });
+    if (this.urls.size > AT_HAND) {
+      const [oldest, { url: old }] = this.urls.entries().next().value as [string, { url: string }];
+      this.urls.delete(oldest);
+      URL.revokeObjectURL(old);
+    }
     return url;
   }
 
   private async work(): Promise<void> {
     this.working = true;
     try {
-      while (this.waiting.size > 0 && !this.closed) {
-        if (this.busy()) this.moved();
+      const db = await this.open();
+      while (!this.closed) {
+        if (this.busy()) this.movedAt = performance.now();
         const quiet = performance.now() - this.movedAt;
         if (quiet < QUIET_MS) {
           await rest(QUIET_MS - quiet);
           continue;
         }
-        const [path, done] = this.waiting.entries().next().value as [string, Array<(url: string) => void>];
-        const url = await this.make(path);
+        // The last asked for is the nearest to where the wall is now. With
+        // none asked for, those about to be: nowhere to keep them, no use.
+        const path = [...this.waiting.keys()].pop() ?? (db ? this.ahead((one) => this.known.has(one)) : null);
+        if (path === null) break;
+        const made = await this.make(path);
+        this.known.add(path);
+        const done = this.waiting.get(path) ?? [];
         this.waiting.delete(path);
+        // One made ahead stays in storage until its card is drawn.
+        const url = made && done.length > 0 ? this.hold(path, made.mtime, made.blob) : "";
         if (url) for (const hand of done) hand(url);
         await rest(BREATH_MS);
       }
@@ -115,17 +147,17 @@ export class SmallCopies {
     }
   }
 
-  private async make(path: string): Promise<string> {
+  private async make(path: string): Promise<{ mtime: number; blob: Blob } | null> {
     const file = this.app.vault.getFileByPath(normalizePath(path));
-    if (!file) return "";
+    if (!file) return null;
     try {
       const { mtime } = file.stat;
       const blob = await this.draw(file);
       await this.write(path, { mtime, data: blob ? await blob.arrayBuffer() : null });
-      return blob ? this.hold(path, mtime, blob) : "";
+      return blob ? { mtime, blob } : null;
     } catch (error) {
       console.warn(`${appName()}: no small copy of ${path} (${String(error)})`);
-      return "";
+      return null;
     }
   }
 
@@ -160,25 +192,26 @@ export class SmallCopies {
     this.db ??= new Promise((resolve) => {
       const request = window.indexedDB.open(`goko-small-copies-${this.app.vault.getName()}`, 1);
       request.onupgradeneeded = () => request.result.createObjectStore(STORE);
-      request.onsuccess = () => {
-        resolve(request.result);
-        this.prune(request.result);
-      };
+      request.onsuccess = () => this.takeStock(request.result, () => resolve(request.result));
       // Storage refused: every picture is then painted as it is.
       request.onerror = () => resolve(null);
     });
     return this.db;
   }
 
-  /** Drops the copies of files that have left the vault. */
-  private prune(db: IDBDatabase): void {
+  /** Notes which files have a copy, and drops those of files that have left the vault. */
+  private takeStock(db: IDBDatabase, done: () => void): void {
     const store = db.transaction(STORE, "readwrite").objectStore(STORE);
     const keys = store.getAllKeys();
     keys.onsuccess = () => {
       for (const key of keys.result) {
-        if (typeof key === "string" && !this.app.vault.getFileByPath(normalizePath(key))) store.delete(key);
+        if (typeof key !== "string") continue;
+        if (this.app.vault.getFileByPath(normalizePath(key))) this.known.add(key);
+        else store.delete(key);
       }
+      done();
     };
+    keys.onerror = done;
   }
 
   private async read(path: string): Promise<SmallCopy | null> {

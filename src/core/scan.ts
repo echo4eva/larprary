@@ -3,7 +3,7 @@ import type { QuotingPost } from "./quoted-post";
 import { xStatus } from "./resolve";
 import { readBoardSpot } from "./board";
 import type { BoardSpot } from "./board";
-import { extensionOf, kindForExtension } from "./formats";
+import { extensionOf, kindForExtension, mayBeAddress } from "./formats";
 import { TAKE_KEY, takeText } from "./inspo";
 import { extractNoteEntriesFromMarkdown } from "./notes";
 import type { NoteEntry } from "./notes";
@@ -280,6 +280,7 @@ function str(value: unknown, fallback = ""): string {
 }
 
 export function domainOf(url: string): string {
+  if (!mayBeAddress(url)) return "";
   try {
     return new URL(url).hostname.replace(/^www\./, "");
   } catch {

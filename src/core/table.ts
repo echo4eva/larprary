@@ -283,7 +283,7 @@ export function sortTableRows(
 }
 
 /** Counts items by reading status for sidebar and toolbar badges. */
-export function readingCounts(rows: TableRowView[]): Record<ReadingStatus, number> {
+export function readingCounts(rows: ReadonlyArray<Pick<TableRowView, "status">>): Record<ReadingStatus, number> {
   const counts: Record<ReadingStatus, number> = {
     none: 0,
     unread: 0,
