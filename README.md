@@ -6,7 +6,7 @@ larprary is a plugin for [Obsidian](https://obsidian.md). save links, posts, pic
 
 every one is a normal note in your vault, with its pictures on your own device.
 
-![the wall, full of saved stuff](media/wall.jpg)
+![the wall, with one thing clicked open](media/wall.jpg)
 
 ## who is this for
 
@@ -39,9 +39,27 @@ social media means instagram, x, threads, bluesky, reddit, pixiv, tiktok, pinter
 - import a pile of links or your bookmarks, and export to markdown, csv or zotero
 - use the same larprary on any desktop, tablet or phone that has sync
 
-![the same stuff as a table, with one book opened in place](media/table.jpg)
+## pics
 
-<p align="center"><img src="media/phone.jpg" width="280" alt="the wall on a phone"></p>
+click anything and its details open right there. this is the table:
+
+![the table, with one book clicked open](media/table.jpg)
+
+reading a book, with your highlights and notes on the side:
+
+![a book open next to its highlights and notes](media/reader.jpg)
+
+ipad:
+
+![the wall on an ipad, with one thing tapped open](media/ipad.jpg)
+
+phone:
+
+<p align="center">
+<img src="media/phone.jpg" width="31%" alt="the wall on a phone">
+<img src="media/phone-open.jpg" width="31%" alt="one thing tapped open on a phone">
+<img src="media/phone-table.jpg" width="31%" alt="the table on a phone">
+</p>
 
 ## install
 
