@@ -29,7 +29,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Selecting text in an EPUB or a PDF shows a `Save quote` button.
 - Undo after deleting a view, a note or a quote, and after changing tags or
   properties on several items.
-
 - On a phone or a tablet, a category with subcategories has an arrow after its
   name that folds them away. It was only there under a mouse pointer. What is
   folded stays folded after a restart.
@@ -220,6 +219,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Editing a note or a quote no longer changes a different one when another device
+  has added or removed some.
+- Undo says so when it could not put anything back, and a step that fails twice
+  no longer stands in front of the older ones.
+- Undoing a reorder works after a category was deleted or synced, and undoing a
+  subcategory's move keeps reading progress and tags changed since.
+- With categories kept as folders, subcategories are only offered where they can
+  be kept.
+- TIFF, M4V, PSD, JPEG XL and RAW files are saved even when they arrive without a
+  type, and files that could not be saved are named.
 - A note being written beside a reader is no longer lost when the library
   updates, and editing or deleting one no longer lands on another.
 - Notes typed in the full-screen viewer are saved.

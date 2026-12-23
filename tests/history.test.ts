@@ -81,6 +81,23 @@ describe("History", () => {
     expect(history.undoLabel).toBe("Bad");
   });
 
+  it("drops a step that fails twice, so the older ones can be reached", async () => {
+    const history = new History();
+    const done: string[] = [];
+    history.push({ label: "Good", undo: async () => void done.push("good"), redo: async () => undefined });
+    history.push({
+      label: "Bad",
+      undo: async () => {
+        throw new Error("nope");
+      },
+      redo: async () => undefined,
+    });
+    await expect(history.undo()).rejects.toThrow("nope");
+    await expect(history.undo()).rejects.toThrow("nope");
+    expect(await history.undo()).toBe("Good");
+    expect(done).toEqual(["good"]);
+  });
+
   it("refuses to run twice at once", async () => {
     let release: () => void = () => undefined;
     const history = new History();
