@@ -1772,11 +1772,12 @@ export class GokoView extends ItemView {
       if (path) own.push(path);
       else batch.push(file);
     }
-    if (own.length > 0 && target === undefined) {
+    if (own.length > 0 && this.canFile() && target === undefined) {
       await this.moveTo(own, this.gridNameFor(grid), folder);
     } else if (own.length > 0) {
-      // With no category on screen there is nowhere to move them to, and
-      // the inbox would take them out of the one they are filed in.
+      // With no category on screen, or a smart view, which gathers items and
+      // holds none, there is nowhere to move them to, and the inbox would
+      // take them out of the one they are filed in.
       new Notice(
         `Library: ${own.length === 1 ? "that item is" : `${own.length} items are`} already in the Library`
       );
