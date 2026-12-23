@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   choosePlaying,
+  retryDelay,
   showsPosterAgain,
   visibilityAction,
   visibleRatio,
@@ -181,5 +182,12 @@ describe("showsPosterAgain", () => {
     // Off-screen tiles keep their src in a data attribute until they near the
     // viewport; load() there would run the selection algorithm over nothing.
     expect(showsPosterAgain(video({ hasSource: false }))).toBe(false);
+  });
+});
+
+describe("retryDelay", () => {
+  it("waits longer each time, and then leaves it", () => {
+    const delays = Array.from({ length: 6 }, (_, tries) => retryDelay(tries));
+    expect(delays).toEqual([300, 600, 1200, 2400, 4800, null]);
   });
 });

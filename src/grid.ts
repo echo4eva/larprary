@@ -56,6 +56,7 @@ import type { WallInspectorPaint, WallLaneHeights } from "./wall-inline-inspecto
 import type { PlaceChip } from "./core/places";
 import type { TileModel } from "./core/tile";
 import { mediaCount, noteText, postTileHeight, previewOf, quotedOnCard, showsPlayMark } from "./core/tile";
+import { retryDelay } from "./core/playback";
 import { domainOf } from "./core/scan";
 import type { QuotingPost } from "./core/quoted-post";
 import { paintWho } from "./card-meta";
@@ -431,7 +432,7 @@ export class GridRenderer {
   /** A card's picture was swapped for another file in place. Set by the
       view, so playback can say whether a GIF swapped onto its still should
       be moving. */
-  onMediaSwapped: ((media: HTMLImageElement) => void) | null = null;
+  onMediaSwapped: ((media: HTMLVideoElement | HTMLImageElement) => void) | null = null;
 
   private clickSelectionMode = false;
 
@@ -3852,11 +3853,23 @@ export class GridRenderer {
           { once: true }
         );
       }
-      video.addEventListener(
-        "error",
-        () => this.onSourceFailed(model.id, model.signature),
-        { once: true }
-      );
+      let failures = 0;
+      video.addEventListener("error", () => {
+        // A video in the vault that did not load is there all the same: the
+        // file may still be syncing in, or the app only just opening. It keeps
+        // its card, on its still, and is asked for again.
+        if (!still || model.remote) {
+          if (failures++ === 0) this.onSourceFailed(model.id, model.signature);
+          return;
+        }
+        const delay = retryDelay(failures++);
+        if (delay === null) return;
+        window.setTimeout(() => {
+          if (!video.isConnected) return;
+          video.load();
+          this.onMediaSwapped?.(video);
+        }, delay);
+      });
       // A poster paints immediately; without one, wait for the first frame.
       if (still && !model.remote) video.addClass("is-loaded");
       else video.addEventListener("loadeddata", () => video.addClass("is-loaded"), { once: true });

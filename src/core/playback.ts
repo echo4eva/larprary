@@ -103,6 +103,26 @@ export function showsPosterAgain(video: {
   return video.played && video.hasSource && video.poster !== "";
 }
 
+/* How often a video that should be moving and is not is started again before
+   it is left for the next touch. */
+const MAX_RETRIES = 5;
+
+/* A video that ran this long, in milliseconds, was let play: a pause after it
+   is a new one, not the last refusal again. */
+const SETTLED_MS = 2000;
+
+/**
+ * How long to wait before starting a video again, in milliseconds, or null
+ * once it has been tried enough.
+ *
+ * The system may refuse a video or pause it for a moment, as a phone does
+ * while an app is opening or coming back. It may also mean it, in Low Power
+ * Mode, and asking for ever would only spend the battery it is saving.
+ */
+export function retryDelay(tries: number): number | null {
+  return tries < MAX_RETRIES ? 300 * 2 ** tries : null;
+}
+
 type Playable = HTMLVideoElement | HTMLImageElement;
 
 /**
@@ -123,6 +143,14 @@ export class PlaybackController {
    * single cover moves when it is hovered.
    */
   private hovered = new Set<Playable>();
+  /** Videos that should be moving, whether or not the system lets them. */
+  private wanted = new Set<HTMLVideoElement>();
+  /** How often each has been started again since anyone last touched the app. */
+  private tries = new Map<HTMLVideoElement, number>();
+  private startedAt = new Map<HTMLVideoElement, number>();
+  private timers = new Set<number>();
+  /** The document listened to, since the wall may move to another window. */
+  private readonly doc: Document;
 
   constructor(
     private root: HTMLElement,
@@ -150,7 +178,13 @@ export class PlaybackController {
       { root, rootMargin: PRELOAD_MARGIN, threshold: [0, 0.25, 0.5, 0.75, 1] }
     );
 
-    this.root.doc.addEventListener("visibilitychange", this.onVisibility);
+    this.doc = this.root.doc;
+    this.doc.addEventListener("visibilitychange", this.onVisibility);
+    // Captured, since neither the end of a tap nor a video's own pause
+    // reliably reaches the wall otherwise.
+    this.doc.addEventListener("pointerup", this.onGesture, true);
+    this.doc.addEventListener("click", this.onGesture, true);
+    this.root.addEventListener("pause", this.onPause, true);
   }
 
   private static prefersReducedMotion(): boolean {
@@ -158,9 +192,42 @@ export class PlaybackController {
   }
 
   private onVisibility = (): void => {
-    if (this.root.doc.hidden) this.stopAll();
-    else this.schedule();
+    if (this.doc.hidden) {
+      this.stopAll();
+      return;
+    }
+    this.tries.clear();
+    this.schedule();
   };
+
+  /**
+   * Starts what the system would not. A phone may allow a video only from a
+   * touch, so this plays here and now, not on the next frame.
+   */
+  private onGesture = (): void => {
+    this.tries.clear();
+    for (const video of this.wanted) if (video.paused) this.play(video);
+  };
+
+  /** A pause nobody here asked for: stop() takes a video out of wanted first. */
+  private onPause = (event: Event): void => {
+    const video = event.target as HTMLVideoElement;
+    if (!this.wanted.has(video)) return;
+    if (performance.now() - (this.startedAt.get(video) ?? Infinity) > SETTLED_MS) this.tries.delete(video);
+    this.playLater(video);
+  };
+
+  private playLater(video: HTMLVideoElement): void {
+    const tries = this.tries.get(video) ?? 0;
+    const delay = retryDelay(tries);
+    if (delay === null) return;
+    this.tries.set(video, tries + 1);
+    const timer = window.setTimeout(() => {
+      this.timers.delete(timer);
+      if (this.wanted.has(video) && video.isConnected && video.paused) this.play(video);
+    }, delay);
+    this.timers.add(timer);
+  }
 
   setEnabled(on: boolean): void {
     this.enabled = on && !PlaybackController.prefersReducedMotion();
@@ -249,6 +316,11 @@ export class PlaybackController {
       if (!element.isConnected) {
         this.observer?.unobserve(element);
         this.ratios.delete(element);
+        if (element instanceof HTMLVideoElement) {
+          this.wanted.delete(element);
+          this.tries.delete(element);
+          this.startedAt.delete(element);
+        }
         // Tiles are pooled, so the element the pointer was over can be taken
         // out from under it by a repaint rather than by the pointer leaving.
         this.hovered.delete(element);
@@ -262,7 +334,15 @@ export class PlaybackController {
       // browser reload the first frame, which shows as a flicker on a wall
       // where apply() runs on every scroll.
       if (fromStart && element.currentTime > 0) element.currentTime = 0;
-      if (element.paused) void element.play().catch(() => undefined);
+      this.wanted.add(element);
+      if (element.paused) {
+        void element.play().then(
+          () => this.startedAt.set(element, performance.now()),
+          () => {
+            if (this.wanted.has(element)) this.playLater(element);
+          }
+        );
+      }
       // Recorded rather than inferred from currentTime, which is 0 both
       // before a clip starts and a frame after it does. This is the spec's
       // own show-poster flag, kept where we can read it.
@@ -275,6 +355,7 @@ export class PlaybackController {
 
   private stop(element: Playable): void {
     if (element instanceof HTMLVideoElement) {
+      this.wanted.delete(element);
       if (!element.paused) element.pause();
       if (
         showsPosterAgain({
@@ -334,7 +415,15 @@ export class PlaybackController {
   }
 
   destroy(): void {
-    this.root.doc.removeEventListener("visibilitychange", this.onVisibility);
+    this.doc.removeEventListener("visibilitychange", this.onVisibility);
+    this.doc.removeEventListener("pointerup", this.onGesture, true);
+    this.doc.removeEventListener("click", this.onGesture, true);
+    this.root.removeEventListener("pause", this.onPause, true);
+    for (const timer of this.timers) window.clearTimeout(timer);
+    this.timers.clear();
+    this.wanted.clear();
+    this.tries.clear();
+    this.startedAt.clear();
     if (this.frame) window.cancelAnimationFrame(this.frame);
     this.observer?.disconnect();
     this.observer = null;
