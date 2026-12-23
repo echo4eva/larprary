@@ -342,6 +342,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `Play videos` was switched away and back. Every video scrolled past stayed
   loaded until there was no room for the next. Now only those playing or about
   to are, up to 12 at once, and one that gets stuck is started again.
+- On a phone or a tablet, the wall shows small copies of large pictures, kept
+  on that device and never in the vault. Full screen, and pinching a picture on
+  the wall, still show the file itself.
 - On a phone or a tablet, a video's card keeps its thumbnail until the video
   shows. It stood empty while the video loaded, and flickered as it stopped.
 - On a phone or a tablet, pinching a picture or a video on the wall or in the

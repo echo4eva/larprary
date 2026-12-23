@@ -49,6 +49,18 @@ export function installPinchPeek(root: HTMLElement): () => void {
     if (from instanceof HTMLImageElement) {
       const image = root.doc.body.createEl("img", { cls: "goko-pinched" });
       image.src = from.currentSrc || from.src;
+      // The card may be showing a small copy, and this is for looking closer.
+      const { full } = from.dataset;
+      if (full && image.src !== full) {
+        const sharp = new Image();
+        sharp.src = full;
+        void sharp.decode().then(
+          () => {
+            if (image.isConnected) image.src = full;
+          },
+          () => {}
+        );
+      }
       return image;
     }
     const canvas = root.doc.body.createEl("canvas", { cls: "goko-pinched" });

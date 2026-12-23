@@ -1,3 +1,5 @@
+import { SmallCopies } from "./small-copies";
+import { copyStands, wantsCopy } from "./core/small-copy";
 import { App, Platform, setIcon } from "obsidian";
 import { resourceUrl } from "./convert";
 import {
@@ -395,6 +397,8 @@ export class GridRenderer {
   /** What the carried card is over on the wall itself, for painting and drops. */
   private liftDrop: WallDrop | null = null;
   private readonly nativeScroll: boolean;
+  /** Lighter copies of the pictures, on a phone or a tablet. */
+  private readonly copies: SmallCopies | null;
   private topInset = 0;
   /** Sized to the scaled wall, so the browser has something to scroll over. */
   private scroller: HTMLElement | null = null;
@@ -549,12 +553,14 @@ export class GridRenderer {
      * marquee, none of which a scroll box would improve.
      */
     this.nativeScroll = Platform.isMobile;
+    this.copies = this.nativeScroll ? new SmallCopies(app) : null;
     if (this.nativeScroll) {
       this.viewport.addClass("is-native-scroll");
       this.scroller = this.viewport.createDiv({ cls: "goko-scroll" });
       this.canvas = this.scroller.createDiv({ cls: "goko-canvas" });
       this.onScroll = () => this.readScroll();
       this.viewport.addEventListener("scroll", this.onScroll, { passive: true });
+      this.viewport.addEventListener("scroll", () => this.copies?.moved(), { passive: true });
     } else {
       this.canvas = this.viewport.createDiv({ cls: "goko-canvas" });
       // The browser scrolls a clipped box to keep a caret in sight, which would
@@ -3581,6 +3587,47 @@ export class GridRenderer {
     icon.src = `https://${host}/favicon.ico`;
   }
 
+  /**
+   * Gives a picture its source: the file itself, or on a phone or a tablet a
+   * copy no larger than the card needs (see SmallCopies). With no copy kept
+   * yet the file is painted, and the copy takes over once it is drawn.
+   *
+   * `path` is "" for a picture that has to be the file, and `width` the
+   * file's own in pixels, 0 when it is not known.
+   */
+  private paintPicture(image: HTMLImageElement, original: string, path: string, width: number, cardWidth: number): void {
+    const copies = this.copies;
+    if (!copies || !path || !wantsCopy(width) || !copyStands(cardWidth, window.devicePixelRatio)) {
+      // Small enough to be opened as its card is drawn. Left to be opened
+      // when the browser gets to it, a picture is an empty card until then.
+      if (copies && path && !wantsCopy(width)) image.decoding = "sync";
+      image.src = original;
+      this.revealWhenDecoded(image);
+      return;
+    }
+    image.dataset.full = original;
+    const paint = (url: string, light = Boolean(url)): void => {
+      if (light) image.decoding = "sync";
+      image.src = url || original;
+      this.revealWhenDecoded(image);
+    };
+    const ready = copies.ready(path);
+    if (ready) {
+      paint(ready);
+      return;
+    }
+    void copies.kept(path).then(({ url, asked }) => {
+      if (image.dataset.full !== original) return;
+      paint(url, asked);
+      if (asked) return;
+      copies.request(path, (drawn) => {
+        if (image.dataset.full !== original) return;
+        image.decoding = "sync";
+        this.swapImage(image, drawn);
+      });
+    });
+  }
+
   private swapImage(image: HTMLImageElement, next: string): void {
     if (!next || image.src === next) return;
     const preload = new Image();
@@ -3705,6 +3752,14 @@ export class GridRenderer {
     element.sizedFrame = frame;
     element.sized = key;
 
+    // Grown past what its copy is sharp at: the file itself from here on.
+    const full = element.media?.dataset.full;
+    if (full && element.media instanceof HTMLImageElement && !copyStands(position.w, window.devicePixelRatio)) {
+      delete element.media.dataset.full;
+      element.media.decoding = "async";
+      this.swapImage(element.media, full);
+    }
+
     // Scale that grows the card's longer side by exactly SELECT_LIFT at each
     // end and the shorter by a little less, so it never leaves the inset it
     // owns. One factor for both axes, per card: one constant for the wall
@@ -3753,6 +3808,7 @@ export class GridRenderer {
     ) {
       const image = element.media;
       // Onto the still, for a GIF that has one, as a new card is painted.
+      delete image.dataset.full;
       this.swapImage(image, still || original);
       if (model.animated && still && original) {
         image.dataset.stillSrc = still;
@@ -3835,7 +3891,7 @@ export class GridRenderer {
       video.loop = true;
       video.playsInline = true;
       video.preload = model.remote ? "metadata" : "none";
-      if (still && !model.remote) this.layStill(video, still);
+      if (still && !model.remote) this.layStill(video, still, model.posterPath);
       if (model.remote) video.src = original;
       else video.dataset.src = original;
 
@@ -3884,7 +3940,8 @@ export class GridRenderer {
       // on its poster and a folder cover's GIF on its still: painted moving,
       // it moved with nothing to stop it on a wall whose autoplay is off.
       // Playback swaps the animation in when it plays.
-      image.src = still || original;
+      const from = still || model.remote ? "" : model.filePath;
+      this.paintPicture(image, still || original, from, model.provisional ? 0 : model.width, this.positionById.get(model.id)?.w ?? 0);
 
       if (model.animated && still) {
         image.dataset.stillSrc = still;
@@ -3908,8 +3965,6 @@ export class GridRenderer {
         },
         { once: true }
       );
-
-      this.revealWhenDecoded(image);
 
       element.media = image;
     }
@@ -4084,7 +4139,7 @@ export class GridRenderer {
    * a video that lets its file go, or is only fetching it, often draws neither
    * a frame nor its poster, and the card stood empty.
    */
-  private layStill(video: HTMLVideoElement, still: string): void {
+  private layStill(video: HTMLVideoElement, still: string, path: string): void {
     if (!this.nativeScroll) {
       video.poster = still;
       return;
@@ -4093,8 +4148,8 @@ export class GridRenderer {
     image.alt = "";
     image.decoding = "async";
     image.draggable = false;
-    image.src = still;
     video.before(image);
+    this.paintPicture(image, still, path, 0, 0);
     video.dataset.still = "1";
     video.addClass("goko-over-still");
   }
@@ -4194,7 +4249,7 @@ export class GridRenderer {
         video.loop = true;
         video.playsInline = true;
         video.preload = member.remote ? "metadata" : "none";
-        if (still && !member.remote) this.layStill(video, still);
+        if (still && !member.remote) this.layStill(video, still, member.posterPath);
         if (member.remote) video.src = original;
         else video.dataset.src = original;
       } else {
@@ -4203,7 +4258,8 @@ export class GridRenderer {
         image.alt = "";
         image.draggable = false;
         // On its still, which only a GIF has, as the card's own media is.
-        image.src = still || original;
+        const from = still || member.remote ? "" : member.filePath;
+        this.paintPicture(image, still || original, from, member.provisional ? 0 : member.width, slot.clientWidth);
         if (member.animated && still) {
           image.dataset.stillSrc = still;
           image.dataset.animatedSrc = original;
@@ -4390,6 +4446,7 @@ export class GridRenderer {
   }
 
   destroy(): void {
+    this.copies?.close();
     this.cancelTween();
     if (this.onScroll) this.viewport.removeEventListener("scroll", this.onScroll);
     if (this.hoverFrame) window.cancelAnimationFrame(this.hoverFrame);
