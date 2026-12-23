@@ -1,3 +1,8 @@
+/** What is said once things have been deleted, by Obsidian's `trashOption`. */
+export function deletedMessage(what: string, trash: unknown): string {
+  return trash === "none" ? `${what} deleted for good` : `${what} moved to trash`;
+}
+
 /**
  * What a delete window says about where things go and whether they come back.
  *

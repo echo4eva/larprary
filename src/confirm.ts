@@ -5,13 +5,18 @@ import { deletionNote } from "./core/trash";
 /** Names listed before the rest is only counted. */
 const MAX_NAMES = 8;
 
-/** What happens to deleted files here, by Obsidian's own setting for them. */
-function trashed(app: App, what: string, many: boolean, media?: string): string {
+/** Obsidian's own setting for where deleted files go, which its typings leave out. */
+export function trashOption(app: App): unknown {
   const vault = app.vault as unknown as { getConfig?: (key: string) => unknown };
+  return vault.getConfig?.("trashOption");
+}
+
+/** What happens to deleted files here, by that setting. */
+function trashed(app: App, what: string, many: boolean, media?: string): string {
   return deletionNote(what, {
     many,
     media,
-    trash: vault.getConfig?.("trashOption"),
+    trash: trashOption(app),
     onMobile: Platform.isMobile,
   });
 }

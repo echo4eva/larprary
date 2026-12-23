@@ -1190,7 +1190,7 @@ export default class GokoPlugin extends Plugin {
     for (const [i, file] of batch.entries()) {
       const options = { quiet, created: created[i], grid };
       const path = notes.has(file.name)
-        ? await this.capture.captureNote(await file.text(), file.name, grid, options)
+        ? await this.capture.captureNote(file, grid, options)
         : await this.capture.captureMedia(file, titleForDropped(file.name), options);
       if (!path) {
         unsaved.push(file.name);

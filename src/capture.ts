@@ -218,7 +218,9 @@ export class CaptureService {
     label = "",
     options: CaptureOptions = {}
   ): Promise<string | null> {
-    const format = formatOf(blob instanceof File ? blob.name : "", blob.type);
+    // Not instanceof: a file dropped on a popout window is that window's File.
+    const name = "name" in blob ? String(blob.name) : "";
+    const format = formatOf(name, blob.type);
     if (!format) {
       if (!options.quiet) new Notice("Library: that is not a picture, a video, a PDF or an EPUB");
       return null;
@@ -378,13 +380,12 @@ export class CaptureService {
    * an import that empties a folder is an import nobody trusts twice.
    */
   async captureNote(
-    body: string,
-    name: string,
+    note: File,
     grid?: string,
     options: CaptureOptions = {}
   ): Promise<string | null> {
     const created = options.created ?? this.reserveCreated(1)[0];
-    const title = noteNameFor(name.replace(/\.md$/i, ""), "");
+    const title = noteNameFor(note.name.replace(/\.md$/i, ""), "");
     const target = this.targetGrid(grid);
     const folder = normalizePath(this.folderForGrid(target));
     if (!this.app.vault.getFolderByPath(folder)) {
@@ -395,6 +396,9 @@ export class CaptureService {
 
     let file: TFile;
     try {
+      // Read in here too: a file that has gone since, or that is still in the
+      // cloud, cannot be, and the rest of a batch has to come in without it.
+      const body = await note.text();
       file = await this.app.vault.create(path, withCreated(withGridKey(body, target), created));
       await this.applyCategoryDefaultsIfNeeded(file, target);
     } catch (error) {

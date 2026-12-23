@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { deletionNote } from "../src/core/trash";
+import { deletedMessage, deletionNote } from "../src/core/trash";
+
+describe("deletedMessage", () => {
+  it("speaks of the trash only where things went there", () => {
+    expect(deletedMessage("2 notes", "none")).toBe("2 notes deleted for good");
+    expect(deletedMessage("1 note", undefined)).toBe("1 note moved to trash");
+  });
+});
 
 describe("deletionNote", () => {
   it("never promises a way back when Obsidian deletes for good", () => {

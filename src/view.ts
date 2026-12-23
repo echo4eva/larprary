@@ -29,7 +29,8 @@ import { SAVE_A_COPY, canShareFiles, shareFiles, shareNotice, shareType } from "
 import { ActionBar } from "./action-bar";
 import { buildCommands, facetValueCommands } from "./core/commands";
 import type { PaletteContext } from "./core/commands";
-import { ConfirmDeleteModal, ConfirmRemovePlaceModal } from "./confirm";
+import { ConfirmDeleteModal, ConfirmRemovePlaceModal, trashOption } from "./confirm";
+import { deletedMessage } from "./core/trash";
 import { todayISO } from "./core/dates";
 import { settled } from "./core/settle";
 import { isEditable } from "./core/editable";
@@ -1792,7 +1793,7 @@ export class GokoView extends ItemView {
       // and flies to it. Several end without a word, so that is done here.
       const options = { grid: quiet ? grid : target, quiet, created };
       const path = asNotes.has(file.name)
-        ? await this.plugin.capture.captureNote(await file.text(), file.name, options.grid, options)
+        ? await this.plugin.capture.captureNote(file, options.grid, options)
         : await this.plugin.capture.captureMedia(file, titleForDropped(file.name), options);
       if (quiet && path && folder) await this.assign([path], this.gridNameFor(grid), folder);
       return path !== null;
@@ -2522,11 +2523,8 @@ export class GokoView extends ItemView {
 
     this.grid?.clearSelection();
     const notes = removed === 1 ? "1 note" : `${removed} notes`;
-    new Notice(
-      swept > 0
-        ? `Library: ${notes} and ${swept} media file${swept === 1 ? "" : "s"} moved to trash`
-        : `Library: ${notes} moved to trash`
-    );
+    const what = swept > 0 ? `${notes} and ${swept} media file${swept === 1 ? "" : "s"}` : notes;
+    new Notice(`Library: ${deletedMessage(what, trashOption(this.app))}`);
   }
 
   /**
