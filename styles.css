@@ -9013,6 +9013,11 @@ body.is-phone .goko-edit-option {
   font-size: calc(15 * var(--goko-px, 1px));
 }
 
+.is-phone .hub-fp-row {
+  min-height: 42px;
+  font-size: calc(15 * var(--goko-px, 1px));
+}
+
 .is-phone .hub-col-grip {
   justify-content: center;
   width: 32px;
@@ -11545,7 +11550,7 @@ body.is-mobile .hub-status-pill {
   inset: -3px -2px;
 }
 
-.goko-toolbar-tools button span:not(.hub-filter-icon) {
+.goko-toolbar-tools button span:not(.hub-filter-icon, .hub-btn-icon) {
   display: none;
 }
 
