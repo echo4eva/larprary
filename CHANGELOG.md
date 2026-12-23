@@ -9,6 +9,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- On a phone the table is a list: two lines an item, with its icon, title and
+  progress over the columns that are switched on. The line above the list says
+  the order and changes it. A narrow window, such as half an iPad, gets it too.
+- On a phone, tapping an item opens its details in place, in the table and on
+  the wall, as on a tablet, and scrolls them into view. They used to come up in
+  a sheet along the bottom.
+- On a phone, Filter, Columns or Display, and Select are beside the search.
+  The name of the place you are in opens the categories.
+- The Clip window takes files as well as a link: photos, videos, PDFs, EPUBs and
+  notes, several at once, chosen with its button or pasted in.
+- A held item can be carried into a category on a phone: the sidebar opens when
+  it comes near the left edge.
+- On a tablet the picked category, subcategory or view in the sidebar has a More
+  button. On a phone every row has one, Inbox too, and the plus also makes a
+  smart view.
+- `View picture` in an item's More menu opens it full screen, where there are
+  buttons to the one before and the one after.
+- Selecting text in an EPUB or a PDF shows a `Save quote` button.
+- Undo after deleting a view, a note or a quote, and after changing tags or
+  properties on several items.
+
 - On a phone or a tablet, a category with subcategories has an arrow after its
   name that folds them away. It was only there under a mouse pointer. What is
   folded stays folded after a restart.
@@ -26,6 +47,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Filter, smart views, tags on several items, Rename and the delete windows look
+  like the other windows and fit a phone with its keyboard up. The delete windows
+  say where things go and whether Undo brings them back.
+- Menus, windows, settings and messages say Library, category and subcategory
+  throughout. The guide and the README are rewritten, and Library opens in front
+  of the guide the first time.
+- The full-screen viewer, the suggestions on Inbox cards and the button that sets
+  a cover have plain backgrounds, and the viewer opens with a short fade.
+- The EPUB and PDF readers and their notes fit a phone and a tablet.
 - The window for making or editing a category has the rows and pills of the
   other windows, with every icon in one list to scroll or search.
 - A category no longer has a default layout. Going to one leaves you in the view
@@ -190,6 +220,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- A note being written beside a reader is no longer lost when the library
+  updates, and editing or deleting one no longer lands on another.
+- Notes typed in the full-screen viewer are saved.
+- One swipe in an EPUB turns one page, not two.
+- Open in browser always goes to the link, and an EPUB or a PDF with a link opens
+  in Library on a phone or a tablet.
+- Every picture of a post can be reached with a swipe in the details.
+- The wall's keys no longer act while you type elsewhere or a window is open.
+- Items hidden by a status are no longer still picked, where Delete took them too.
+- Deleting or moving a category or subcategory takes the subcategories in it,
+  and Undo puts everything back. Renaming a category keeps its subcategories.
+- A saved view opens in the category it was made in, and its number counts what
+  it shows.
+- Files dropped into an open subcategory stay there, and what is clipped from
+  Library or From vault goes to the Inbox.
 - Changing the tags or the Reference mark of a category that exists is saved.
 - A link goes to the category chosen in the `Clip URL` window, and to the inbox
   when none was, also while a subcategory is open. A picture pasted into that

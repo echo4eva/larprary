@@ -1,7 +1,7 @@
 import { bottomInset } from "./core/insets";
 import { Menu, Platform, setIcon } from "obsidian";
 import { DRAG_TYPE, NOTE_LINK_DRAG_TYPE } from "./core/drag";
-import { barsAtRest, stepBarScroll } from "./core/bar-scroll";
+import { BARS_HIDE_AFTER, barsAtRest, stepBarScroll } from "./core/bar-scroll";
 import type { LiftPoint } from "./core/lift";
 import { LiftGesture, LiftGhost, paintLiftPill, swallowLiftClicks } from "./lift-gesture";
 import type { DensityStage } from "./core/density";
@@ -76,6 +76,8 @@ const NARROW_WINDOW = 680;
 const LIST_ROW_HEIGHT = 60;
 /** How long after a row is opened its details growing still scrolls them into view. */
 const COVER_LANDS_MS = 600;
+/** Long enough for a smooth scroll to end. */
+const BARS_PASS_MS = 700;
 
 /** How narrow it must be before the columns share that width instead of scrolling. */
 const NARROW_TABLE_PANE = 640;
@@ -205,6 +207,8 @@ export class HubTableView {
   /** On touch the bars lie over the list and slide away as it scrolls down. */
   private readonly slidingBars = Platform.isMobile;
   private barScroll = barsAtRest();
+  /** Until when a scroll of our own takes the bars with it. */
+  private barsPassBy = 0;
   private sidewaysPan: SidewaysPan | null = null;
   /** How far down the list starts, to clear the bars over it; 0 with a mouse. */
   private barsInset = 0;
@@ -520,10 +524,23 @@ export class HubTableView {
       viewport: list.clientHeight,
       bars: this.barsInset,
     });
-    if (this.barScroll.hidden && this.barsInUse()) {
-      this.barScroll = { ...this.barScroll, hidden: false, travel: 0 };
+    if (this.barsInUse()) {
+      if (this.barScroll.hidden) this.barScroll = { ...this.barScroll, hidden: false, travel: 0 };
+    } else if (list.scrollTop > this.barsInset && Date.now() < this.barsPassBy) {
+      this.barScroll = { hidden: true, top: list.scrollTop, travel: BARS_HIDE_AFTER };
     }
     this.root.parentElement?.toggleClass("is-bars-away", this.barScroll.hidden);
+  }
+
+  /**
+   * The scroll about to happen brings opened details into view, so the bars go
+   * as soon as they are passed instead of waiting for a finger to mean it.
+   * Answers whether they will: in use, they stay.
+   */
+  letBarsPass(): boolean {
+    if (!this.slidingBars || this.barsInUse()) return false;
+    this.barsPassBy = Date.now() + BARS_PASS_MS;
+    return true;
   }
 
   /** Picking several items keeps what to do with them in the bar, and so on. */
@@ -831,6 +848,7 @@ export class HubTableView {
       {
         top: top + this.inlineHead - this.barsInset,
         bars: this.barsInset,
+        barsGo: this.letBarsPass(),
         bottom: top + this.scroller.clientHeight - bottomInset(this.scroller),
       },
       real.rowTop,
@@ -2416,7 +2434,9 @@ export class HubTableView {
           this.models.length === 0
             ? hasExternalFilter
               ? "Adjust your search or clear active filters to see everything here."
-              : "Clip a URL, drop a PDF or EPUB here, or pull links from your vault."
+              : this.handlers.getLayoutTier() === "phone"
+                ? "Clip a link, a photo or a file, or pull links from your vault."
+                : "Clip a URL, drop a PDF or EPUB here, or pull links from your vault."
             : "Switch back to All to see every item in this view.",
       });
       const actions = empty.createDiv({ cls: "hub-empty-actions" });

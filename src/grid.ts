@@ -447,6 +447,8 @@ export class GridRenderer {
   takesKeys: () => boolean = () => true;
   /** Whether opening a card scrolls to its details, which a phone has no room to show otherwise. */
   revealsDetails: () => boolean = () => false;
+  /** Asks the bars over the top to go with the scroll that follows; false when they stay. */
+  letBarsPass: () => boolean = () => false;
   onSelectionChanged: (ids: string[]) => void = () => {};
   onDeleteRequested: (ids: string[]) => void = () => {};
   onPropertiesRequested: (ids: string[]) => void = () => {};
@@ -2387,6 +2389,7 @@ export class GridRenderer {
       {
         top: -this.topInset,
         bars: this.topInset,
+        barsGo: this.letBarsPass(),
         bottom: this.viewportSize().height - bottomInset(this.viewport),
       },
       // Enough of the picture stays above them to say whose they are.

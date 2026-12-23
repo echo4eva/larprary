@@ -74,7 +74,7 @@ export function showsRowMore(tier: LayoutTier, selected: boolean): boolean {
  * is too little, the scroll is made long enough to take the whole of them away.
  */
 export function revealOpened(
-  view: { top: number; bars: number; bottom: number },
+  view: { top: number; bars: number; barsGo: boolean; bottom: number },
   keep: number,
   end: number
 ): number {
@@ -82,7 +82,10 @@ export function revealOpened(
   if (need <= 0) return 0;
   const under = keep - view.top;
   if (need <= under - view.bars) return Math.round(need);
-  const by = under > view.bars ? Math.min(under, Math.max(need, view.bars + 1)) : under - view.bars;
+  // The bars go once they are passed, which for the first row is a pixel further
+  // than its own top.
+  const gone = view.bars + 1;
+  const by = view.barsGo && under >= view.bars ? Math.min(Math.max(under, gone), Math.max(need, gone)) : under - view.bars;
   return Math.max(0, Math.round(by));
 }
 

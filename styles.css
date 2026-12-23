@@ -7719,6 +7719,21 @@ button.hub-note-filter-btn svg {
   margin-bottom: 6px;
 }
 
+.hub-empty-actions {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 16px;
+  flex-wrap: wrap;
+}
+
+.hub-quotes-head-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
 .is-mobile .hub-empty-actions button {
   min-height: 44px;
   padding: 0 16px;

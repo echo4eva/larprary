@@ -259,7 +259,7 @@ describe("retapClosesRow", () => {
 });
 
 describe("revealOpened", () => {
-  const view = { top: 60, bars: 140, bottom: 700 };
+  const view = { top: 60, bars: 140, barsGo: true, bottom: 700 };
 
   it("stays put when the details already fit", () => {
     expect(revealOpened(view, 300, 690)).toBe(0);
@@ -276,6 +276,12 @@ describe("revealOpened", () => {
   it("takes the bars away when the room under them is too little", () => {
     expect(revealOpened(view, 220, 1400)).toBe(160);
     expect(revealOpened(view, 210, 800)).toBe(141);
+    expect(revealOpened(view, 200, 800)).toBe(141);
+  });
+
+  it("stops at the bars while they are in use", () => {
+    expect(revealOpened({ ...view, barsGo: false }, 500, 1400)).toBe(300);
+    expect(revealOpened({ ...view, barsGo: false }, 200, 800)).toBe(0);
   });
 
   it("leaves a row no scroll could clear of the bars where it is", () => {

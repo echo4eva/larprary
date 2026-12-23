@@ -529,6 +529,7 @@ export class GokoView extends ItemView {
     this.grid = new GridRenderer(this.app, this.contentEl);
     this.grid.takesKeys = () => this.wallTakesKeys();
     this.grid.revealsDetails = () => this.currentTier() === "phone";
+    this.grid.letBarsPass = () => this.tableView?.letBarsPass() ?? false;
     this.grid.setDensity(this.stage());
     this.grid.setTileSlots(this.tileSlots());
     this.grid.setTileCaption(this.plugin.settings.wallShowTitle !== false);
