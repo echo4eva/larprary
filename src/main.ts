@@ -82,7 +82,7 @@ import type { SharedConfig } from "./core/shared-config";
 import { describeFiles, notesToReread, planFileDeletion } from "./core/media-refs";
 import { pdfReadReport } from "./core/pdf";
 import { installRepair } from "./repair";
-import { classifyDrop, describeSkipped, titleForDropped } from "./core/drop";
+import { classifyDrop, describeSkipped, describeUnsaved, titleForDropped } from "./core/drop";
 import { ClipUrlModal } from "./clip-url-modal";
 import type { ClipOrder } from "./clip-url-modal";
 import { VideoPlaces } from "./core/video-place";
@@ -1186,16 +1186,23 @@ export default class GokoPlugin extends Plugin {
     const batch = files.filter((file) => !skipped.has(file.name));
     const created = this.capture.reserveCreated(batch.length);
     let done = 0;
+    const unsaved: string[] = [];
     for (const [i, file] of batch.entries()) {
       const options = { quiet, created: created[i], grid };
       const path = notes.has(file.name)
         ? await this.capture.captureNote(await file.text(), file.name, grid, options)
         : await this.capture.captureMedia(file, titleForDropped(file.name), options);
-      if (!path) continue;
+      if (!path) {
+        unsaved.push(file.name);
+        continue;
+      }
       await this.finishClip(path, destination, tags, false);
       done++;
     }
-    if (quiet) new Notice(`Library: ${done} saved`);
+    // A single file has said for itself how it went.
+    if (!quiet) return;
+    new Notice(`Library: ${done} saved`);
+    if (unsaved.length > 0) new Notice(`Library: ${describeUnsaved(unsaved)}`);
   }
 
   private async finishClip(

@@ -1,5 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { classifyDrop, describeSkipped, titleForDropped, wantsDrop, withCreated, withGridKey } from "../src/core/drop";
+import {
+  classifyDrop,
+  describeSkipped,
+  describeUnsaved,
+  titleForDropped,
+  wantsDrop,
+  withCreated,
+  withGridKey,
+} from "../src/core/drop";
 import type { DroppedFile } from "../src/core/drop";
 
 const file = (name: string, type = ""): DroppedFile => ({ name, type });
@@ -110,6 +118,14 @@ describe("titleForDropped", () => {
 
   it("does not eat a leading dot, which is the whole name", () => {
     expect(titleForDropped(".hidden")).toBe(".hidden");
+  });
+});
+
+describe("describeUnsaved", () => {
+  it("names what was not saved, and counts the rest of a long list", () => {
+    expect(describeUnsaved(["a.psd"])).toBe("could not save a.psd");
+    expect(describeUnsaved(["a", "b", "c"])).toBe("could not save a, b and c");
+    expect(describeUnsaved(["a", "b", "c", "d", "e"])).toBe("could not save a, b, c and 2 more");
   });
 });
 

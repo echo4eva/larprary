@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   defaultExtension,
   extensionForMime,
+  formatOf,
   extensionOf,
   isExcluded,
   isRenderable,
@@ -170,6 +171,29 @@ describe("kindForMime", () => {
     expect(kindForMime("text/plain")).toBeNull();
     expect(kindForMime("application/zip")).toBeNull();
     expect(kindForMime("")).toBeNull();
+  });
+});
+
+describe("formatOf", () => {
+  it("takes every file a drop lets in, though it comes with no type", () => {
+    for (const ext of ["jpeg", "jfif", "tif", "cr3", "raf", "psd", "jxl", "epub", "pdf"]) {
+      expect(formatOf(`Holiday.${ext}`, "")).toEqual({ kind: "image", ext });
+    }
+    for (const ext of ["m4v", "m2ts", "3gp"]) {
+      expect(formatOf(`Holiday.${ext.toUpperCase()}`, "")).toEqual({ kind: "video", ext });
+    }
+  });
+
+  it("keeps the file's own extension over the one its type goes by", () => {
+    expect(formatOf("a.jpeg", "image/jpeg")).toEqual({ kind: "image", ext: "jpeg" });
+    expect(formatOf("b.cr3", "image/x-canon-cr3")).toEqual({ kind: "image", ext: "cr3" });
+    expect(formatOf("c.m4v", "video/x-m4v")).toEqual({ kind: "video", ext: "m4v" });
+  });
+
+  it("goes by the type where there is no name to go by", () => {
+    expect(formatOf("", "image/heic")).toEqual({ kind: "image", ext: "heic" });
+    expect(formatOf("clipboard", "video/quicktime")).toEqual({ kind: "video", ext: "mov" });
+    expect(formatOf("report.docx", "")).toBeNull();
   });
 });
 

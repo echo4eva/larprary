@@ -195,13 +195,20 @@ export function kindForMime(mime: string): MediaKind | null {
 }
 
 /**
- * A named file's MIME type: the one it came with when it is one of ours, or
- * what its extension says. The Files app hands an EPUB over with no type.
+ * What a file is and the extension to keep it under, or null when it is
+ * nothing the wall takes.
+ *
+ * By its own extension first, the test a drop is let in by. A RAW photo, a
+ * PSD or, from the Files app, an EPUB often comes with no type at all, and
+ * one that does have a type should not be renamed after it. The type decides
+ * for what has no such name, which is anything off the clipboard.
  */
-export function mimeForFile(name: string, type: string): string {
-  if (kindForMime(type)) return type;
+export function formatOf(name: string, type: string): { kind: MediaKind; ext: string } | null {
   const ext = extensionOf(name);
-  return Object.entries(MIME_TO_EXT).find(([, known]) => known === ext)?.[0] ?? type;
+  const named = kindForExtension(ext);
+  if (named) return { kind: named, ext };
+  const kind = kindForMime(type);
+  return kind ? { kind, ext: extensionForMime(type) } : null;
 }
 
 /** Extension for a clipboard or response MIME type. */

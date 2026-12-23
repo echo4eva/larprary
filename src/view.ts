@@ -49,7 +49,7 @@ import { openHubItem, openInWebViewer, openNoteAtLine } from "./reader-router";
 import { readProgress, readStatus, readsInVault } from "./core/reading";
 import type { ReadingStatus } from "./core/reading";
 import { placeToShow, placesFor } from "./core/places";
-import { classifyDrop, describeSkipped, titleForDropped, wantsDrop } from "./core/drop";
+import { classifyDrop, describeSkipped, describeUnsaved, titleForDropped, wantsDrop } from "./core/drop";
 import { isCoverType } from "./core/cover-drop";
 import type { LiftPoint } from "./core/lift";
 import { kindForMime } from "./core/formats";
@@ -1786,7 +1786,7 @@ export class GokoView extends ItemView {
     // A markdown file is already a clipping in every way but where it lives,
     // so it is filed rather than archived. Which of the two a file is stays
     // core/drop.ts's decision; this only carries it out.
-    const take = async (file: File, quiet: boolean, created?: string): Promise<void> => {
+    const take = async (file: File, quiet: boolean, created?: string): Promise<boolean> => {
       // One file ends as any clip does, which files it into the open folder
       // and flies to it. Several end without a word, so that is done here.
       const options = { grid: quiet ? grid : target, quiet, created };
@@ -1794,6 +1794,7 @@ export class GokoView extends ItemView {
         ? await this.plugin.capture.captureNote(await file.text(), file.name, options.grid, options)
         : await this.plugin.capture.captureMedia(file, titleForDropped(file.name), options);
       if (quiet && path && folder) await this.assign([path], this.gridNameFor(grid), folder);
+      return path !== null;
     };
 
     if (batch.length === 1) {
@@ -1803,6 +1804,7 @@ export class GokoView extends ItemView {
 
     let stopped = false;
     let done = 0;
+    const unsaved: string[] = [];
     const show = (label: string): void =>
       this.progress?.set({
         fraction: null,
@@ -1820,15 +1822,17 @@ export class GokoView extends ItemView {
     show("Importing\u2026");
     for (const [i, file] of batch.entries()) {
       if (stopped) break;
-      await take(file, true, created[i]);
+      if (!(await take(file, true, created[i]))) unsaved.push(file.name);
       done++;
       show(titleForDropped(file.name));
     }
 
+    const imported = done - unsaved.length;
     this.progress?.finish(
-      stopped ? `Stopped after ${done} of ${batch.length}` : `Imported ${done}`
+      stopped ? `Stopped after ${done} of ${batch.length}` : `Imported ${imported}`
     );
-    this.offerToDescribe(done);
+    if (unsaved.length > 0) new Notice(`Library: ${describeUnsaved(unsaved)}`);
+    this.offerToDescribe(imported);
   }
 
   /**

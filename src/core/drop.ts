@@ -134,6 +134,19 @@ export function describeSkipped(names: readonly string[]): string {
   return `${names.length} files were not pictures, videos, PDFs, EPUBs or notes`;
 }
 
+/** Names listed before the rest is only counted. */
+const MAX_UNSAVED = 3;
+
+/** Names the files of a batch that could not be saved, for the retry to be about them. */
+export function describeUnsaved(names: readonly string[]): string {
+  if (names.length === 0) return "";
+  if (names.length === 1) return `could not save ${names[0]}`;
+  const more = names.length - MAX_UNSAVED;
+  const listed = more > 0 ? names.slice(0, MAX_UNSAVED) : names.slice(0, -1);
+  const last = more > 0 ? `${more} more` : names[names.length - 1];
+  return `could not save ${listed.join(", ")} and ${last}`;
+}
+
 /**
  * A dropped note's text with the grid it was dropped on written into its
  * frontmatter, which is what filing it means where a grid is a key rather

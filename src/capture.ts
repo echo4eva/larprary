@@ -1,7 +1,7 @@
 import { App, Notice, Platform, TFile, normalizePath, requestUrl } from "obsidian";
 import type { ArchiveService } from "./archive-service";
 import { stampsFor } from "./core/dates";
-import { extensionForMime, kindForMime, mimeForFile } from "./core/formats";
+import { extensionForMime, formatOf, kindForMime } from "./core/formats";
 import { extractEpubMeta } from "./core/epub-meta";
 import type { EpubMeta } from "./core/epub-meta";
 import { domainOf } from "./core/scan";
@@ -179,7 +179,7 @@ export class CaptureService {
    * and that prefix is half of the proof; a differently named drop would be
    * orphaned in the attachments folder forever.
    */
-  async saveAttachment(blob: Blob): Promise<string | null> {
+  async saveAttachment(blob: Blob, ext = extensionForMime(blob.type)): Promise<string | null> {
     const folder = normalizePath(this.settings().attachmentFolder);
     if (!this.app.vault.getFolderByPath(folder)) {
       // The catch covers the race where the folder landed between the
@@ -188,7 +188,6 @@ export class CaptureService {
     }
 
     const stamp = todayStamp();
-    const ext = extensionForMime(blob.type);
     let attachment = normalizePath(`${folder}/pasted-${stamp}.${ext}`);
     let n = 2;
     while (this.app.vault.getAbstractFileByPath(attachment)) {
@@ -219,21 +218,17 @@ export class CaptureService {
     label = "",
     options: CaptureOptions = {}
   ): Promise<string | null> {
-    if (blob instanceof File) {
-      const type = mimeForFile(blob.name, blob.type);
-      if (type !== blob.type) blob = blob.slice(0, blob.size, type);
-    }
-    const kind = kindForMime(blob.type);
-    if (!kind) {
+    const format = formatOf(blob instanceof File ? blob.name : "", blob.type);
+    if (!format) {
       if (!options.quiet) new Notice("Library: that is not a picture, a video, a PDF or an EPUB");
       return null;
     }
+    const { kind, ext } = format;
     const created = options.created ?? this.reserveCreated(1)[0];
 
     this.report(0.3, `Saving ${kind}…`);
-    const isEpub = extensionForMime(blob.type) === "epub";
     let epubMeta: EpubMeta | null = null;
-    if (isEpub) {
+    if (ext === "epub") {
       try {
         epubMeta = await extractEpubMeta(await blob.arrayBuffer());
       } catch {
@@ -241,7 +236,7 @@ export class CaptureService {
       }
     }
 
-    const attachment = await this.saveAttachment(blob);
+    const attachment = await this.saveAttachment(blob, ext);
     if (!attachment) return null;
 
     let epubCoverPath = "";
