@@ -8,7 +8,6 @@ import {
   NO_YTDLP,
   archiveAll,
   isDeviceLimit,
-  sourceVideoCandidates,
 } from "./core/archive";
 import { MediaCache, VIDEO_REMOVED } from "./core/cache";
 import { pinterestPinId } from "./core/pinterest";
@@ -55,6 +54,8 @@ import { renderPdfCover } from "./pdf-cover";
 import { planFileMove } from "./core/media-refs";
 import { ClippingIndex } from "./index-store";
 import { hashUrl } from "./core/hash";
+import { downloadInName, namedHash, postNameOf } from "./core/post-name";
+import type { PostName } from "./core/post-name";
 import { dedupeMedia, normalizeUrl, quotedMediaKeyFor, sourceVideoKeyFor } from "./core/normalize";
 import { pinimgStandIn } from "./core/pinterest";
 import { isOpaque } from "./core/alpha";
@@ -88,6 +89,8 @@ interface SourceVideoOptions {
   maxSeconds?: number;
   /** The clipping's title, for naming it if the video does not arrive. */
   title?: string;
+  /** The post its file is named for. */
+  post?: PostName | null;
   /** Where a problem the person can fix goes; a toast unless said otherwise. */
   report?: ProblemSink;
 }
@@ -182,6 +185,37 @@ export class ArchiveService {
     }
   }
 
+  private downloads = new Map<string, string>();
+  private downloadsAt = -Infinity;
+
+  /**
+   * The file a download is in already, by the hash in its name. The folder is
+   * read once for a run of questions: a pass over the library asks for every
+   * item still missing something.
+   */
+  private held(download: string): string | null {
+    const now = performance.now();
+    if (now - this.downloadsAt > 1000) {
+      this.downloads.clear();
+      const folder = this.app.vault.getFolderByPath(normalizePath(this.settings().attachmentFolder));
+      for (const file of folder?.children ?? []) {
+        const name = file instanceof TFile ? downloadInName(file.name) : "";
+        if (name) this.downloads.set(name, file.path);
+      }
+      this.downloadsAt = now;
+    }
+    const path = this.downloads.get(download);
+    return path && this.app.vault.getFileByPath(path) ? path : null;
+  }
+
+  /** The post a clipping is of, its author read from the note where the address does not say. */
+  private postOf(record: ClippingRecord): PostName | null {
+    const file = this.app.vault.getFileByPath(record.path);
+    const author: unknown = file ? this.app.metadataCache.getFileCache(file)?.frontmatter?.author : "";
+    const first: unknown = Array.isArray(author) ? author[0] : author;
+    return postNameOf(record.source, typeof first === "string" ? first : "");
+  }
+
   private deps(): ArchiveDeps {
     return {
       fetch: async (url, headers) => {
@@ -194,6 +228,7 @@ export class ArchiveService {
       },
       exists: (path) =>
         Promise.resolve(this.app.vault.getFileByPath(normalizePath(path)) !== null),
+      held: (hash) => this.held(hash),
       write: async (path, data) => {
         await this.app.vault.createBinary(normalizePath(path), data);
       },
@@ -505,6 +540,9 @@ export class ArchiveService {
       if (entry?.file) return false;
       return retryFailed || !entry?.failed;
     });
+    const post = this.postOf(record);
+    const quoted = record.post && postNameOf(record.post.quoted.url, record.post.quoted.handle);
+    for (const m of canonical) m.post = m.aside === "quote" ? quoted : post;
     let outcomes: ArchiveOutcome[] = [];
     if (canonical.length > 0) {
       await this.ensureFolder();
@@ -715,10 +753,12 @@ export class ArchiveService {
         return;
       }
     }
-    if (await this.archiveXVideo(record.source, retryFailed)) return;
+    const post = this.postOf(record);
+    if (await this.archiveXVideo(record.source, retryFailed, post)) return;
     await this.downloadSourceVideoFor(record.source, retryFailed, {
       ...this.sourceVideoLimits(record.source),
       title: record.title,
+      post,
       report,
     });
   }
@@ -736,7 +776,7 @@ export class ArchiveService {
    * downloadPageVideo) and a video over the size limit would otherwise be
    * downloaded again on every pass.
    */
-  private async archiveXVideo(source: string, retryFailed: boolean): Promise<boolean> {
+  private async archiveXVideo(source: string, retryFailed: boolean, name: PostName | null): Promise<boolean> {
     const status = xStatus(source);
     if (!status || !this.settings().useResolvers) return false;
     const key = sourceVideoKeyFor(source);
@@ -748,7 +788,7 @@ export class ArchiveService {
     const post = await this.readXPost(status, source, true);
     if (!post) return false;
     const video = post.media.find((item) => item.kind === "video");
-    if (video) return (await this.downloadPageVideo(source, video.url)) !== null;
+    if (video) return (await this.downloadPageVideo(source, video.url, name)) !== null;
     this.cache.mergeOutcome({ key, kind: "video", failed: "the post has no video" });
     return true;
   }
@@ -780,7 +820,7 @@ export class ArchiveService {
       return;
     }
     await this.ensureFolder();
-    const [outcome] = await archiveAll([{ key, url: pick.url, kind: pick.kind, alt: "" }], record.source, this.deps(), 1);
+    const [outcome] = await archiveAll([{ key, url: pick.url, kind: pick.kind, alt: "", post: post.quote && postNameOf(post.quote.url, post.quote.handle) }], record.source, this.deps(), 1);
     if (outcome) this.cache.mergeOutcome(outcome);
   }
 
@@ -831,12 +871,10 @@ export class ArchiveService {
     // downloaded. Checked before any recorded failure is believed, because
     // "yt-dlp not available" was a fact about a device, not about the post.
     const folder = normalizePath(this.settings().attachmentFolder);
-    for (const candidate of sourceVideoCandidates(key, folder)) {
-      const path = normalizePath(candidate);
-      if (this.app.vault.getFileByPath(path)) {
-        this.cache.mergeOutcome({ key, kind: "video", file: path });
-        return path;
-      }
+    const held = this.held(`${hashUrl(key)}-video`);
+    if (held) {
+      this.cache.mergeOutcome({ key, kind: "video", file: held });
+      return held;
     }
 
     // A failure the device that recorded it could not have avoided says
@@ -850,7 +888,7 @@ export class ArchiveService {
     if (existing?.failed === NEEDS_FFMPEG && !retryFailed && !ffmpegPath()) return null;
 
     if (isTikTokUrl(source)) {
-      const path = await this.archiveTikTok(source, key, retryFailed);
+      const path = await this.archiveTikTok(source, key, retryFailed, options.post);
       if (path) return path;
     }
 
@@ -878,7 +916,7 @@ export class ArchiveService {
     }
 
     await this.ensureFolder();
-    const path = normalizePath(`${folder}/${hashUrl(key)}-video.${result.extension}`);
+    const path = normalizePath(`${folder}/${namedHash(hashUrl(key), options.post)}-video.${result.extension}`);
 
     if (!this.app.vault.getFileByPath(path)) {
       await this.app.vault.createBinary(path, result.data);
@@ -898,7 +936,7 @@ export class ArchiveService {
    * so that a phone gets it too. Null leaves it to yt-dlp. Once a session,
    * for the reason archiveXVideo gives.
    */
-  private async archiveTikTok(source: string, key: string, retryFailed: boolean): Promise<string | null> {
+  private async archiveTikTok(source: string, key: string, retryFailed: boolean, name?: PostName | null): Promise<string | null> {
     if (!retryFailed && this.askedX.has(key)) return null;
     this.askedX.add(key);
     let id = tiktokPostId(source);
@@ -912,6 +950,7 @@ export class ArchiveService {
         const path = await this.downloadPageVideo(
           source,
           post.video,
+          postNameOf(post.link.url, post.link.author) ?? name,
           tiktokHeaders(headerValue(page.headers, "set-cookie"))
         );
         if (path) return path;
@@ -919,7 +958,7 @@ export class ArchiveService {
     } catch (error) {
       console.warn(`${appName()}: TikTok did not answer for ${source} (${String(error)})`);
     }
-    return id && this.settings().useResolvers ? this.downloadPageVideo(source, tiktokMirror(id)) : null;
+    return id && this.settings().useResolvers ? this.downloadPageVideo(source, tiktokMirror(id), name) : null;
   }
 
   /**
@@ -1025,6 +1064,7 @@ export class ArchiveService {
   private async downloadPageVideo(
     source: string,
     url: string,
+    post?: PostName | null,
     headers: Record<string, string> = {}
   ): Promise<string | null> {
     if (!source) return null;
@@ -1035,12 +1075,10 @@ export class ArchiveService {
 
     // A file already in the slot wins, as it does on the yt-dlp route.
     const folder = normalizePath(this.settings().attachmentFolder);
-    for (const candidate of sourceVideoCandidates(key, folder)) {
-      const path = normalizePath(candidate);
-      if (this.app.vault.getFileByPath(path)) {
-        this.cache.mergeOutcome({ key, kind: "video", file: path });
-        return path;
-      }
+    const held = this.held(`${hashUrl(key)}-video`);
+    if (held) {
+      this.cache.mergeOutcome({ key, kind: "video", file: held });
+      return held;
     }
 
     try {
@@ -1056,7 +1094,8 @@ export class ArchiveService {
         url,
         key,
         folder,
-        this.settings().maxBytes
+        this.settings().maxBytes,
+        post
       );
       if ("failed" in placed) {
         // The source rather than the address, which is signed and would
@@ -1085,11 +1124,11 @@ export class ArchiveService {
    */
   async archiveResolved(
     source: string,
-    media: Array<{ url: string; kind: "image" | "video" }>,
+    media: Array<{ url: string; kind: "image" | "video"; post?: PostName | null }>,
     onProgress?: (done: number, total: number) => void,
     onStage?: (label: string) => void,
     sourceVideoUrl?: string,
-    video: Pick<SourceVideoOptions, "title" | "report"> = {}
+    video: Pick<SourceVideoOptions, "title" | "report" | "post"> = {}
   ): Promise<{ byUrl: Map<string, string>; sourceVideo: string | null }> {
     const downloadVideos = this.settings().downloadVideos;
     const byUrl = new Map<string, string>();
@@ -1101,6 +1140,7 @@ export class ArchiveService {
       url: m.url,
       kind: m.kind,
       alt: "",
+      post: m.post,
     }));
 
     let haveVideo = false;
@@ -1122,7 +1162,7 @@ export class ArchiveService {
     if (downloadVideos) {
       if (!haveVideo && sourceVideoUrl) {
         onStage?.("Fetching video…");
-        sourceVideo = await this.downloadPageVideo(source, sourceVideoUrl);
+        sourceVideo = await this.downloadPageVideo(source, sourceVideoUrl, video.post);
       }
       if (!haveVideo && !sourceVideo && this.fetchesSourceVideo(source)) {
         onStage?.("Fetching video…");
@@ -1367,7 +1407,7 @@ export class ArchiveService {
     }
 
     await this.ensureFolder();
-    const [outcome] = await archiveAll([candidate], record.source, this.deps(), 1);
+    const [outcome] = await archiveAll([{ ...candidate, post: this.postOf(record) }], record.source, this.deps(), 1);
     if (outcome) this.cache.mergeOutcome(outcome);
   }
 
@@ -1489,7 +1529,7 @@ export class ArchiveService {
         try {
           if (record.source && !this.cache.get(sourceVideoKeyFor(record.source))?.file) {
             const address = await this.videoAddress(record.source);
-            if (address) await this.downloadPageVideo(record.source, address);
+            if (address) await this.downloadPageVideo(record.source, address, this.postOf(record));
           }
           await this.archiveRecord(record, false, true, (problem) => problems.push(problem));
         } catch (error) {

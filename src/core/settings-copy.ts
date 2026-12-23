@@ -91,7 +91,7 @@ export const COPY = copy({
   },
   attachmentFolder: {
     name: "Attachment folder",
-    desc: "Downloaded pictures and videos are saved here.",
+    desc: "Downloaded pictures and videos are saved here. A file from a post is named after its artist and the post's ID.",
     aliases: ["media", "images", "attachments", "downloads location"],
   },
   sharedClipTarget: {

@@ -2,12 +2,13 @@ import type { CacheEntry } from "./cache";
 import { posterPath, previewPath, stillPath } from "./derive";
 import { extensionOf, isRenderable } from "./formats";
 import { dedupeMedia, normalizeUrl, quotedMediaKeyFor, sourceVideoKeyFor } from "./normalize";
+import { hashInName } from "./post-name";
 import type { ClippingRecord } from "./scan";
 
 /**
  * Which archived files are still spoken for, and which are debris.
  *
- * Archived filenames come from a hash of the normalized source URL, so two
+ * Archived filenames carry a hash of the normalized source URL, so two
  * clippings that embed the same image share one file on disk. That is what
  * makes deleting media a question of reference counting rather than of
  * following one clipping's own list: take a clipping away and its files only
@@ -25,8 +26,6 @@ export interface LiveRefs {
   paths: Set<string>;
 }
 
-/** Twelve hex characters and a dash: an archived file's name. */
-const ARCHIVED = /^[0-9a-f]{12}-/;
 /** A clipboard capture or a page scan, named for the day it was made. */
 const PASTED = /^(pasted|scan)-\d{4}-\d{2}-\d{2}/;
 
@@ -46,7 +45,7 @@ function basename(path: string): string {
  * nothing references" would mean somebody's holiday photos.
  */
 export function isPluginOwned(name: string): boolean {
-  return ARCHIVED.test(name) || PASTED.test(name);
+  return hashInName(name) !== "" || PASTED.test(name);
 }
 
 /**

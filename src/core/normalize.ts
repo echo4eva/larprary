@@ -1,4 +1,5 @@
 import type { CacheEntry } from "./cache";
+import type { PostName } from "./post-name";
 import type { Aside, MediaRef } from "./scan";
 
 export interface CanonicalMedia {
@@ -12,6 +13,8 @@ export interface CanonicalMedia {
   aside?: Aside;
   /** Alternate URLs to try, in order, when `url` is unavailable. */
   fallbacks?: string[];
+  /** The post it came with, which its file is named for. */
+  post?: PostName | null;
 }
 
 /**

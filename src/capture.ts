@@ -1,3 +1,4 @@
+import { postNameOf } from "./core/post-name";
 import { appName } from "./core/app-name";
 import { App, Notice, Platform, TFile, normalizePath, requestUrl } from "obsidian";
 import type { ArchiveService } from "./archive-service";
@@ -553,9 +554,14 @@ export class CaptureService {
       // the files themselves. These CDN urls are signed and expire within
       // days; a note that points at one is a note that stops working.
       this.report(0.3, "Downloading media…");
+      const post = postNameOf(link.url, link.author);
+      const quotedUrl = link.quote?.url ?? "";
       const archived = await this.archiver.archiveResolved(
         link.url,
-        allMedia(link),
+        [
+          ...link.media.map((item) => ({ ...item, post })),
+          ...(link.quote?.media.map((item) => ({ ...item, post: postNameOf(quotedUrl, link.quote?.handle) })) ?? []),
+        ],
         (done, total) =>
           this.report(0.3 + (done / Math.max(1, total)) * 0.5, `Downloading ${done}/${total}…`),
         // The work after the downloads announces itself, so the bar can never
@@ -568,7 +574,7 @@ export class CaptureService {
         // A video that did not arrive for a reason the person can fix is told
         // at once, except in a batch, where five hundred toasts would bury it.
         // The cache still records it, and Download all clipping media says it.
-        { title: link.title, report: options.quiet ? () => {} : undefined }
+        { title: link.title, post, report: options.quiet ? () => {} : undefined }
       );
 
       const landed = (item: ResolvedMedia): ResolvedMedia => ({
