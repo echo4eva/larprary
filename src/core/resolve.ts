@@ -923,6 +923,33 @@ export function yamlString(value: string): string {
 }
 
 /** Matches the Web Clipper's frontmatter contract, which the vault treats as fixed. */
+const addressLine = (url: string): string => `[${url}](${url})`;
+
+function mediaLines(media: readonly ResolvedMedia[]): string[] {
+  return media.flatMap((item) => {
+    // Prefer the archived file: an embed of a local path keeps playing after
+    // the signed CDN url in the original post has expired.
+    if (item.localPath) return [`![[${item.localPath}]]`, ""];
+    if (item.kind === "video") return [`<video src="${item.url}" controls=""></video>`, ""];
+    return [`![](${item.url})`, ""];
+  });
+}
+
+/**
+ * A note buildNote made without its media, with the media put where buildNote
+ * puts it: over the address. The note may have been edited since, so nothing
+ * else in it is touched, and one that lost its address gets them at the end.
+ */
+export function withMedia(note: string, url: string, media: readonly ResolvedMedia[]): string {
+  const block = mediaLines(media).join("\n");
+  if (!block) return note;
+  const line = `\n${addressLine(url)}`;
+  const at = note.indexOf(line);
+  return at < 0
+    ? `${note.trimEnd()}\n\n${block}`
+    : `${note.slice(0, at + 1)}${block}\n${note.slice(at + 1)}`;
+}
+
 /**
  * `grid` is written only when the capture is going somewhere other than home.
  * Home is the absence of the key, so stamping it would put a redundant line
@@ -947,19 +974,7 @@ export function buildNote(link: ResolvedLink, created = nowISO(), grid = ""): st
 
   if (link.description) lines.push(link.description, "");
 
-  for (const item of link.media) {
-    // Prefer the archived file: an embed of a local path keeps playing after
-    // the signed CDN url in the original post has expired.
-    if (item.localPath) {
-      lines.push(`![[${item.localPath}]]`, "");
-    } else if (item.kind === "video") {
-      lines.push(`<video src="${item.url}" controls=""></video>`, "");
-    } else {
-      lines.push(`![](${item.url})`, "");
-    }
-  }
-
-  lines.push(`[${link.url}](${link.url})`, "");
+  lines.push(...mediaLines(link.media), addressLine(link.url), "");
 
   // Under the address rather than over it, because the top of the note is
   // the clipping — the picture and where it came from — and this is the

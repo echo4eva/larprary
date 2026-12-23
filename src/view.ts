@@ -531,8 +531,8 @@ export class GokoView extends ItemView {
         onStop: () => this.plugin.vision.stop(),
       });
     };
-    this.plugin.capture.onFinished = (label, path, chosen) => {
-      this.progress?.finish(`Clipped ${label}`);
+    this.plugin.capture.onFinished = (label) => this.progress?.finish(`Clipped ${label}`);
+    this.plugin.capture.onSaved = (path, chosen) => {
       // Armed, not flown: the tile does not exist until the index change
       // this capture is about to cause has been painted.
       this.pendingReveal = { path, until: performance.now() + REVEAL_WINDOW_MS };
@@ -1978,6 +1978,7 @@ export class GokoView extends ItemView {
     this.readyShare = null;
     this.plugin.capture.onProgress = null;
     this.plugin.capture.onFinished = null;
+    this.plugin.capture.onSaved = null;
     this.plugin.onFilingProgress = null;
     this.plugin.vision.onProgress = null;
     this.progress?.destroy();

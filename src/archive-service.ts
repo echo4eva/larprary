@@ -482,6 +482,7 @@ export class ArchiveService {
     settle = true,
     report: ProblemSink = this.announceNow
   ): Promise<void> {
+    if (this.leaveAlone(record.path)) return;
     this.adoptLocalMedia(record);
     const downloadVideos = this.settings().downloadVideos;
     const canonical = dedupeMedia(record.media).filter((m) => {
@@ -1292,6 +1293,9 @@ export class ArchiveService {
       return { image: "", read: false };
     }
   }
+
+  /** A note whose pictures something else is already fetching. Set from the plugin. */
+  leaveAlone: (path: string) => boolean = () => false;
 
   /**
    * Background pass: fills in whatever is missing without blocking. The grid

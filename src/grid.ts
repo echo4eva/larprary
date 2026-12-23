@@ -1408,8 +1408,11 @@ export class GridRenderer {
       // under the pointer several times a second, and following the anchor
       // tile through each reflow moved the wall while the hand was still.
       // Adding a clipping inserts at the top and pushes everything down;
-      // shift the camera by the same amount so the view does not jump.
-      for (const anchor of anchors) {
+      // shift the camera by the same amount so the view does not jump. Not
+      // from the very top, which is where what was just added is looked for:
+      // a card there that grew as its picture came in was carried off it.
+      const atTop = this.camera.y >= 0 && this.wallInspectorPlan === null;
+      for (const anchor of atTop ? [] : anchors) {
         const moved = this.positionById.get(anchor.id);
         if (!moved) continue;
         this.camera = preserveAnchor(this.camera, anchor.y, moved.y);

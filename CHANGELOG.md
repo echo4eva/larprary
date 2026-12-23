@@ -48,6 +48,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- A link you clip is in the list as soon as its title and text are read, in the
+  category and with the tags you gave it. Its pictures fill in after.
+- At the top of the wall, a new item or a picture coming in no longer scrolls
+  the wall away from it.
 - New category opens the category window straight away, with its name, icon,
   color and subcategories.
 - Everything that lies over the page, such as Columns, Display and a phone's

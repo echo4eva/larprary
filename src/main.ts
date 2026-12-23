@@ -253,6 +253,11 @@ export default class GokoPlugin extends Plugin {
     this.landed.clear();
     for (const [path, arrivedWhileOpen] of landed) {
       if (this.handledByCapture.delete(path)) continue;
+      // Its pictures are still coming, and capture runs the rules after them.
+      if (this.capture.awaitsMedia(path)) {
+        this.landed.set(path, arrivedWhileOpen);
+        continue;
+      }
       const record = this.index.get(path);
       if (!record) continue;
       await this.applyCategoryDefaultsOnArrival(record);
@@ -387,6 +392,7 @@ export default class GokoPlugin extends Plugin {
       // where the rules had nothing left to add.
       if (!outcome?.changed) await this.annotator.touch(path);
     };
+    this.archiver.leaveAlone = (path) => this.capture.awaitsMedia(path);
     this.capture.onCreated = (path, quiet) => {
       this.handledByCapture.add(path);
       const record = this.index.get(path);
@@ -1168,8 +1174,14 @@ export default class GokoPlugin extends Plugin {
   /** Clips a link, and files and tags it as asked. A link already saved is filed and tagged too. */
   private async clipOrder({ url, destination, tags }: ClipOrder): Promise<void> {
     const saved = Boolean(this.findClippingByUrl(url));
-    const path = await this.capture.capture(url, destination?.grid ?? "");
-    if (path) await this.finishClip(path, destination, tags, saved);
+    let filed = false;
+    const path = await this.capture.capture(url, destination?.grid ?? "", {
+      onSaved: async (early) => {
+        filed = true;
+        await this.finishClip(early, destination, tags, saved);
+      },
+    });
+    if (path && !filed) await this.finishClip(path, destination, tags, saved);
   }
 
   /**

@@ -22,6 +22,7 @@ import {
   bareLink,
   bareNotice,
   buildNote,
+  withMedia,
   buildPastedImageNote,
   buildScanNote,
   cleanUrl,
@@ -91,22 +92,32 @@ export interface CaptureOptions {
   created?: string;
   /** Where to file a picture or a video, "" for home; the open grid when absent. */
   grid?: string;
+  /**
+   * Called when the note is in the library but its pictures are still on
+   * their way, and awaited, so that filing it does not wait for them. Not
+   * called for a clip that is written in one go.
+   */
+  onSaved?: (path: string) => Promise<void>;
 }
 
 export class CaptureService {
   /** Set by the grid view so capture can drive its progress bar. */
   onProgress: ((state: ProgressState | null) => void) | null = null;
   /**
-   * Carries the note's path as well as its label: the grid flies to what you
-   * just clipped, and a title is not enough to find a tile by.
-   * `chosen` says that whoever asked for the clip also said where it goes.
+   * The note is in the library, its pictures perhaps still on their way.
+   * Carries its path, for the grid to fly to what you just clipped. `chosen`
+   * says that whoever asked for the clip also said where it goes.
    */
-  onFinished: ((label: string, path: string, chosen: boolean) => void) | null = null;
+  onSaved: ((path: string, chosen: boolean) => void) | null = null;
+  /** The clip is complete, pictures and all. */
+  onFinished: ((label: string) => void) | null = null;
+  /** Notes whose pictures a clip is still downloading; see awaitsMedia. */
+  private filling = new Set<TFile>();
   /** Keeps a batch of HEICs this device cannot show to one notice between them. */
   private previewNotices = new PreviewNotices();
   /**
    * Fires once a clipping's note exists and the index knows it, for work that
-   * belongs to the plugin rather than to a view: onFinished is the wall's, set
+   * belongs to the plugin rather than to a view: onSaved is the wall's, set
    * and cleared as the wall opens and closes, and a rule that only ran while
    * the wall happened to be open would be a rule that only sometimes ran.
    */
@@ -303,7 +314,7 @@ export class CaptureService {
     }
     this.onProgress?.(null);
 
-    if (!options.quiet) this.onFinished?.(title, notePath, options.grid !== undefined);
+    if (!options.quiet) this.finished(title, notePath, options.grid !== undefined);
     this.onCreated?.(notePath, options.quiet);
     return notePath;
   }
@@ -408,7 +419,7 @@ export class CaptureService {
     }
 
     await this.index.handleModify(file);
-    if (!options.quiet) this.onFinished?.(title.slice(0, 40), file.path, grid !== undefined);
+    if (!options.quiet) this.finished(title.slice(0, 40), file.path, grid !== undefined);
     this.onCreated?.(file.path, options.quiet);
     return file.path;
   }
@@ -421,6 +432,42 @@ export class CaptureService {
     if (explicit !== undefined) return explicit;
     const settings = this.settings();
     return fileableGrid(settings.activeGrid, settings.homeGridName, settings.grids);
+  }
+
+  private finished(label: string, path: string, chosen: boolean): void {
+    this.onSaved?.(path, chosen);
+    this.onFinished?.(label);
+  }
+
+  /**
+   * Whether a clip is still downloading this note's pictures, which the
+   * background pass would otherwise see as a note without any and fetch a
+   * cover for.
+   */
+  awaitsMedia(path: string): boolean {
+    for (const file of this.filling) if (file.path === path) return true;
+    return false;
+  }
+
+  /**
+   * Writes a clip's words before its pictures are fetched, so it is in the
+   * list at once. Null when that has nothing to offer: one of a batch, which
+   * nobody is watching, or an address that is itself the picture.
+   */
+  private async saveWords(
+    link: ResolvedLink,
+    created: string,
+    grid: string | undefined,
+    options: CaptureOptions
+  ): Promise<TFile | null> {
+    if (options.quiet || !link.title || !link.media.some((item) => item.url !== link.url)) return null;
+    const file = await this.createNote({ ...link, media: [] }, created, undefined, grid);
+    if (!file) return null;
+    this.filling.add(file);
+    await this.index.handleModify(file);
+    this.onSaved?.(file.path, grid !== undefined);
+    await options.onSaved?.(file.path);
+    return file;
   }
 
   private report(fraction: number | null, label: string): void {
@@ -465,6 +512,7 @@ export class CaptureService {
     }
     const created = options.created ?? this.reserveCreated(1)[0];
     let finishedVisible = false;
+    let early: TFile | null = null;
 
     try {
       this.report(0.1, "Reading link…");
@@ -487,9 +535,11 @@ export class CaptureService {
         return bare;
       }
 
-      // Archive before writing the note, so the note can embed the files
-      // themselves. These CDN urls are signed and expire within days; a note
-      // that points at one is a note that stops working.
+      early = await this.saveWords(link, created, grid, options);
+
+      // The pictures go into the note once they are archived, so it can embed
+      // the files themselves. These CDN urls are signed and expire within
+      // days; a note that points at one is a note that stops working.
       this.report(0.3, "Downloading media…");
       const archived = await this.archiver.archiveResolved(
         link.url,
@@ -534,7 +584,15 @@ export class CaptureService {
       }
 
       this.report(0.85, "Creating clipping…");
-      const file = await this.createNote({ ...link, media }, created, undefined, grid);
+      let file = early;
+      if (file) {
+        // Deleted while its pictures were on their way: it stays deleted.
+        if (this.app.vault.getAbstractFileByPath(file.path) !== file) return null;
+        await this.app.vault.process(file, (note) => withMedia(note, link.url, media));
+        this.filling.delete(file);
+      } else {
+        file = await this.createNote({ ...link, media }, created, undefined, grid);
+      }
       if (!file) {
         this.onProgress?.(null);
         return null;
@@ -565,11 +623,13 @@ export class CaptureService {
       // finish would fight it for the same few pixels five hundred times.
       if (!options.quiet) {
         finishedVisible = true;
-        this.onFinished?.(link.title.slice(0, 40), file.path, grid !== undefined);
+        if (early) this.onFinished?.(link.title.slice(0, 40));
+        else this.finished(link.title.slice(0, 40), file.path, grid !== undefined);
       }
       this.onCreated?.(file.path, options.quiet);
       return file.path;
     } finally {
+      if (early) this.filling.delete(early);
       if (!finishedVisible) this.onProgress?.(null);
     }
   }
@@ -648,7 +708,7 @@ export class CaptureService {
     await this.index.handleModify(file);
     if (!quiet) {
       new Notice(notice);
-      this.onFinished?.((link.title || domainOf(link.url) || link.url).slice(0, 40), file.path, grid !== undefined);
+      this.finished((link.title || domainOf(link.url) || link.url).slice(0, 40), file.path, grid !== undefined);
     }
     this.onCreated?.(file.path, quiet);
     return file.path;
@@ -1028,7 +1088,7 @@ export class CaptureService {
     );
     if (!file) return { ok: false, reason: "could not create the note" };
     await this.index.handleModify(file);
-    if (!quiet) this.onFinished?.(link.title.slice(0, 40), file.path, grid !== undefined);
+    if (!quiet) this.finished(link.title.slice(0, 40), file.path, grid !== undefined);
     this.onCreated?.(file.path, quiet);
     return { ok: true, path: file.path };
   }
