@@ -62,6 +62,11 @@ export function showsRowMore(tier: LayoutTier, selected: boolean): boolean {
   return tier !== "tablet" || selected;
 }
 
+/** Left under opened details, so their edge does not touch the bar below them. */
+const ROOM_BELOW = 8;
+/** Kept above the point that was tapped when details grow from a fold in them. */
+export const TAPPED_KEPT = 24;
+
 /**
  * How far to scroll so that details just opened can be seen, in pixels.
  *
@@ -78,8 +83,8 @@ export function revealOpened(
   keep: number,
   end: number
 ): number {
-  const need = end - view.bottom;
-  if (need <= 0) return 0;
+  const need = end + ROOM_BELOW - view.bottom;
+  if (end <= view.bottom) return 0;
   const under = keep - view.top;
   if (need <= under - view.bars) return Math.round(need);
   // The bars go once they are passed, which for the first row is a pixel further

@@ -55,15 +55,8 @@ export interface SidebarHandlers {
   onGridMenu: (grid: string, x: number, y: number) => void;
   /** A folder's own menu, at the pointer. */
   onFolderMenu: (grid: string, folder: string, x: number, y: number) => void;
-  /**
-   * Make a grid named what was typed into the row at the end of the list.
-   * Answers whether it was made, so a name that is refused stays in the
-   * field to be fixed rather than vanishing.
-   */
-  onCreateGrid: (name: string) => Promise<boolean>;
+  onNewCategory: () => void;
   onNewSmartView: () => void;
-  /** Optional modal trigger for creating a new category when in icons-only mode. */
-  onOpenCreateGridModal?: () => void;
   /** Clippings dropped onto a row. */
   onDrop: (ids: string[], grid: string, folder?: string) => void;
   /** External URLs dragged from From Notes straight onto a category, nested category, or Library/Inbox. */
@@ -148,8 +141,6 @@ export class Sidebar {
    * mid-word by a card landing.
    */
   private renaming: { grid: string; folder: string | null; value: string; commit: (name: string) => Promise<boolean> } | null = null;
-  /** The name typed into the New grid row, while it is a field. */
-  private creating: { value: string } | null = null;
   /**
    * The rows that can be picked up and moved, by their element. Kept here
    * because the rail is rebuilt on every wall refresh: the gesture reads the
@@ -276,10 +267,7 @@ export class Sidebar {
   setMode(mode: SidebarMode): void {
     if (this.mode === mode) return;
     this.mode = mode;
-    if (mode !== "expanded") {
-      this.creating = null;
-      this.renaming = null;
-    }
+    if (mode !== "expanded") this.renaming = null;
     this.apply();
   }
 
@@ -583,82 +571,35 @@ export class Sidebar {
     };
   }
 
-  /**
-   * The row that makes a grid. A click turns it into a field for the name,
-   * where the grid is made on Enter: in place, in the list it will join,
-   * rather than in a panel in the middle of the window. Its icon and colour
-   * are the row's own menu afterwards.
-   */
+  /** The row that makes a category or, under a finger, a smart view. Each has its window. */
   private addRow(): void {
     const add = this.list.createEl("button", { cls: "goko-sidebar-add" });
-    const glyph = add.createSpan({ cls: "goko-sidebar-glyph" });
-    setIcon(glyph, "plus");
-    if (!this.creating || this.mode === "icons") {
-      // The plus says enough on screen; its name is for a pointer's tooltip
-      // and a screen reader.
-      add.setAttribute("title", "New category");
-      add.setAttribute("aria-label", "New category");
-      this.makeTarget(add, null);
-      add.onclick = (event) => {
-        event.stopPropagation();
-        if (this.mode === "icons" && this.handlers.onOpenCreateGridModal) {
-          this.handlers.onOpenCreateGridModal();
-          return;
-        }
-        if (this.mode === "icons") {
-          this.setMode("expanded");
-          this.handlers.onModeChange?.("expanded");
-        }
-        const name = (): void => {
-          this.creating = { value: "" };
-          this.render();
-        };
-        if (!this.drawerMode) {
-          name();
-          return;
-        }
-        // A finger has no right click, which is where a pointer finds the other one.
-        const menu = new Menu();
-        menu.addItem((item) => item.setTitle("New category").setIcon("folder-plus").onClick(name));
-        menu.addItem((item) =>
-          item
-            .setTitle("New smart view")
-            .setIcon("wand-2")
-            .onClick(() => this.handlers.onNewSmartView())
-        );
-        const rect = add.getBoundingClientRect();
-        menu.showAtPosition({ x: rect.left, y: rect.bottom + 4 }, add.doc);
-      };
-      return;
-    }
-
-    const state = this.creating;
-    const input = add.createEl("input", { cls: "goko-sidebar-rename", type: "text", placeholder: "Category name" });
-    input.value = state.value;
-    let settled = false;
-    const finish = async (keep: boolean): Promise<void> => {
-      if (settled) return;
-      settled = true;
-      const name = input.value.trim();
-      if (keep && name && !(await this.handlers.onCreateGrid(name))) {
-        settled = false;
-        input.focus();
+    setIcon(add.createSpan({ cls: "goko-sidebar-glyph" }), "plus");
+    // The plus says enough on screen; its name is for a pointer's tooltip
+    // and a screen reader.
+    add.setAttribute("title", "New category");
+    add.setAttribute("aria-label", "New category");
+    this.makeTarget(add, null);
+    add.onclick = (event) => {
+      event.stopPropagation();
+      if (!this.drawerMode) {
+        this.handlers.onNewCategory();
         return;
       }
-      this.creating = null;
-      this.render();
+      // A finger has no right click, which is where a pointer finds the other one.
+      const menu = new Menu();
+      menu.addItem((item) =>
+        item.setTitle("New category").setIcon("folder-plus").onClick(() => this.handlers.onNewCategory())
+      );
+      menu.addItem((item) =>
+        item
+          .setTitle("New smart view")
+          .setIcon("wand-2")
+          .onClick(() => this.handlers.onNewSmartView())
+      );
+      const rect = add.getBoundingClientRect();
+      menu.showAtPosition({ x: rect.left, y: rect.bottom + 4 }, add.doc);
     };
-    input.oninput = () => {
-      state.value = input.value;
-    };
-    input.onkeydown = (event: KeyboardEvent) => {
-      event.stopPropagation();
-      if (event.key === "Enter") void finish(true);
-      else if (event.key === "Escape") void finish(false);
-    };
-    input.onblur = () => void finish(Boolean(input.value.trim()));
-    input.onclick = (event) => event.stopPropagation();
-    window.setTimeout(() => input.focus(), 0);
   }
 
   /** Every clipping in the vault. Not a grid: nothing is filed into it. */

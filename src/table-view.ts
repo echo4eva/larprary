@@ -47,6 +47,7 @@ import {
   showsInlineBlock,
   retapClosesRow,
   revealOpened,
+  TAPPED_KEPT,
   showsRowMore,
 } from "./core/inline-block";
 import { inlineBlockWidth } from "./core/inline-layout";
@@ -79,7 +80,7 @@ function onRowCheck(event: MouseEvent): boolean {
   return (event.target as HTMLElement).closest(".hub-col-check") !== null;
 }
 
-/** How long after a row is opened its details growing still scrolls them into view. */
+/** How long after a tap in the list the open details growing still scrolls them into view. */
 const COVER_LANDS_MS = 600;
 /** Long enough for a smooth scroll to end. */
 const BARS_PASS_MS = 700;
@@ -219,7 +220,10 @@ export class HubTableView {
   private barsInset = 0;
   /** The item whose details were last brought into view, so a repaint does not scroll again. */
   private revealedId = "";
+  /** When that was, or when the list was last tapped since. */
   private revealedAt = 0;
+  /** How far down the list that tap was. */
+  private tappedAt = 0;
   private layoutMode: "table" | "wall" = "table";
   private viewMode: ViewMode = "table";
   private layoutInitialized = false;
@@ -395,6 +399,15 @@ export class HubTableView {
       { passive: true }
     );
 
+    this.scroller.addEventListener(
+      "click",
+      (event) => {
+        this.revealedAt = Date.now();
+        this.tappedAt = event.clientY - this.scroller.getBoundingClientRect().top + this.scroller.scrollTop;
+      },
+      { capture: true }
+    );
+
     this.installLift();
     if (Platform.isTablet) {
       // Obsidian opens its sidebars on a sideways swipe unless the touch begins
@@ -565,6 +578,11 @@ export class HubTableView {
     if (!this.slidingBars || this.barsInUse()) return false;
     this.barsPassBy = Date.now() + BARS_PASS_MS;
     return true;
+  }
+
+  /** Whether the bars over the top have slid away. */
+  barsAway(): boolean {
+    return this.barScroll.hidden;
   }
 
   /** Picking several items keeps what to do with them in the bar, and so on. */
@@ -870,11 +888,12 @@ export class HubTableView {
     const by = revealOpened(
       {
         top: top + this.inlineHead - this.barsInset,
-        bars: this.barsInset,
+        bars: this.barsAway() ? 0 : this.barsInset,
         barsGo: this.letBarsPass(),
         bottom: top + this.scroller.clientHeight - bottomInset(this.scroller),
       },
-      real.rowTop,
+      // A fold opened in the details may take the row off the top, but not itself.
+      Math.max(real.rowTop, this.tappedAt > real.slotTop ? this.tappedAt - TAPPED_KEPT : 0),
       real.slotTop + this.inlineBlock.height
     );
     if (by > 0) this.scroller.scrollTo({ top: top + by, behavior: "smooth" });
@@ -952,8 +971,8 @@ export class HubTableView {
     this.inlineBlock = { ...this.inlineBlock, height };
     this.syncVirtualSlice(true);
     this.pinInline();
-    // The cover arrived: that is still the tap that opened it being answered.
-    if (Date.now() - this.revealedAt < COVER_LANDS_MS) this.revealInline();
+    // The cover arrived, or a fold in it was opened: a tap is still being answered.
+    if (Date.now() - this.revealedAt < COVER_LANDS_MS && !this.inline?.isEditing()) this.revealInline();
   }
 
   /** Closes the block and gives the list back the height it was holding. */

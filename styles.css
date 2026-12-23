@@ -714,7 +714,7 @@ body.goko-resizing {
   max-width: 240px;
   padding: 7px 11px;
   border-radius: 9px;
-  background: var(--background-primary);
+  background: var(--modal-background);
   color: var(--text-normal);
   font-size: calc(13 * var(--goko-px, 1px));
   box-shadow:
@@ -1660,7 +1660,7 @@ body.is-mobile .goko-tile.has-suggestion .goko-meta {
   padding: var(--goko-bar-pad) calc(var(--goko-bar-pad) + 4px) var(--goko-bar-pad) calc(var(--goko-bar-pad) + 8px);
   border: 1px solid var(--background-modifier-border);
   border-radius: var(--goko-bar-radius);
-  background-color: var(--background-primary);
+  background-color: var(--modal-background);
   box-shadow: var(--shadow-s);
   transform: translate(-50%, 0);
   opacity: 0;
@@ -2099,7 +2099,7 @@ body.is-mobile .goko-rule-strip button.goko-rule-strip-no {
   max-width: min(320px, calc(100% - var(--goko-sidebar-w, 0px) - var(--goko-inspector-w, 0px) - 28px));
   border: 1px solid var(--background-modifier-border);
   border-radius: var(--radius-m);
-  background: var(--background-primary);
+  background: var(--modal-background);
   box-shadow: var(--shadow-s);
   overflow: hidden;
   opacity: 0;
@@ -2169,7 +2169,7 @@ body.is-mobile .goko-rule-strip button.goko-rule-strip-no {
   margin-left: 2px;
   border: 1px solid var(--background-modifier-border) !important;
   border-radius: var(--radius-s) !important;
-  background: var(--background-primary) !important;
+  background: var(--modal-background) !important;
   box-shadow: none !important;
   color: var(--text-muted) !important;
   font-family: var(--font-interface) !important;
@@ -2431,7 +2431,7 @@ body.is-mobile .goko-notice-offer button.goko-notice-action {
   gap: 6px;
   padding: 4px 8px;
   border-radius: var(--radius-s);
-  background-color: var(--background-primary);
+  background-color: var(--modal-background);
   background-image: none;
   border: 1px solid var(--background-modifier-border);
   backdrop-filter: none;
@@ -2808,7 +2808,7 @@ body.is-mobile .goko-detail {
   left: 8px;
   overflow: hidden;
   border-radius: 16px 16px 0 0;
-  background: var(--background-primary);
+  background: var(--modal-background);
   box-shadow: 0 -8px 40px rgba(0, 0, 0, 0.35);
 }
 
@@ -5937,7 +5937,7 @@ body.is-mobile .goko-view button.goko-inspector-grab::after {
   padding: 6px;
   border-radius: var(--radius-m);
   border: 1px solid var(--background-modifier-border);
-  background-color: var(--background-primary);
+  background-color: var(--modal-background);
   backdrop-filter: none;
   -webkit-backdrop-filter: none;
   box-shadow: var(--shadow-s);
@@ -6026,7 +6026,7 @@ body.is-mobile .goko-view button.goko-inspector-grab::after {
   gap: 8px;
   padding: 8px;
   border-radius: 10px;
-  background: var(--background-secondary);
+  background: var(--modal-background);
   box-shadow: var(--shadow-l);
   border: 1px solid var(--background-modifier-border);
 }
@@ -6283,25 +6283,27 @@ body.is-mobile .goko-view button.goko-inspector-grab::after {
   height: 13px;
 }
 
+/* Each half draws its own edge, so the one that is on is accent all the way out. */
 .hub-seg {
   display: inline-flex;
-  border: 1px solid var(--background-modifier-border);
-  border-radius: 5px;
-  overflow: hidden;
-  background: var(--background-primary);
 }
 
-.hub-seg-btn {
-  height: 26px;
+/* One weight on or off: a bolder word is wider, and pushed the buttons beside it. */
+.hub-toolbar .hub-seg-btn {
+  height: 28px;
   padding: 0 10px;
   font-size: calc(12 * var(--goko-px, 1px));
   font-weight: 500;
   border: none;
-  border-radius: 0;
-  background: transparent;
+  border-radius: 5px 0 0 5px;
+  background: var(--background-primary);
   color: var(--text-muted);
   cursor: pointer;
-  box-shadow: none;
+  box-shadow: inset 0 0 0 1px var(--background-modifier-border);
+}
+
+.hub-toolbar .hub-seg-btn:last-child {
+  border-radius: 0 5px 5px 0;
 }
 
 .hub-seg-btn:disabled {
@@ -6309,10 +6311,10 @@ body.is-mobile .goko-view button.goko-inspector-grab::after {
   cursor: default;
 }
 
-.hub-seg-btn.is-active {
+.hub-toolbar .hub-seg-btn.is-active {
   background: var(--interactive-accent);
   color: var(--text-on-accent);
-  font-weight: 600;
+  box-shadow: none;
 }
 
 .hub-status-bar {
@@ -7455,7 +7457,7 @@ button.hub-note-filter-btn svg {
   flex-direction: column;
   border-radius: var(--radius-m, 8px);
   border: 1px solid var(--background-modifier-border);
-  background: var(--background-primary);
+  background: var(--modal-background);
   box-shadow: var(--shadow-s);
   font-family: var(--font-interface);
   font-size: var(--font-ui-small, 13px);
@@ -7486,7 +7488,7 @@ button.hub-note-filter-btn svg {
   height: 13px;
 }
 
-.hub-fp-search {
+.hub-folder-picker .hub-fp-search {
   flex: 1;
   min-width: 0;
   width: 100%;
@@ -7496,7 +7498,7 @@ button.hub-note-filter-btn svg {
   font-size: calc(12 * var(--goko-px, 1px)) !important;
   border-radius: var(--radius-s, 4px) !important;
   border: 1px solid var(--background-modifier-border) !important;
-  background: var(--background-primary) !important;
+  background: transparent !important;
   color: var(--text-normal) !important;
   box-shadow: none !important;
 }
@@ -8271,7 +8273,7 @@ body.is-mobile .goko-edit button.goko-edit-x::after {
   padding: 5px;
   border: 1px solid var(--background-modifier-border);
   border-radius: 12px;
-  background: var(--background-primary);
+  background: var(--modal-background);
   box-shadow: 0 4px 14px rgba(0, 0, 0, 0.08);
 }
 
@@ -8862,6 +8864,9 @@ body.is-phone .goko-edit-option {
   padding: 0;
 }
 
+/* What floats over the page is one colour, a window, a popover or a pill: the
+   one Obsidian gives its windows. In its dark mode for phones and tablets the
+   page is black and everything over it is grey. */
 /* Native-styled drag-to-reorder Columns dropdown popover */
 .hub-cols-popover {
   position: fixed;
@@ -8870,7 +8875,7 @@ body.is-phone .goko-edit-option {
   padding: 4px;
   border-radius: var(--radius-m);
   border: 1px solid var(--background-modifier-border);
-  background: var(--background-primary);
+  background: var(--modal-background);
   box-shadow: var(--shadow-s);
   font-family: var(--font-interface);
   user-select: none;
@@ -9065,7 +9070,7 @@ body.is-phone .goko-edit-option {
   padding: 6px 11px;
   border-radius: var(--radius-m);
   border: 1px solid var(--background-modifier-border);
-  background: var(--background-primary);
+  background: var(--modal-background);
   color: var(--text-normal);
   font-family: var(--font-interface);
   font-size: calc(13 * var(--goko-px, 1px));
@@ -9394,7 +9399,7 @@ body.is-mobile .hub-epub-btn.is-active {
   box-sizing: border-box;
   width: min(320px, 82%);
   border-right: 0;
-  background: var(--background-primary);
+  background: var(--modal-background);
   box-shadow: var(--shadow-l);
   overscroll-behavior: contain;
 }
@@ -9468,7 +9473,7 @@ body.is-mobile .hub-epub-toc-item {
   min-width: 196px !important;
   padding: 4px !important;
   border-radius: var(--radius-m) !important;
-  background: var(--background-primary) !important;
+  background: var(--modal-background) !important;
   border: 1px solid var(--background-modifier-border) !important;
   box-shadow: var(--shadow-s) !important;
   backdrop-filter: none !important;
@@ -9521,7 +9526,7 @@ body.is-mobile .hub-epub-toc-item {
   z-index: 20;
   padding: 2px;
   border-radius: var(--radius-s);
-  background: var(--background-primary);
+  background: var(--modal-background);
   box-shadow: var(--shadow-s);
 }
 
@@ -10803,7 +10808,7 @@ button.hub-display-seg-btn.is-active {
   font-size: calc(12 * var(--goko-px, 1px));
   border-radius: var(--radius-s);
   border: 1px solid var(--background-modifier-border);
-  background-color: var(--background-secondary);
+  background-color: var(--background-modifier-form-field);
   color: var(--text-normal);
   box-shadow: none;
   cursor: pointer;
@@ -11223,7 +11228,7 @@ body.is-mobile .hub-reader-notes-sidebar .hub-wv-quotes-empty {
   z-index: 45;
   width: min(292px, 84vw) !important;
   max-width: 84vw;
-  background: var(--background-secondary);
+  background: var(--mobile-sidebar-background, var(--modal-background));
   border-right: 1px solid var(--background-modifier-border);
   box-shadow: 10px 0 28px rgba(0, 0, 0, 0.24);
   transform: translateX(-100%);
@@ -11568,19 +11573,30 @@ body.is-mobile .hub-status-pill {
   background: var(--background-modifier-hover);
 }
 
+/* The More button's twin. */
 .is-list-mode .hub-btn.hub-btn-primary {
-  width: 38px;
+  width: 34px;
   height: 34px;
   padding: 0;
   justify-content: center;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  color: var(--text-normal);
+}
+
+.is-list-mode .hub-btn-primary .svg-icon,
+.is-list-mode .hub-toolbar .hub-more-btn .svg-icon {
+  width: 18px;
+  height: 18px;
 }
 
 .is-list-mode .hub-btn.hub-btn-primary span:not(.hub-btn-icon) {
   display: none;
 }
 
-.is-list-mode .hub-seg-btn {
-  height: 28px;
+.is-list-mode .hub-toolbar .hub-seg-btn {
+  height: 30px;
   padding: 0 10px;
   font-size: calc(13 * var(--goko-px, 1px));
 }

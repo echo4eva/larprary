@@ -748,6 +748,8 @@ export default class GokoPlugin extends Plugin {
       callback: () => this.archiveAllMedia(),
     });
 
+    // Updating the plugin or switching it on loads it too, long after the start.
+    const starting = !this.app.workspace.layoutReady;
     this.app.workspace.onLayoutReady(() => {
       // Not at load. While Obsidian is still listing the vault it reports
       // every folder and file as created, one at a time, and a registry
@@ -762,7 +764,10 @@ export default class GokoPlugin extends Plugin {
       const sharedRead = this.rereadShared();
       // Here and not at load: whether the note is already there is a
       // question for the vault index, and a new tab needs a workspace to go in.
-      void this.handOverGuide();
+      void this.handOverGuide().then(() => {
+        const when = this.settings.openAtStart;
+        if (starting && (when === "always" || (when === "mobile" && Platform.isMobile))) void this.activateView();
+      });
       // The folder tree is only readable once the vault index is up, so the
       // registry is reconciled here rather than at load, and before the
       // clippings are read: a card's grid comes from its path either way,
@@ -1419,7 +1424,9 @@ export default class GokoPlugin extends Plugin {
     if (leaf) {
       await this.app.workspace.revealLeaf(leaf);
     } else {
-      leaf = this.app.workspace.getLeaf("tab");
+      // An empty tab is there to be filled.
+      const recent = this.app.workspace.getMostRecentLeaf();
+      leaf = recent?.view.getViewType() === "empty" ? recent : this.app.workspace.getLeaf("tab");
       await leaf.setViewState({ type: VIEW_TYPE_GRID, active: true });
     }
     return leaf.view instanceof GokoView ? leaf.view : null;

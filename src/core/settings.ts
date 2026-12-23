@@ -278,6 +278,8 @@ export interface GokoSettings {
    * for how a vault from before the guide is told apart from a new one.
    */
   guideShown: boolean;
+  /** Where the Library comes to the front when Obsidian starts. */
+  openAtStart: "never" | "mobile" | "always";
   /** Default center layout: Zotero-style compact table, Goko's masonry wall, or the freeform board. */
   viewMode: ViewMode;
   /** Open web links inside Obsidian's built-in Web Viewer core plugin on desktop. */
@@ -373,6 +375,7 @@ export const DEFAULT_SETTINGS: GokoSettings = {
   ytdlpPath: "",
   ffmpegPath: "",
   guideShown: false,
+  openAtStart: "never",
   viewMode: "table",
   openWebInViewer: true,
   readerModeDomains: [],

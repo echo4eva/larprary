@@ -607,6 +607,15 @@ export class GokoSettingTab extends PluginSettingTab {
             },
           },
           {
+            name: "Open Library when Obsidian starts",
+            desc: "Shows it first, in front of the note you had open last.",
+            control: {
+              type: "dropdown",
+              key: "openAtStart",
+              options: { never: "Never", mobile: "On phones and tablets", always: "On every device" },
+            },
+          },
+          {
             name: "Open web links in Obsidian Web Viewer",
             desc: "Read saved links inside Obsidian (with Reader Mode) on desktop instead of launching an external browser.",
             control: { type: "toggle", key: "openWebInViewer" },

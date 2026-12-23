@@ -266,7 +266,7 @@ describe("revealOpened", () => {
   });
 
   it("scrolls just far enough to show their end", () => {
-    expect(revealOpened(view, 500, 900)).toBe(200);
+    expect(revealOpened(view, 500, 900)).toBe(208);
   });
 
   it("stops when the row they belong to reaches the top", () => {
@@ -277,6 +277,11 @@ describe("revealOpened", () => {
     expect(revealOpened(view, 220, 1400)).toBe(160);
     expect(revealOpened(view, 210, 800)).toBe(141);
     expect(revealOpened(view, 200, 800)).toBe(141);
+  });
+
+  it("uses all the room once the bars are away", () => {
+    expect(revealOpened({ ...view, bars: 0 }, 120, 800)).toBe(60);
+    expect(revealOpened({ ...view, bars: 0 }, 400, 800)).toBe(108);
   });
 
   it("stops at the bars while they are in use", () => {

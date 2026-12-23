@@ -180,7 +180,6 @@ import { NOTE_KEY, domainOf } from "./core/scan";
 import type { ClippingRecord } from "./core/scan";
 import { validatePathName } from "./core/placement";
 import { openIconPopover, openTextPopover } from "./popover";
-import { GRID_ICONS } from "./core/icon-choices";
 import { RuleStrip } from "./rule-strip";
 import type { MoveResult, NoteMove } from "./placement-service";
 import {
@@ -548,6 +547,7 @@ export class GokoView extends ItemView {
     this.grid.takesKeys = () => this.wallTakesKeys();
     this.grid.revealsDetails = () => this.currentTier() === "phone";
     this.grid.letBarsPass = () => this.tableView?.letBarsPass() ?? false;
+    this.grid.barsAway = () => this.tableView?.barsAway() ?? false;
     this.grid.setDensity(this.stage());
     this.grid.setTileSlots(this.tileSlots());
     this.grid.setTileCaption(this.plugin.settings.wallShowTitle !== false);
@@ -787,9 +787,8 @@ export class GokoView extends ItemView {
         onSavedViewMenu: (id, x, y) => this.openSavedViewMenu(id, x, y),
         onGridMenu: (grid, x, y) => this.openRailGridMenu(grid, x, y),
         onFolderMenu: (grid, folder, x, y) => this.openRailFolderMenu(grid, folder, x, y),
-        onCreateGrid: (name) => this.createGridNamed(name),
+        onNewCategory: () => this.promptNewGrid(),
         onNewSmartView: () => this.newSmartView(),
-        onOpenCreateGridModal: () => this.promptNewGrid(),
         onDrop: (ids, grid, folder) => void this.moveTo(ids, grid, folder),
         onDropNoteLinks: (urls, grid, folder) =>
           void this.fileNoteLinksToCategory(urls, grid, folder ?? ""),
@@ -6697,20 +6696,6 @@ export class GokoView extends ItemView {
       return false;
     }
     await this.renameFolderDef(folder.name, { ...folder, name: fullNext });
-    return true;
-  }
-
-  /** A grid made from the rail's New grid field, plain until its menu says otherwise. */
-  private async createGridNamed(name: string): Promise<boolean> {
-    const settings = this.plugin.settings;
-    const reason =
-      validateGridName(name, settings.grids.map((g) => g.name), settings.homeGridName) ??
-      (this.byFolders ? validatePathName(name, [], "category name") : null);
-    if (reason) {
-      new Notice(`Library: ${reason}`);
-      return false;
-    }
-    await this.createGridDef({ name: name.trim(), icon: GRID_ICONS[0] });
     return true;
   }
 

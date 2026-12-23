@@ -13,7 +13,9 @@
  */
 export function syncBottomInset(view: HTMLElement, parts: readonly HTMLElement[] = [view]): void {
   const navbar = view.doc.body.querySelector<HTMLElement>(".mobile-navbar");
-  if (!navbar || !navbar.isShown()) {
+  // Not isShown(), which asks for an offset parent: the navbar is fixed to the
+  // window and has none, so it was always taken for hidden.
+  if (!navbar || navbar.getClientRects().length === 0) {
     for (const part of parts) part.style.removeProperty("--goko-bottom-inset");
     return;
   }
@@ -27,7 +29,9 @@ export function syncBottomInset(view: HTMLElement, parts: readonly HTMLElement[]
   // How much of our own bottom edge the navbar covers, rather than how tall it
   // is: the two differ whenever the view does not run to the bottom of the
   // window.
-  const overlap = Math.max(0, content.bottom - navbar.getBoundingClientRect().top);
+  // Its place in the layout, not where it is drawn: full screen slides it off
+  // while scrolling, and it comes back over the same strip.
+  const overlap = Math.max(0, content.bottom - navbar.offsetTop);
   for (const part of parts) {
     part.style.setProperty("--goko-bottom-inset", `${Math.round(overlap)}px`);
   }

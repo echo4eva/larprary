@@ -47,7 +47,7 @@ import {
 } from "./core/selection";
 import type { Rect } from "./core/selection";
 import { setGlyph } from "./glyph";
-import { retapClosesRow, revealOpened } from "./core/inline-block";
+import { retapClosesRow, revealOpened, TAPPED_KEPT } from "./core/inline-block";
 import { bottomInset } from "./core/insets";
 import { planWallInspector } from "./core/wall-inspector";
 import type { WallInspectorPlan } from "./core/wall-inspector";
@@ -120,6 +120,8 @@ export interface IslandPocketModel {
 const GAP = 6;
 /** Of an opened card's picture, what stays on screen above its details. */
 const DETAILS_PICTURE_KEPT = 140;
+/** Details growing this soon after a tap grew because of it. */
+const GROWN_BY_TAP_MS = 600;
 
 /**
  * How tall an island's heading is, in content units.
@@ -449,6 +451,10 @@ export class GridRenderer {
   revealsDetails: () => boolean = () => false;
   /** Asks the bars over the top to go with the scroll that follows; false when they stay. */
   letBarsPass: () => boolean = () => false;
+  barsAway: () => boolean = () => false;
+  /** When the wall was last tapped, and where on it when that was in the open details. */
+  private pressedAt = 0;
+  private pressedY: number | null = null;
   onSelectionChanged: (ids: string[]) => void = () => {};
   onDeleteRequested: (ids: string[]) => void = () => {};
   onPropertiesRequested: (ids: string[]) => void = () => {};
@@ -551,6 +557,16 @@ export class GridRenderer {
     } else {
       this.canvas = this.viewport.createDiv({ cls: "goko-canvas" });
     }
+
+    this.canvas.addEventListener(
+      "click",
+      (event) => {
+        this.pressedAt = Date.now();
+        const inDetails = event.target instanceof Element && event.target.closest(".goko-wall-lane");
+        this.pressedY = inDetails ? event.clientY - this.canvas.getBoundingClientRect().top : null;
+      },
+      { capture: true }
+    );
 
     this.coverLayer = container.createDiv({ cls: "goko-cover-layer" });
     this.coverBandEl = this.coverLayer.createDiv({
@@ -2294,11 +2310,13 @@ export class GridRenderer {
           this.applyWallInspectorLayout(false);
           this.render();
           this.applyCamera();
+          this.revealGrown();
         },
         notesToggled: () => {
           this.applyWallInspectorLayout(true);
           this.render();
           this.applyCamera();
+          this.revealGrown();
         },
         release: (host) => this.onWallInspectorRelease?.(host),
       });
@@ -2380,20 +2398,27 @@ export class GridRenderer {
     if (changed) this.onSelectionChanged([...next]);
   }
 
+  /** Details that grew under a tap, by a fold or a status with its bar, are followed down. */
+  private revealGrown(): void {
+    if (Date.now() - this.pressedAt > GROWN_BY_TAP_MS || this.wallInspector?.isEditing()) return;
+    this.revealDetails(this.pressedY);
+  }
+
   /** Scrolls a phone's wall until the details that just opened are on screen. */
-  private revealDetails(): void {
+  private revealDetails(tapped: number | null = null): void {
     const plan = this.wallInspectorPlan;
     if (!plan || !this.revealsDetails()) return;
     const { y, zoom } = this.getCamera();
     const by = revealOpened(
       {
         top: -this.topInset,
-        bars: this.topInset,
+        bars: this.barsAway() ? 0 : this.topInset,
         barsGo: this.letBarsPass(),
         bottom: this.viewportSize().height - bottomInset(this.viewport),
       },
-      // Enough of the picture stays above them to say whose they are.
-      (plan.detailFrame.y - DETAILS_PICTURE_KEPT) * zoom + y,
+      // Enough of the picture stays above them to say whose they are. A fold
+      // opened in them may take it off the top, but not itself.
+      tapped === null ? (plan.detailFrame.y - DETAILS_PICTURE_KEPT) * zoom + y : tapped - TAPPED_KEPT + y,
       plan.blobBottom * zoom + y
     );
     if (by > 0) this.animateCamera({ ...this.getCamera(), y: y - by });
