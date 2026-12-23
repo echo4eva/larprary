@@ -1745,43 +1745,46 @@ export class GokoView extends ItemView {
   ): Promise<void> {
     const taking = new Set(wanted);
     const asNotes = new Set(notes);
-    const batch = Array.from(files).filter(
-      (file) => taking.has(file.name) || asNotes.has(file.name)
-    );
-    if (batch.length === 0) return;
     // Taken once: a long batch goes where it was dropped, not where the wall
     // has been taken since.
+    const { activeGrid, homeGridName, grids } = this.plugin.settings;
     const target = this.clipTarget();
+    const grid = target ?? fileableGrid(activeGrid, homeGridName, grids);
+    const folder = target === undefined ? (this.openFolder ?? "") : "";
+
+    const batch: File[] = [];
+    const own: string[] = [];
+    for (const file of Array.from(files)) {
+      if (!taking.has(file.name) && !asNotes.has(file.name)) continue;
+      // Dragged from Finder out of this vault's own clippings, the note is
+      // already a clipping: filed where it was dropped, not copied beside
+      // itself as a second card.
+      const path = asNotes.has(file.name) ? this.ownClipping(file) : null;
+      if (path) own.push(path);
+      else batch.push(file);
+    }
+    if (own.length > 0 && target === undefined) {
+      await this.moveTo(own, this.gridNameFor(grid), folder);
+    } else if (own.length > 0) {
+      // With no category on screen there is nowhere to move them to, and
+      // the inbox would take them out of the one they are filed in.
+      new Notice(
+        `Library: ${own.length === 1 ? "that item is" : `${own.length} items are`} already in the Library`
+      );
+    }
+    if (batch.length === 0) return;
 
     // A markdown file is already a clipping in every way but where it lives,
     // so it is filed rather than archived. Which of the two a file is stays
     // core/drop.ts's decision; this only carries it out.
     const take = async (file: File, quiet: boolean, created?: string): Promise<void> => {
-      if (asNotes.has(file.name)) {
-        // Dragged from Finder out of this vault's own clippings, the note is
-        // already a clipping: filed where it was dropped, not copied beside
-        // itself as a second card.
-        const own = this.ownClipping(file);
-        if (own) {
-          // With no category on screen there is nowhere to move it to, and
-          // the inbox would take it out of the one it is filed in.
-          if (target !== undefined) {
-            if (!quiet) new Notice(`Library: ${titleForDropped(file.name)} is already in the Library`);
-            return;
-          }
-          const settings = this.plugin.settings;
-          const grid = fileableGrid(settings.activeGrid, settings.homeGridName, settings.grids);
-          await this.moveTo([own], grid || settings.homeGridName);
-          return;
-        }
-        await this.plugin.capture.captureNote(await file.text(), file.name, target, { quiet, created });
-        return;
-      }
-      await this.plugin.capture.captureMedia(file, titleForDropped(file.name), {
-        grid: target,
-        quiet,
-        created,
-      });
+      // One file ends as any clip does, which files it into the open folder
+      // and flies to it. Several end without a word, so that is done here.
+      const options = { grid: quiet ? grid : target, quiet, created };
+      const path = asNotes.has(file.name)
+        ? await this.plugin.capture.captureNote(await file.text(), file.name, options.grid, options)
+        : await this.plugin.capture.captureMedia(file, titleForDropped(file.name), options);
+      if (quiet && path && folder) await this.assign([path], this.gridNameFor(grid), folder);
     };
 
     if (batch.length === 1) {
