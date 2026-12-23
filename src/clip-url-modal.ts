@@ -116,7 +116,7 @@ export class ClipUrlModal extends Modal {
       e.preventDefault();
       submit();
     };
-    link.addEventListener("paste", (e) => {
+    contentEl.addEventListener("paste", (e) => {
       const pasted = Array.from(e.clipboardData?.files ?? []);
       if (pasted.length === 0) return;
       e.preventDefault();

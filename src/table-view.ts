@@ -74,6 +74,11 @@ const NARROW_WINDOW = 680;
 
 /** A list row at the usual text size; the real one is measured once it is drawn. */
 const LIST_ROW_HEIGHT = 60;
+/** Whether a click on a row landed where its checkbox is. A list row takes it for the box. */
+function onRowCheck(event: MouseEvent): boolean {
+  return (event.target as HTMLElement).closest(".hub-col-check") !== null;
+}
+
 /** How long after a row is opened its details growing still scrolls them into view. */
 const COVER_LANDS_MS = 600;
 /** Long enough for a smooth scroll to end. */
@@ -421,14 +426,14 @@ export class HubTableView {
       // Only re-check table fit when the outer root box itself changes width
       // (never in response to scroller scrollbar toggles, which would oscillate).
       const rootW = this.root.clientWidth;
+      if (rootW > 0 && this.listMode() !== this.root.hasClass("is-list-mode")) {
+        // Rows and buttons are drawn differently on either side of the line.
+        this.renderStatusBar();
+        this.bodyDirty = true;
+        if (this.shown && this.layoutMode === "table") this.renderBody();
+      }
       if (!this.isDraggingCol && rootW > 0 && Math.abs(rootW - this.lastRootW) >= 4) {
         this.lastRootW = rootW;
-        if (this.listMode() !== this.root.hasClass("is-list-mode")) {
-          // Rows and buttons are drawn differently on either side of the line.
-          this.renderStatusBar();
-          this.bodyDirty = true;
-          if (this.shown && this.layoutMode === "table") this.renderBody();
-        }
         this.refitTableWidth?.();
         if (this.inline) this.syncInline();
       }
@@ -444,6 +449,25 @@ export class HubTableView {
       this.navObserver.observe(this.searchInput);
     }
     syncNavHeight();
+    // A change that waited for a field to be left is drawn once it is.
+    this.scroller.addEventListener("focusout", () => {
+      this.root.win.setTimeout(() => {
+        if (this.bodyDirty && this.shown && this.layoutMode === "table") this.renderBody();
+      }, 0);
+    });
+  }
+
+  /** The item a step along the rows as they are listed, or null past either end. */
+  neighbor(id: string, direction: -1 | 1): TileModel | null {
+    const at = this.visibleIds.indexOf(id);
+    const next = at < 0 ? undefined : this.visibleIds[at + direction];
+    return this.models.find((model) => model.id === next) ?? null;
+  }
+
+  /** Scrolls the row of an item into view. */
+  reveal(id: string): void {
+    const index = this.visibleIds.indexOf(id);
+    if (index >= 0) this.scrollRowIntoView(index);
   }
 
   /**
@@ -556,10 +580,9 @@ export class HubTableView {
   private isPicking(): boolean {
     return this.layoutMode === "wall"
       ? this.wallSelectionMode || this.wallSelectedCount > 1
-      : this.selectionMode ||
-          this.selectedIds.size > 1 ||
-          this.notesSelectionMode ||
-          this.selectedNoteUrls.size > 1;
+      : this.mode === "notes"
+        ? this.notesSelectionMode || this.selectedNoteUrls.size > 1
+        : this.selectionMode || this.selectedIds.size > 1;
   }
 
   private showBars(): void {
@@ -1234,6 +1257,11 @@ export class HubTableView {
       models.every((m, i) => m.id === this.models[i].id && m.signature === this.models[i].signature);
 
     this.mode = "clippings";
+    if (modeChanged) {
+      // Picking links in From vault ends with leaving it.
+      this.notesSelectionMode = false;
+      this.selectedNoteUrls.clear();
+    }
     this.lastNoteLinksRef = null;
     this.models = models;
     this.selectedIds = nextSel;
@@ -2226,6 +2254,8 @@ export class HubTableView {
    * narrow as one. The columns that are switched on fill the second line.
    */
   private listMode(): boolean {
+    // Behind another tab the pane measures nothing, which is not a narrow one.
+    if (this.lastRootW > 0 && this.root.clientWidth === 0) return this.root.hasClass("is-list-mode");
     return (
       this.handlers.getLayoutTier() === "phone" || this.root.win.innerWidth <= NARROW_WINDOW
     );
@@ -2975,7 +3005,7 @@ export class HubTableView {
         });
         return;
       }
-      toggleRow(e.shiftKey, false);
+      toggleRow(e.shiftKey, onRowCheck(e));
       this.openedRow = this.rowOpen() ? { id: row.id, at: Date.now() } : null;
     };
 
@@ -3752,11 +3782,11 @@ export class HubTableView {
       }
       // A list row has no buttons of its own: what can be done with the link is
       // in its menu, and the tap is what asks for it.
-      if (list && !this.notesSelectionMode && !e.shiftKey) {
+      if (list && !this.notesSelectionMode && !e.shiftKey && !onRowCheck(e)) {
         this.handlers.onNoteLinksContextMenu?.([entry], e.clientX, e.clientY);
         return;
       }
-      toggleNoteRow(e.shiftKey, false);
+      toggleNoteRow(e.shiftKey, onRowCheck(e));
     };
 
     tr.ondblclick = (e) => {

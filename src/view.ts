@@ -1456,7 +1456,7 @@ export class GokoView extends ItemView {
       onToggleSelect: (id) => this.grid?.toggleSelected(id),
       onCopyImage: (model) => void this.copyImage(model),
       onMediaMenu: (model, x, y) => this.openMediaMenu(model, x, y),
-      hasNeighbor: (id, direction) => Boolean(this.grid?.neighbor(id, direction)),
+      hasNeighbor: (id, direction) => this.itemBeside(id, direction) !== null,
       writes: this.cardWrites(),
       resumeVideo: (video, file) => this.plugin.videoPlaces.follow(video, file),
     }, () => this.plugin.settings.cardProperties,
@@ -1496,11 +1496,12 @@ export class GokoView extends ItemView {
     };
 
     this.detail.onNavigate = (current, direction) => {
-      const next = this.grid?.neighbor(current.id, direction);
+      const next = this.itemBeside(current.id, direction);
       if (!next || !this.detail?.isOpen) return;
       // The wall follows behind the overlay, so closing it lands on the card
       // that was being looked at.
-      this.grid?.reveal(next.id, { fit: false, select: false });
+      if (this.plugin.settings.viewMode === "table") this.tableView?.reveal(next.id);
+      else this.grid?.reveal(next.id, { fit: false, select: false });
       void this.detail.show(next);
     };
 
@@ -1599,6 +1600,8 @@ export class GokoView extends ItemView {
     // a URL into a board app.
     this.registerDomEvent(this.contentEl.doc, "paste", (event: ClipboardEvent) => {
       if (this.app.workspace.getActiveViewOfType(GokoView) !== this) return;
+      // A window over the wall is what a paste is for, not the wall behind it.
+      if (this.underObsidianOverlay()) return;
       // Pasting into the palette's search box is typing, not clipping.
       const target = event.target as HTMLElement | null;
       if (target?.closest("input, textarea, [contenteditable='true']")) return;
@@ -3915,8 +3918,18 @@ export class GokoView extends ItemView {
    * three rules below that were a phone's alone read this instead; the rest
    * of that block is the touch scale a tablet wants as well.
    */
+  /** The item before or after this one, in the order the table or the wall shows them. */
+  private itemBeside(id: string, direction: -1 | 1): TileModel | null {
+    const list = this.plugin.settings.viewMode === "table" ? this.tableView : this.grid;
+    return list?.neighbor(id, direction) ?? null;
+  }
+
   private applyTier(paneWidth: number): void {
-    this.contentEl.toggleClass("is-tier-phone", paneTier(paneWidth) === "phone");
+    const phone = paneTier(paneWidth) === "phone";
+    if (paneWidth > 0 && phone !== this.contentEl.hasClass("is-tier-phone") && this.sidebar) {
+      this.tableView?.setSidebarMode(this.sidebar.currentMode);
+    }
+    this.contentEl.toggleClass("is-tier-phone", phone);
     // A rotation or a split changes the tier mid-session, and the block is
     // what the tier decides: the panel moves between the row and the column
     // without anything else being asked.

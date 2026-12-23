@@ -11687,9 +11687,12 @@ body.is-mobile .hub-status-pill {
   padding: 9px 14px 9px 12px;
 }
 
-.goko-list .hub-row td.hub-col-check {
+.goko-list col.hub-col-check {
   width: 44px;
-  padding: 0 0 0 14px;
+}
+
+.goko-list .hub-row td.hub-col-check {
+  padding: 0 0 0 14px !important;
 }
 
 .goko-list .hub-row-check {
@@ -11701,7 +11704,6 @@ body.is-mobile .hub-status-pill {
 }
 
 .goko-list thead .hub-col-check {
-  width: 44px;
   padding: 0;
 }
 

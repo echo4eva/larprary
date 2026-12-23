@@ -43,6 +43,9 @@ export class CategoryModal extends Modal {
   private icon: string;
   private color: GridColor | undefined;
 
+  /** Takes in what is typed in a rule and not entered yet. */
+  private takeTyped: Array<() => void> = [];
+
   constructor(app: App, private opts: CategoryModalOptions) {
     super(app);
     this.icon = opts.existing?.icon || (opts.noun === "subcategory" ? "folder" : GRID_ICONS[0]);
@@ -97,6 +100,7 @@ export class CategoryModal extends Modal {
     });
 
     const submit = (): void => {
+      for (const take of this.takeTyped) take();
       const reason = this.opts.validateName(name.value);
       if (reason) {
         new Notice(`Library: ${reason}`);
@@ -185,7 +189,7 @@ export class CategoryModal extends Modal {
         remove: new Set(),
         onChange,
       };
-      valuesRow(host, values);
+      this.takeTyped.push(valuesRow(host, values));
       rows.push({ id: def.id, values, stored });
     }
     return (next) => {

@@ -1,3 +1,4 @@
+import { bottomInset } from "./core/insets";
 import { Menu, setIcon, setTooltip } from "obsidian";
 import { DRAG_TYPE, NOTE_LINK_DRAG_TYPE } from "./core/drag";
 import type { RailDrop, RailItem, SidebarGrid, SidebarMode, SidebarModel } from "./core/sidebar";
@@ -87,6 +88,9 @@ export interface SidebarHandlers {
 
 /** How near the left edge a carried card has to come for the shut drawer to open. */
 const DRAWER_REACH = 44;
+/** How near an end of the list a carried card scrolls it, and by how much a frame, in pixels. */
+const LIFT_SCROLL_EDGE = 48;
+const LIFT_SCROLL_STEP = 7;
 
 export class Sidebar {
   private backdrop: HTMLElement;
@@ -123,6 +127,9 @@ export class Sidebar {
   private drawerOpen = false;
   /** The drawer was opened by a carried card, so it shuts when the card is let go. */
   private openedByLift = false;
+  /** Where a carried card is over the rail, and the frame that scrolls for it. */
+  private liftPoint: LiftPoint | null = null;
+  private liftScrollFrame = 0;
   /** Categories folded shut, by name. Change it through setFolded, which remembers it. */
   private folded = new Set<string>();
   /** Spring-loaded drag-hover timer to auto-expand folded parent categories. */
@@ -1096,7 +1103,35 @@ export class Sidebar {
     }
     const row = this.dropRowAt(point);
     this.markTargetRow(row);
+    this.scrollForLift(point);
     return row !== null;
+  }
+
+  /** Held near the end of the list, a carried card brings the rows past it. */
+  private scrollForLift(point: LiftPoint | null): void {
+    this.liftPoint = point;
+    if (!point || this.liftScrollFrame) return;
+    const win = this.root.win;
+    const step = (): void => {
+      this.liftScrollFrame = 0;
+      const at = this.liftPoint;
+      if (!at) return;
+      const box = this.list.getBoundingClientRect();
+      const by =
+        at.x > box.right || at.x < box.left
+          ? 0
+          : at.y < box.top + LIFT_SCROLL_EDGE
+            ? -LIFT_SCROLL_STEP
+            : at.y > box.bottom - bottomInset(this.list) - LIFT_SCROLL_EDGE
+              ? LIFT_SCROLL_STEP
+              : 0;
+      const before = this.list.scrollTop;
+      if (by !== 0) this.list.scrollTop = before + by;
+      if (this.list.scrollTop === before) return;
+      this.markTargetRow(this.dropRowAt(at));
+      this.liftScrollFrame = win.requestAnimationFrame(step);
+    };
+    this.liftScrollFrame = win.requestAnimationFrame(step);
   }
 
   /** What a carried card let go here would be filed into, if anything: "new" is the plus. */
@@ -1230,6 +1265,7 @@ export class Sidebar {
    * deciding where to aim.
    */
   setDropHint(lifted: boolean): void {
+    if (!lifted) this.scrollForLift(null);
     this.root.toggleClass("is-dropping", lifted);
     if (!lifted && this.openedByLift) {
       this.openedByLift = false;
