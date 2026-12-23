@@ -11,7 +11,7 @@ import { ReaderNotesSidebar } from "./reader-notes-dock";
 import type { ReaderAnnotationActions } from "./reader-notes-dock";
 import { ignoreSwipe, paneTier } from "./tier";
 
-export const VIEW_TYPE_EPUB = "content-hub-epub";
+export const VIEW_TYPE_EPUB = "larprary-epub";
 
 interface FoliateTocItem {
   label?: string;

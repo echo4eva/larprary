@@ -1,125 +1,103 @@
-# Larprary
+<p align="center"><img src="media/logo.svg" width="360" alt="larprary"></p>
 
-An Obsidian plugin that keeps the links, posts, pictures, videos, PDFs and
-EPUBs you save, in a table or on a wall. Each one is a plain Markdown note in
-your vault, with its pictures on your own disk.
+<h3 align="center">your sea of information</h3>
 
-It needs Obsidian 1.13 or newer, on desktop or mobile.
+larprary is a plugin for [Obsidian](https://obsidian.md). save links, posts, pics, vids, and stuff.
 
-- [Install](#install)
-- [Save something](#save-something)
-- [Table and wall](#table-and-wall)
-- [Categories and subcategories](#categories-and-subcategories)
-- [Search and filters](#search-and-filters)
-- [Reading and quotes](#reading-and-quotes)
-- [Import and export](#import-and-export)
-- [A category of references](#a-category-of-references)
-- [AI descriptions](#ai-descriptions)
-- [Optional tools](#optional-tools)
-- [Privacy](#privacy)
+every one is a normal note in your vault, with its pictures on your own device.
 
-## Install
+![the wall, full of saved stuff](media/wall.jpg)
 
-With [BRAT](https://github.com/TfTHacker/obsidian42-brat), updates arrive on
-their own. In **Settings → BRAT**, choose **Add beta plugin** and enter:
+## who is this for
 
-```
-echo4eva/larprary
-```
+- internet surfers
+- media hoarders
+- pinterest inspo girlies
+- larpers
+- ipad kids
+- researchers
+- obsidian power users
 
-By hand, download `main.js`, `manifest.json` and `styles.css` from the
-[latest release](https://github.com/echo4eva/larprary/releases/latest) and put
-them in:
+## what it can hold
 
-```
-<your vault>/.obsidian/plugins/larprary/
-```
-
-Then turn on **Larprary** under **Settings → Community plugins**.
-
-The first launch opens Larprary, with a short guide in a tab behind it. **Open
-guide** in the command palette brings the guide back.
-
-## Save something
-
-On a computer, copy a link and press **Clip URL**, paste it into Larprary, or
-drop a link or a file onto it. On a phone or a tablet, **Clip URL** opens a
-window to paste the link into, with a category and tags if you want them.
-
-Larprary reads the page, downloads its pictures, and writes a note into your
-clippings folder.
-
-| You save | You get |
+| you save | you get |
 | :-- | :-- |
-| An article or product page | Its preview image, title, author and date, plus the article's own text |
-| A picture, video, PDF or EPUB | The file itself, as its own item |
-| An Instagram, X, Threads, Bluesky, Reddit or pixiv post | The post's pictures |
-| A TikTok | Its cover, caption and author |
-| A Pinterest pin | Its picture |
-| A YouTube video | Its cover and a link to watch it |
-| Something already saved | The item you already have |
+| an article | thumbnail and metadata stuff, plus the words |
+| a picture, vid, pdf/epub | the file on your device, should work great with obsidian sync and similar |
+| a post from social media | its picture and contents |
+| links scattered in your vault | a way to review/categorize them! |
 
-Videos keep only their picture until you turn on **Download videos** in the
-settings. Some sites also need the [optional tools](#optional-tools).
+social media means instagram, x, threads, bluesky, reddit, pixiv, tiktok, pinterest and youtube.
 
-### From a phone's share sheet
+## what you can do with it
 
-Larprary answers `obsidian://larprary?url=…`, so an iOS Shortcut can save from any
-app. In the Shortcuts app, make one named **Save to Larprary**:
+- view it all in a table like zotero, or a wall/board like pinterest
+- categorize your stuff
+- search and filter
+- open things in obsidian's own browser/reader on desktop
+- highlight and take notes on pdfs, epubs and web pages (mostly a desktop thing)
+- import a pile of links or your bookmarks, and export to markdown, csv or zotero
+- use the same larprary on any desktop, tablet or phone that has sync
 
-1. Turn on **Show in Share Sheet** and let it receive URLs.
-2. Add **Get URLs from Input**.
-3. Add **URL Encode** on the result.
-4. Add **Open URLs** with `obsidian://larprary?url=` followed by the encoded text.
+## install
 
-Text around the link is fine. **Shared links go to** in the settings picks the
-category.
+you need Obsidian 1.13 or newer.
 
-### With the Obsidian Web Clipper
+1. in Obsidian, go to **Settings → Community plugins → Browse** and get **BRAT**. it installs plugins straight from github
+2. in **Settings → BRAT**, press **Add beta plugin** and paste `echo4eva/larprary`
+3. that's it, updates come on their own
 
-Every note in the clippings folder is an item, so notes from the Web Clipper
-appear as they are. **Export Web Clipper template** in a category's menu makes
-a template that files into that category.
+<details>
+<summary>or do it by hand</summary>
 
-### Where the files are
+put `main.js`, `manifest.json` and `styles.css` from the [latest release](https://github.com/echo4eva/larprary/releases/latest) in `<your vault>/.obsidian/plugins/larprary/`, then turn on **Larprary** in **Settings → Community plugins**.
 
-Notes go into `Clippings` and media into `Attachments/Clippings`. Both can be
-changed under **Settings → Larprary → Clippings**. Changing a folder does not
-move what is already there.
+</details>
 
-## Table and wall
+## saving stuff
 
-**Table** and **Wall** show the same items. The table has columns you can
-hide, reorder and sort by. The wall shows each item as its own picture, at its
-own proportions; **Display** sets the tile size, the order and what the cards
-show.
+- **computer:** copy a link and press **Clip URL**, or drop a link or file onto larprary
+- **phone or tablet:** press **Clip URL** and paste the link
+- **obsidian web clipper:** anything it puts in your clippings folder shows up
 
-Click or tap an item to open its details in place. There you can change the title,
-status, category and tags, and add notes and quotes.
+<details>
+<summary>save from the share button on iphone/ipad</summary>
 
-A status says where you are with an item: **Unread**, **Reading**, **Seen**,
-**Done** or **Reference**. The buttons above the items show one status at a
-time.
+in the Shortcuts app, make a shortcut called **Save to Larprary**:
 
-**Keyboard shortcuts** in the **⋯** menu lists the keys. Larprary binds no
-hotkeys of its own in Obsidian; you can add them under **Settings → Hotkeys**.
+1. turn on **Show in Share Sheet** and let it receive URLs
+2. add **Get URLs from Input**
+3. add **URL Encode** on the result
+4. add **Open URLs** with `obsidian://larprary?url=` followed by the encoded text
 
-## Categories and subcategories
+**Shared links go to** in the settings picks the category.
 
-The sidebar lists your categories, with their subcategories and counts. The
-**+** under them makes a new one. A category's menu renames it, changes its
-icon and color, adds a subcategory or deletes it. On a phone, the button at the
-top left opens the sidebar.
+</details>
 
-Items without a category are in **Inbox**. File one with **Move to category**
-in its menu, or drag it onto a category.
+## downloading videos
 
-**From vault**, in the same sidebar, lists the links found in your other notes,
-ready to save.
+turn on **Download videos** in the settings. a lot of sites, like youtube, also need two free programs on your computer, [yt-dlp](https://github.com/yt-dlp/yt-dlp) and [ffmpeg](https://ffmpeg.org). **Settings → Larprary → Video tools** can install them for you with Homebrew or winget.
 
-A category is a `grid` property in the item's note, and a subcategory is a
-`folder` property. If you would rather have real folders, turn on **Categories
-follow folders**:
+phones can't run those. a video you save there keeps its picture, and your computer downloads the rest.
+
+## your stuff is yours
+
+no account, no server, no tracking.
+
+- it goes online to the sites you save from, `api.fxtwitter.com` for x posts, and `www.tnktok.com` when tiktok says no. **Use community media resolvers** turns those last two off
+- ai descriptions are off unless you set them up. then the thing you saved goes to the one you picked: Anthropic, OpenAI, or Claude Code on your computer
+- the only programs it runs are yt-dlp, ffmpeg and Claude Code if you have them, and Homebrew or winget when you press install
+
+the whole thing is in [PRIVACY.md](PRIVACY.md).
+
+## nerd stuff
+
+<details>
+<summary>where the files go</summary>
+
+notes go in `Clippings` and media in `Attachments/Clippings`. you can change both in the settings, but that doesn't move what's already there.
+
+a category is a `grid` property in the note, and a subcategory is a `folder` property. want real folders? turn on **Categories follow folders**:
 
 ```
 Clippings/                     the inbox
@@ -127,12 +105,14 @@ Clippings/Payments/            a category
 Clippings/Payments/Checkout/   a subcategory
 ```
 
-Moving an item then moves its note, and moving the note moves the item. Turning
-it on moves nothing by itself; **Move clippings into category folders** does.
+then moving an item moves its note, and the other way around. **Move clippings into category folders** moves the ones you already have.
 
-### Domain rules
+</details>
 
-Rules in the settings give every item from a site the same properties:
+<details>
+<summary>sort sites automatically</summary>
+
+domain rules in the settings give everything from a site the same properties:
 
 ```
 dribbble.com        categories: inspiration
@@ -140,107 +120,46 @@ dribbble.com        categories: inspiration
 github.com          categories: code
 ```
 
-## Search and filters
+</details>
 
-The search field looks through titles, tags, authors, descriptions, notes,
-quotes and the text of articles and PDFs. Every word has to match. A word of
-four letters or fewer counts only at the start of a word, so `cat` does not
-find modification.
+<details>
+<summary>get the video tools yourself</summary>
 
-**Filter** narrows by tag, category, status and more. **Save view** keeps the
-filter in the sidebar.
+```bash
+# mac
+brew install yt-dlp ffmpeg
 
-## Reading and quotes
+# windows
+winget install yt-dlp.yt-dlp
+winget install Gyan.FFmpeg
 
-PDFs open in Obsidian's own viewer and EPUBs in Larprary's reader. On a
-computer, web pages can open in Obsidian's Web Viewer. All three have a sidebar
-for notes and quotes: select text and press **Highlight** to keep it, or press
-**Note** to write your own.
+# linux
+sudo apt install yt-dlp ffmpeg
+```
 
-Quotes and notes are saved in the item's note, under `## Quotes` and
-`## Notes`. Larprary also keeps how far you have read.
+</details>
 
-## Import and export
+<details>
+<summary>print a category as text</summary>
 
-The **⋯** menu has both. **Import links…** takes pasted links or a bookmarks,
-CSV or text file. **Export Larprary…** makes Markdown, CSV, BibTeX or CSL JSON
-for Zotero.
-
-## A category of references
-
-Design references are kept for what they show. A `take` property says what to
-borrow from one, and it stays along the bottom of its card on the wall:
+for scripts. a `take` property says what to borrow from a reference, and shows on its card on the wall:
 
 ```yaml
 grid: inspiration
 take: Bold flat shapes, one accent color, no gradients
 ```
 
-`bin/inspo` prints a category as text, so a script can read it. It needs Node
-and nothing else:
+`bin/inspo` only needs Node:
 
 ```bash
 bin/inspo ~/my-vault --board inspiration --limit 12
 bin/inspo ~/my-vault --board inspiration --json
 ```
 
-## AI descriptions
+</details>
 
-Off until you pick a provider. Larprary can then write a summary and categories
-into an item's properties, which you can edit or delete.
+## license
 
-| Provider | What it needs |
-| :-- | :-- |
-| Anthropic | Your own API key |
-| OpenAI | Your own API key |
-| Claude Code | The program already on your computer |
+free software under the [GPL, version 3](LICENSE). larprary is a changed version of someone else's plugin, and [NOTICE](NOTICE) says whose.
 
-A key is kept in Obsidian's keychain on that device. It is not written into
-your notes or the plugin's settings, and does not sync.
-
-## Optional tools
-
-Two programs let a computer save more videos. Larprary finds them on its own,
-and **Install** under **Settings → Larprary → Video tools** gets them with
-Homebrew on a Mac or winget on Windows.
-
-| Tool | Without it | With it |
-| :-- | :-- | :-- |
-| [yt-dlp](https://github.com/yt-dlp/yt-dlp) | Videos from sites like YouTube keep a cover image | The video file, when **Download videos** is on |
-| [ffmpeg](https://ffmpeg.org) | A video Obsidian cannot play has no picture | A still from it |
-
-```bash
-# macOS
-brew install yt-dlp ffmpeg
-
-# Windows
-winget install yt-dlp.yt-dlp
-winget install Gyan.FFmpeg
-
-# Linux
-sudo apt install yt-dlp ffmpeg
-```
-
-Phones and tablets cannot run either. A video saved there keeps its picture,
-and a computer that opens the same vault downloads the rest.
-
-## Privacy
-
-Larprary has no server, analytics or telemetry. It connects to the sites you
-clip, to `api.fxtwitter.com` for posts on X, to `www.tnktok.com` when TikTok
-refuses a video, and to an AI provider if you set one up. **Use community media
-resolvers** in the settings turns those two off.
-
-Outside your vault, it only runs programs already on your computer: `yt-dlp`,
-`ffmpeg`, and Claude Code if you pick it. **Install** runs Homebrew or winget,
-and only when you press it. Phones and tablets run none of these.
-
-The full policy is in [PRIVACY.md](PRIVACY.md).
-
-## License
-
-Larprary is free software under the GNU General Public License v3.0. See
-[LICENSE](LICENSE) for the full terms, and [NOTICE](NOTICE) for the copyright
-notices and the statement of what this program is a modified version of.
-
-Found a bug? [Open an issue](https://github.com/echo4eva/larprary/issues/new).
+something broken? [tell me](https://github.com/echo4eva/larprary/issues/new).

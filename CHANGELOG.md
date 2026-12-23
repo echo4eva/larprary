@@ -12,8 +12,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - The plugin's ID is now `larprary`, so its folder is `plugins/larprary`. To
-  keep your settings, move `data.json` there from `plugins/content-hub`, then
-  turn the old plugin off.
+  keep your settings, turn the old plugin off, move `data.json` and
+  `cache.json` there from `plugins/content-hub`, and only then turn Larprary on.
 - The link that saves from another app is now `obsidian://larprary?url=…`. A
   Shortcut that opens `obsidian://goko?url=…` needs the new address.
 - On a computer, clicking a row in the table opens its details in place under
