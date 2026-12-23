@@ -247,6 +247,10 @@ const REVEAL_WINDOW_MS = 20000;
 /** How long the pane has to hold still before the wall is laid out for it. */
 const RESIZE_SETTLE_MS = 120;
 
+/** Said where a subcategory cannot be made or moved to; see holdsFolders. */
+const NO_FOLDERS_THERE =
+  "Library: with categories kept as folders in the vault, only a category can have subcategories";
+
 /** Frontmatter of one note as it was before a change, for the keys it touches. */
 interface KeysBefore {
   /** The file and not its path, so undo still finds a note renamed since. */
@@ -2261,6 +2265,7 @@ export class GokoView extends ItemView {
         icon: "folder-plus",
         label: "New subcategory…",
         divider: folders.length > 0,
+        disabled: !this.holdsFolders(this.gridKey()),
         onSelect: () => this.promptNewFolder(ids),
       },
     ];
@@ -6138,7 +6143,7 @@ export class GokoView extends ItemView {
     const items: MenuItem[] = [
       { icon: "arrow-right", label: "Open", onSelect: () => this.openGridFromRail(name) },
     ];
-    if (!smart) {
+    if (!smart && this.holdsFolders(gridKey)) {
       items.push({
         icon: "folder-plus",
         label: "New subcategory\u2026",
@@ -6347,12 +6352,16 @@ export class GokoView extends ItemView {
           this.enterFolder(folder);
         },
       },
-      {
-        icon: "folder-plus",
-        label: "New subcategory\u2026",
-        divider: true,
-        onSelect: () => this.openNestedCategoryModal(gridKey, entry.name),
-      },
+      ...(this.holdsFolders(gridKey, entry.name)
+        ? [
+            {
+              icon: "folder-plus",
+              label: "New subcategory\u2026",
+              divider: true,
+              onSelect: () => this.openNestedCategoryModal(gridKey, entry.name),
+            },
+          ]
+        : []),
       {
         icon: "folder-input",
         label: "Nest inside\u2026",
@@ -6413,6 +6422,10 @@ export class GokoView extends ItemView {
     existing?: FolderSpace,
     then?: (created: FolderSpace) => void
   ): void {
+    if (!existing && !this.holdsFolders(gridKey, parentPath)) {
+      new Notice(NO_FOLDERS_THERE);
+      return;
+    }
     const existingNames = this.plugin.settings.folders
       .filter((f) => f.grid === gridKey)
       .map((f) => f.name);
@@ -6474,6 +6487,17 @@ export class GokoView extends ItemView {
     }).open();
   }
 
+  /**
+   * Whether a subcategory can be made in a category, or in the subcategory
+   * `parent` of one. By frontmatter, anywhere. Where categories are folders on
+   * disk only two levels are read back: a directory on the inbox is a category
+   * of its own, and one inside a subcategory is not seen at all, so what was
+   * set on it would be lost.
+   */
+  private holdsFolders(gridKey: string, parent = ""): boolean {
+    return !this.byFolders || (gridKey !== "" && parent === "");
+  }
+
   /** Builds target choices for nesting an existing nested category under another category or nested category. */
   private nestedMoveTargetRows(entry: FolderSpace): MenuItem[] {
     const home = this.plugin.settings.homeGridName;
@@ -6484,6 +6508,7 @@ export class GokoView extends ItemView {
 
     for (const { grid } of manual) {
       const targetKey = grid.name === home ? "" : grid.name;
+      if (!this.holdsFolders(targetKey)) continue;
       const isCurrentParent = targetKey === entry.grid && currentParent === "";
       rows.push({
         icon: grid.icon || "layout-grid",
@@ -6498,6 +6523,7 @@ export class GokoView extends ItemView {
           .map((folder) => ({ folder }))
       );
       for (const { folder } of nested) {
+        if (!this.holdsFolders(targetKey, folder.name)) continue;
         if (
           targetKey === entry.grid &&
           (folder.name === entry.name || folder.name.startsWith(selfPrefix))
@@ -7189,7 +7215,7 @@ export class GokoView extends ItemView {
           divider: true,
           // Inert on a smart grid, so the row does not come and go by where
           // you are; a folder needs a grid that can be filed into.
-          disabled: !this.canFile(),
+          disabled: !this.canFile() || !this.holdsFolders(this.gridKey()),
           detail: this.canFile() ? undefined : "Smart view",
           onSelect: () => this.promptNewFolder([]),
         },
@@ -7972,13 +7998,17 @@ export class GokoView extends ItemView {
     const { manual } = groupedGrids(this.allGrids());
     const here = this.folderGridKey();
 
+    const keyOf = (grid: GridSpace): string => (grid.name === home ? "" : grid.name);
+
     return [
-      ...manual.map(({ grid }) => ({
-        icon: grid.icon,
-        label: grid.name,
-        disabled: (grid.name === home ? "" : grid.name) === here,
-        onSelect: () => void this.moveFoldersTo(folders, grid.name),
-      })),
+      ...manual
+        .filter(({ grid }) => this.holdsFolders(keyOf(grid)))
+        .map(({ grid }) => ({
+          icon: grid.icon,
+          label: grid.name,
+          disabled: keyOf(grid) === here,
+          onSelect: () => void this.moveFoldersTo(folders, grid.name),
+        })),
       {
         icon: "plus",
         label: "New category\u2026",
@@ -8013,6 +8043,11 @@ export class GokoView extends ItemView {
   private async moveFoldersTo(folders: FolderSpace[], target: string): Promise<void> {
     const settings = this.plugin.settings;
     const key = target === settings.homeGridName ? "" : target;
+    // The menu does not offer it, but a row can be dropped there.
+    if (!this.holdsFolders(key)) {
+      new Notice(NO_FOLDERS_THERE);
+      return;
+    }
     const { moved, blocked } = planFolderMove(folders, key, settings.folders);
 
     if (blocked.length > 0) {
