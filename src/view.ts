@@ -241,7 +241,8 @@ const RESIZE_SETTLE_MS = 120;
 
 /** Frontmatter of one note as it was before a change, for the keys it touches. */
 interface KeysBefore {
-  path: string;
+  /** The file and not its path, so undo still finds a note renamed since. */
+  file: TFile;
   values: Record<string, unknown>;
 }
 
@@ -4473,7 +4474,7 @@ export class GokoView extends ItemView {
       try {
         await this.app.fileManager.processFrontMatter(file, (fm: Record<string, unknown>) => {
           const held: TagLists = { tags: fm.tags, categories: fm.categories };
-          before.push({ path: id, values: { ...held } });
+          before.push({ file, values: { ...held } });
           for (const [key, value] of Object.entries(changeTags(held, toAdd, toRemove))) {
             if (value === undefined) delete fm[key];
             else fm[key] = value;
@@ -4490,18 +4491,28 @@ export class GokoView extends ItemView {
         {
           label: `Tag ${items}`,
           undo: () => this.restoreKeys(before),
-          redo: () => this.applyBulkTags(ids, toAdd, toRemove, false),
+          redo: () => this.applyBulkTags(before.map((b) => b.file.path), toAdd, toRemove, false),
         },
         `Library: updated tags on ${items}`
       );
     }
   }
 
-  /** Puts frontmatter back as it was read; a key that was not there goes. */
+  /**
+   * Puts frontmatter back as it was read; a key that was not there goes.
+   *
+   * Throws when none of the notes is there any more, which keeps the step in
+   * the history and says it could not be undone. Where only some are gone the
+   * rest are put back, and how many were not is said.
+   */
   private async restoreKeys(before: readonly KeysBefore[]): Promise<void> {
-    for (const { path, values } of before) {
-      const file = this.app.vault.getAbstractFileByPath(path);
-      if (!(file instanceof TFile)) continue;
+    let missing = 0;
+    for (const { file: was, values } of before) {
+      const file = this.app.vault.getFileByPath(was.path);
+      if (!file) {
+        missing++;
+        continue;
+      }
       await this.app.fileManager.processFrontMatter(file, (fm: Record<string, unknown>) => {
         for (const [key, value] of Object.entries(values)) {
           if (value === undefined) delete fm[key];
@@ -4510,7 +4521,15 @@ export class GokoView extends ItemView {
       });
       await this.plugin.index.handleModify(file);
     }
+    if (missing === before.length) {
+      throw new Error(missing === 1 ? "the item is gone" : "the items are gone");
+    }
     this.refresh({ immediate: true });
+    if (missing > 0) {
+      new Notice(
+        `Library: ${missing} of ${before.length} items ${missing === 1 ? "is" : "are"} gone and could not be put back`
+      );
+    }
   }
 
   private collectAllLibraryTags(): Array<{ tag: string; count: number }> {
@@ -4575,7 +4594,7 @@ export class GokoView extends ItemView {
       if (!(file instanceof TFile)) continue;
       try {
         await this.app.fileManager.processFrontMatter(file, (fm: Record<string, unknown>) => {
-          before.push({ path: rec.path, values: { tags: fm.tags, categories: fm.categories } });
+          before.push({ file, values: { tags: fm.tags, categories: fm.categories } });
           const rewriteKey = (key: string): void => {
             const raw = fm[key];
             if (!raw) return;
@@ -5568,7 +5587,7 @@ export class GokoView extends ItemView {
     const before: KeysBefore[] = [];
     try {
       await this.app.fileManager.processFrontMatter(file, (fm: Record<string, unknown>) => {
-        before.push({ path: file.path, values: { title: fm.title, updated: fm.updated } });
+        before.push({ file, values: { title: fm.title, updated: fm.updated } });
         fm.title = clean;
         fm.updated = todayISO();
       });
@@ -5582,14 +5601,19 @@ export class GokoView extends ItemView {
     this.remember({
       label: `Rename to ${clean}`,
       undo: () => this.restoreKeys(before),
-      redo: () => this.setTitle(id, clean, false),
+      redo: () => this.setTitle(file.path, clean, false),
     });
   }
 
-  /** Deletes a note or a quote of a card; `remove` returns what puts it back. */
+  /**
+   * Deletes a note or a quote of a card; `remove` returns what puts it back.
+   *
+   * Undo and redo throw when there was nothing to write to, so the step is
+   * kept and not reported as done.
+   */
   private async removeAnnotation(
     kind: "note" | "quote",
-    remove: () => Promise<(() => Promise<unknown>) | null>
+    remove: () => Promise<(() => Promise<boolean>) | null>
   ): Promise<void> {
     let putBack = await remove();
     if (!putBack) return;
@@ -5597,10 +5621,12 @@ export class GokoView extends ItemView {
       {
         label: `Delete ${kind}`,
         undo: async () => {
-          await putBack?.();
+          if (!(await putBack?.())) throw new Error("the item is gone");
         },
         redo: async () => {
-          putBack = await remove();
+          const again = await remove();
+          if (!again) throw new Error(`the ${kind} is gone`);
+          putBack = again;
         },
       },
       `Library: deleted 1 ${kind}`
@@ -5650,7 +5676,7 @@ export class GokoView extends ItemView {
     });
 
     new EditPropertiesModal(this.app, models, specs, focusKey, (result) =>
-      this.applyPropertiesModalResult(models, result)
+      this.applyPropertiesModalResult(models.map((m) => m.id), result)
     ).open();
   }
 
@@ -5660,7 +5686,7 @@ export class GokoView extends ItemView {
    * wrote to another key in the meantime is left as it is.
    */
   private async applyPropertiesModalResult(
-    models: TileModel[],
+    ids: string[],
     result: PropertiesModalResult,
     record = true
   ): Promise<void> {
@@ -5673,23 +5699,22 @@ export class GokoView extends ItemView {
       "updated",
     ];
     const before: KeysBefore[] = [];
-    const keep = (path: string, fm: Record<string, unknown>): void => {
+    const keep = (file: TFile, fm: Record<string, unknown>): void => {
       const values = Object.fromEntries(touched.map((key) => [key, fm[key]]));
-      before.push({ path, values: structuredClone(values) });
+      before.push({ file, values: structuredClone(values) });
     };
     const entry: HistoryEntry = {
       label: "Edit properties",
       undo: () => this.restoreKeys(before),
-      redo: () => this.applyPropertiesModalResult(models, result, false),
+      redo: () => this.applyPropertiesModalResult(before.map((b) => b.file.path), result, false),
     };
 
-    if (models.length === 1) {
-      const id = models[0].id;
-      const file = this.app.vault.getAbstractFileByPath(normalizePath(id));
+    if (ids.length === 1) {
+      const file = this.app.vault.getAbstractFileByPath(normalizePath(ids[0]));
       if (!(file instanceof TFile)) return;
       try {
         await this.app.fileManager.processFrontMatter(file, (fm: Record<string, unknown>) => {
-          keep(file.path, fm);
+          keep(file, fm);
           if (result.title !== undefined) fm.title = result.title;
           if (result.source !== undefined) {
             if (result.source) fm.source = result.source;
@@ -5725,12 +5750,12 @@ export class GokoView extends ItemView {
 
     if (!result.delta || Object.keys(result.delta).length === 0) return;
     let updated = 0;
-    for (const model of models) {
-      const file = this.app.vault.getAbstractFileByPath(normalizePath(model.id));
+    for (const id of ids) {
+      const file = this.app.vault.getAbstractFileByPath(normalizePath(id));
       if (!(file instanceof TFile)) continue;
       try {
         await this.app.fileManager.processFrontMatter(file, (fm: Record<string, unknown>) => {
-          keep(file.path, fm);
+          keep(file, fm);
           for (const [key, change] of Object.entries(result.delta ?? {})) {
             const raw = fm[key];
             const current = new Set<string>(
@@ -5830,7 +5855,11 @@ export class GokoView extends ItemView {
           {
             label: `Set status to ${status}`,
             undo: async () => {
-              for (const prev of before) await applyOne(prev.id, prev.status, prev.progress);
+              let restored = 0;
+              for (const prev of before) {
+                if (await applyOne(prev.id, prev.status, prev.progress)) restored++;
+              }
+              if (restored === 0) throw new Error("nothing could be written");
               this.refresh({ immediate: true });
             },
             redo: async () => {

@@ -1735,7 +1735,8 @@ export default class GokoPlugin extends Plugin {
       return left;
     });
     if (!removed) return null;
-    return () => this.rewriteItem(id, (text) => (text === left ? was : insert(text, was)));
+    // By the file, whose path follows it when it is renamed or moved.
+    return () => this.rewriteItem(file.path, (text) => (text === left ? was : insert(text, was)));
   }
 
   /** Removes a quote or a note from beside a reader, which has no history of its own to undo it. */
