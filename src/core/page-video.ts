@@ -64,8 +64,9 @@ export function placePageVideo(
 export function hasMediaToArchive(link: {
   media: readonly unknown[];
   sourceVideoUrl?: string;
+  quote?: { media: readonly unknown[] };
 }): boolean {
-  return link.media.length > 0 || Boolean(link.sourceVideoUrl);
+  return link.media.length > 0 || (link.quote?.media.length ?? 0) > 0 || Boolean(link.sourceVideoUrl);
 }
 
 /**

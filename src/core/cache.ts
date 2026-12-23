@@ -12,7 +12,15 @@ export interface CacheEntry {
   failed?: string;
   /** Why deriving a thumb failed, so a hopeless render is not repaid on every pass. */
   thumbFailed?: string;
+  /**
+   * Where the video was before it was deleted to save space. `file` is empty
+   * then and `thumb` stays, so the card keeps its picture.
+   */
+  removed?: string;
 }
+
+/** Why a deleted video is not downloaded again until it is asked for. */
+export const VIDEO_REMOVED = "deleted to save space";
 
 /**
  * Rebuildable, never authoritative. Deleting cache.json costs one folder
@@ -23,6 +31,8 @@ export class MediaCache {
   /** The same entries by the file they were archived to, for a note that
       names the file rather than the URL it came from. */
   private entriesByFile = new Map<string, CacheEntry>();
+  /** Entries of deleted videos, by the file each one was. */
+  private entriesByRemoved = new Map<string, CacheEntry>();
   /**
    * Keys this session removed on purpose, a file swept or a clipping gone,
    * so that another device's copy of cache.json cannot bring them back when
@@ -70,6 +80,33 @@ export class MediaCache {
     if (previous?.file && previous.file !== entry.file) this.entriesByFile.delete(previous.file);
     this.entriesByKey.set(entry.key, entry);
     if (entry.file) this.entriesByFile.set(entry.file, entry);
+    if (previous?.removed && this.entriesByRemoved.get(previous.removed) === previous) {
+      this.entriesByRemoved.delete(previous.removed);
+    }
+    // One file can have two entries, under its address and under its path.
+    // The address is the one it can be downloaded from again.
+    if (entry.removed && (entry.key !== entry.removed || !this.entriesByRemoved.has(entry.removed))) {
+      this.entriesByRemoved.set(entry.removed, entry);
+    }
+  }
+
+  /** What is left of a deleted video, for a note that still embeds its file. */
+  byRemoved(path: string): CacheEntry | undefined {
+    return this.entriesByRemoved.get(path);
+  }
+
+  /** The video file is gone and its picture stays. */
+  removeVideo(key: string): void {
+    const entry = this.entriesByKey.get(key);
+    if (!entry?.file) return;
+    this.index({ ...entry, file: "", bytes: 0, removed: entry.file, failed: VIDEO_REMOVED });
+  }
+
+  /** Lets deleted videos be downloaded again. */
+  allowRemoved(): void {
+    for (const entry of this.entriesByKey.values()) {
+      if (entry.failed === VIDEO_REMOVED) delete entry.failed;
+    }
   }
 
   has(key: string): boolean {
@@ -84,6 +121,9 @@ export class MediaCache {
   delete(key: string): void {
     const entry = this.entriesByKey.get(key);
     if (entry?.file) this.entriesByFile.delete(entry.file);
+    if (entry?.removed && this.entriesByRemoved.get(entry.removed) === entry) {
+      this.entriesByRemoved.delete(entry.removed);
+    }
     this.entriesByKey.delete(key);
     this.dropped.add(key);
   }
@@ -137,6 +177,7 @@ export class MediaCache {
       bytes: outcome.bytes ?? previous?.bytes ?? 0,
     };
     if (outcome.failed) entry.failed = outcome.failed;
+    if (!entry.file && previous?.removed) entry.removed = previous.removed;
     this.index(entry);
   }
 
@@ -201,6 +242,8 @@ export class MediaCache {
  * time, so knowing more is the only honest way to say which is newer.
  */
 export function betterEntry(mine: CacheEntry, theirs: CacheEntry): CacheEntry {
+  // Another device's copy written before the video was deleted.
+  if (mine.failed === VIDEO_REMOVED && mine.removed === theirs.file) return mine;
   if (!mine.file && theirs.file) return theirs;
   if (mine.file && theirs.file === mine.file && !mine.thumb && theirs.thumb) {
     const merged: CacheEntry = {

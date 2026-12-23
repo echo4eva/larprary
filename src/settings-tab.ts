@@ -1,3 +1,5 @@
+import { humanBytes } from "./core/media-refs";
+import type { Sweepable } from "./core/media-refs";
 import { appName, useBoringName, withAppName } from "./core/app-name";
 import { AbstractInputSuggest, App, Notice, Platform, PluginSettingTab, SecretComponent, Setting, setIcon } from "obsidian";
 import type { ButtonComponent, IconName, SettingDefinition, SettingDefinitionItem } from "obsidian";
@@ -128,6 +130,10 @@ class PropertySuggest extends AbstractInputSuggest<string> {
     this.close();
     this.pick(value);
   }
+}
+
+function countOfVideos({ paths, bytes }: Sweepable): string {
+  return `${paths.length} ${paths.length === 1 ? "video" : "videos"}, ${humanBytes(bytes)}`;
 }
 
 export class GokoSettingTab extends PluginSettingTab {
@@ -404,6 +410,21 @@ export class GokoSettingTab extends PluginSettingTab {
         });
       },
     };
+  }
+
+  /** Says how much the videos take, so the button is worth pressing or not. */
+  private deleteVideosRow(): SettingDefinition {
+    const found = this.plugin.videosOf();
+    const row = this.buttonRow(
+      { ...COPY.deleteVideos, desc: `${countOfVideos(found)}. ${COPY.deleteVideos.desc}` },
+      "trash-2",
+      "delete-videos",
+      () => {
+        this.plugin.confirmDeleteVideos(undefined, () => this.update());
+        return Promise.resolve();
+      }
+    );
+    return { ...row, visible: () => found.paths.length > 0 };
   }
 
   /**
@@ -829,6 +850,7 @@ export class GokoSettingTab extends PluginSettingTab {
             ...words(COPY.downloadVideos, needsComputer(NEEDS_COMPUTER.downloadVideos)),
             control: { type: "toggle", key: "downloadVideos" },
           },
+          this.deleteVideosRow(),
           {
             ...words(COPY.maxSizeMb),
             control: { type: "number", key: "maxSizeMb", validate: numberCheck("maxSizeMb") },
@@ -1160,6 +1182,12 @@ export class GokoSettingTab extends PluginSettingTab {
         // open walls: density, tile tags, filter properties and autoplay.
         break;
       }
+      case "autoplayVideo": {
+        settings.autoplayVideo = value === true;
+        // Only a video that is in the vault can play.
+        if (settings.autoplayVideo) return this.plugin.setDownloadVideos(true).then(() => this.refreshDomState());
+        break;
+      }
       case "gridsFollowFolders": {
         // The row that moves notes into grid folders shows only while this
         // is on, so it appears and goes as the switch is flipped.
@@ -1167,8 +1195,7 @@ export class GokoSettingTab extends PluginSettingTab {
         return this.plugin.saveSettings().then(() => this.refreshDomState());
       }
       case "downloadVideos": {
-        settings.downloadVideos = value === true;
-        return this.plugin.saveSettings().then(() => this.refreshDomState());
+        return this.plugin.setDownloadVideos(value === true).then(() => this.refreshDomState());
       }
       case "statusColorMode": {
         settings.statusColorMode =

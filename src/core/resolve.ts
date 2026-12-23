@@ -1,3 +1,4 @@
+import { quoteLines, quoteSpan } from "./quoted-post";
 import { appName } from "./app-name";
 import { nowISO } from "./dates";
 import { extensionOf, kindForExtension, kindForMime } from "./formats";
@@ -56,6 +57,19 @@ export interface ResolvedLink {
    * alone, and the notice says why.
    */
   withheld?: string;
+  /** The post this one quotes, as the reader of it sees it. */
+  quote?: QuotedLink;
+}
+
+/** The post a clipped post quotes. */
+export interface QuotedLink {
+  url: string;
+  author: string;
+  /** With its @. */
+  handle: string;
+  text: string;
+  published: string;
+  media: ResolvedMedia[];
 }
 
 /** Parameters that identify the sharer, not the content. */
@@ -562,21 +576,9 @@ function parseArticleMedia(article: Record<string, unknown>, downloadVideos = tr
   return ordered;
 }
 
-/** Turns an fxtwitter payload into a resolved link. Pure. */
-export function parseFxTweet(
-  payload: unknown,
-  sourceUrl: string,
-  options: { downloadVideos?: boolean } = {}
-): ResolvedLink | null {
-  if (!payload || typeof payload !== "object") return null;
-  const tweet = (payload as { tweet?: unknown }).tweet;
-  if (!tweet || typeof tweet !== "object") return null;
-
-  const downloadVideos = options.downloadVideos ?? true;
-  const t = tweet as Record<string, unknown>;
-  const author = (t.author ?? {}) as Record<string, unknown>;
-  const mediaBlock = (t.media ?? {}) as Record<string, unknown>;
-
+/** The pictures and videos of one post, a video as its still when videos are not kept. */
+function tweetMedia(tweet: Record<string, unknown>, downloadVideos: boolean): ResolvedMedia[] {
+  const mediaBlock = (tweet.media ?? {}) as Record<string, unknown>;
   const media: ResolvedMedia[] = [];
   const seen = new Set<string>();
   for (const key of ["videos", "photos", "all"]) {
@@ -603,6 +605,45 @@ export function parseFxTweet(
       media.push({ url, kind: isVideo ? "video" : "image" });
     }
   }
+  return media;
+}
+
+/** The post a post quotes. One X no longer shows is quoted without words, and is left out. */
+function quotedTweet(value: unknown, downloadVideos: boolean): QuotedLink | undefined {
+  const quote = asRecord(value);
+  const author = asRecord(quote?.author);
+  const user = asText(author?.screen_name);
+  if (!quote || !/^\w{1,30}$/.test(user)) return undefined;
+  const article = asRecord(quote.article);
+  const media = tweetMedia(quote, downloadVideos);
+  if (article && media.length === 0) media.push(...parseArticleMedia(article, downloadVideos).slice(0, 1));
+  const text = (article && asText(article.title)) || asText(quote.text);
+  if (!text && media.length === 0) return undefined;
+  return {
+    url: asText(quote.url),
+    author: asText(author?.name),
+    handle: `@${user}`,
+    text,
+    published: asText(quote.created_at),
+    media,
+  };
+}
+
+/** Turns an fxtwitter payload into a resolved link. Pure. */
+export function parseFxTweet(
+  payload: unknown,
+  sourceUrl: string,
+  options: { downloadVideos?: boolean } = {}
+): ResolvedLink | null {
+  if (!payload || typeof payload !== "object") return null;
+  const tweet = (payload as { tweet?: unknown }).tweet;
+  if (!tweet || typeof tweet !== "object") return null;
+
+  const downloadVideos = options.downloadVideos ?? true;
+  const t = tweet as Record<string, unknown>;
+  const author = (t.author ?? {}) as Record<string, unknown>;
+  const media = tweetMedia(t, downloadVideos);
+  const seen = new Set(media.map((item) => item.url));
 
   // An X Article's post carries no media of its own: its text is only the
   // article link, and every video and image hangs off the article instead.
@@ -617,6 +658,7 @@ export function parseFxTweet(
 
   const text = (article && asText(article.title)) || asText(t.text);
   const name = asText(author.name);
+  const quote = quotedTweet(t.quote, downloadVideos);
 
   return {
     url: asText(t.url) || sourceUrl,
@@ -625,6 +667,7 @@ export function parseFxTweet(
     author: name,
     published: asText(t.created_at),
     media,
+    ...(quote && { quote }),
   };
 }
 
@@ -940,7 +983,20 @@ function mediaLines(media: readonly ResolvedMedia[]): string[] {
  * puts it: over the address. The note may have been edited since, so nothing
  * else in it is touched, and one that lost its address gets them at the end.
  */
-export function withMedia(note: string, url: string, media: readonly ResolvedMedia[]): string {
+export function withMedia(
+  note: string,
+  url: string,
+  media: readonly ResolvedMedia[],
+  quoted: readonly ResolvedMedia[] = []
+): string {
+  const span = quoteSpan(note);
+  if (span) {
+    // The quoted post's own pictures go inside its quote, and the post's go
+    // over it, where buildNote puts both.
+    const inside = mediaLines(quoted).filter(Boolean).map((line) => `\n>\n> ${line}`).join("");
+    const over = mediaLines(media).map((line) => `${line}\n`).join("");
+    return note.slice(0, span.start) + over + note.slice(span.start, span.end) + inside + note.slice(span.end);
+  }
   const block = mediaLines(media).join("\n");
   if (!block) return note;
   const line = `\n${addressLine(url)}`;
@@ -974,7 +1030,9 @@ export function buildNote(link: ResolvedLink, created = nowISO(), grid = ""): st
 
   if (link.description) lines.push(link.description, "");
 
-  lines.push(...mediaLines(link.media), addressLine(link.url), "");
+  lines.push(...mediaLines(link.media));
+  if (link.quote) lines.push(...quoteLines(link.quote, mediaLines(link.quote.media)));
+  lines.push(addressLine(link.url), "");
 
   // Under the address rather than over it, because the top of the note is
   // the clipping — the picture and where it came from — and this is the

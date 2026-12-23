@@ -9,6 +9,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- A post on X that quotes another shows both: what was said, and under it the
+  quoted post with its author, words and picture or video. The item's details
+  have the whole of it. It works for posts clipped here and by the Web Clipper.
+- Turning on `Download videos` also downloads the videos and GIFs of items
+  already saved, once and in the background, with a count and a Stop button.
+  Closing Obsidian half way does not lose the rest. Turning on `Autoplay videos`
+  turns it on as well.
+- Downloaded videos can be deleted while their items keep the thumbnail: one
+  item or a selection in the right-click menu, or all of them in settings. A
+  video deleted in the file list leaves its thumbnail too. They are not
+  downloaded again until `Download videos` is turned off and on.
+- `Change picture`, or `Add picture` for an item without one, in every item's
+  menu on every device: choose a file, paste a picture, or give a link to one.
+  For posts whose site hides the picture. `Use the original` takes it back.
 - `Open Larprary when Obsidian starts`, in settings: never, on phones and
   tablets, or on every device. It is off by default.
 - On a phone the table is a list: two lines an item, with its icon, title and

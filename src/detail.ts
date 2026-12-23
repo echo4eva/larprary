@@ -790,7 +790,7 @@ export class DetailView {
     paintCardMeta(
       panel,
       model,
-      { properties: this.properties, editable: this.editable },
+      { properties: this.properties, editable: this.editable, resource: (path) => this.resource(path) },
       {
         onEditProperty: (id, key, x, y) => this.actions.onEditProperty(id, key, x, y),
         onEditText: (id, key, value) => this.actions.onEditText(id, key, value),

@@ -141,6 +141,7 @@ export interface InspectorHandlers {
   reelFor: (model: TileModel) => TileModel[];
   /** A frame grabbed off a playing video, to stand as the card's cover. */
   onSetCoverFrame: (id: string, frame: Blob) => void;
+  onChangePicture: (id: string) => void;
   /** The box for a first note or quote closed, so a refresh it held off can happen. */
   onNoteWritten: () => void;
   /** What the inbox is called, which is where a card with no category is. */
@@ -655,7 +656,7 @@ export class Inspector {
     paintCardMeta(
       host,
       model,
-      { properties: this.handlers.properties, editable: this.handlers.editable },
+      { properties: this.handlers.properties, editable: this.handlers.editable, resource: this.handlers.resource },
       this.metaWrites(),
       options
     );
@@ -1051,6 +1052,7 @@ export class Inspector {
       hasFile: Boolean(model.filePath) && !model.remote,
       canReveal: systemAvailable(),
       // An EPUB's picture is its cover, and what there is to open is the book.
+      pictured: model.kind !== "note",
       pictures: inVault ? 0 : savedPictures(model, this.handlers.reelFor(model)),
     };
   }
@@ -1091,6 +1093,8 @@ export class Inspector {
             this.handlers.onOpen(model.id);
           } else if (row.id === "properties") {
             this.handlers.onEditProperty([model.id], null, x, y);
+          } else if (row.id === "picture") {
+            this.handlers.onChangePicture(model.id);
           } else if (row.id === "read") {
             if (this.handlers.onReadInObsidian) this.handlers.onReadInObsidian(model.id);
             else this.handlers.onOpen(model.id);

@@ -129,7 +129,7 @@ export const COPY = copy({
   autoplayVideo: {
     name: "Autoplay videos",
     lines: onOff(
-      "Videos play while they're visible on screen. A full wall may use more memory.",
+      "Videos play while they're visible, which uses more memory. This also turns on Download videos.",
       "Videos play only while you hover over them."
     ),
     aliases: ["video", "play", "motion", "memory"],
@@ -179,10 +179,16 @@ export const COPY = copy({
     name: "Download videos",
     desc: "Keep full video files in the vault instead of only their thumbnail image.",
     lines: onOff(
-      "Videos from YouTube, X, Instagram, TikTok and other sites are downloaded.",
+      "Videos and GIFs are downloaded, including those of items you already saved.",
       "Only the thumbnail image is saved. Better for Obsidian Sync storage limits."
     ),
     aliases: ["video", "thumbnail", "sync", "storage", "youtube", "shorts", "mp4"],
+  },
+  deleteVideos: {
+    name: "Delete downloaded videos",
+    desc: "The items and their thumbnails stay.",
+    aliases: ["free space", "storage", "remove videos", "clear", "bulk delete"],
+    button: "Delete",
   },
   maxSizeMb: {
     name: "Maximum file size (MB)",

@@ -1,3 +1,5 @@
+import { readQuotingPost } from "./quoted-post";
+import type { QuotingPost } from "./quoted-post";
 import { xStatus } from "./resolve";
 import { readBoardSpot } from "./board";
 import type { BoardSpot } from "./board";
@@ -91,6 +93,8 @@ export interface ClippingRecord {
    */
   excerpt: string;
   haystack: string;
+  /** Set on a clipped post that quotes another post: see quoted-post.ts. */
+  post?: QuotingPost;
   /** Saved quote texts parsed from `## Quotes` in the clipping's Markdown body. */
   quotes?: string[];
   /** Full saved quote entries (text, optional highlight color, optional note). */
@@ -485,6 +489,7 @@ export function scanClipping(
   const quoteNotes = quoteEntries.map((q) => q.note || "").filter(Boolean);
   const itemNoteEntries = extractNoteEntriesFromMarkdown(body);
   const itemNotes = itemNoteEntries.map((n) => n.text);
+  const post = readQuotingPost(splitFrontmatter(body).rest, source, authors);
   const haystack = [
     title,
     description,
@@ -527,6 +532,7 @@ export function scanClipping(
     media,
     excerpt,
     haystack,
+    ...(post ? { post } : {}),
     quotes,
     quoteEntries,
     itemNotes,

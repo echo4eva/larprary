@@ -103,6 +103,27 @@ export class ConfirmSweepModal extends ConfirmModal {
   }
 }
 
+/** Deleting downloaded videos, whose items and pictures stay. */
+export class ConfirmVideosModal extends ConfirmModal {
+  constructor(
+    app: App,
+    private count: number,
+    private size: string,
+    private onConfirm: () => void
+  ) {
+    super(app);
+  }
+
+  onOpen(): void {
+    const one = this.count === 1;
+    this.ask(
+      one ? "Delete this video?" : `Delete ${this.count} videos?`,
+      `This frees ${this.size}. ${one ? "The item stays, and so does its thumbnail" : "The items stay, and so do their thumbnails"}. ${trashed(this.app, one ? "The video" : "The videos", !one)}`
+    );
+    this.answer(one ? "Delete video" : `Delete ${this.count} videos`, this.onConfirm);
+  }
+}
+
 /** Taking a tag off everything that has it. */
 export class ConfirmRemoveTagModal extends ConfirmModal {
   constructor(

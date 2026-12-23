@@ -134,6 +134,11 @@ export function sourceVideoKeyFor(source: string): string {
   return `ytdlp:${normalizeUrl(source)}`;
 }
 
+/** Cache key for the picture or video of the post a post quotes, when its note names neither. */
+export function quotedMediaKeyFor(source: string): string {
+  return `quoted:${normalizeUrl(source)}`;
+}
+
 /**
  * Local file that stands in for a remote URL, or null when there is none.
  * Kept here beside the key logic so it stays free of Obsidian imports and

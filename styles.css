@@ -1292,6 +1292,127 @@ body.goko-resizing {
   line-height: 34px;
 }
 
+/* ── A post that quotes another ───────────────────────────────────
+   The sheet, with the quoted post in a box of its own. The picture takes the
+   height the words leave, which core/tile.ts has worked out. */
+.goko-tile.is-post .goko-frame {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: flex-start;
+  background: var(--background-secondary);
+}
+
+.goko-post > * { flex: none; }
+
+.goko-post-who {
+  display: flex;
+  gap: 5px;
+  min-width: 0;
+  overflow: hidden;
+  font-size: 12px;
+  line-height: 18px;
+  white-space: nowrap;
+}
+
+.goko-post-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--text-normal);
+  font-weight: 600;
+}
+
+.goko-post-handle {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--text-faint);
+}
+
+.goko-post-text,
+.goko-post-quoted {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 8;
+  line-clamp: 8;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+  color: var(--text-normal);
+  font-size: 13px;
+  line-height: 18px;
+}
+
+.goko-post-quoted {
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
+  color: var(--text-muted);
+  font-size: 12px;
+  line-height: 17px;
+}
+
+.goko-post-quote {
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  margin-top: 10px;
+  padding: 8px 10px;
+  border: 1px solid var(--background-modifier-border);
+  border-radius: 8px;
+  overflow: hidden;
+}
+
+.goko-post.is-silent .goko-post-quote { margin-top: 0; }
+
+.goko-post-picture {
+  position: relative;
+  flex: 1 1 0;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.goko-post.is-pictured .goko-post-quote { flex: 1 1 0; min-height: 0; }
+
+.goko-post-quote .goko-post-picture { margin: 8px -10px -8px; }
+
+.goko-tile.is-post .goko-sheet-title { display: none; }
+
+/* The post has a picture of its own: that leads, and the words are under it. */
+.goko-post.is-beside {
+  position: static;
+  flex: none;
+  padding: 10px 12px 12px;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+.goko-post.is-beside .goko-post-text { -webkit-line-clamp: 3; line-clamp: 3; }
+.goko-post.is-beside .goko-post-quoted { -webkit-line-clamp: 2; line-clamp: 2; }
+
+/* Whole, in the item's details. */
+.goko-detail-quoted {
+  flex: none;
+  margin: 2px 0 8px;
+}
+
+.goko-detail-quoted .goko-post-quoted {
+  display: block;
+  overflow: visible;
+  color: var(--text-normal);
+  font-size: 13px;
+  line-height: 19px;
+  user-select: text;
+}
+
+.goko-detail-quoted img {
+  align-self: flex-start;
+  max-width: 100%;
+  max-height: 260px;
+  margin-top: 8px;
+  border-radius: 6px;
+}
+
 /* The hover badges are drawn over the card, which is right over a photograph
    and wrong over a page of words: the pills landed in the middle of a
    sentence. The sheet fades into its own paper under them, so the text
@@ -1299,8 +1420,8 @@ body.goko-resizing {
 
    Only while hovered, because that is the only time there is anything there
    to run into. Under the badge layer, so the pills stay legible. */
-.goko-tile.is-note:hover .goko-sheet::after,
-.goko-tile.is-note.is-selected .goko-sheet::after {
+.goko-tile.is-note:not(.is-post):hover .goko-sheet::after,
+.goko-tile.is-note:not(.is-post).is-selected .goko-sheet::after {
   content: "";
   position: absolute;
   inset: auto 0 0 0;
@@ -1327,6 +1448,41 @@ body.goko-resizing {
   -webkit-line-clamp: 2;
   line-clamp: 2;
 }
+
+/* A quoting post this small is its picture and its first words. */
+.goko-viewport.is-tiny .goko-post .goko-sheet-title { display: -webkit-box; }
+
+.goko-viewport.is-tiny .goko-post.is-words .goko-post-text,
+.goko-viewport.is-tiny .goko-post .goko-post-who,
+.goko-viewport.is-tiny .goko-post.is-words .goko-post-quote,
+.goko-viewport.is-tiny .goko-post.is-beside .goko-post-quote,
+.goko-viewport.is-tiny .goko-post:not(.is-words) .goko-sheet-head {
+  display: none;
+}
+
+.goko-viewport.is-tiny .goko-post:not(.is-words) { padding: 7px 8px; }
+.goko-viewport.is-tiny .goko-post.is-pictured { padding-top: 0; }
+
+.goko-viewport.is-tiny .goko-post.is-pictured .goko-post-quote {
+  order: -1;
+  margin: 0 -8px 7px;
+  padding: 0;
+  border: none;
+  border-radius: 0;
+}
+
+.goko-viewport.is-tiny .goko-post-quote .goko-post-picture { margin: 0; }
+.goko-viewport.is-tiny .goko-post:not(.is-silent) .goko-post-quoted { display: none; }
+
+.goko-viewport.is-tiny .goko-post .goko-post-text,
+.goko-viewport.is-tiny .goko-post .goko-post-quoted {
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
+  font-size: 11px;
+  line-height: 15px;
+}
+
+.goko-viewport.is-tiny .goko-post.is-silent .goko-post-quoted { order: 1; padding: 7px 8px 0; }
 
 /* Except under the cursor. A magnified card is nearly twice the size, and
    the room a magnification buys is exactly the room the words needed: this
@@ -5659,6 +5815,11 @@ body.is-mobile .goko-view button.goko-inspector-grab::after {
   opacity: 0;
 }
 
+/* Inside a quote nothing else says the picture is a video. */
+.goko-post-quote .goko-marks {
+  opacity: 1;
+}
+
 @media (hover: hover) {
   .goko-tile:hover .goko-marks {
     opacity: 1;
@@ -5675,6 +5836,16 @@ body.is-mobile .goko-view button.goko-inspector-grab::after {
 .goko-place {
   transition: opacity 120ms ease;
 }
+
+.goko-picture-preview {
+  display: block;
+  max-width: 100%;
+  max-height: 240px;
+  margin: 10px auto 0;
+  border-radius: 8px;
+}
+
+.goko-picture-clear { margin-inline-end: auto; }
 
 /* The file picker is put in the document because a detached input does not
    open reliably in a webview, and taken out again as soon as it has answered.

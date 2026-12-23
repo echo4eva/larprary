@@ -55,8 +55,10 @@ import { WallInlineInspector } from "./wall-inline-inspector";
 import type { WallInspectorPaint, WallLaneHeights } from "./wall-inline-inspector";
 import type { PlaceChip } from "./core/places";
 import type { TileModel } from "./core/tile";
-import { mediaCount, noteText, noteTileHeight, previewOf, showsPlayMark } from "./core/tile";
+import { mediaCount, noteText, postTileHeight, previewOf, quotedOnCard, showsPlayMark } from "./core/tile";
 import { domainOf } from "./core/scan";
+import type { QuotingPost } from "./core/quoted-post";
+import { paintWho } from "./card-meta";
 import { extensionOf } from "./core/formats";
 import { segmentIndex } from "./core/carousel";
 import { isWallKey } from "./core/keys";
@@ -880,7 +882,7 @@ export class GridRenderer {
     else meta.style.removeProperty("--hub-cat-color");
     // The title says the one thing a wall of pictures cannot say for itself.
     // A card of words already says it, in its own type on its own sheet.
-    const titled = this.tileTitle && model.kind !== "note";
+    const titled = this.tileTitle && model.kind !== "note" && !model.record.post;
     meta.toggleClass("has-fade", titled || badges.length > 0);
     if (badges.length === 0 && !titled) return;
 
@@ -1345,10 +1347,13 @@ export class GridRenderer {
         return {
           id: t.id,
           width: this.columnWidth,
-          height: noteTileHeight(t.record, this.columnWidth),
+          height: postTileHeight(t, this.columnWidth),
         };
       }
       const learned = t.provisional ? this.measured.get(t.id) : undefined;
+      if (t.record.post) {
+        return { id: t.id, width: this.columnWidth, height: postTileHeight(t, this.columnWidth, learned) };
+      }
       return { id: t.id, width: learned?.w ?? t.width, height: learned?.h ?? t.height };
     });
 
@@ -3542,6 +3547,29 @@ export class GridRenderer {
   }
 
   /**
+   * A post that quotes another: who wrote it, what they said, and the post
+   * it quotes in a box of its own. Returns where the picture goes: in that
+   * box when it is the quoted post's, over the words when it is the post's.
+   */
+  private paintPost(frame: HTMLElement, model: TileModel, post: QuotingPost): HTMLElement {
+    const beside = model.kind !== "note" && !model.isQuoted;
+    const over = beside ? frame.createDiv({ cls: "goko-post-picture" }) : null;
+    const sheet = frame.createDiv({ cls: `goko-sheet goko-post ${beside ? "is-beside" : model.isQuoted ? "is-pictured" : "is-words"}` });
+    const head = sheet.createDiv({ cls: "goko-sheet-head" });
+    const host = domainOf(model.record.source);
+    if (host) this.paintFavicon(head, host);
+    paintWho(head, post);
+    // The tiniest size has room for a name alone, as on any card of words.
+    if (model.kind === "note") sheet.createDiv({ cls: "goko-sheet-title", text: model.record.title });
+    if (post.text) sheet.createDiv({ cls: "goko-post-text", text: post.text });
+    const box = sheet.createDiv({ cls: "goko-post-quote" });
+    paintWho(box, post.quoted);
+    if (post.quoted.text) box.createDiv({ cls: "goko-post-quoted", text: quotedOnCard(post) });
+    if (!post.text) sheet.addClass("is-silent");
+    return over ?? (model.isQuoted ? box.createDiv({ cls: "goko-post-picture" }) : frame);
+  }
+
+  /**
    * The site's own mark, or the letter it starts with.
    *
    * Fetched straight from the host rather than archived: a favicon is a
@@ -3725,6 +3753,8 @@ export class GridRenderer {
       element.id === model.id &&
       element.kind === "image" &&
       model.kind === "image" &&
+      !model.record.post &&
+      !element.root.hasClass("is-post") &&
       element.media instanceof HTMLImageElement
     ) {
       const image = element.media;
@@ -3756,13 +3786,19 @@ export class GridRenderer {
 
     // A card with no picture is finished here: its own words are what it
     // shows, and everything below this paints a cover it does not have.
+    const post = model.record.post;
+    element.root.toggleClass("is-post", Boolean(post));
     if (model.kind === "note") {
       element.root.addClass("is-note");
-      this.paintSheet(frame, model);
+      if (post) this.paintPost(frame, model, post);
+      else this.paintSheet(frame, model);
       this.installTile(element, frame, model);
       return;
     }
     element.root.removeClass("is-note");
+    // What the picture and its marks are drawn in: the card, or the place a
+    // quoting post keeps for them.
+    const stage = post ? this.paintPost(frame, model, post) : frame;
 
     // The two things a card says at rest rather than on hover: that it is a
     // stack rather than one picture, and that the picture is of a document
@@ -3776,14 +3812,14 @@ export class GridRenderer {
     // simply a picture, the right says how many pictures are inside.
     const held = mediaCount(model.record);
     if (model.isDocument || showsPlayMark(model)) {
-      const marks = frame.createDiv({ cls: "goko-marks" });
+      const marks = stage.createDiv({ cls: "goko-marks" });
       // The only document format so far, and naming it is the point: PDF is
       // a word everyone reads at a glance, "document" is not. A clip has no
       // such word — it has a shape everyone already knows.
       if (model.isDocument) marks.createDiv({ cls: "goko-format", text: "PDF" });
       else setGlyph(marks.createDiv({ cls: "goko-kind" }), "play");
     }
-    if (held) frame.createDiv({ cls: "goko-count", text: String(held) });
+    if (held) stage.createDiv({ cls: "goko-count", text: String(held) });
 
     if (held) {
       // Only frames with something to paint. A reel whose every entry can be
@@ -3791,7 +3827,7 @@ export class GridRenderer {
       const reel = (this.reelFor?.(model) ?? []).filter((tile) => previewOf(tile) !== null);
       if (reel.length > 1) {
         element.reel = reel;
-        const dots = frame.createDiv({ cls: "goko-dots" });
+        const dots = stage.createDiv({ cls: "goko-dots" });
         for (let i = 0; i < reel.length; i++) {
           dots.createSpan({ cls: i === 0 ? "goko-dot-step is-on" : "goko-dot-step" });
         }
@@ -3800,7 +3836,7 @@ export class GridRenderer {
     }
 
     if (model.kind === "video") {
-      const video = frame.createEl("video", { cls: "goko-media" });
+      const video = stage.createEl("video", { cls: "goko-media" });
       video.muted = true;
       video.loop = true;
       video.playsInline = true;
@@ -3826,7 +3862,7 @@ export class GridRenderer {
       else video.addEventListener("loadeddata", () => video.addClass("is-loaded"), { once: true });
       element.media = video;
     } else {
-      const image = frame.createEl("img", { cls: "goko-media" });
+      const image = stage.createEl("img", { cls: "goko-media" });
       // Deliberately not loading="lazy". The grid decides for itself what is
       // worth mounting, and the browser's own heuristic measures intersection
       // against a canvas sitting under a transform, so it holds the fetch back

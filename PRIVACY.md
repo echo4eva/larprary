@@ -20,6 +20,9 @@ read; the one exception is named below, and you can switch it off.
 
 ## What is accessed, and why
 
+**A picture you give an item.** When you give one as a link, Larprary downloads
+it from that address, once.
+
 **Web pages you clip.** When you clip a link, Larprary fetches that page to read
 its title, description and preview image, and saves them as a note in your
 vault along with a local copy of the picture, so the clipping survives the page

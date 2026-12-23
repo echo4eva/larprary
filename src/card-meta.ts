@@ -74,6 +74,8 @@ export interface MetaSource {
   properties: () => string[];
   /** Whether this plugin may write that key on this note. */
   editable: (key: string) => boolean;
+  /** The address an img can load for a vault path. */
+  resource: (path: string) => string;
 }
 
 export interface CardMetaOptions {
@@ -420,6 +422,27 @@ export function paintTitleField(
   titleField(host, model, writes, bare);
 }
 
+/** A post's author: the name, and the handle beside it. */
+export function paintWho(host: HTMLElement, who: { name: string; handle: string }): void {
+  const line = host.createDiv({ cls: "goko-post-who" });
+  line.createSpan({ cls: "goko-post-name", text: who.name });
+  if (who.handle) line.createSpan({ cls: "goko-post-handle", text: who.handle });
+}
+
+/** The whole of the post a clipped post quotes. Its picture only when the card is not already showing it. */
+function quotedPostField(host: HTMLElement, model: TileModel, source: MetaSource): void {
+  const quoted = model.record.post?.quoted;
+  if (!quoted) return;
+  const box = host.createDiv({ cls: "goko-post-quote goko-detail-quoted" });
+  paintWho(box, quoted);
+  if (quoted.text) box.createDiv({ cls: "goko-post-quoted", text: quoted.text });
+  const picture = model.quotedPicture;
+  if (!picture) return;
+  const image = box.createEl("img", { attr: { alt: "", loading: "lazy" } });
+  image.onerror = () => image.remove();
+  image.src = picture.remote ? picture.path : source.resource(picture.path);
+}
+
 export function paintCardMeta(
   host: HTMLElement,
   model: TileModel,
@@ -429,6 +452,7 @@ export function paintCardMeta(
 ): void {
   const iconRows = Boolean(options?.iconRows);
   if (!options?.omitTitle) titleField(host, model, writes, iconRows);
+  quotedPostField(host, model, source);
   if (!iconRows) sourceField(host, model.record.source);
   else if (model.record.source) {
     sourceField(detailRow(host, "link", "Source"), model.record.source, true);

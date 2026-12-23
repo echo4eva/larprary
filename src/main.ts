@@ -80,7 +80,8 @@ import {
   withShared,
 } from "./core/shared-config";
 import type { SharedConfig } from "./core/shared-config";
-import { describeFiles, notesToReread, planFileDeletion } from "./core/media-refs";
+import { describeFiles, downloadedVideos, humanBytes, notesToReread, planFileDeletion } from "./core/media-refs";
+import type { Sweepable } from "./core/media-refs";
 import { pdfReadReport } from "./core/pdf";
 import { installRepair } from "./repair";
 import { classifyDrop, describeSkipped, describeUnsaved, titleForDropped } from "./core/drop";
@@ -94,7 +95,7 @@ import { withTags } from "./core/tag-suggest";
 import type { KnownValue } from "./core/tag-suggest";
 import { adoptUsedGrids, isSmartGrid, sharedClipGrid } from "./core/spaces";
 import { LIBRARY_ICON_ID, LIBRARY_ICON_SVG } from "./core/icon";
-import { ConfirmSweepModal } from "./confirm";
+import { ConfirmSweepModal, ConfirmVideosModal } from "./confirm";
 import { findOrphans, removeMedia, staleKeys } from "./sweep";
 import { GokoSettingTab } from "./settings-tab";
 import type { ClippingRecord } from "./core/scan";
@@ -127,6 +128,9 @@ const MAX_FILING_CONCURRENCY = 2;
  * its board before anyone looks for it.
  */
 const USED_GRIDS_SETTLE_MS = 600;
+
+/** Set on this device while the videos of older items are still being fetched. */
+const CATCHING_UP = "goko-videos-catching-up";
 
 export default class GokoPlugin extends Plugin {
   settings: GokoSettings = DEFAULT_SETTINGS;
@@ -392,6 +396,7 @@ export default class GokoPlugin extends Plugin {
       // where the rules had nothing left to add.
       if (!outcome?.changed) await this.annotator.touch(path);
     };
+    this.archiver.videoAddress = (source) => this.capture.videoAddress(source);
     this.archiver.leaveAlone = (path) => this.capture.awaitsMedia(path);
     this.capture.onCreated = (path, quiet) => {
       this.handledByCapture.add(path);
@@ -794,6 +799,7 @@ export default class GokoPlugin extends Plugin {
         return this.syncUsedGrids();
       });
       void rebuilt.then(() => {
+        if (this.settings.downloadVideos && this.app.loadLocalStorage(CATCHING_UP)) void this.catchUpVideos();
         this.arrivals.count();
         void this.noteLinks.scanAll();
         // Archiving runs behind the grid, which is already showing remote
@@ -920,8 +926,8 @@ export default class GokoPlugin extends Plugin {
     const exists = (path: string): boolean =>
       this.app.vault.getFileByPath(normalizePath(path)) !== null;
     const plan = planFileDeletion(this.archiver.cache.entries(), this.index.records(), file, exists);
-    if (plan.drop.length > 0 || plan.unthumb.length > 0) {
-      await this.archiver.forget(plan.drop, plan.unthumb);
+    if (plan.drop.length > 0 || plan.unthumb.length > 0 || plan.keep.length > 0) {
+      await this.archiver.forget(plan.drop, plan.unthumb, plan.keep);
     }
     for (const path of plan.trash) {
       const still = this.app.vault.getFileByPath(normalizePath(path));
@@ -1144,6 +1150,89 @@ export default class GokoPlugin extends Plugin {
     for (const leaf of this.app.workspace.getLeavesOfType(VIEW_TYPE_GRID)) {
       if (leaf.view instanceof GokoView) leaf.view.refreshFacets();
     }
+  }
+
+  /**
+   * Whether videos are kept. Turning it on fetches the ones already saved
+   * without theirs, once and by itself.
+   */
+  async setDownloadVideos(on: boolean): Promise<void> {
+    const was = this.settings.downloadVideos;
+    this.settings.downloadVideos = on;
+    await this.saveSettings();
+    if (on && !was) void this.catchUpVideos();
+    else if (!on) this.stopCatchingUp();
+  }
+
+  private stopCatchingUp(): void {
+    this.app.saveLocalStorage(CATCHING_UP, null);
+    this.archiver.stopCatchingUp();
+  }
+
+  /** Kept in this device's storage until it is done, so closing Obsidian half way is no loss. */
+  private async catchUpVideos(): Promise<void> {
+    this.app.saveLocalStorage(CATCHING_UP, true);
+    const result = await this.archiver.catchUpVideos((done, total) =>
+      this.capture.onProgress?.({
+        fraction: total > 0 ? done / total : null,
+        label: "Downloading videos\u2026",
+        done,
+        total,
+        onStop: () => this.stopCatchingUp(),
+      })
+    );
+    if (!result) return;
+    this.capture.onProgress?.(null);
+    if (result.finished) this.app.saveLocalStorage(CATCHING_UP, null);
+    if (result.videos > 0) {
+      new Notice(`${appName()}: downloaded ${result.videos} ${result.videos === 1 ? "video" : "videos"}`);
+    }
+  }
+
+  /** The downloaded videos of these items, or of every item. */
+  videosOf(records: readonly ClippingRecord[] = this.index.records()): Sweepable {
+    const paths = [...new Set(downloadedVideos(records, this.archiver.cache.entries()).map((entry) => entry.file))];
+    const sizes = paths.map((path) => this.app.vault.getFileByPath(normalizePath(path))?.stat.size ?? 0);
+    return { paths, bytes: sizes.reduce((sum, size) => sum + size, 0) };
+  }
+
+  /** Asks, then deletes the videos and leaves each item its thumbnail. */
+  confirmDeleteVideos(records?: readonly ClippingRecord[], done?: () => void): void {
+    const found = this.videosOf(records);
+    if (found.paths.length === 0) return;
+    new ConfirmVideosModal(this.app, found.paths.length, humanBytes(found.bytes), () => {
+      void this.deleteVideos(records).then(done);
+    }).open();
+  }
+
+  private async deleteVideos(records: readonly ClippingRecord[] = this.index.records()): Promise<void> {
+    const { cache } = this.archiver;
+    const found = downloadedVideos(records, cache.entries());
+    // The thumbnail is what stays, so a video without one has it drawn first.
+    await this.archiver.deriveAssets(new Set(found.filter((entry) => !entry.thumb).map((entry) => entry.key)));
+    let deleted = 0;
+    let bytes = 0;
+    let kept = 0;
+    for (const { key, file: path } of found) {
+      const file = this.app.vault.getFileByPath(normalizePath(path));
+      if (!file) continue;
+      if (!cache.get(key)?.thumb) {
+        kept++;
+        continue;
+      }
+      const { size } = file.stat;
+      try {
+        await this.app.fileManager.trashFile(file);
+        for (const entry of found) if (entry.file === path) cache.removeVideo(entry.key);
+        deleted++;
+        bytes += size;
+      } catch (error) {
+        new Notice(`${appName()}: could not remove ${file.name} (${String(error)})`);
+      }
+    }
+    await this.archiver.forget([], []);
+    const left = kept > 0 ? ` ${kept} stayed: no thumbnail could be made here.` : "";
+    new Notice(`${appName()}: deleted ${deleted} ${deleted === 1 ? "video" : "videos"}, ${humanBytes(bytes)} freed.${left}`);
   }
 
   /** Lifted out of its command so the grid's palette can call it too. */

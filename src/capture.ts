@@ -16,6 +16,7 @@ import { defaultTagsForDestination, fileableGrid, isAutoReferenceDestination } f
 import { withCreated, withGridKey } from "./core/drop";
 import { freePath, takenIgnoringCase } from "./core/placement";
 import type { ClippingIndex } from "./index-store";
+import type { ResolvedMedia } from "./core/resolve";
 import {
   ResolvedLink,
   amazonProduct,
@@ -98,6 +99,15 @@ export interface CaptureOptions {
    * called for a clip that is written in one go.
    */
   onSaved?: (path: string) => Promise<void>;
+}
+
+/** A link's own pictures and videos, then the quoted post's. */
+function allMedia(link: ResolvedLink): ResolvedMedia[] {
+  return [...link.media, ...(link.quote?.media ?? [])];
+}
+
+function withoutMedia(link: ResolvedLink): ResolvedLink {
+  return { ...link, media: [], quote: link.quote && { ...link.quote, media: [] } };
 }
 
 export class CaptureService {
@@ -460,8 +470,8 @@ export class CaptureService {
     grid: string | undefined,
     options: CaptureOptions
   ): Promise<TFile | null> {
-    if (options.quiet || !link.title || !link.media.some((item) => item.url !== link.url)) return null;
-    const file = await this.createNote({ ...link, media: [] }, created, undefined, grid);
+    if (options.quiet || !link.title || !allMedia(link).some((item) => item.url !== link.url)) return null;
+    const file = await this.createNote(withoutMedia(link), created, undefined, grid);
     if (!file) return null;
     this.filling.add(file);
     await this.index.handleModify(file);
@@ -543,7 +553,7 @@ export class CaptureService {
       this.report(0.3, "Downloading media…");
       const archived = await this.archiver.archiveResolved(
         link.url,
-        link.media,
+        allMedia(link),
         (done, total) =>
           this.report(0.3 + (done / Math.max(1, total)) * 0.5, `Downloading ${done}/${total}…`),
         // The work after the downloads announces itself, so the bar can never
@@ -559,15 +569,19 @@ export class CaptureService {
         { title: link.title, report: options.quiet ? () => {} : undefined }
       );
 
-      const media = link.media.map((item) => ({
+      const landed = (item: ResolvedMedia): ResolvedMedia => ({
         ...item,
         localPath: archived.byUrl.get(item.url),
-      }));
+      });
+      const media = link.media.map(landed);
+      const quoted = link.quote?.media.map(landed) ?? [];
 
       // A video pulled from the post itself leads, so it becomes the cover and
       // the first thing the note shows.
       if (archived.sourceVideo) {
-        media.unshift({
+        const isQuoted =
+          link.quote?.media.some((item) => item.kind === "video") && !media.some((item) => item.kind === "video");
+        (isQuoted ? quoted : media).unshift({
           url: link.url,
           kind: "video" as const,
           localPath: archived.sourceVideo,
@@ -577,7 +591,7 @@ export class CaptureService {
       // The post's video was all the link had, and it did not arrive. The
       // clip then goes the way it went before the video was known about, so
       // a refused or expired address leaves it no poorer than that.
-      if (media.length === 0) {
+      if (media.length === 0 && quoted.length === 0) {
         const bare = await this.saveWithoutMedia(url, link, created, grid, options.quiet);
         finishedVisible = bare !== null && !options.quiet;
         return bare;
@@ -588,10 +602,11 @@ export class CaptureService {
       if (file) {
         // Deleted while its pictures were on their way: it stays deleted.
         if (this.app.vault.getAbstractFileByPath(file.path) !== file) return null;
-        await this.app.vault.process(file, (note) => withMedia(note, link.url, media));
+        await this.app.vault.process(file, (note) => withMedia(note, link.url, media, quoted));
         this.filling.delete(file);
       } else {
-        file = await this.createNote({ ...link, media }, created, undefined, grid);
+        const quote = link.quote && { ...link.quote, media: quoted };
+        file = await this.createNote({ ...link, media, quote }, created, undefined, grid);
       }
       if (!file) {
         this.onProgress?.(null);
@@ -612,7 +627,7 @@ export class CaptureService {
       if (
         !options.quiet &&
         pictureRefused(
-          link.media.map((item) => Boolean(this.archiver.cache.get(normalizeUrl(item.url))?.failed)),
+          allMedia(link).map((item) => Boolean(this.archiver.cache.get(normalizeUrl(item.url))?.failed)),
           archived.sourceVideo
         )
       ) {
@@ -712,6 +727,22 @@ export class CaptureService {
     }
     this.onCreated?.(file.path, quiet);
     return file.path;
+  }
+
+  /**
+   * The address of a post's video, asked again of the sites that hand it over
+   * only while it is being read. "" where the archiver has a way of its own,
+   * and where the post has no video.
+   */
+  async videoAddress(source: string): Promise<string> {
+    const insta = instagramPost(source);
+    const pin = pinterestPinId(source);
+    const link = insta
+      ? await this.resolveInstagram(insta, source)
+      : pin
+        ? await this.resolvePinterest(pin)
+        : null;
+    return link?.sourceVideoUrl || link?.media.find((item) => item.kind === "video")?.url || "";
   }
 
   private async resolve(url: string): Promise<ResolvedLink | null> {

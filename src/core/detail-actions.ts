@@ -57,6 +57,13 @@ export interface ActionFacts {
   canReveal: boolean;
   /** How many saved pictures the full viewer can show. */
   pictures: number;
+  /** The card shows a picture or a video rather than words. */
+  pictured: boolean;
+}
+
+/** The row that changes what picture an item has. */
+export function changePictureLabel(pictured: boolean): string {
+  return pictured ? "Change picture" : "Add picture";
 }
 
 export type PrimaryAction =
@@ -70,6 +77,7 @@ export type PrimaryAction =
 export type MoreRowId =
   | "pictures"
   | "properties"
+  | "picture"
   | "reader-mode"
   | "note"
   | "offline"
@@ -139,6 +147,7 @@ export function planDetailActions(facts: ActionFacts): ActionPlan {
     more.push({ id: "pictures", icon: "image", label: picturesLabel(facts.pictures) });
   }
   more.push({ id: "properties", icon: "pencil", label: "Edit properties" });
+  more.push({ id: "picture", icon: "image-plus", label: changePictureLabel(facts.pictured) });
   more.push({ id: "note", icon: "file-text", label: "Open note" });
   if (linked) {
     more.push({
@@ -211,7 +220,7 @@ export function planInlineRowMore(facts: ActionFacts, playing = false): MoreRow[
   const plan = planDetailActions(facts);
   const extra: MoreRow[] = [];
   if (plan.browser) extra.push({ id: "browser", icon: "globe", label: "Open in browser" });
-  if (playing) extra.push({ id: "cover", icon: "image-plus", label: "Set frame as cover" });
+  if (playing) extra.push({ id: "cover", icon: "camera", label: "Set frame as cover" });
   return [
     ...(plan.read ? [{ id: "read" as const, icon: "book-open", label: "Read in Obsidian" }] : []),
     ...plan.more,

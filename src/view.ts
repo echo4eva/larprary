@@ -1,3 +1,5 @@
+import { PictureModal } from "./picture-modal";
+import { changePictureLabel } from "./core/detail-actions";
 import { appName } from "./core/app-name";
 import { EditPropertiesModal } from "./properties-modal";
 import type { PropertiesModalResult } from "./properties-modal";
@@ -891,6 +893,7 @@ export class GokoView extends ItemView {
         resource: (path) => resourceUrl(this.app.vault, path) || path,
         reelFor: (model) => tilesForRecord(model.record, this.plugin.archiver.cache),
         onSetCoverFrame: (id, frame) => void this.setCoverFrom(id, frame),
+        onChangePicture: (id) => this.changePicture(id),
         properties: () => this.plugin.settings.cardProperties,
         openMuted: () => this.plugin.settings.openVideosMuted,
         resumeVideo: (video, file) => this.plugin.videoPlaces.follow(video, file),
@@ -3807,7 +3810,7 @@ export class GokoView extends ItemView {
     if (!(await this.setCover(path, attachment))) return;
     const unshown = previewNotice(attachment, outcome);
     if (unshown) new Notice(unshown, 8000);
-    else new Notice(`${appName()}: cover set`);
+    else new Notice(`${appName()}: picture changed`);
   }
 
   /**
@@ -3839,6 +3842,33 @@ export class GokoView extends ItemView {
       once: true,
     });
     input.click();
+  }
+
+  /** Asks for a picture of the item's own, on every device: see PictureModal. */
+  private changePicture(path: string): void {
+    const replaced = this.coverOf(path) !== "";
+    const pictured = (this.findModel(path)?.kind ?? "note") !== "note";
+    new PictureModal(
+      this.app,
+      { pictured, replaced },
+      (picture) => void (typeof picture === "string" ? this.setCoverFromLink(path, picture) : this.setCoverFrom(path, picture)),
+      () => void this.setCover(path, "")
+    ).open();
+  }
+
+  /** Saved into the vault, since an address can stop answering. */
+  private async setCoverFromLink(path: string, url: string): Promise<void> {
+    try {
+      const response = await requestUrl({ url, throw: false });
+      const type = (response.headers["content-type"] ?? response.headers["Content-Type"] ?? "").split(";")[0].trim();
+      if (response.status >= 200 && response.status < 300) {
+        await this.setCoverFrom(path, new Blob([response.arrayBuffer], { type }));
+        return;
+      }
+      new Notice(`${appName()}: that site would not hand over the picture. Save it and choose the file instead.`);
+    } catch {
+      new Notice(`${appName()}: could not reach that link`);
+    }
   }
 
   private async setProperty(path: string, key: string, values: string[]): Promise<void> {
@@ -5497,6 +5527,14 @@ export class GokoView extends ItemView {
         .setIcon("pencil")
         .onClick(() => this.openNativePropertiesModal(validIds))
     );
+    if (single) {
+      menu.addItem((item) =>
+        item
+          .setTitle(changePictureLabel(first.kind !== "note"))
+          .setIcon("image-plus")
+          .onClick(() => this.changePicture(first.id))
+      );
+    }
 
     if (!single) {
       const hosts = [...new Set(models.map((m) => domainOf(m.record.source)).filter(Boolean))];
@@ -5545,6 +5583,17 @@ export class GokoView extends ItemView {
     }
 
     menu.addSeparator();
+
+    const records = models.map((m) => m.record);
+    const videos = this.plugin.videosOf(records).paths.length;
+    if (videos > 0) {
+      menu.addItem((item) =>
+        item
+          .setTitle(videos === 1 ? "Delete video, keep thumbnail" : `Delete ${videos} videos, keep thumbnails`)
+          .setIcon("video-off")
+          .onClick(() => this.plugin.confirmDeleteVideos(records))
+      );
+    }
 
     menu.addItem((item) => {
       item
@@ -7084,7 +7133,8 @@ export class GokoView extends ItemView {
     } else {
       this.writeLook(key, value);
     }
-    await this.plugin.saveSettings();
+    if (key === "autoplayVideo" && value === true) await this.plugin.setDownloadVideos(true);
+    else await this.plugin.saveSettings();
     this.applyLook();
   }
 
