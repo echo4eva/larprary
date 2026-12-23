@@ -285,6 +285,19 @@ describe("planFolderMove", () => {
     expect(plan.blocked).toEqual(["Film"]);
   });
 
+  it("leaves a nested folder to the parent that takes it along", () => {
+    const all = [here("Film"), here("Film/Noir")];
+    expect(planFolderMove(all, "Design", all).moved.map((f) => f.name)).toEqual(["Film"]);
+  });
+
+  it("checks a nested folder moved alone by the name it arrives under", () => {
+    const all = [here("Film/Noir"), here("Books/noir"), there("Archive")];
+    const plan = planFolderMove([all[0], all[1]], "Design", all);
+
+    expect(plan.moved.map((f) => f.name)).toEqual(["Film/Noir"]);
+    expect(plan.blocked).toEqual(["noir"]);
+  });
+
   it("compares names the way validateFolderName does, ignoring case", () => {
     const all = [here("Film"), there("film")];
     expect(planFolderMove([all[0]], "Design", all).blocked).toEqual(["Film"]);

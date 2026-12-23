@@ -8,6 +8,7 @@
  * step for undo.
  */
 
+import { folderLeafName } from "./folders";
 import type { FolderSpace } from "./folders";
 import { PLAIN_FOLDER_ICON, PLAIN_GRID_ICON } from "./shared-config";
 import { isSmartGrid } from "./spaces";
@@ -22,9 +23,10 @@ export function promotionRefusal(
   grids: readonly GridSpace[],
   homeName: string
 ): string | null {
-  const name = folder.name.trim().toLowerCase();
+  const leaf = folderLeafName(folder.name).trim();
+  const name = leaf.toLowerCase();
   if (name === homeName.trim().toLowerCase() || grids.some((g) => g.name.trim().toLowerCase() === name)) {
-    return `there is already a category called ${folder.name}`;
+    return `there is already a category called ${leaf}`;
   }
   return null;
 }
@@ -34,13 +36,17 @@ export function promotionRefusal(
  *
  * It keeps looking like the board it came off: the folder was drawn in that
  * grid's colour, and a folder's icon is almost always the plain folder, which
- * would say nothing on a grid, so it takes the grid's icon too. An icon the
- * folder was given on purpose is its own and goes with it.
+ * would say nothing on a grid, so it takes the grid's icon too. An icon or a
+ * colour the folder was given on purpose is its own and goes with it, and so
+ * does what it does to a clipping filed in it.
  */
 export function promotedGrid(folder: FolderSpace, from: GridSpace | undefined): GridSpace {
   const icon = folder.icon !== PLAIN_FOLDER_ICON ? folder.icon : (from?.icon ?? PLAIN_GRID_ICON);
-  const grid: GridSpace = { name: folder.name, icon };
-  if (from?.color) grid.color = from.color;
+  const grid: GridSpace = { name: folderLeafName(folder.name), icon };
+  const color = folder.color ?? from?.color;
+  if (color) grid.color = color;
+  if (folder.autoReference) grid.autoReference = true;
+  if (folder.defaultTags) grid.defaultTags = folder.defaultTags;
   return grid;
 }
 

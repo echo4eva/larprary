@@ -34,6 +34,24 @@ describe("promotedGrid", () => {
     expect(promotedGrid({ ...leather, icon: "gem" }, craft)).toEqual({ name: "Leather", icon: "gem", color: "orange" });
   });
 
+  it("takes its own name off a nested path, and keeps what the folder was set to do", () => {
+    const nested: FolderSpace = {
+      ...leather,
+      name: "Leather/Tools",
+      color: "blue",
+      autoReference: true,
+      defaultTags: ["tool"],
+    };
+    expect(promotedGrid(nested, craft)).toEqual({
+      name: "Tools",
+      icon: "hammer",
+      color: "blue",
+      autoReference: true,
+      defaultTags: ["tool"],
+    });
+    expect(promotionRefusal(nested, [{ ...craft, name: "tools" }], "Inbox")).toMatch(/called Tools/);
+  });
+
   it("is plain when the grid it came off was", () => {
     expect(promotedGrid({ ...leather, grid: "Tabletop" }, tabletop)).toEqual({ name: "Leather", icon: "layout-grid" });
     expect(promotedGrid({ ...leather, grid: "" }, undefined)).toEqual({ name: "Leather", icon: "layout-grid" });

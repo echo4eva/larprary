@@ -319,7 +319,9 @@ export interface FolderMovePlan {
  * work out which one it was.
  *
  * A folder already on the target is not a move and not a failure: it is
- * dropped, the way moving a clipping to the grid it is already on is.
+ * dropped, the way moving a clipping to the grid it is already on is. So is
+ * one nested in another of them, which takes it along. A nested folder moved
+ * by itself arrives under its own name, without the parents it leaves.
  */
 export function planFolderMove(
   folders: readonly FolderSpace[],
@@ -335,8 +337,13 @@ export function planFolderMove(
 
   for (const folder of folders) {
     if (folder.grid === target) continue;
-    if (taken.includes(folder.name.trim().toLowerCase())) blocked.push(folder.name);
-    else moved.push(folder);
+    if (folders.some((other) => liesWithin(folder, other))) continue;
+    const name = folderLeafName(folder.name).trim();
+    if (taken.includes(name.toLowerCase())) blocked.push(name);
+    else {
+      taken.push(name.toLowerCase());
+      moved.push(folder);
+    }
   }
 
   return { moved, blocked };

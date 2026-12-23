@@ -242,6 +242,12 @@ interface KeysBefore {
   values: Record<string, unknown>;
 }
 
+/** A subcategory's move, from where it is to where it goes. */
+interface FolderMove {
+  from: ViewPlace;
+  to: ViewPlace;
+}
+
 /** Where the wall is: the whole library, or a grid and a folder on it. */
 interface WallPlace {
   all: boolean;
@@ -6233,7 +6239,7 @@ export class GokoView extends ItemView {
       {
         icon: "arrow-up-left",
         label: "Top level",
-        onSelect: () => void this.promoteNestedCategory(entry),
+        onSelect: () => void this.promoteFolder(entry.grid, entry.name),
       },
       ...this.nestedMoveTargetRows(entry).map((row, idx) =>
         idx === 0 ? { ...row, divider: true } : row
@@ -6446,65 +6452,6 @@ export class GokoView extends ItemView {
     return rows;
   }
 
-  /** Promotes a nested category (and any descendants) to a top-level category. */
-  private async promoteNestedCategory(entry: FolderSpace): Promise<void> {
-    const leaf = folderLeafName(entry.name);
-    const oldGridKey = entry.grid;
-    const oldPrefix = `${entry.name}/`;
-    const descendants = this.plugin.settings.folders.filter(
-      (f) => f.grid === oldGridKey && f.name.startsWith(oldPrefix)
-    );
-    if (descendants.length === 0 && !entry.name.includes("/")) {
-      await this.promoteFolder(entry.grid, entry.name);
-      return;
-    }
-
-    const settings = this.plugin.settings;
-    const reason = validateGridName(
-      leaf,
-      settings.grids.map((g) => g.name),
-      settings.homeGridName
-    );
-    if (reason) {
-      new Notice(`Library: ${reason}`);
-      return;
-    }
-
-    const newGrid: GridSpace = { name: leaf, icon: entry.icon || "folder" };
-    if (entry.color) newGrid.color = entry.color;
-    settings.grids.push(newGrid);
-
-    const movedPaths: Array<{ from: string; to: string }> = [];
-    for (const child of descendants) {
-      const prev = child.name;
-      const nextName = prev.slice(oldPrefix.length);
-      child.grid = leaf;
-      child.name = nextName;
-      movedPaths.push({ from: prev, to: nextName });
-    }
-    const idx = settings.folders.indexOf(entry);
-    if (idx !== -1) settings.folders.splice(idx, 1);
-    this.carryPlaces({ grid: oldGridKey, folder: entry.name }, { grid: leaf, folder: "" });
-
-    await this.plugin.saveSettings();
-
-    const oldGridName = this.gridNameFor(oldGridKey);
-    const directMembers = this.membersIn(oldGridName, entry.name);
-    if (directMembers.length > 0) await this.assign(directMembers, leaf, "");
-    for (const pair of movedPaths) {
-      const m = this.membersIn(oldGridName, pair.from);
-      if (m.length > 0) await this.assign(m, leaf, pair.to);
-    }
-
-    if (this.openFolder === entry.name) {
-      this.openFolder = null;
-      this.activate(leaf);
-    } else {
-      this.refresh();
-    }
-    new Notice(`Moved ${leaf} to top level`);
-  }
-
   /** Moves/nests a nested category (and any descendants) under `targetGridKey` / `targetParentPath`. */
   private async reparentNestedCategory(
     entry: FolderSpace,
@@ -6526,52 +6473,83 @@ export class GokoView extends ItemView {
       return;
     }
 
-    const oldPrefix = `${oldPath}/`;
-    const descendants = this.plugin.settings.folders.filter(
-      (f) => f.grid === oldGridKey && f.name.startsWith(oldPrefix)
-    );
-    const pairs: Array<{ from: string; to: string }> = [{ from: oldPath, to: nextPath }];
-
-    entry.grid = targetGridKey;
-    entry.name = nextPath;
-    for (const child of descendants) {
-      const from = child.name;
-      const to = `${nextPath}/${from.slice(oldPrefix.length)}`;
-      child.grid = targetGridKey;
-      child.name = to;
-      pairs.push({ from, to });
-    }
-    this.carryPlaces(
-      { grid: oldGridKey, folder: oldPath },
-      { grid: targetGridKey, folder: nextPath }
-    );
-
-    await this.plugin.saveSettings();
-
-    const oldGridName = this.gridNameFor(oldGridKey);
     const targetGridName = this.gridNameFor(targetGridKey);
-    for (const pair of pairs) {
-      const members = this.membersIn(oldGridName, pair.from);
-      if (members.length > 0) await this.assign(members, targetGridName, pair.to);
-    }
-
-    if (this.openFolder === oldPath) {
-      this.openFolder = nextPath;
-      this.spaceBar?.setFolder(nextPath);
-    }
+    const where = targetParentPath ? `${targetGridName} / ${targetParentPath}` : targetGridName;
+    await this.relocateFolders(
+      [
+        {
+          from: { grid: oldGridKey, folder: oldPath },
+          to: { grid: targetGridKey, folder: nextPath },
+        },
+      ],
+      `Move ${leaf}`,
+      `Library: moved ${leaf} to ${where}`
+    );
     this.sidebar?.expand(targetGridName);
-    this.refresh();
-    const destLabel = targetParentPath ? `${targetGridName} / ${targetParentPath}` : targetGridName;
-    new Notice(`Nested ${leaf} inside ${destLabel}`);
   }
 
-  /** Clipping paths currently filed under exact (gridName, folderPath). */
-  private membersIn(gridName: string, folderPath: string): string[] {
-    const home = this.plugin.settings.homeGridName;
-    return this.plugin.index
-      .records()
-      .filter((rec) => (rec.grid || home) === gridName && rec.folder === folderPath)
-      .map((rec) => rec.path);
+  /**
+   * Takes subcategories to new places as one step of history, each with what
+   * is nested in it and every clipping in them.
+   *
+   * The definitions go first. With folders on disk the directory then goes
+   * whole: moving its notes one by one left it behind empty, and the
+   * registry, which reads the tree, put it straight back. One whose directory
+   * cannot go stays where it is, and the rest go. By frontmatter the notes
+   * are rewritten, once the new places are saved for them to name.
+   */
+  private async relocateFolders(
+    moves: readonly FolderMove[],
+    label: string,
+    message: string
+  ): Promise<void> {
+    // Read before anything is written: afterwards they answer to the new place.
+    const carried = moves.map((move) => ({
+      ...move,
+      members: this.byFolders ? [] : this.clippingsWithin(move.from),
+    }));
+    const paths = carried.flatMap(({ members }) => members.map((record) => record.path));
+    const placement = this.placementOf(paths);
+    let gone: typeof carried = [];
+
+    const moveDirectory = (from: ViewPlace, to: ViewPlace): Promise<boolean> =>
+      this.plugin.placement.relocate(
+        { grid: this.gridNameFor(from.grid), folder: from.folder },
+        { grid: this.gridNameFor(to.grid), folder: to.folder }
+      );
+    const apply = async (): Promise<void> => {
+      gone = [];
+      for (const move of carried) {
+        this.carryPlaces(move.from, move.to);
+        if (this.byFolders && !(await moveDirectory(move.from, move.to))) {
+          this.carryPlaces(move.to, move.from);
+          continue;
+        }
+        gone.push(move);
+      }
+      await this.plugin.saveSettings();
+      for (const { members, from, to } of gone) await this.refile(members, from, to);
+      this.refresh();
+    };
+
+    await apply();
+    if (gone.length === 0) return;
+    this.remember(
+      {
+        label,
+        undo: async () => {
+          for (const { from, to } of [...gone].reverse()) {
+            this.carryPlaces(to, from);
+            if (this.byFolders) await moveDirectory(to, from);
+          }
+          await this.plugin.saveSettings();
+          await this.restorePlacement(placement, paths);
+          this.refresh();
+        },
+        redo: apply,
+      },
+      message
+    );
   }
 
   /** The wall onto a grid chosen in the rail, as a click on its row does. */
@@ -7993,86 +7971,17 @@ export class GokoView extends ItemView {
     }
     if (moved.length === 0) return;
 
-    /*
-     * Read before anything is written, afterwards the members answer to the
-     * grid they have just been moved to. `origin` is copied out for the same
-     * reason: a FolderSpace here is the registry's own object, so writing
-     * the new key into it also rewrites what `folder.grid` says, and a redo
-     * would then go looking on the grid it had already left.
-     */
-    const carried = moved.map((folder) => ({
-      name: folder.name,
-      origin: folder.grid,
-      // By the folder's own grid rather than the one on screen: a folder
-      // dropped on another grid in the rail can be from any of them.
-      members: this.membersOfFolder(folder.grid, folder.name),
-    }));
-    const all = carried.flatMap((entry) => entry.members);
-    const placement = this.placementOf(all);
-    // Where each note is now, by the path it had when the move began. In
-    // folder mode a move renames the note, so undo and redo have to look
-    // where the last pass left it rather than where it started.
-    const current = new Map(all.map((path) => [path, path]));
-
-    const apply = async (): Promise<void> => {
-      for (const { name, origin, members } of carried) {
-        const entry = settings.folders.find((f) => f.grid === origin && f.name === name);
-        if (entry) entry.grid = key;
-        this.carryPlaces({ grid: origin, folder: name }, { grid: key, folder: name });
-        // In folder mode the directory goes whole. Moving its notes one by
-        // one left it behind empty, and the registry, which reads the tree,
-        // put the folder straight back on the grid it had just left.
-        if (this.byFolders) {
-          await this.plugin.placement.relocate(
-            { grid: this.gridNameFor(origin), folder: name },
-            { grid: target, folder: name }
-          );
-          continue;
-        }
-        if (members.length === 0) continue;
-        const from = members.map((path) => current.get(path) ?? path);
-        const result = await this.assign(from, target, name);
-        members.forEach((path, i) => current.set(path, result.paths[i] ?? from[i]));
-      }
-      await this.plugin.saveSettings();
-      this.refresh();
-    };
-
-    await apply();
-    this.grid?.clearSelection();
-    this.remember(
-      {
-        label: moved.length === 1 ? `Move ${moved[0].name}` : `Move ${moved.length} subcategories`,
-        undo: async () => {
-          for (const { name, origin } of carried) {
-            const entry = settings.folders.find((f) => f.grid === key && f.name === name);
-            if (entry) entry.grid = origin;
-            this.carryPlaces({ grid: key, folder: name }, { grid: origin, folder: name });
-            if (this.byFolders) {
-              await this.plugin.placement.relocate(
-                { grid: target, folder: name },
-                { grid: this.gridNameFor(origin), folder: name }
-              );
-            }
-          }
-          await this.plugin.saveSettings();
-          if (this.byFolders) {
-            this.refresh();
-            return;
-          }
-          const now = await this.restorePlacement(
-            placement,
-            all.map((path) => current.get(path) ?? path)
-          );
-          all.forEach((path, i) => current.set(path, now[i]));
-          this.refresh();
-        },
-        redo: apply,
-      },
-      moved.length === 1
-        ? `Library: ${moved[0].name} moved to ${target}`
-        : `Library: ${moved.length} subcategories moved to ${target}`
+    const name =
+      moved.length === 1 ? folderLeafName(moved[0].name) : `${moved.length} subcategories`;
+    await this.relocateFolders(
+      moved.map((folder) => ({
+        from: { grid: folder.grid, folder: folder.name },
+        to: { grid: key, folder: folderLeafName(folder.name) },
+      })),
+      `Move ${name}`,
+      `Library: moved ${name} to ${target}`
     );
+    this.grid?.clearSelection();
   }
 
   /** The bar's trash, which means two different things by what is picked. */
@@ -8572,7 +8481,8 @@ export class GokoView extends ItemView {
    * directory's move is what the registry sync hears, and by then the new
    * grid is already in the list, where the sync keeps it with its look rather
    * than adding it plain at the end. Placed beside `beside` when it was
-   * dropped there, and just after the grid it came off otherwise.
+   * dropped there, and just after the grid it came off otherwise. What is
+   * nested in it stays in it, as folders of the new grid.
    */
   private async promoteFolder(
     gridKey: string,
@@ -8581,11 +8491,13 @@ export class GokoView extends ItemView {
     record = true
   ): Promise<void> {
     const settings = this.plugin.settings;
-    const folder = settings.folders.find((f) => f.grid === gridKey && f.name === name);
-    if (!folder) return;
+    const index = settings.folders.findIndex((f) => f.grid === gridKey && f.name === name);
+    if (index === -1) return;
+    const folder = settings.folders[index];
+    const leaf = folderLeafName(name);
     const refusal =
       promotionRefusal(folder, settings.grids, settings.homeGridName) ??
-      ((await this.plugin.placement.isFree(name)) ? null : `there is already a folder called ${name} beside the categories`);
+      ((await this.plugin.placement.isFree(leaf)) ? null : `there is already a folder called ${leaf} beside the categories`);
     if (refusal) {
       new Notice(`Library: ${refusal}`);
       return;
@@ -8593,11 +8505,14 @@ export class GokoView extends ItemView {
 
     const from = settings.grids.find((g) => g.name === gridKey);
     const grid = promotedGrid(folder, from);
-    const members = this.membersOfFolder(gridKey, name);
-    const placement = this.placementOf(members);
-    const wasGrids = [...settings.grids];
-    const wasFolders = [...settings.folders];
-    const inside = this.openFolder === name && this.gridKey() === gridKey;
+    const asFolder = { grid: gridKey, folder: name };
+    const asGrid = { grid: leaf, folder: "" };
+    const members = this.byFolders ? [] : this.clippingsWithin(asFolder);
+    const paths = members.map((record) => record.path);
+    const placement = this.placementOf(paths);
+    const open = this.openFolder
+      ? carriedPlace({ grid: this.gridKey(), folder: this.openFolder }, asFolder, asGrid)
+      : null;
 
     const nextGrids = insertBeside(
       settings.grids,
@@ -8606,50 +8521,49 @@ export class GokoView extends ItemView {
       beside?.after ?? true
     );
     settings.grids.splice(0, settings.grids.length, ...nextGrids);
-    settings.folders.splice(settings.folders.indexOf(folder), 1);
-    const asFolder = { grid: gridKey, folder: name };
-    const asGrid = { grid: name, folder: "" };
+    settings.folders.splice(index, 1);
     this.carryPlaces(asFolder, asGrid);
     await this.plugin.saveSettings();
 
-    if (this.byFolders) {
-      const moved = await this.plugin.placement.relocate({ grid: this.gridNameFor(gridKey), folder: name }, { grid: name });
-      if (!moved) {
-        this.carryPlaces(asGrid, asFolder);
-        settings.grids.splice(0, settings.grids.length, ...wasGrids);
-        settings.folders.splice(0, settings.folders.length, ...wasFolders);
-        await this.plugin.saveSettings();
-        this.refresh();
-        return;
-      }
-    } else if (members.length > 0) {
-      await this.assign(members, name);
+    const inParent = { grid: this.gridNameFor(gridKey), folder: name };
+    const defineAsFolder = (): void => {
+      const now = this.plugin.settings;
+      now.grids = now.grids.filter((g) => g.name !== leaf);
+      this.carryPlaces(asGrid, asFolder);
+      now.folders.splice(Math.min(index, now.folders.length), 0, folder);
+    };
+    if (this.byFolders && !(await this.plugin.placement.relocate(inParent, { grid: leaf }))) {
+      defineAsFolder();
+      await this.plugin.saveSettings();
+      this.refresh();
+      return;
     }
+    await this.refile(members, asFolder, asGrid);
 
-    if (inside) this.activate(name);
-    else this.refresh();
+    if (open) {
+      this.activate(leaf);
+      if (open.folder) this.enterFolder(open.folder);
+    } else {
+      this.refresh();
+    }
     if (!record) return;
     this.remember(
       {
-        label: `Make ${name} a category`,
+        label: `Make ${leaf} a category`,
         undo: async () => {
-          settings.grids.splice(0, settings.grids.length, ...wasGrids);
-          settings.folders.splice(0, settings.folders.length, ...wasFolders);
-          this.carryPlaces(asGrid, asFolder);
-          const following = settings.activeGrid === name;
-          if (following) settings.activeGrid = this.gridNameFor(gridKey);
+          defineAsFolder();
+          const now = this.plugin.settings;
+          const following = now.activeGrid === leaf;
+          if (following) now.activeGrid = inParent.grid;
           await this.plugin.saveSettings();
-          if (this.byFolders) {
-            await this.plugin.placement.relocate({ grid: name }, { grid: this.gridNameFor(gridKey), folder: name });
-          } else {
-            await this.restorePlacement(placement, members);
-          }
+          if (this.byFolders) await this.plugin.placement.relocate({ grid: leaf }, inParent);
+          await this.restorePlacement(placement, paths);
           if (following) this.spaceBar?.setActive(this.activeGrid());
           this.refresh();
         },
         redo: () => this.promoteFolder(gridKey, name, beside, false),
       },
-      `Library: ${name} is a category now`
+      `Library: ${leaf} is a category now`
     );
   }
 
@@ -8717,7 +8631,7 @@ export class GokoView extends ItemView {
         return;
       }
     } else if (members.length > 0) {
-      await this.assign(members, into, name);
+      await this.assign(members, into, name, false);
     }
 
     if (inside) {
