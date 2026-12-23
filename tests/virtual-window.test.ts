@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import {
-  blockPinnedTop,
   blockSlotTop,
   computeVirtualWindow,
   contentRowsHeight,
@@ -50,7 +49,7 @@ describe("computeVirtualWindow", () => {
 describe("computeVirtualWindow with the inline inspector open", () => {
   const ROW = 35;
   const HEIGHT = 300;
-  const block = { index: 10, height: HEIGHT, pinTop: 30 };
+  const block = { index: 10, height: HEIGHT };
 
   it("leaves the rows above the block exactly where they were", () => {
     for (let index = 0; index <= block.index; index++) {
@@ -80,43 +79,33 @@ describe("computeVirtualWindow with the inline inspector open", () => {
 
   it("carries the block in the top spacer once the slice starts below it", () => {
     const win = computeVirtualWindow(200, 2000, 700, ROW, 0, block);
-    expect(win.start).toBe(58);
-    expect(win.topPad).toBe(58 * ROW + HEIGHT);
+    expect(win.start).toBe(48);
+    expect(win.topPad).toBe(48 * ROW + HEIGHT);
     expect(win.topPad + (win.end - win.start) * ROW + win.bottomPad).toBe(
       contentRowsHeight(200, ROW, block)
     );
   });
 
-  it("mounts the row right under the pinned block, not the ones behind it", () => {
-    const win = computeVirtualWindow(200, 2000, 700, ROW, 0, block);
-    // Pinned at 30, the block covers to 330: the first row anyone can see is
-    // the one starting at content 2330, which is row 58.
-    const firstUnderBlock = Math.ceil((2000 + block.pinTop) / ROW);
-    expect(win.start).toBe(firstUnderBlock);
-    expect(rowOffsetOf(firstUnderBlock, ROW, block)).toBe(2000 + block.pinTop + HEIGHT);
-  });
-
-  it("mounts the rows a block that does not pin has scrolled past", () => {
+  it("mounts the rows the block has scrolled past", () => {
     // Nothing is hidden behind a block that stays in its row, so the slice
     // follows the rows down the list even though every one of them below the
     // block starts a block's height lower than its number says.
-    const loose = { index: 10, height: HEIGHT, pinTop: 0 };
-    const win = computeVirtualWindow(200, 2000, 700, ROW, 0, loose);
+    const win = computeVirtualWindow(200, 2000, 700, ROW, 0, block);
     const firstInView = Math.floor((2000 - HEIGHT - ROW) / ROW) + 1;
     expect(win.start).toBe(firstInView);
-    expect(rowOffsetOf(firstInView, ROW, loose)).toBeLessThanOrEqual(2000);
-    expect(rowOffsetOf(firstInView + 1, ROW, loose)).toBeGreaterThan(2000);
+    expect(rowOffsetOf(firstInView, ROW, block)).toBeLessThanOrEqual(2000);
+    expect(rowOffsetOf(firstInView + 1, ROW, block)).toBeGreaterThan(2000);
   });
 
-  it("never leaves a visible row unmounted when the block stays in its row", () => {
+  it("never leaves a visible row unmounted, wherever the list is scrolled", () => {
     const total = 200;
     const viewport = 700;
-    const loose = { index: 77, height: 420, pinTop: 0 };
-    const end = contentRowsHeight(total, ROW, loose);
+    const tall = { index: 77, height: 420 };
+    const end = contentRowsHeight(total, ROW, tall);
     for (let scroll = 0; scroll <= end; scroll += 17) {
-      const win = computeVirtualWindow(total, scroll, viewport, ROW, 2, loose);
+      const win = computeVirtualWindow(total, scroll, viewport, ROW, 2, tall);
       for (let index = 0; index < total; index++) {
-        const top = rowOffsetOf(index, ROW, loose);
+        const top = rowOffsetOf(index, ROW, tall);
         if (top + ROW <= scroll || top >= scroll + viewport) continue;
         expect(index).toBeGreaterThanOrEqual(win.start);
         expect(index).toBeLessThan(win.end);
@@ -124,42 +113,15 @@ describe("computeVirtualWindow with the inline inspector open", () => {
     }
   });
 
-  it("never leaves a visible row unmounted, wherever the list is scrolled", () => {
-    const total = 200;
-    const viewport = 700;
-    const tall = { index: 77, height: 420, pinTop: 34 };
-    const slotTop = blockSlotTop(tall.index, ROW);
-    const end = contentRowsHeight(total, ROW, tall);
-    for (let scroll = 0; scroll <= end; scroll += 17) {
-      const win = computeVirtualWindow(total, scroll, viewport, ROW, 2, tall);
-      // The header covers the top of the viewport and the block covers
-      // wherever its pinned rect falls; neither is a place a row can be seen.
-      const blockTop = blockPinnedTop(scroll, slotTop, tall.pinTop);
-      const blockBottom = blockTop + tall.height;
-      // What is left of the viewport is the band between the header and the
-      // block, and the band below the block. A row in either one is on screen.
-      const between = { top: scroll + tall.pinTop, bottom: Math.min(blockTop, scroll + viewport) };
-      const below = { top: blockBottom, bottom: scroll + viewport };
-      for (let index = 0; index < total; index++) {
-        const top = rowOffsetOf(index, ROW, tall);
-        const hits = (band: { top: number; bottom: number }): boolean =>
-          band.bottom > band.top && top + ROW > band.top && top < band.bottom;
-        if (!hits(between) && !hits(below)) continue;
-        expect(index).toBeGreaterThanOrEqual(win.start);
-        expect(index).toBeLessThan(win.end);
-      }
-    }
-  });
-
   it("is the window it always was when no block is open", () => {
-    expect(computeVirtualWindow(1000, 3500, 700, ROW, 10, { index: 4, height: 0, pinTop: 0 })).toEqual(
+    expect(computeVirtualWindow(1000, 3500, 700, ROW, 10, { index: 4, height: 0 })).toEqual(
       computeVirtualWindow(1000, 3500, 700, ROW, 10)
     );
   });
 
   it("accounts for a taller selected tablet row via rowExtra", () => {
     const extra = 17; // 52pt selected row - 35pt normal rows
-    const tabletBlock = { index: 10, height: 386, pinTop: 0, rowExtra: extra };
+    const tabletBlock = { index: 10, height: 386, rowExtra: extra };
     expect(blockSlotTop(tabletBlock.index, ROW, extra)).toBe((tabletBlock.index + 1) * ROW + extra);
     expect(rowOffsetOf(10, ROW, tabletBlock)).toBe(10 * ROW);
     expect(rowOffsetOf(11, ROW, tabletBlock)).toBe(11 * ROW + tabletBlock.height + extra);
@@ -178,47 +140,5 @@ describe("computeVirtualWindow with the inline inspector open", () => {
         expect(index).toBeLessThan(win.end);
       }
     }
-  });
-
-  it("starts the pinned window at the first row poking out under the block, rowExtra and all", () => {
-    const extra = 17;
-    const tabletBlock = { index: 10, height: 386, pinTop: 30, rowExtra: extra };
-    // The selected row's extra height shifts the rows under the block down,
-    // so one of them pokes out under the block's bottom edge and must be in
-    // the window even though its own number would put it behind the block.
-    const expected = Math.floor((2000 + tabletBlock.pinTop - extra) / ROW);
-    const win = computeVirtualWindow(200, 2000, 700, ROW, 0, tabletBlock);
-    expect(win.start).toBe(expected);
-    const blockBottom = 2000 + tabletBlock.pinTop + tabletBlock.height;
-    const top = rowOffsetOf(expected, ROW, tabletBlock);
-    expect(top).toBeLessThan(blockBottom);
-    expect(top + ROW).toBeGreaterThan(blockBottom);
-    const above = rowOffsetOf(expected - 1, ROW, tabletBlock);
-    expect(above + ROW).toBeLessThanOrEqual(blockBottom);
-  });
-});
-
-describe("blockPinnedTop", () => {
-  it("stands in its slot until the slot reaches the top", () => {
-    // Slot at 385, pinned line at 30: scrolling to 300 leaves it at 385.
-    expect(blockPinnedTop(300, 385, 30)).toBe(385);
-    expect(blockPinnedTop(355, 385, 30)).toBe(385);
-  });
-
-  it("pins under the header once it is scrolled past", () => {
-    expect(blockPinnedTop(356, 385, 30)).toBe(386);
-    expect(blockPinnedTop(4000, 385, 30)).toBe(4030);
-  });
-
-  it("cannot be scrolled above the top of the list", () => {
-    expect(blockPinnedTop(-90, 70, 30)).toBe(70);
-    expect(blockPinnedTop(0, 0, 30)).toBe(30);
-  });
-
-  it("stays in its slot when it does not pin", () => {
-    // A block with nothing to pin under keeps the flow's position however far
-    // the person scrolls: the flow is what moves it.
-    expect(blockPinnedTop(356, 385, 0)).toBe(385);
-    expect(blockPinnedTop(4000, 385, 0)).toBe(385);
   });
 });

@@ -8,16 +8,14 @@ export const TABLET_OPEN_ROW_HEIGHT = 52;
 /**
  * Whether the table carries the inspector in the row it belongs to.
  *
- * On a tablet the 320pt column costs the table a third of its width to
- * describe one row that is on screen anyway, and a phone has no width for a
- * column at all, so the block opens under that row instead. A desktop keeps
- * its column.
+ * A 320pt column costs the table a good part of its width to describe one row
+ * that is on screen anyway, and a phone has no width for a column at all, so
+ * the block opens under that row instead, on every device.
  *
  * Pure, so the answer is testable: the table asks this and paints no block
  * when it says no. Every fact it needs is one the caller already holds.
  */
 export interface InlineBlockFacts {
-  tier: LayoutTier;
   /** The table is the surface on screen, not the wall and not From Notes. */
   tableShowing: boolean;
   /** How many rows are picked. The block describes one. */
@@ -30,25 +28,11 @@ export interface InlineBlockFacts {
 
 export function showsInlineBlock(facts: InlineBlockFacts): boolean {
   return (
-    facts.tier !== "desktop" &&
     facts.tableShowing &&
     !facts.selectionMode &&
     facts.selectionCount === 1 &&
     !facts.inspectorHidden
   );
-}
-
-/**
- * Whether the block stays put under the header while the rows scroll behind
- * it, or rides along with the row it belongs to.
- *
- * Under a finger it must not pin: a thumb dragging the list expects the piece
- * it opened to travel with the row underneath it, and a block that holds its
- * place fights the drag. A desktop asking for one keeps the pinned block the
- * column's stand-in was drawn as.
- */
-export function pinsInlineBlock(tier: LayoutTier): boolean {
-  return tier === "desktop";
 }
 
 /**
@@ -123,7 +107,7 @@ export function revealOpened(
 export const RETAP_GUARD_MS = 450;
 
 export interface RetapFacts {
-  /** The row's block is open: the picked row, under a finger. */
+  /** The row's block is open. */
   rowOpen: boolean;
   /** The tapped row is the open one. */
   tappedOpenRow: boolean;

@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import {
   coveredCells,
   RETAP_GUARD_MS,
-  pinsInlineBlock,
   progressFromPointer,
   progressPillLabel,
   progressPillName,
@@ -17,7 +16,6 @@ import {
 } from "../src/core/inline-block";
 
 const ONE_ROW = {
-  tier: "tablet" as const,
   tableShowing: true,
   selectionCount: 1,
   selectionMode: false,
@@ -25,13 +23,8 @@ const ONE_ROW = {
 };
 
 describe("showsInlineBlock", () => {
-  it("gives the tablet's table a block under the row it picked", () => {
+  it("gives the table a block under the row it picked", () => {
     expect(showsInlineBlock(ONE_ROW)).toBe(true);
-  });
-
-  it("gives a phone the same block and leaves a desktop its column", () => {
-    expect(showsInlineBlock({ ...ONE_ROW, tier: "phone" })).toBe(true);
-    expect(showsInlineBlock({ ...ONE_ROW, tier: "desktop" })).toBe(false);
   });
 
   it("opens nothing in the wall or the From Notes feed", () => {
@@ -52,27 +45,6 @@ describe("showsInlineBlock", () => {
   it("stays shut when the Inspector is switched off", () => {
     // The block is the same panel, so the menu's toggle reaches it.
     expect(showsInlineBlock({ ...ONE_ROW, inspectorHidden: true })).toBe(false);
-  });
-});
-
-describe("pinsInlineBlock", () => {
-  it("leaves the block in the row it belongs to under a finger", () => {
-    // A thumb dragging the list expects the piece it opened to travel with the
-    // row underneath it; a block that holds its place fights the drag.
-    expect(pinsInlineBlock("tablet")).toBe(false);
-    expect(pinsInlineBlock("phone")).toBe(false);
-  });
-
-  it("keeps the pinned block a desktop was drawn with", () => {
-    expect(pinsInlineBlock("desktop")).toBe(true);
-  });
-
-  it("only ever paints a block where it stays in its row", () => {
-    // The block is the tablet's inspector, so the change reaches every block
-    // that opens today; the desktop's pinned path is the one left as it was.
-    for (const tier of ["phone", "tablet", "desktop"] as const) {
-      if (showsInlineBlock({ ...ONE_ROW, tier })) expect(pinsInlineBlock(tier)).toBe(false);
-    }
   });
 });
 

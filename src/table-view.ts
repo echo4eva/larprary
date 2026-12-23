@@ -45,7 +45,6 @@ import { openInApp } from "./core/system";
 import {
   TABLET_OPEN_ROW_HEIGHT,
   coveredCells,
-  pinsInlineBlock,
   showsInlineBlock,
   retapClosesRow,
   revealOpened,
@@ -60,7 +59,6 @@ import {
   pickSearchPlaceholder,
 } from "./core/search-field";
 import {
-  blockPinnedTop,
   blockSlotTop,
   computeVirtualWindow,
   contentRowsHeight,
@@ -398,7 +396,7 @@ export class HubTableView {
         this.virtualFrame = window.requestAnimationFrame(() => {
           this.virtualFrame = 0;
           this.syncVirtualSlice(false);
-          this.pinInline();
+          this.placeInline();
         });
       },
       { passive: true }
@@ -802,7 +800,6 @@ export class HubTableView {
     return (
       this.inlinePaint !== null &&
       showsInlineBlock({
-        tier: this.handlers.getLayoutTier(),
         // A hidden tab has no block: it has nothing on screen to keep steady.
         tableShowing: this.shown && this.layoutMode === "table" && this.mode === "clippings",
         selectionCount: this.selectedIds.size,
@@ -810,6 +807,17 @@ export class HubTableView {
         inspectorHidden: this.handlers.getInspectorHidden?.() ?? false,
       })
     );
+  }
+
+  /** Shuts the open row's details, picking nothing. False when no row is open. */
+  closeRow(): boolean {
+    if (!this.rowOpen()) return false;
+    this.openedRow = null;
+    this.selectedIds.clear();
+    this.handlers.onSelect([]);
+    this.renderStatusBar();
+    this.renderBody();
+    return true;
   }
 
   /** Whether the open row carries the Open and More buttons itself, as a tablet's does. */
@@ -842,12 +850,7 @@ export class HubTableView {
     // measured at the table's width (wider than the pane when columns are
     // saved wider than it) would reserve a height for a row the person cannot
     // see the end of.
-    const pinned = pinsInlineBlock(this.handlers.getLayoutTier());
     this.inline.setWidth(this.paneWidth());
-    // A pinned block is capped to the space under the header and scrolls
-    // inside. The tablet's block stays in the row, so its height is its
-    // content's and the table scroll travels the whole of it.
-    this.inline.setMaxHeight(pinned ? this.inlineMaxHeight() : 0);
     this.inline.show(model);
     const index = this.visibleIds.indexOf(model.id);
     if (index < 0) {
@@ -855,18 +858,13 @@ export class HubTableView {
       this.dropInlineBlock();
       return;
     }
-    const header = this.headerHeight();
-    this.inlineHead = header + this.barsInset;
+    this.inlineHead = this.headerHeight() + this.barsInset;
     const tabletOpen = this.tabletRowBarActive();
     const rowHeight = this.virtualState?.rowHeight ?? this.estimatedRowHeight();
     const rowExtra = tabletOpen ? Math.max(0, TABLET_OPEN_ROW_HEIGHT - rowHeight) : 0;
     const next: VirtualBlock = {
       index,
       height: Math.max(0, Math.round(this.inline.measure())),
-      // The header's height is where a pinned block comes to rest. A tier that
-      // does not pin reports nothing to rest under, and the block stays in its
-      // slot in the flow.
-      pinTop: pinned ? header : 0,
       rowExtra,
     };
     const prev = this.inlineBlock;
@@ -875,13 +873,12 @@ export class HubTableView {
     const changed =
       !prev ||
       prev.index !== next.index ||
-      prev.pinTop !== next.pinTop ||
       (prev.rowExtra ?? 0) !== (next.rowExtra ?? 0) ||
       Math.abs(prev.height - next.height) >= 2;
     // The list is a fixed row height, so a block of another height is a hole
     // the offsets have to be told about before the rows around it can land.
     if (changed) this.syncVirtualSlice(true);
-    this.pinInline();
+    this.placeInline();
     if (this.revealedId === model.id) return;
     this.revealedId = model.id;
     this.revealedAt = Date.now();
@@ -982,7 +979,7 @@ export class HubTableView {
     if (Math.abs(this.inlineBlock.height - height) < 2) return;
     this.inlineBlock = { ...this.inlineBlock, height };
     this.syncVirtualSlice(true);
-    this.pinInline();
+    this.placeInline();
     // The cover arrived, or a fold in it was opened: a tap is still being answered.
     if (Date.now() - this.revealedAt < COVER_LANDS_MS && !this.inline?.isEditing()) this.revealInline();
   }
@@ -998,26 +995,23 @@ export class HubTableView {
   }
 
   /** The one thing a scroll step does to the block: it moves it. */
-  private pinInline(): void {
+  private placeInline(): void {
     if (!this.inline || !this.inlineBlock) return;
     const rowHeight = this.virtualState?.rowHeight ?? this.estimatedRowHeight();
     // The slot row lives inside the tbody, which starts below the sticky
     // header; the block's transform is measured from the scroll box's top,
     // which includes that header. Without this the block covers the bottom of
     // the row it describes.
-    // The tablet's block rides in the flow, so it must land exactly where the
+    // The block rides in the flow, so it must land exactly where the
     // list put its slot. Counting rows (index times an assumed height) drifts
     // by the difference between that height and the real one for every row
     // above, and a row a point taller than assumed puts the block and the
-    // buttons a dozen points off by the tenth row. The tablet asks the DOM.
-    const real = pinsInlineBlock(this.handlers.getLayoutTier()) ? null : this.measureOpenRow();
+    // buttons a dozen points off by the tenth row. So the DOM is asked.
+    const real = this.measureOpenRow();
     const slotTop =
       real?.slotTop ??
       blockSlotTop(this.inlineBlock.index, rowHeight, this.inlineBlock.rowExtra) + this.inlineHead;
-    this.inline.place(
-      blockPinnedTop(this.scroller.scrollTop, slotTop, this.inlineBlock.pinTop),
-      this.scroller.scrollLeft
-    );
+    this.inline.place(slotTop, this.scroller.scrollLeft);
     if (this.rowBar?.isConnected) {
       const rowTop =
         real?.rowTop ??
@@ -1122,19 +1116,9 @@ export class HubTableView {
     if (input.placeholder !== next) input.placeholder = next;
   }
 
-  /**
-   * The sticky header: the line a pinned block rests under, and the room the
-   * block's ceiling leaves. The rows scroll under it either way, so it is
-   * measured the same whether the block pins or not.
-   */
+  /** The sticky header, which the rows and the block scroll under. */
   private headerHeight(): number {
     return this.scroller.querySelector<HTMLElement>("thead")?.offsetHeight ?? 0;
-  }
-
-  /** However tall the block is, it may not outgrow the space it pins into. */
-  private inlineMaxHeight(): number {
-    const viewport = this.scroller.clientHeight || this.root.clientHeight || 0;
-    return Math.max(120, viewport - this.headerHeight() - 8);
   }
 
   exitSelectionMode(): void {
@@ -2362,12 +2346,12 @@ export class HubTableView {
             };
           }
           this.syncVirtualSlice(true);
-          this.pinInline();
+          this.placeInline();
           return;
         }
       }
       this.syncVirtualSlice(false);
-      this.pinInline();
+      this.placeInline();
     });
   }
 
@@ -2398,7 +2382,7 @@ export class HubTableView {
    * The tbody is replaced on every scroll step and the block is not part of
    * it, on purpose: a block rebuilt with the rows would take the caret out of
    * whatever field was in it. So the list leaves the block's height behind as
-   * a gap, and the block sits over it, pinned or not.
+   * a gap, and the block sits over it.
    */
   private appendInlineSlot(tbody: HTMLElement, height: number, colSpan: number): void {
     const row = tbody.createEl("tr", {
@@ -3032,11 +3016,7 @@ export class HubTableView {
         })
       ) {
         // Tapping the open row again shuts it: nothing is picked afterwards.
-        this.openedRow = null;
-        this.selectedIds.clear();
-        this.handlers.onSelect([]);
-        this.renderStatusBar();
-        this.renderBody();
+        this.closeRow();
         return;
       }
       if (!this.selectionMode && (e.metaKey || e.ctrlKey || e.altKey)) {

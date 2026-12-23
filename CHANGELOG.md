@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- On a computer, clicking a row in the table opens its details in place under
+  it, as on the wall and on a tablet, and the panel at the side no longer takes
+  its width from the columns. Clicking the row again, or
+  Escape, closes them.
+
+### Fixed
+
+- The list of categories stays where you scrolled it. On a phone it went back
+  to the top each time a category was picked, and on a computer when it was
+  collapsed and opened again.
+
 ## [1.2.6] - 2026-12-23
 
 ### Added

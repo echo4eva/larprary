@@ -19,24 +19,13 @@ export interface VirtualWindow {
  *
  * The block is not a row. It sits after `index` in the flow, so every row below
  * it starts a block's height lower than its own number would say, and the list
- * is that much taller. `pinTop` is where its top comes to rest once the person
- * has scrolled past it: the sticky header's own height, since the header never
- * leaves the top of the table either.
+ * is that much taller. It scrolls with them, so it never hides one.
  */
 export interface VirtualBlock {
   /** The row the block sits under: the row it belongs to. */
   index: number;
   /** Its measured height in pixels. */
   height: number;
-  /**
-   * Where the top of it pins inside the viewport, under the sticky header.
-   *
-   * Zero for a block that does not pin: it keeps the flow's own position and
-   * scrolls away with the row below it. Its height still counts in the
-   * offsets, because the rows under it do start lower; what changes is that
-   * nothing is hidden behind it.
-   */
-  pinTop: number;
   /** Extra pixels the block's own row adds beyond `rowHeight` (e.g. a 52pt selected tablet row). */
   rowExtra?: number;
 }
@@ -73,23 +62,6 @@ export function contentRowsHeight(
 }
 
 /**
- * The y the block's top sits at, in content coordinates, for this scroll
- * position: its slot until the slot would go above `pinTop`, then pinned.
- *
- * A `pinTop` of zero is a block that does not pin, and its slot is where it
- * stays: the flow moves it as the person scrolls, the same way it moves the
- * row it belongs to.
- *
- * This is the one number the block is moved by, and it is read on every scroll
- * step rather than on every paint, so the block never has to be rebuilt to
- * stay still on screen.
- */
-export function blockPinnedTop(scrollTop: number, slotTop: number, pinTop: number): number {
-  if (pinTop <= 0) return slotTop;
-  return Math.max(slotTop, Math.max(0, scrollTop) + pinTop);
-}
-
-/**
  * The first row that can be on screen, with the block in the way or not.
  *
  * The answer is never later than the truth: a row that is half visible above
@@ -110,26 +82,13 @@ export function firstVisibleIndex(
 
   const extra = Math.max(0, block.rowExtra ?? 0);
   const slotTop = blockSlotTop(block.index, rowH, extra);
-  const pin = Math.max(0, block.pinTop);
-  if (pin === 0) {
-    // A block that does not pin covers no row, so every row is in the open.
-    // What it does do is hold its height in the list, which leaves the rows
-    // below it a block's height lower than their number says: the first one
-    // anyone can see is the first that begins past that shift.
-    if (scroll < slotTop) return Math.min(plain, block.index);
-    const below = Math.floor((scroll - block.height - extra - rowH) / rowH) + 1;
-    return Math.min(last, Math.max(block.index + 1, below));
-  }
-  // Above its slot: the rows above are still in view, and the block is below
-  // them, so nothing is hidden yet.
-  if (scroll + pin < slotTop) return Math.min(plain, block.index);
-  // Pinned: it starts at `pin` in the viewport and covers the top of the list,
-  // so the first row anyone can see is the one below its slot that has not
-  // been scrolled past. The rows under the block start a block's height lower
-  // and the block's bottom edge is that same height lower too, so the block's
-  // height cancels; the selected row's extra height shifts those rows down by
-  // that much more, which makes the first visible row start that much earlier.
-  return Math.min(last, Math.max(block.index + 1, Math.floor((scroll + pin - extra) / rowH)));
+  // Every row is in the open. What the block does is hold its height in the
+  // list, which leaves the rows below it a block's height lower than their
+  // number says: the first one anyone can see is the first that begins past
+  // that shift.
+  if (scroll < slotTop) return Math.min(plain, block.index);
+  const below = Math.floor((scroll - block.height - extra - rowH) / rowH) + 1;
+  return Math.min(last, Math.max(block.index + 1, below));
 }
 
 /**

@@ -1398,6 +1398,13 @@ export class GokoView extends ItemView {
           this.tableView.exitSelectionMode();
           return;
         }
+        // In a field of the details, Escape is the field's.
+        const inField = (event.target as HTMLElement | null)?.closest("input, textarea, [contenteditable='true']");
+        if (this.tableView?.isVisible && !inField && this.tableView.closeRow()) {
+          event.preventDefault();
+          event.stopPropagation();
+          return;
+        }
         if (!this.tableView?.isVisible && (this.grid?.isSelectionMode || (this.grid?.selectedIds().length ?? 0) > 1)) {
           event.preventDefault();
           event.stopPropagation();
@@ -4000,21 +4007,15 @@ export class GokoView extends ItemView {
     // A rotation or a split changes the tier mid-session, and the block is
     // what the tier decides: the panel moves between the row and the column
     // without anything else being asked.
-    this.syncInlineInspector(paneWidth);
+    this.syncInlineInspector();
   }
 
   /**
    * Who draws the inspector on this pane: the table's row block, the wall's
-   * joined-blob inline inspector, or the side column. The table's block is
-   * for touch; with a mouse its details stay in the column.
+   * joined-blob inline inspector, or, in From Notes, the side column.
    */
-  private syncInlineInspector(paneWidth?: number): void {
-    const width = paneWidth ?? this.contentEl.getBoundingClientRect().width;
-    const touch = paneTier(width) !== "desktop";
-    const inTable =
-      !this.showingFromNotes &&
-      this.plugin.settings.viewMode === "table" &&
-      touch;
+  private syncInlineInspector(): void {
+    const inTable = !this.showingFromNotes && this.plugin.settings.viewMode === "table";
     const inWall = this.wallBlobIsTheInspector();
     this.tableView?.setInlineInspector(inTable ? this.paintInlineInspector : null);
     this.grid?.setWallInlineInspector(inWall ? this.paintInlineWallInspector : null, {
