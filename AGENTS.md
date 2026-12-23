@@ -134,23 +134,26 @@ closed — otherwise the desktop finishes the downloads and hides the gap.
    `git push --atomic origin main X.Y.Z`. A tag can be neither moved nor
    deleted on GitHub, so without `--atomic` a rejected `main` would leave the
    version spent on a commit `main` never gets.
-4. Publish the release straight away, with the changelog section as notes,
-   each bullet on one line (GitHub keeps the line breaks of release notes):
+4. Pushing the tag publishes the release: `.github/workflows/release.yml`
+   tests the tag, builds it and uploads the files. Do not create the release or
+   upload a build by hand; the workflow replaces the files a minute later, and
+   `attest.yml` fails on the ones it finds first. When it is done, put the
+   changelog section in as notes, each bullet on one line (GitHub keeps the
+   line breaks of release notes):
 
    ```bash
    n=$(mktemp)
    awk '/^## \[X.Y.Z\]/ {f = 1; next} /^## \[/ {f = 0} f' CHANGELOG.md |
      perl -0pe 's/(?<=\S)\n +(?![-*+] |\d+[.)] )(?=\S)/ /g' > "$n"
-   test -s "$n" && gh release create X.Y.Z dist/main.js dist/manifest.json dist/styles.css \
-     --verify-tag --title "Goko X.Y.Z" --notes-file "$n"
+   test -s "$n" && gh release edit X.Y.Z --notes-file "$n"
    ```
 
    Obsidian and the directory take the version from `manifest.json` on `main`
    and the files from the release with that tag; until the release is up, an
    update finds nothing to download.
-5. `.github/workflows/attest.yml` rebuilds from the tag, checks that the
-   uploaded `main.js` and `styles.css` match byte for byte, and attests them.
-   A red run means the assets are not what the tag builds.
+5. Check that the published `main.js` and `styles.css` match a clean build of
+   the tag. `attest.yml` does this for a release published by a person, not for
+   one the workflow publishes.
 
 ## Style
 

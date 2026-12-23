@@ -38,6 +38,6 @@ jobs:
           else
             gh release create "$tag" dist/main.js dist/manifest.json dist/styles.css \
               --verify-tag \
-              --title "Library $tag" \
+              --title "Larprary $tag" \
               --generate-notes
           fi
