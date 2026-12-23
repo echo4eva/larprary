@@ -48,6 +48,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- On a computer, clicking a card on the wall opens its details in place under
+  it, as on a tablet, and scrolls them into view. Clicking it again, or Escape,
+  closes them. The panel at the side used to take a column off the wall.
+- The table's side panel on a computer has the same rows as the wall's details:
+  an icon a line, three status pills, and Notes and Quotes behind their counts.
+  `Read`, now `Read in Obsidian`, and Delete are in its More menu.
 - A link you clip is in the list as soon as its title and text are read, in the
   category and with the tags you gave it. Its pictures fill in after.
 - At the top of the wall, a new item or a picture coming in no longer scrolls
@@ -173,7 +179,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   grows with them; Source and Category stay on one line, cut with an ellipsis,
   and the copy symbol follows the end of the address. Status is the icon and
   the three pills with the drag bar under them, with no card around it. The bar is the accent colour, as the lit pill is, with a grey
-  handle. The desktop panel and the phone sheet are unchanged.
+  handle.
 - On a tablet, the Category in the wall inspector and in the table's block is
   plain text instead of a pill, cut with an ellipsis when it outgrows its half
   of the row. Tapping it still opens the move menu. Tags stay pills.
@@ -232,6 +238,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Newest first goes by the time as well as the day. Items saved with the
+  Obsidian Web Clipper only say which day, so a day's worth stood in
+  alphabetical order, under everything clipped in Larprary. They now go by when
+  their file was made, and the Web Clipper template Larprary makes writes the
+  time.
+- Clicking a category or a status button while a note is being typed goes there.
+  The first click only saved the note.
 - A post saved with the Obsidian Web Clipper is shown by its own picture, or the
   still of its video, and not by a picture from the replies saved under it. A
   post it quotes stands in only when it has none of its own.

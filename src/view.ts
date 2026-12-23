@@ -546,7 +546,7 @@ export class GokoView extends ItemView {
 
     this.grid = new GridRenderer(this.app, this.contentEl);
     this.grid.takesKeys = () => this.wallTakesKeys();
-    this.grid.revealsDetails = () => this.currentTier() === "phone";
+    this.grid.revealsDetails = () => this.currentTier() !== "tablet";
     this.grid.letBarsPass = () => this.tableView?.letBarsPass() ?? false;
     this.grid.barsAway = () => this.tableView?.barsAway() ?? false;
     this.grid.setDensity(this.stage());
@@ -851,7 +851,6 @@ export class GokoView extends ItemView {
           (this.plugin.settings.readerModeDomains ?? []).includes(host),
         onToggleReaderMode: (host) => this.toggleReaderModeDomain(host),
         onSetReading: (id, status, progress) => void this.setReadingState(id, status, progress),
-        showDetailedProgress: () => Boolean(this.plugin.settings.showDetailedProgress),
         homeName: () => this.plugin.settings.homeGridName,
         // A frame later, when it is known whether the caret went to another field.
         onNoteWritten: () => window.requestAnimationFrame(() => this.refresh()),
@@ -3960,7 +3959,8 @@ export class GokoView extends ItemView {
 
   /**
    * Who draws the inspector on this pane: the table's row block, the wall's
-   * joined-blob inline inspector (both on touch), or the side column.
+   * joined-blob inline inspector, or the side column. The table's block is
+   * for touch; with a mouse its details stay in the column.
    */
   private syncInlineInspector(paneWidth?: number): void {
     const width = paneWidth ?? this.contentEl.getBoundingClientRect().width;
@@ -3969,11 +3969,7 @@ export class GokoView extends ItemView {
       !this.showingFromNotes &&
       this.plugin.settings.viewMode === "table" &&
       touch;
-    const inWall =
-      !this.showingFromNotes &&
-      this.plugin.settings.viewMode === "wall" &&
-      touch &&
-      !this.sheetMode();
+    const inWall = this.wallBlobIsTheInspector();
     this.tableView?.setInlineInspector(inTable ? this.paintInlineInspector : null);
     this.grid?.setWallInlineInspector(inWall ? this.paintInlineWallInspector : null, {
       isHidden: () => this.inspector?.isHidden ?? false,
@@ -3981,7 +3977,7 @@ export class GokoView extends ItemView {
       notesOpen: (model) => Boolean(this.inspector?.notesOpenFor(model)),
       onRelease: (host) => this.inspector?.releaseInline(host),
       onActiveChanged: (active) => {
-        if (this.plugin.settings.viewMode === "wall" && touch && !this.sheetMode()) {
+        if (this.wallBlobIsTheInspector()) {
           // The grid says the blob is gone from inside `applySelection`, before
           // `onSelectionChanged` has told the panel what is selected now. Left
           // like that, a closing blob hands the panel back its side column while
@@ -4011,12 +4007,11 @@ export class GokoView extends ItemView {
     return this.grid?.selectedTiles() ?? [];
   }
 
-  /** Whether this pane is a touch screen's wall, where the blob stands in for the panel. */
+  /** Whether this pane shows the wall, where the blob stands in for the panel. */
   private wallBlobIsTheInspector(): boolean {
     return (
       !this.showingFromNotes &&
       this.plugin.settings.viewMode === "wall" &&
-      paneTier(this.contentEl.getBoundingClientRect().width) !== "desktop" &&
       !this.sheetMode()
     );
   }
@@ -4026,7 +4021,7 @@ export class GokoView extends ItemView {
     this.inspector?.paintInline(host, model);
   };
 
-  /** The touch wall's joined-blob block, drawn by the same Inspector. */
+  /** The wall's joined-blob block, drawn by the same Inspector. */
   private paintInlineWallInspector: WallInspectorPaint = (detailHost, notesHost, model, meta) =>
     this.inspector?.paintInlineWall(detailHost, notesHost, model, meta) ?? null;
 
@@ -6867,7 +6862,7 @@ export class GokoView extends ItemView {
       },
       {
         icon: "panel-right",
-        label: "Details panel",
+        label: "Details",
         detailIcon: this.inspector && !this.inspector.isHidden ? "check" : undefined,
         onSelect: () => this.toggleInspector(),
       },

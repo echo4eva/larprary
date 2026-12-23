@@ -1,3 +1,4 @@
+import { holdWhilePressed } from "./press-hold";
 import { appName } from "./core/app-name";
 import { bottomInset } from "./core/insets";
 import { Menu, setIcon, setTooltip } from "obsidian";
@@ -157,6 +158,8 @@ export class Sidebar {
   private pendingRail: RailDrop | null = null;
   /** The row a carried card from the wall is over, if one is. */
   private targetMarkRow: HTMLElement | null = null;
+  /** Redraws for what the library now holds, once no row is being pressed. */
+  private repaint: () => void = () => this.apply();
   /** Eats the click a lifted row's finger leaves behind (see lift-gesture.ts). */
   private armClickSwallow: () => void = () => {};
 
@@ -205,6 +208,7 @@ export class Sidebar {
     this.installResize();
     this.installDrawerSwipe();
     this.installLift();
+    this.repaint = holdWhilePressed(this.list, () => this.apply());
     this.apply();
   }
 
@@ -316,7 +320,7 @@ export class Sidebar {
     this.searching = searching;
     this.showingFromNotes = Boolean(fromNotes.active);
     this.fromNotesCount = fromNotes.count ?? this.fromNotesCount;
-    this.apply();
+    this.repaint();
   }
 
   /** The rail stands aside on a pane too narrow to give it room, switching to a slide-over drawer. */
@@ -523,7 +527,7 @@ export class Sidebar {
   ): void {
     this.savedViews = views;
     this.activeSavedViewId = activeId;
-    if (this.model) this.render();
+    if (this.model) this.repaint();
   }
 
   /**

@@ -4877,105 +4877,6 @@ textarea.goko-detail-note.is-inline:focus {
   height: 28px;
 }
 
-/* The panel's actions: one big Open button, the smaller ways of opening
-   under it, and Delete and More as a quiet pair at the foot. Most taps are
-   Open, so Open is the one large target; the rest are sized to be hit
-   without competing with it. A phone or a tablet gets 52 and 44, a desktop
-   the plugin's own 40 and 30. */
-.goko-inspector-bar {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  margin-bottom: 16px;
-}
-
-.goko-view button.goko-inspector-btn {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  box-sizing: border-box;
-  width: 100%;
-  height: var(--goko-bar-btn);
-  margin: 0;
-  padding: 0 10px;
-  border: 1px solid var(--background-modifier-border);
-  border-radius: 8px;
-  background: var(--background-primary);
-  background-image: none;
-  box-shadow: none;
-  color: var(--text-normal);
-  font-family: inherit;
-  font-size: var(--font-ui-small);
-  cursor: pointer;
-  transition: background-color 100ms ease;
-}
-
-.goko-view button.goko-inspector-btn:hover {
-  background: var(--background-modifier-hover);
-}
-
-.goko-view button.goko-inspector-btn.is-primary {
-  height: var(--goko-control-size);
-  border-color: transparent;
-  background: var(--interactive-accent);
-  color: var(--text-on-accent);
-  font-weight: 600;
-}
-
-.goko-view button.goko-inspector-btn.is-primary:hover {
-  background: color-mix(in srgb, var(--interactive-accent) 88%, var(--background-primary));
-}
-
-.goko-inspector-btn-glyph {
-  display: inline-flex;
-  flex: 0 0 auto;
-}
-
-.goko-inspector-btn .svg-icon {
-  width: 16px;
-  height: 16px;
-}
-
-.goko-inspector-btn-label {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.goko-inspector-foot {
-  display: flex;
-  gap: 6px;
-}
-
-/* The pair share the width rather than each asking for all of it. */
-.goko-inspector-foot .goko-inspector-btn {
-  flex: 1 1 0;
-  width: auto;
-  min-width: 0;
-}
-
-.goko-view button.goko-inspector-btn.is-quiet {
-  border-color: transparent;
-  background: var(--background-secondary);
-  color: var(--text-muted);
-  font-weight: 400;
-}
-
-.goko-view button.goko-inspector-btn.is-quiet.is-destructive {
-  color: var(--text-error);
-}
-
-.goko-view button.goko-inspector-btn.is-quiet:hover {
-  background: var(--background-modifier-hover);
-  color: var(--text-normal);
-}
-
-.goko-view button.goko-inspector-btn.is-destructive:hover {
-  background: var(--background-modifier-error);
-  color: var(--text-on-accent);
-}
-
 /* The shared rows are drawn for a full-bleed panel, where 22px between fields
    is the right rhythm. This column is a third of that width and the whole
    point of it is that everything is in view at once. */
@@ -7746,155 +7647,6 @@ button.hub-note-filter-btn svg {
   color: var(--text-muted);
 }
 
-/* Inspector completion & progress controls */
-.hub-inspector-reading {
-  margin: 10px 0 12px;
-  padding: 10px;
-  border-radius: 6px;
-  border: 1px solid var(--background-modifier-border);
-  background: var(--background-primary);
-}
-
-.hub-inspector-section-label {
-  font-size: calc(12 * var(--goko-px, 1px));
-  font-weight: 500;
-  text-transform: none;
-  letter-spacing: normal;
-  color: var(--text-muted);
-  margin-bottom: 6px;
-}
-
-.hub-inspector-pills {
-  display: flex;
-  flex-wrap: nowrap;
-  align-items: center;
-  gap: 3px;
-  min-width: 0;
-}
-
-.hub-inspector-pill {
-  flex: 1 1 auto;
-  min-width: 0;
-  height: 24px;
-  padding: 0 5px;
-  font-size: calc(11.5 * var(--goko-px, 1px));
-  font-weight: 500;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  border-radius: 12px;
-  border: 1px solid var(--background-modifier-border);
-  background: var(--background-secondary);
-  color: var(--text-muted);
-  cursor: pointer;
-  box-shadow: none;
-}
-
-.hub-inspector-pill.is-active {
-  background: var(--interactive-accent);
-  color: var(--text-on-accent);
-  border-color: transparent;
-  font-weight: 600;
-}
-
-.hub-inspector-pill.is-active[data-status="unread"] {
-  background: var(--hub-st-unread-solid-bg, var(--interactive-accent));
-  color: var(--hub-st-unread-solid-fg, var(--text-on-accent));
-}
-.hub-inspector-pill.is-active[data-status="reading"] {
-  background: var(--hub-st-reading-solid-bg, var(--color-orange));
-  color: var(--hub-st-reading-solid-fg, #ffffff);
-}
-.hub-inspector-pill.is-active[data-status="seen"] {
-  background: var(--hub-st-seen-solid-bg, var(--background-modifier-hover));
-  color: var(--hub-st-seen-solid-fg, var(--text-normal));
-}
-.hub-inspector-pill.is-active[data-status="done"] {
-  background: var(--hub-st-done-solid-bg, var(--color-green));
-  color: var(--hub-st-done-solid-fg, #ffffff);
-}
-.hub-inspector-pill.is-active[data-status="reference"] {
-  background: var(--hub-st-reference-solid-bg, var(--background-modifier-hover));
-  color: var(--hub-st-reference-solid-fg, var(--text-normal));
-}
-
-.hub-inspector-progress {
-  margin-top: 12px;
-}
-
-.hub-inspector-progress-head {
-  display: flex;
-  justify-content: space-between;
-  font-size: calc(12 * var(--goko-px, 1px));
-  font-weight: 500;
-  line-height: 1.35;
-  color: var(--text-muted);
-  margin-bottom: 8px;
-}
-
-.hub-inspector-progress-pct {
-  font-size: calc(12 * var(--goko-px, 1px));
-  font-weight: 600;
-  color: var(--text-normal);
-}
-
-.hub-progress-slider {
-  --hub-slider-color: var(--interactive-accent);
-  position: relative;
-  width: 100%;
-  height: 14px;
-  margin: 4px 0 2px;
-  border-radius: 4px;
-  background: var(--background-modifier-border);
-  cursor: pointer;
-  user-select: none;
-  touch-action: none;
-  box-sizing: border-box;
-}
-
-.hub-progress-slider[data-status="unread"] {
-  --hub-slider-color: var(--hub-st-unread-fill, var(--text-muted));
-}
-.hub-progress-slider[data-status="reading"] {
-  --hub-slider-color: var(--hub-st-reading-fill, var(--color-orange));
-}
-.hub-progress-slider[data-status="done"] {
-  --hub-slider-color: var(--hub-st-done-fill, var(--color-green));
-}
-
-.hub-progress-slider:focus-visible {
-  outline: 2px solid var(--hub-slider-color);
-  outline-offset: 2px;
-}
-
-.hub-progress-slider-fill {
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  left: 0;
-  border-radius: 4px;
-  background: var(--hub-slider-color);
-  pointer-events: none;
-}
-
-.hub-progress-slider-thumb {
-  position: absolute;
-  top: 0;
-  width: 14px;
-  height: 14px;
-  border-radius: 4px;
-  border: 1.5px solid var(--hub-slider-color);
-  background: var(--background-primary);
-  box-sizing: border-box;
-  pointer-events: none;
-  transition: background-color 100ms ease;
-}
-
-.hub-progress-slider:hover .hub-progress-slider-thumb,
-.hub-progress-slider.is-dragging .hub-progress-slider-thumb {
-  background: var(--text-on-accent);
-}
-
 /* Table multi-selection column & status bar readout */
 .hub-col-check {
   width: 28px;
@@ -9155,8 +8907,6 @@ body.is-phone .goko-edit-option {
 .goko-inspector .goko-inspector-count,
 .goko-inspector .goko-inspector-summary,
 .goko-inspector .goko-detail-label,
-.goko-inspector .hub-inspector-section-label,
-.goko-inspector .hub-inspector-progress-head,
 .goko-detail .goko-detail-label,
 .hub-epub-toc-head {
   text-transform: none !important;
@@ -11447,24 +11197,6 @@ body.is-mobile .hub-filter-pill {
   padding: 4px 10px;
 }
 
-/* On touch the pills wrap and keep their whole labels rather than shrinking
-   into ellipses; each stays a 44pt target, including at the right edge of
-   the expanded row. */
-body.is-mobile .hub-inspector-pills {
-  flex-wrap: wrap;
-}
-
-body.is-mobile .hub-inspector-pill {
-  flex: 0 0 auto;
-  height: auto;
-  min-height: 44px;
-  padding: 0 9px;
-  border-radius: 22px;
-  font-size: calc(12 * var(--goko-px, 1px));
-  overflow: visible;
-  text-overflow: clip;
-}
-
 body.is-mobile .hub-status-pill {
   min-height: 32px;
   padding: 4px 10px;
@@ -11918,6 +11650,49 @@ body.is-tablet .hub-col-resizer.is-resizing::after {
 /* The joined blob SVG stroke replaces the card's own 3px selection ring. */
 .goko-tile.has-wall-inspector .goko-frame::after {
   display: none;
+}
+
+/* The details under it say all of this already, so the pointer resting on an
+   open card brings nothing up over it and does not lift it off its details. */
+@media (hover: hover) {
+  .goko-tile.has-wall-inspector:hover,
+  .goko-viewport.is-tiny .goko-tile.has-wall-inspector:hover {
+    z-index: 2;
+  }
+
+  .goko-tile.has-wall-inspector:hover .goko-frame,
+  .goko-viewport.is-tiny:not(.is-dropping) .goko-tile.has-wall-inspector:hover .goko-frame {
+    inset: 4px;
+    transform: none;
+    box-shadow: none;
+  }
+
+  .goko-tile.has-wall-inspector:hover .goko-frame:has(.goko-caption) .goko-media,
+  .goko-tile.has-wall-inspector:hover .goko-frame:has(.goko-caption) .goko-reel-clip {
+    clip-path: none;
+  }
+
+  .goko-viewport .goko-tile.has-wall-inspector:hover .goko-meta {
+    opacity: 0;
+    visibility: hidden;
+  }
+}
+
+/* A pointer needs less to aim at than a finger. */
+body:not(.is-mobile) .goko-view .goko-wall-actions button.goko-wall-open-button,
+body:not(.is-mobile) .goko-view .goko-wall-actions button.goko-wall-more-button {
+  height: 34px;
+  min-height: 34px;
+}
+
+body:not(.is-mobile) .goko-view .goko-wall-actions button.goko-wall-more-button {
+  flex-basis: 34px;
+  width: 34px;
+  min-width: 34px;
+}
+
+.goko-inspector-body > .goko-inline-meta {
+  margin-top: 14px;
 }
 
 .goko-wall-blob-fill {

@@ -2,6 +2,7 @@ import type { App, TFile } from "obsidian";
 import type { Placement } from "./core/placement";
 import { ClippingRecord, scanClipping, splitFrontmatter } from "./core/scan";
 import { cleanUrl } from "./core/resolve";
+import { withFileTime } from "./core/dates";
 import { newestFirst } from "./core/order";
 
 export function isInFolder(path: string, folder: string): boolean {
@@ -134,6 +135,7 @@ export class ClippingIndex {
     // back exactly as it was, and a key nothing reads is harmless.
     const placement = this.placementOf?.(file.path);
     const next = placement ? { ...record, grid: placement.grid, folder: placement.folder } : record;
+    if (file.stat) next.created = withFileTime(next.created, [file.stat.ctime, file.stat.mtime]);
     const prev = this.byPath.get(file.path);
     if (prev && JSON.stringify(prev) === JSON.stringify(next)) return false;
     this.byPath.set(file.path, next);

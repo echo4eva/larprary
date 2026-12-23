@@ -1,3 +1,4 @@
+import { holdWhilePressed } from "./press-hold";
 import { appName } from "./core/app-name";
 import { bottomInset } from "./core/insets";
 import { Menu, Platform, setIcon } from "obsidian";
@@ -204,6 +205,7 @@ export class HubTableView {
   private headingEl: HTMLElement;
   private countEl: HTMLElement;
   private statusBar: HTMLElement;
+  private renderStatusBar: () => void;
   private searchInput: HTMLInputElement;
   /** Beside the search on a phone: the buttons that end the status bar elsewhere. */
   private toolsEl: HTMLElement;
@@ -383,6 +385,7 @@ export class HubTableView {
 
     // Secondary slim status filter bar
     this.statusBar = this.root.createDiv({ cls: "hub-status-bar" });
+    this.renderStatusBar = holdWhilePressed(this.statusBar, () => this.drawStatusBar());
 
     // Scrollable table area
     this.scroller = this.root.createDiv({ cls: "hub-table-scroller" });
@@ -1406,7 +1409,7 @@ export class HubTableView {
     );
   }
 
-  private renderStatusBar(): void {
+  private drawStatusBar(): void {
     this.statusBar.empty();
     this.toolsEl.empty();
     const list = this.listMode();

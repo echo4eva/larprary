@@ -139,7 +139,7 @@ describe("planDetailActions: the More menu", () => {
       const one = planDetailActions(facts({ tier, pictures: 1 }));
       expect(one.primary.kind).toBe("browser");
       expect(one.more[0]).toMatchObject({ id: "pictures", label: "View picture" });
-      const row = planInlineRowMore(facts({ tier, pictures: 3 }))[0];
+      const row = planInlineRowMore(facts({ tier, pictures: 3 })).find((each) => each.id === "pictures");
       expect(row).toMatchObject({ id: "pictures", label: "View pictures" });
     }
   });
@@ -228,12 +228,15 @@ describe("planInlineRowMore", () => {
     for (const over of [
       { tier: "tablet" as const, hasFile: false },
       { tier: "tablet" as const, source: "" },
-      { tier: "desktop" as const },
     ]) {
       const base = planDetailActions(facts(over)).more;
       expect(planInlineRowMore(facts(over)).slice(0, base.length)).toEqual(base);
     }
+  });
+
+  it("starts with Read on a desktop, the one device with a reader to open", () => {
     expect(planInlineRowMore(facts({ tier: "desktop" })).map((row) => row.id)).toEqual([
+      "read",
       "properties",
       "note",
       "offline",

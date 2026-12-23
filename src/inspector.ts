@@ -18,7 +18,7 @@ import { segmentIndex, stepIndex, swipeDirection } from "./core/carousel";
 import { dragAxis } from "./core/sideways";
 import { setGlyph } from "./glyph";
 import { planDetailActions, planInlineOpen, planInlineRowMore } from "./core/detail-actions";
-import type { ActionFacts, ActionPlan, MoreRow } from "./core/detail-actions";
+import type { ActionFacts, ActionPlan } from "./core/detail-actions";
 import {
   INLINE_COVER_MIN_W,
   INLINE_VIDEO_MIN_W,
@@ -52,7 +52,6 @@ import { startsMuted } from "./core/video-sound";
 import type { TileModel } from "./core/tile";
 import { attachTip } from "./core/tip";
 import {
-  hasProgressBar,
   readProgress,
   readStatus,
   savedProgress,
@@ -114,8 +113,6 @@ export interface InspectorHandlers {
   onToggleReaderMode?: (domain: string) => void;
   /** Update reading completion status and/or progress % in frontmatter. */
   onSetReading?: (id: string, status: ReadingStatus, progress?: number) => void;
-  /** Whether to show explicit progress percentage text alongside the progress bar. */
-  showDetailedProgress?: () => boolean;
   /** The clipping's note, opened in Obsidian. */
   onOpenNote: (id: string) => void;
   /** The clipping's first file, shown in the system file manager. */
@@ -186,7 +183,6 @@ export class Inspector {
   /** A repaint asked for this frame, so a marquee paints once rather than
       once per card it sweeps over. */
   private frame = 0;
-  private pillObserver: ResizeObserver | null = null;
   private lastRenderKey = "";
   /**
    * The block inside the table, when it is the one holding this panel.
@@ -354,7 +350,6 @@ export class Inspector {
         .map((q) => `${q.text}\u0001${q.color ?? ""}\u0001${q.note ?? ""}`)
         .join("\u001e"),
       (r.itemNotes ?? []).join("\u001e"),
-      this.handlers.showDetailedProgress?.() ? "1" : "0",
       this.handlers.placeToShow(model) ?? "",
     ].join("\u001f");
   }
@@ -451,8 +446,6 @@ export class Inspector {
 
   private render(): void {
     if (this.isEditing()) return;
-    this.pillObserver?.disconnect();
-    this.pillObserver = null;
     this.body.empty();
     if (this.models.length === 1) this.renderOne(this.models[0]);
   }
@@ -464,15 +457,47 @@ export class Inspector {
       return;
     }
     delete this.body.dataset.inlineCols;
+    this.hostInline(this.body, model);
     this.paintHead(this.body, [model]);
     this.paintPreview(this.body, model);
-    this.paintBar(this.body, model);
-    if (this.handlers.onSetReading) this.paintReading(this.body, model);
+    this.paintOpenAndMore(this.body, model);
+    const meta = this.body.createDiv({ cls: "goko-inline-meta" });
+    this.paintRowsAndNotes(meta, this.body, model, this.width, false);
+  }
 
-    const meta = this.body.createDiv({ cls: "goko-inspector-meta" });
-    this.paintMeta(meta, model);
-    this.paintPlace(meta, [model]);
-    this.paintFacts(meta, model);
+  /** Makes `host` the one place that shows this card's details. */
+  private hostInline(host: HTMLElement, model: TileModel): void {
+    this.inlineHost = host;
+    this.inlineNotesHost = null;
+    if (this.inlineModelId !== model.id) {
+      this.inlineModelId = model.id;
+      this.openNotes = null;
+    }
+  }
+
+  /** The rows of `paintDetailRows` in `meta`, and what Notes or Quotes opens at the end of `host`. */
+  private paintRowsAndNotes(
+    meta: HTMLElement,
+    host: HTMLElement,
+    model: TileModel,
+    laneWidth: number,
+    omitTitle: boolean
+  ): void {
+    const below = host.createDiv({ cls: "goko-notes-open" });
+    const show = (kind: NotesKind | null): void => {
+      // A badge on a row opens these too. A box that goes while it still has the
+      // caret never blurs, and leaving it is what saves the text.
+      const active = below.doc.activeElement;
+      if (active?.instanceOf(HTMLElement) && below.contains(active)) active.blur();
+      if (kind && countOf(kind, model) === 0) kind = null;
+      this.openNotes = kind;
+      mark(kind);
+      below.empty();
+      if (kind) paintNotesList(below, model, this.metaWrites(), kind, below.clientWidth);
+    };
+    const mark = this.paintDetailRows(meta, model, laneWidth, show, omitTitle);
+    show(this.notesOpenFor(model));
+    this.showNotes = show;
   }
 
   /**
@@ -486,14 +511,7 @@ export class Inspector {
    * begins with Open and More.
    */
   paintInline(host: HTMLElement, model: TileModel): void {
-    this.inlineHost = host;
-    this.inlineNotesHost = null;
-    if (this.inlineModelId !== model.id) {
-      this.inlineModelId = model.id;
-      this.openNotes = null;
-    }
-    this.pillObserver?.disconnect();
-    this.pillObserver = null;
+    this.hostInline(host, model);
     this.coverObserver?.disconnect();
     this.coverObserver = null;
     host.empty();
@@ -516,28 +534,8 @@ export class Inspector {
     // meant for a lane's outer width, so the padding a lane has is added.
     const width = band.clientWidth;
     const least = inlineColumns(width) === "one" ? width : inlineHalf(width);
-    const below = host.createDiv({ cls: "goko-notes-open" });
-    const show = (kind: NotesKind | null): void => {
-      // A badge on a row opens these too. A box that goes while it still has the
-      // caret never blurs, and leaving it is what saves the text.
-      const active = below.doc.activeElement;
-      if (active?.instanceOf(HTMLElement) && below.contains(active)) active.blur();
-      if (kind && countOf(kind, model) === 0) kind = null;
-      this.openNotes = kind;
-      mark(kind);
-      below.empty();
-      if (kind) paintNotesList(below, model, this.metaWrites(), kind, below.clientWidth);
-    };
-    const mark = this.paintDetailRows(
-      meta,
-      model,
-      width > 0 ? least + 2 * INLINE_LANE_PAD : 0,
-      show,
-      true
-    );
+    this.paintRowsAndNotes(meta, host, model, width > 0 ? least + 2 * INLINE_LANE_PAD : 0, true);
     this.fitCover(band, cover, meta, model);
-    show(this.notesOpenFor(model));
-    this.showNotes = show;
   }
 
   /** Which of Notes and Quotes is open on `model`; null once the last one is deleted. */
@@ -694,8 +692,6 @@ export class Inspector {
     // Forgotten once the last one is deleted, or the next would open by itself.
     this.openNotes = this.notesOpenFor(model);
     this.showNotes = null;
-    this.pillObserver?.disconnect();
-    this.pillObserver = null;
     detailHost.empty();
 
     this.paintOpenAndMore(detailHost, model);
@@ -773,8 +769,6 @@ export class Inspector {
     this.inlineModelId = "";
     this.openNotes = null;
     this.showNotes = null;
-    this.pillObserver?.disconnect();
-    this.pillObserver = null;
     this.coverObserver?.disconnect();
     this.coverObserver = null;
   }
@@ -1044,90 +1038,6 @@ export class Inspector {
     });
   }
 
-  /**
-   * One big Open button, then the two smaller ways of opening, then Delete
-   * and More as a quiet pair at the foot.
-   *
-   * Most taps on a card are Open, so Open is the one large target and the
-   * rest are smaller: Open in browser under an app-first Open, and Read, the
-   * way into Obsidian's reader, on a desktop only. Everything else lives in
-   * More, which is also where the wall's context menu already keeps it. Which
-   * buttons show, and what the big one is, is decided in core/detail-actions.
-   */
-  private paintBar(host: HTMLElement, model: TileModel): void {
-    const plan = this.actionPlan(model);
-    const bar = host.createDiv({ cls: "goko-inspector-bar" });
-
-    const button = (
-      parent: HTMLElement,
-      cls: string,
-      icon: string,
-      label: string,
-      run?: (event: MouseEvent) => void,
-      tip = label
-    ): HTMLButtonElement => {
-      const element = parent.createEl("button", { cls: `goko-inspector-btn ${cls}` });
-      setIcon(element.createSpan({ cls: "goko-inspector-btn-glyph" }), icon);
-      element.createSpan({ cls: "goko-inspector-btn-label", text: label });
-      attachTip(element, tip);
-      element.setAttribute("aria-label", tip);
-      if (run) element.onclick = (event: MouseEvent) => run(event);
-      return element;
-    };
-
-    const openBrowser = (external: boolean): void =>
-      this.handlers.onOpenBrowser?.(model.id, external);
-
-    const { primary } = plan;
-    if (primary.kind === "app") {
-      button(bar, "is-primary", "external-link", primary.label, () =>
-        openInApp(primary.app.address, model.record.source ?? "", host.win)
-      );
-    } else if (primary.kind === "browser") {
-      button(
-        bar,
-        "is-primary",
-        "globe",
-        primary.label,
-        (event) =>
-          openBrowser(primary.external || event.metaKey || event.ctrlKey || event.altKey),
-        primary.external ? primary.label : `${primary.label} (⌘/Alt+click for default browser)`
-      );
-    } else {
-      button(bar, "is-primary", "book-open", primary.label, () => {
-        if (this.handlers.onReadInObsidian) this.handlers.onReadInObsidian(model.id);
-        else this.handlers.onOpen(model.id);
-      });
-    }
-
-    if (plan.browser) {
-      button(bar, "is-secondary", "globe", "Open in browser", () => openBrowser(true));
-    }
-    if (plan.read) {
-      button(
-        bar,
-        "is-secondary",
-        "book-open",
-        "Read",
-        () => {
-          if (this.handlers.onReadInObsidian) this.handlers.onReadInObsidian(model.id);
-          else this.handlers.onOpen(model.id);
-        },
-        "Open in Reader Mode"
-      );
-    }
-
-    const foot = bar.createDiv({ cls: "goko-inspector-foot" });
-    button(foot, "is-quiet is-destructive", "trash-2", "Delete", () => this.handlers.onDelete([model.id]));
-    // Anchored to its own button, so a tap and a keyboard press land in the
-    // same place rather than wherever the pointer happened to be.
-    const more = button(foot, "is-quiet", "more-horizontal", "More");
-    opensMenu(more, () => {
-      const rect = more.getBoundingClientRect();
-      this.showMore(model, rect.left, rect.bottom + 4);
-    });
-  }
-
   private actionFacts(model: TileModel): ActionFacts {
     const rec = model.record;
     const host = domainOf(rec.source ?? "");
@@ -1150,20 +1060,13 @@ export class Inspector {
     return planDetailActions(this.actionFacts(model));
   }
 
-  /** Opens the More menu for the selected tablet row, including Delete behind a rule. */
+  /** The More menu: the rows core/detail-actions gives it, with Delete last behind a rule. */
   showInlineMore(model: TileModel, x: number, y: number): void {
-    this.showMore(model, x, y, true);
-  }
-
-  /** The rows core/detail-actions keeps out of the big buttons. */
-  private showMore(model: TileModel, x: number, y: number, includeDelete = false): void {
     const video =
-      includeDelete && this.inlineModelId === model.id
+      this.inlineModelId === model.id
         ? (this.inlineHost?.querySelector<HTMLVideoElement>(".goko-inspector-video") ?? null)
         : null;
-    const rows: MoreRow[] = includeDelete
-      ? planInlineRowMore(this.actionFacts(model), video !== null)
-      : this.actionPlan(model).more;
+    const rows = planInlineRowMore(this.actionFacts(model), video !== null);
 
     const menu = new Menu();
     if (video) {
@@ -1188,6 +1091,9 @@ export class Inspector {
             this.handlers.onOpen(model.id);
           } else if (row.id === "properties") {
             this.handlers.onEditProperty([model.id], null, x, y);
+          } else if (row.id === "read") {
+            if (this.handlers.onReadInObsidian) this.handlers.onReadInObsidian(model.id);
+            else this.handlers.onOpen(model.id);
           } else if (row.id === "browser") {
             this.handlers.onOpenBrowser?.(model.id, true);
           } else if (row.id === "cover" && video) {
@@ -1369,149 +1275,6 @@ export class Inspector {
     };
   }
 
-  /** Optional Status pills (Unread / Reading / Seen / Done / Reference) + conditional progress slider. */
-  private paintReading(host: HTMLElement, model: TileModel): void {
-    const status = readStatus(model.record, model.kind, model.isDocument);
-    const progress = readProgress(model.record, status);
-    const box = host.createDiv({ cls: "hub-inspector-reading" });
-    box.createDiv({ cls: "hub-inspector-section-label", text: "Status" });
-
-    const pillRow = box.createDiv({ cls: "hub-inspector-pills" });
-    const choices: Array<{ id: ReadingStatus; label: string; shortLabel?: string }> = [
-      { id: "unread", label: "Unread" },
-      { id: "reading", label: "Reading" },
-      { id: "seen", label: "Seen" },
-      { id: "done", label: "Done" },
-      { id: "reference", label: "Reference", shortLabel: "Ref." },
-    ];
-    let refBtn: HTMLButtonElement | null = null;
-    for (const c of choices) {
-      const active = status === c.id;
-      const btn = pillRow.createEl("button", {
-        cls: `hub-inspector-pill${active ? " is-active" : ""}`,
-        text: c.label,
-        attr: { "aria-pressed": String(active), title: c.label, "data-status": c.id },
-      });
-      if (c.id === "reference") refBtn = btn;
-      btn.onclick = () => {
-        // Clicking the active status pill deselects it back to no status.
-        if (active) {
-          this.handlers.onSetReading?.(model.id, "none", 0);
-          return;
-        }
-        const nextPct =
-          c.id === "done"
-            ? 100
-            : c.id === "reading"
-              ? Math.max(progress, 10)
-              : 0;
-        this.handlers.onSetReading?.(model.id, c.id, nextPct);
-      };
-    }
-
-    if (refBtn) {
-      const targetRef = refBtn;
-      const syncRefLabel = (): void => {
-        const available = pillRow.clientWidth || Math.max(0, this.width - 48);
-        // Five pills with full "Reference" need ~310px; below that shorten to "Ref." so all 5 stay on one row.
-        targetRef.setText(available < 312 ? "Ref." : "Reference");
-      };
-      syncRefLabel();
-      if (typeof ResizeObserver !== "undefined") {
-        this.pillObserver?.disconnect();
-        this.pillObserver = new ResizeObserver(syncRefLabel);
-        this.pillObserver.observe(pillRow);
-      }
-    }
-
-    if (hasProgressBar(status)) {
-      const detailed = Boolean(this.handlers.showDetailedProgress?.());
-      const sliderWrap = box.createDiv({ cls: "hub-inspector-progress" });
-      let readout: HTMLElement | null = null;
-      if (detailed) {
-        const head = sliderWrap.createDiv({ cls: "hub-inspector-progress-head" });
-        head.createSpan({ text: "Progress" });
-        readout = head.createSpan({ cls: "hub-inspector-progress-pct", text: `${progress}%` });
-      }
-
-      const track = sliderWrap.createDiv({
-        cls: "hub-progress-slider",
-        attr: {
-          role: "slider",
-          tabindex: "0",
-          "aria-label": "Reading progress",
-          "aria-valuemin": "0",
-          "aria-valuemax": "100",
-          "aria-valuenow": String(progress),
-          "data-status": status,
-          title: `${progress}%`,
-        },
-      });
-      ignoreSwipe(track);
-      const fill = track.createDiv({ cls: "hub-progress-slider-fill" });
-      const thumb = track.createDiv({ cls: "hub-progress-slider-thumb" });
-
-      let currentVal = progress;
-      const paintVal = (val: number): void => {
-        currentVal = Math.max(0, Math.min(100, Math.round(val / 5) * 5));
-        const frac = currentVal / 100;
-        readout?.setText(`${currentVal}%`);
-        track.setAttribute("aria-valuenow", String(currentVal));
-        track.setAttribute("title", `${currentVal}%`);
-        thumb.style.left = `calc(${frac} * (100% - 14px))`;
-        fill.style.width =
-          currentVal === 0 ? "0px" : `calc(${frac} * (100% - 14px) + 14px)`;
-      };
-      paintVal(progress);
-
-      const valueFromPointer = (clientX: number): number => {
-        const rect = track.getBoundingClientRect();
-        if (rect.width <= 14) return 0;
-        const raw = ((clientX - rect.left - 7) / (rect.width - 14)) * 100;
-        return Math.max(0, Math.min(100, Math.round(raw / 5) * 5));
-      };
-
-      const commitVal = (val: number): void => {
-        const nextSt: ReadingStatus = val >= 100 ? "done" : val > 0 ? "reading" : "unread";
-        this.handlers.onSetReading?.(model.id, nextSt, val);
-      };
-
-      track.onpointerdown = (e: PointerEvent) => {
-        if (e.button !== 0) return;
-        e.preventDefault();
-        const doc = track.doc;
-        track.addClass("is-dragging");
-        paintVal(valueFromPointer(e.clientX));
-
-        const onMove = (ev: PointerEvent): void => {
-          paintVal(valueFromPointer(ev.clientX));
-        };
-        const onUp = (): void => {
-          doc.removeEventListener("pointermove", onMove, true);
-          doc.removeEventListener("pointerup", onUp, true);
-          doc.removeEventListener("pointercancel", onUp, true);
-          track.removeClass("is-dragging");
-          commitVal(currentVal);
-        };
-        doc.addEventListener("pointermove", onMove, true);
-        doc.addEventListener("pointerup", onUp, true);
-        doc.addEventListener("pointercancel", onUp, true);
-      };
-
-      track.onkeydown = (e: KeyboardEvent) => {
-        if (e.key === "ArrowRight" || e.key === "ArrowUp") {
-          e.preventDefault();
-          paintVal(currentVal + 5);
-          commitVal(currentVal);
-        } else if (e.key === "ArrowLeft" || e.key === "ArrowDown") {
-          e.preventDefault();
-          paintVal(currentVal - 5);
-          commitVal(currentVal);
-        }
-      };
-    }
-  }
-
   /**
    * Where these cards live, as two buttons rather than as chips.
    *
@@ -1578,8 +1341,6 @@ export class Inspector {
 
   destroy(): void {
     this.soundOn = false;
-    this.pillObserver?.disconnect();
-    this.pillObserver = null;
     if (this.frame) window.cancelAnimationFrame(this.frame);
     this.frame = 0;
     this.root.remove();

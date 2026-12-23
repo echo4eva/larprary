@@ -556,6 +556,16 @@ export class GridRenderer {
       this.viewport.addEventListener("scroll", this.onScroll, { passive: true });
     } else {
       this.canvas = this.viewport.createDiv({ cls: "goko-canvas" });
+      // The browser scrolls a clipped box to keep a caret in sight, which would
+      // leave the wall that much off its camera. The camera takes it instead.
+      this.onScroll = () => {
+        const { scrollLeft, scrollTop } = this.viewport;
+        if (scrollLeft === 0 && scrollTop === 0) return;
+        this.viewport.scrollTo(0, 0);
+        const at = this.getCamera();
+        this.setCamera({ ...at, y: at.y - scrollTop });
+      };
+      this.viewport.addEventListener("scroll", this.onScroll, { passive: true });
     }
 
     this.canvas.addEventListener(
@@ -2142,7 +2152,7 @@ export class GridRenderer {
       // empty space on it: a menu offering to make something there would be
       // answering a click that was aimed at the group under it.
       const target = event.target as HTMLElement | null;
-      if (target?.closest(".goko-tile, .goko-island, .goko-pocket")) return;
+      if (target?.closest(".goko-tile, .goko-island, .goko-pocket, .goko-wall-lane")) return;
       event.preventDefault();
       this.onSpaceContextRequested(event.clientX, event.clientY);
     });
@@ -2231,7 +2241,7 @@ export class GridRenderer {
       if (this.wallInspectorPlan || this.wallInspector) this.applyWallInspectorLayout(true);
       return;
     }
-    if (this.selection.size === 1) {
+    if (this.selection.size === 1 && !this.wallInspectorHidden()) {
       const id = [...this.selection][0];
       const model = this.byId.get(id);
       if (model && this.wallInspectorSignature && id === this.wallInspectorModelId) {
@@ -2403,7 +2413,10 @@ export class GridRenderer {
 
   /** Details that grew under a tap, by a fold or a status with its bar, are followed down. */
   private revealGrown(): void {
-    if (Date.now() - this.pressedAt > GROWN_BY_TAP_MS || this.wallInspector?.isEditing()) return;
+    const editing = this.wallInspector?.isEditing() ?? false;
+    // A touch keyboard brings the caret into view by itself. With a mouse the
+    // wall follows the box, as it opens and as lines are added to it.
+    if (editing ? this.nativeScroll : Date.now() - this.pressedAt > GROWN_BY_TAP_MS) return;
     this.revealDetails(this.pressedY);
   }
 

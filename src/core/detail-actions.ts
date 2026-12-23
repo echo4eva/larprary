@@ -75,6 +75,7 @@ export type MoreRowId =
   | "offline"
   | "file"
   | "browser"
+  | "read"
   | "cover"
   | "move"
   | "delete";
@@ -212,6 +213,7 @@ export function planInlineRowMore(facts: ActionFacts, playing = false): MoreRow[
   if (plan.browser) extra.push({ id: "browser", icon: "globe", label: "Open in browser" });
   if (playing) extra.push({ id: "cover", icon: "image-plus", label: "Set frame as cover" });
   return [
+    ...(plan.read ? [{ id: "read" as const, icon: "book-open", label: "Read in Obsidian" }] : []),
     ...plan.more,
     ...extra,
     // The Category row is only there where the place on screen does not say it.

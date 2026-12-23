@@ -239,6 +239,27 @@ export function createdKey(value: string): string {
 }
 
 /**
+ * A `created` value with the time its file knows, when it names only a day.
+ *
+ * Obsidian's Web Clipper writes `created: 2026-10-12`, so a day's clippings
+ * from it had nothing to be ordered by but their titles, and all of them stood
+ * under the ones made here. The file's own times fill that in. The earlier of
+ * the two is taken: a phone dates a file by when iCloud delivered it, while its
+ * last edit travels with it. A file from another day was copied or synced since
+ * and says nothing about the hour, so the value stays the bare day it was.
+ *
+ * @param times the file's creation and modification times, in milliseconds.
+ */
+export function withFileTime(value: string, times: readonly number[]): string {
+  const day = value.trim();
+  if (!DATE_ONLY.test(day)) return value;
+  const known = times.filter((time) => Number.isFinite(time) && time > 0);
+  if (known.length === 0) return value;
+  const stamp = nowISO(new Date(Math.min(...known)));
+  return stamp.startsWith(day) ? stamp : value;
+}
+
+/**
  * The `created` values for clippings added together, one each, in the order
  * they were added: the first is the newest, so on a wall ordered newest
  * first a batch stands in the order it arrived in, its first item at the

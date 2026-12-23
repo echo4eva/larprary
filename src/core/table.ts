@@ -1,3 +1,4 @@
+import { createdKey } from "./dates";
 import {
   formatProgressBadge,
   itemKindBadge,
@@ -269,9 +270,12 @@ export function sortTableRows(
         break;
       }
       case "created":
-      default:
-        cmp = a.createdRaw.localeCompare(b.createdRaw);
+      default: {
+        const left = createdKey(a.createdRaw);
+        const right = createdKey(b.createdRaw);
+        cmp = left === right ? 0 : left < right ? -1 : 1;
         break;
+      }
     }
     if (cmp !== 0) return cmp * sign;
     return a.title.localeCompare(b.title, undefined, { sensitivity: "base" });
