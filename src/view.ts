@@ -5653,16 +5653,42 @@ export class GokoView extends ItemView {
     ).open();
   }
 
+  /**
+   * Writes what the Edit properties window came back with, as one step of
+   * history. Only the keys it touched are kept for undo, so what somebody
+   * wrote to another key in the meantime is left as it is.
+   */
   private async applyPropertiesModalResult(
     models: TileModel[],
-    result: PropertiesModalResult
+    result: PropertiesModalResult,
+    record = true
   ): Promise<void> {
+    const touched = [
+      ...(result.title !== undefined ? ["title"] : []),
+      ...(result.source !== undefined ? ["source"] : []),
+      ...(result.note !== undefined ? [NOTE_KEY] : []),
+      ...Object.keys(result.replaced ?? {}),
+      ...Object.keys(result.delta ?? {}),
+      "updated",
+    ];
+    const before: KeysBefore[] = [];
+    const keep = (path: string, fm: Record<string, unknown>): void => {
+      const values = Object.fromEntries(touched.map((key) => [key, fm[key]]));
+      before.push({ path, values: structuredClone(values) });
+    };
+    const entry: HistoryEntry = {
+      label: "Edit properties",
+      undo: () => this.restoreKeys(before),
+      redo: () => this.applyPropertiesModalResult(models, result, false),
+    };
+
     if (models.length === 1) {
       const id = models[0].id;
       const file = this.app.vault.getAbstractFileByPath(normalizePath(id));
       if (!(file instanceof TFile)) return;
       try {
         await this.app.fileManager.processFrontMatter(file, (fm: Record<string, unknown>) => {
+          keep(file.path, fm);
           if (result.title !== undefined) fm.title = result.title;
           if (result.source !== undefined) {
             if (result.source) fm.source = result.source;
@@ -5688,7 +5714,11 @@ export class GokoView extends ItemView {
         this.refresh({ immediate: true });
       } catch {
         new Notice("Library: could not save properties");
+        return;
       }
+      // Not announced, the same as a rename: the change is in front of
+      // whoever made it.
+      if (record) this.remember(entry);
       return;
     }
 
@@ -5699,6 +5729,7 @@ export class GokoView extends ItemView {
       if (!(file instanceof TFile)) continue;
       try {
         await this.app.fileManager.processFrontMatter(file, (fm: Record<string, unknown>) => {
+          keep(file.path, fm);
           for (const [key, change] of Object.entries(result.delta ?? {})) {
             const raw = fm[key];
             const current = new Set<string>(
@@ -5724,7 +5755,8 @@ export class GokoView extends ItemView {
     }
     if (updated > 0) {
       this.refresh({ immediate: true });
-      new Notice(`Updated properties on ${updated} items`);
+      const items = `${updated} ${updated === 1 ? "item" : "items"}`;
+      if (record) this.remember(entry, `Library: updated properties on ${items}`);
     }
   }
 
