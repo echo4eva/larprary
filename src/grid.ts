@@ -450,8 +450,6 @@ export class GridRenderer {
    * the pane being used, with nothing open over it.
    */
   takesKeys: () => boolean = () => true;
-  /** Whether opening a card scrolls to its details, which a phone has no room to show otherwise. */
-  revealsDetails: () => boolean = () => false;
   /** Asks the bars over the top to go with the scroll that follows; false when they stay. */
   letBarsPass: () => boolean = () => false;
   barsAway: () => boolean = () => false;
@@ -2426,24 +2424,26 @@ export class GridRenderer {
     this.revealDetails(this.pressedY);
   }
 
-  /** Scrolls a phone's wall until the details that just opened are on screen. */
+  /** Scrolls the wall until the card that was just opened, and its details, are on screen. */
   private revealDetails(tapped: number | null = null): void {
     const plan = this.wallInspectorPlan;
-    if (!plan || !this.revealsDetails()) return;
+    if (!plan) return;
     const { y, zoom } = this.getCamera();
     const by = revealOpened(
       {
         top: -this.topInset,
         bars: this.barsAway() ? 0 : this.topInset,
-        barsGo: this.letBarsPass(),
+        barsGo: () => this.letBarsPass(),
+        passed: -y > this.topInset,
         bottom: this.viewportSize().height - bottomInset(this.viewport),
       },
       // Enough of the picture stays above them to say whose they are. A fold
       // opened in them may take it off the top, but not itself.
       tapped === null ? (plan.detailFrame.y - DETAILS_PICTURE_KEPT) * zoom + y : tapped - TAPPED_KEPT + y,
-      plan.blobBottom * zoom + y
+      plan.blobBottom * zoom + y,
+      tapped === null ? plan.tappedFrame.y * zoom + y : undefined
     );
-    if (by > 0) this.animateCamera({ ...this.getCamera(), y: y - by });
+    if (by !== 0) this.animateCamera({ ...this.getCamera(), y: y - by });
   }
 
   private paintSelection(): void {

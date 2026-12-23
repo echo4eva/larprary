@@ -548,7 +548,6 @@ export class GokoView extends ItemView {
 
     this.grid = new GridRenderer(this.app, this.contentEl);
     this.grid.takesKeys = () => this.wallTakesKeys();
-    this.grid.revealsDetails = () => this.currentTier() !== "tablet";
     this.grid.letBarsPass = () => this.tableView?.letBarsPass() ?? false;
     this.grid.barsAway = () => this.tableView?.barsAway() ?? false;
     this.grid.setDensity(this.stage());

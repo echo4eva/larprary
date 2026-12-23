@@ -883,24 +883,27 @@ export class HubTableView {
     this.revealInline();
   }
 
-  /** Scrolls a phone's list until the details that just opened are on screen. */
+  /** Scrolls the list until the row that was just opened, and its details, are on screen. */
   private revealInline(): void {
-    if (!this.inlineBlock || this.handlers.getLayoutTier() !== "phone") return;
+    if (!this.inlineBlock) return;
     const real = this.measureOpenRow();
     if (!real) return;
     const top = this.scroller.scrollTop;
+    // A fold opened in the details may take the row off the top, but not itself.
+    const inDetails = this.tappedAt > real.slotTop;
     const by = revealOpened(
       {
         top: top + this.inlineHead - this.barsInset,
         bars: this.barsAway() ? 0 : this.barsInset,
-        barsGo: this.letBarsPass(),
+        barsGo: () => this.letBarsPass(),
+        passed: top > this.barsInset,
         bottom: top + this.scroller.clientHeight - bottomInset(this.scroller),
       },
-      // A fold opened in the details may take the row off the top, but not itself.
-      Math.max(real.rowTop, this.tappedAt > real.slotTop ? this.tappedAt - TAPPED_KEPT : 0),
-      real.slotTop + this.inlineBlock.height
+      Math.max(real.rowTop, inDetails ? this.tappedAt - TAPPED_KEPT : 0),
+      real.slotTop + this.inlineBlock.height,
+      inDetails ? undefined : real.rowTop
     );
-    if (by > 0) this.scroller.scrollTo({ top: top + by, behavior: "smooth" });
+    if (by !== 0) this.scroller.scrollTo({ top: top + by, behavior: "smooth" });
   }
 
   /**

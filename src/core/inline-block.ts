@@ -62,35 +62,60 @@ export function showsRowMore(tier: LayoutTier, selected: boolean): boolean {
   return tier !== "tablet" || selected;
 }
 
-/** Left under opened details, so their edge does not touch the bar below them. */
-const ROOM_BELOW = 8;
+/** Left around an opened item, so its edge does not touch the bar beside it. */
+const ROOM = 8;
 /** Kept above the point that was tapped when details grow from a fold in them. */
 export const TAPPED_KEPT = 24;
 
 /**
- * How far to scroll so that details just opened can be seen, in pixels.
+ * How far to scroll so that an item just opened can be seen, in pixels: down
+ * is positive, up is negative.
  *
- * As far as brings their end into view, and never so far that `keep`, the top
- * of what they belong to, leaves it. On a phone a row near the bottom, or any
+ * Down, as far as brings the details' end into view, and never so far that `keep`, the
+ * top of what they belong to, leaves it. On a phone a row near the bottom, or any
  * card one column wide, opens its details below the edge of the screen, and a
  * tap that shows nothing reads as a tap that did nothing.
  *
  * The bars over the top slide away with the scroll. Where the room under them
  * is too little, the scroll is made long enough to take the whole of them away.
+ *
+ * Up, when the details fit but `start`, the top of the whole item, is cut off:
+ * all the way to it, or until the details' end reaches the bottom, whichever
+ * comes first. The bars stay as they are, unless the item only fits without.
  */
 export function revealOpened(
-  view: { top: number; bars: number; barsGo: boolean; bottom: number },
+  view: {
+    top: number;
+    /** What the bars cover now: 0 while they are away. */
+    bars: number;
+    /** Sends the bars away with this scroll, and holds them there; false when they stay. */
+    barsGo: () => boolean;
+    /** The list is scrolled past the bars' own room, so any scroll takes them. */
+    passed: boolean;
+    bottom: number;
+  },
   keep: number,
-  end: number
+  end: number,
+  start = Infinity
 ): number {
-  const need = end + ROOM_BELOW - view.bottom;
-  if (end <= view.bottom) return 0;
+  const need = end + ROOM - view.bottom;
+  if (end <= view.bottom) {
+    if (start >= view.top + view.bars) return 0;
+    const beside = start - ROOM - view.top - view.bars;
+    // Asked while they are away as well: a scroll up would bring them back.
+    if (view.bars > 0 && beside >= need) return Math.round(beside);
+    if (!view.barsGo() || !view.passed) return Math.min(0, Math.round(Math.max(need, beside)));
+    // A pixel at least, as they only go with a scroll.
+    return Math.min(view.bars > 0 ? -1 : 0, Math.round(Math.max(need, start - ROOM - view.top)));
+  }
   const under = keep - view.top;
   if (need <= under - view.bars) return Math.round(need);
+  const go = view.barsGo();
+  if (go && view.passed) return Math.max(0, Math.round(Math.min(need, under)));
   // The bars go once they are passed, which for the first row is a pixel further
   // than its own top.
   const gone = view.bars + 1;
-  const by = view.barsGo && under >= view.bars ? Math.min(Math.max(under, gone), Math.max(need, gone)) : under - view.bars;
+  const by = go && under >= view.bars ? Math.min(Math.max(under, gone), Math.max(need, gone)) : under - view.bars;
   return Math.max(0, Math.round(by));
 }
 

@@ -325,6 +325,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   refuses is now started again, and a touch starts it where only a touch may.
 - A downloaded video that fails to load once keeps its card and its thumbnail,
   and is tried again.
+- Opening an item that is cut off at the top scrolls up to show all of it, as
+  one cut off at the bottom already scrolled down. Both work on the wall on
+  every device, and in the table on a phone or tablet.
 
 ## [1.2.5] - 2026-12-15
 

@@ -259,7 +259,7 @@ describe("retapClosesRow", () => {
 });
 
 describe("revealOpened", () => {
-  const view = { top: 60, bars: 140, barsGo: true, bottom: 700 };
+  const view = { top: 60, bars: 140, barsGo: () => true, passed: false, bottom: 700 };
 
   it("stays put when the details already fit", () => {
     expect(revealOpened(view, 300, 690)).toBe(0);
@@ -285,8 +285,38 @@ describe("revealOpened", () => {
   });
 
   it("stops at the bars while they are in use", () => {
-    expect(revealOpened({ ...view, barsGo: false }, 500, 1400)).toBe(300);
-    expect(revealOpened({ ...view, barsGo: false }, 200, 800)).toBe(0);
+    expect(revealOpened({ ...view, barsGo: () => false }, 500, 1400)).toBe(300);
+    expect(revealOpened({ ...view, barsGo: () => false }, 200, 800)).toBe(0);
+  });
+
+  it("scrolls up to an item whose top is cut off", () => {
+    expect(revealOpened(view, 300, 400, 150)).toBe(-58);
+    expect(revealOpened({ ...view, bars: 0, passed: true }, 300, 400, 20)).toBe(-48);
+  });
+
+  it("stops on the way up when the details reach the bottom", () => {
+    expect(revealOpened({ ...view, barsGo: () => false }, 300, 650, -400)).toBe(-42);
+    expect(revealOpened({ ...view, passed: true }, 300, 650, -400)).toBe(-42);
+  });
+
+  it("sends the bars away when an item cut off by them only fits without", () => {
+    const passed = { ...view, passed: true };
+    expect(revealOpened(passed, 300, 690, 150)).toBe(-1);
+    expect(revealOpened(passed, 154, 752, 154)).toBe(60);
+  });
+
+  it("holds the bars away while it scrolls up without them, and leaves them be where they fit", () => {
+    let asked = 0;
+    const barsGo = (): boolean => ++asked > 0;
+    revealOpened({ ...view, barsGo }, 300, 400, 150);
+    expect(asked).toBe(0);
+    revealOpened({ ...view, barsGo, bars: 0, passed: true }, 300, 400, 20);
+    expect(asked).toBe(1);
+  });
+
+  it("stays put when the whole item is on screen", () => {
+    expect(revealOpened(view, 300, 690, 200)).toBe(0);
+    expect(revealOpened({ ...view, bars: 0 }, 300, 690, 60)).toBe(0);
   });
 
   it("leaves a row no scroll could clear of the bars where it is", () => {
