@@ -87,12 +87,12 @@ describe("shareNotice", () => {
   });
 
   it("asks for a second tap when the files are ready", () => {
-    expect(shareNotice("blocked")).toBe("Library: the files are ready, tap Save a copy again");
+    expect(shareNotice("blocked")).toBe("Larprary: the files are ready, tap Save a copy again");
   });
 
   it("says something for every other outcome", () => {
     for (const outcome of ["empty", "unsupported", "failed"] as const) {
-      expect(shareNotice(outcome)).toMatch(/^Library: /);
+      expect(shareNotice(outcome)).toMatch(/^Larprary: /);
     }
   });
 });

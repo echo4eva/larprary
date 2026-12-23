@@ -1,4 +1,4 @@
-# Library
+# Larprary
 
 An Obsidian plugin that keeps the links, posts, pictures, videos, PDFs and
 EPUBs you save, in a table or on a wall. Each one is a plain Markdown note in
@@ -35,18 +35,18 @@ them in:
 <your vault>/.obsidian/plugins/content-hub/
 ```
 
-Then turn on **Library** under **Settings → Community plugins**.
+Then turn on **Larprary** under **Settings → Community plugins**.
 
-The first launch opens Library, with a short guide in a tab behind it. **Open
+The first launch opens Larprary, with a short guide in a tab behind it. **Open
 guide** in the command palette brings the guide back.
 
 ## Save something
 
-On a computer, copy a link and press **Clip URL**, paste it into Library, or
+On a computer, copy a link and press **Clip URL**, paste it into Larprary, or
 drop a link or a file onto it. On a phone or a tablet, **Clip URL** opens a
 window to paste the link into, with a category and tags if you want them.
 
-Library reads the page, downloads its pictures, and writes a note into your
+Larprary reads the page, downloads its pictures, and writes a note into your
 clippings folder.
 
 | You save | You get |
@@ -63,8 +63,8 @@ settings. Some sites also need the [optional tools](#optional-tools).
 
 ### From a phone's share sheet
 
-Library answers `obsidian://goko?url=…`, so an iOS Shortcut can save from any
-app. In the Shortcuts app, make one named **Save to Library**:
+Larprary answers `obsidian://goko?url=…`, so an iOS Shortcut can save from any
+app. In the Shortcuts app, make one named **Save to Larprary**:
 
 1. Turn on **Show in Share Sheet** and let it receive URLs.
 2. Add **Get URLs from Input**.
@@ -83,7 +83,7 @@ a template that files into that category.
 ### Where the files are
 
 Notes go into `Clippings` and media into `Attachments/Clippings`. Both can be
-changed under **Settings → Library → Clippings**. Changing a folder does not
+changed under **Settings → Larprary → Clippings**. Changing a folder does not
 move what is already there.
 
 ## Table and wall
@@ -101,7 +101,7 @@ A status says where you are with an item: **Unread**, **Reading**, **Seen**,
 **Done** or **Reference**. The buttons above the items show one status at a
 time.
 
-**Keyboard shortcuts** in the **⋯** menu lists the keys. Library binds no
+**Keyboard shortcuts** in the **⋯** menu lists the keys. Larprary binds no
 hotkeys of its own in Obsidian; you can add them under **Settings → Hotkeys**.
 
 ## Categories and subcategories
@@ -152,18 +152,18 @@ filter in the sidebar.
 
 ## Reading and quotes
 
-PDFs open in Obsidian's own viewer and EPUBs in Library's reader. On a
+PDFs open in Obsidian's own viewer and EPUBs in Larprary's reader. On a
 computer, web pages can open in Obsidian's Web Viewer. All three have a sidebar
 for notes and quotes: select text and press **Highlight** to keep it, or press
 **Note** to write your own.
 
 Quotes and notes are saved in the item's note, under `## Quotes` and
-`## Notes`. Library also keeps how far you have read.
+`## Notes`. Larprary also keeps how far you have read.
 
 ## Import and export
 
 The **⋯** menu has both. **Import links…** takes pasted links or a bookmarks,
-CSV or text file. **Export Library…** makes Markdown, CSV, BibTeX or CSL JSON
+CSV or text file. **Export Larprary…** makes Markdown, CSV, BibTeX or CSL JSON
 for Zotero.
 
 ## A category of references
@@ -186,7 +186,7 @@ bin/inspo ~/my-vault --board inspiration --json
 
 ## AI descriptions
 
-Off until you pick a provider. Library can then write a summary and categories
+Off until you pick a provider. Larprary can then write a summary and categories
 into an item's properties, which you can edit or delete.
 
 | Provider | What it needs |
@@ -200,8 +200,8 @@ your notes or the plugin's settings, and does not sync.
 
 ## Optional tools
 
-Two programs let a computer save more videos. Library finds them on its own,
-and **Install** under **Settings → Library → Video tools** gets them with
+Two programs let a computer save more videos. Larprary finds them on its own,
+and **Install** under **Settings → Larprary → Video tools** gets them with
 Homebrew on a Mac or winget on Windows.
 
 | Tool | Without it | With it |
@@ -226,7 +226,7 @@ and a computer that opens the same vault downloads the rest.
 
 ## Privacy
 
-Library has no server, analytics or telemetry. It connects to the sites you
+Larprary has no server, analytics or telemetry. It connects to the sites you
 clip, to `api.fxtwitter.com` for posts on X, and to an AI provider if you set
 one up. **Use community media resolvers** in the settings turns the X one off.
 
@@ -234,7 +234,7 @@ The full policy is in [PRIVACY.md](PRIVACY.md).
 
 ## License
 
-Library is free software under the GNU General Public License v3.0. See
+Larprary is free software under the GNU General Public License v3.0. See
 [LICENSE](LICENSE) for the full terms, and [NOTICE](NOTICE) for the copyright
 notices and the statement of what this program is a modified version of.
 

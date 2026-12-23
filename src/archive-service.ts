@@ -1,3 +1,4 @@
+import { appName } from "./core/app-name";
 import { App, Notice, Platform, TFile, normalizePath, requestUrl } from "obsidian";
 import {
   ArchiveDeps,
@@ -257,7 +258,7 @@ export class ArchiveService {
         // One file that cannot be read must not end the pass. Thrown from
         // here, it would leave the files after it without, the cache unsaved,
         // and every launch stopping at the same file again.
-        console.warn(`Library: could not make a still for ${entry.file} (${String(error)})`);
+        console.warn(`${appName()}: could not make a still for ${entry.file} (${String(error)})`);
       }
     }
 
@@ -323,7 +324,7 @@ export class ArchiveService {
       } catch (error) {
         // Almost always the file landing twice, another device or an earlier
         // pass having written it. adoptDerived picks it up next time round.
-        console.warn(`Library: could not write ${path} (${String(error)})`);
+        console.warn(`${appName()}: could not write ${path} (${String(error)})`);
         return false;
       }
       this.cache.setThumb(entry.key, path, rendered.width, rendered.height);
@@ -941,7 +942,7 @@ export class ArchiveService {
       if ("failed" in placed) {
         // The source rather than the address, which is signed and would
         // only be noise here once it has expired.
-        console.warn(`Library: the page's own video for ${source} was not saved (${placed.failed})`);
+        console.warn(`${appName()}: the page's own video for ${source} was not saved (${placed.failed})`);
         return null;
       }
 
@@ -953,7 +954,7 @@ export class ArchiveService {
       this.cache.mergeOutcome({ key, kind: "video", file: path, bytes: data.byteLength });
       return path;
     } catch (error) {
-      console.warn(`Library: the page's own video for ${source} was not saved (${String(error)})`);
+      console.warn(`${appName()}: the page's own video for ${source} was not saved (${String(error)})`);
       return null;
     }
   }
@@ -1058,7 +1059,7 @@ export class ArchiveService {
     } catch (error) {
       // Almost always the file landing twice, another device or an earlier
       // pass having written it. adoptDerived picks it up next time round.
-      console.warn(`Library: could not write ${target} (${String(error)})`);
+      console.warn(`${appName()}: could not write ${target} (${String(error)})`);
       return null;
     }
     return { path: target, width: cover.width, height: cover.height };
@@ -1154,7 +1155,7 @@ export class ArchiveService {
     } catch (error) {
       // Almost always the file landing twice, another device or an earlier
       // pass having written it. adoptDerived picks it up next time round.
-      console.warn(`Library: could not write ${target} (${String(error)})`);
+      console.warn(`${appName()}: could not write ${target} (${String(error)})`);
       return null;
     }
     return { path: target, width: still.width, height: still.height };
@@ -1185,7 +1186,7 @@ export class ArchiveService {
     } catch (error) {
       // Almost always the file landing twice, another device or an earlier
       // pass having written it. adoptDerived picks it up next time round.
-      console.warn(`Library: could not write ${target} (${String(error)})`);
+      console.warn(`${appName()}: could not write ${target} (${String(error)})`);
       return null;
     }
     return { path: target, width: drawn.width, height: drawn.height };
@@ -1330,7 +1331,7 @@ export class ArchiveService {
 
   async archiveEverything(): Promise<ArchiveSummary> {
     if (this.running) {
-      new Notice("Library: already archiving");
+      new Notice(`${appName()}: already archiving`);
       return this.summary();
     }
     this.running = true;
@@ -1365,7 +1366,7 @@ export class ArchiveService {
 
   notifyResult(result: ArchiveSummary): void {
     new Notice(
-      `Library: ${result.ok} media downloaded, ${result.failed} failed`
+      `${appName()}: ${result.ok} media downloaded, ${result.failed} failed`
     );
   }
 }

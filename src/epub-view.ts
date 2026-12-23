@@ -1,3 +1,4 @@
+import { appName } from "./core/app-name";
 import { FileView, Notice, Platform, TFile, WorkspaceLeaf, setIcon } from "obsidian";
 import "foliate-js/view.js";
 import { readEpubCfi } from "./core/reading";
@@ -281,7 +282,7 @@ export class EpubReaderView extends FileView {
       this.applyReaderStyles();
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
-      new Notice(`Library: could not open EPUB (${msg})`);
+      new Notice(`${appName()}: could not open EPUB (${msg})`);
       if (this.chapterEl) this.chapterEl.setText("Could not open this EPUB file.");
     }
   }

@@ -18,6 +18,8 @@
  * Pure: the shell shows the notice, this decides whether there is one.
  */
 
+import { withAppName } from "./app-name";
+
 export type BorrowedLibrary = "pdfjs" | "readability" | "turndown";
 
 const NOTICES: Record<BorrowedLibrary, string> = {
@@ -45,7 +47,7 @@ export class LibraryNotices {
   failed(library: BorrowedLibrary): string | null {
     if (this.shown.has(library)) return null;
     this.shown.add(library);
-    return NOTICES[library];
+    return withAppName(NOTICES[library]);
   }
 }
 

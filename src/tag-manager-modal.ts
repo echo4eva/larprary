@@ -3,6 +3,7 @@
  * in 1 click, rename/merge tags across all clippings, or delete unused/unwanted tags.
  */
 
+import { appName } from "./core/app-name";
 import { App, Menu, Modal, Notice, Platform, setIcon } from "obsidian";
 import { ConfirmRemoveTagModal } from "./confirm";
 
@@ -74,7 +75,7 @@ export class TagManagerModal extends Modal {
       if (filtered.length === 0) {
         listEl.createDiv({
           cls: "goko-tags-empty",
-          text: all.length === 0 ? "No tags in your Library yet." : "No matching tags.",
+          text: all.length === 0 ? `No tags in your ${appName()} yet.` : "No matching tags.",
         });
         return;
       }
@@ -96,7 +97,7 @@ export class TagManagerModal extends Modal {
               return;
             }
             const changed = await this.opts.onRenameTag(entry.tag, next);
-            if (changed === 0) new Notice("Library: no items needed updating");
+            if (changed === 0) new Notice(`${appName()}: no items needed updating`);
             paintList();
           };
           const cancelBtn = row.createEl("button", {

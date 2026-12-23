@@ -1,3 +1,4 @@
+import { appName } from "./core/app-name";
 import { bottomInset } from "./core/insets";
 import { Menu, Platform, setIcon } from "obsidian";
 import { DRAG_TYPE, NOTE_LINK_DRAG_TYPE } from "./core/drag";
@@ -319,7 +320,7 @@ export class HubTableView {
       };
       this.setSidebarMode(this.handlers.getSidebarMode?.() ?? "expanded");
     }
-    this.headingEl = left.createSpan({ cls: "hub-toolbar-heading", text: "Library" });
+    this.headingEl = left.createSpan({ cls: "hub-toolbar-heading", text: appName() });
     this.countEl = left.createSpan({ cls: "hub-toolbar-count", text: "" });
     // On a phone the places are in a drawer, and the name of the one on screen
     // is where a thumb goes to change it.
@@ -3433,7 +3434,7 @@ export class HubTableView {
           this.notesFilter === "archived"
             ? "No archived links"
             : this.notesFilter === "unsaved"
-              ? "All note links are saved in your Library"
+              ? `All note links are saved in your ${appName()}`
               : "No external links found in notes",
       });
       empty.createDiv({
@@ -3898,7 +3899,7 @@ export class HubTableView {
         const savedBtn = actions.createEl("button", {
           cls: "hub-save-btn is-saved-link",
           text: "Saved",
-          attr: { title: "Already in Library, click to view" },
+          attr: { title: `Already in ${appName()}, click to view` },
         });
         savedBtn.onclick = (e) => {
           e.stopPropagation();
@@ -3908,7 +3909,7 @@ export class HubTableView {
         const saveBtn = actions.createEl("button", {
           cls: "hub-save-btn",
           text: "+ Save",
-          attr: { title: "Save into Library" },
+          attr: { title: `Save into ${appName()}` },
         });
         saveBtn.onclick = (e) => {
           e.stopPropagation();

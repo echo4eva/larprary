@@ -1,3 +1,4 @@
+import { appName } from "./core/app-name";
 import { Menu, Notice, Platform, setIcon } from "obsidian";
 import { chipLabel, detailRow, paintCardMeta, paintTitleField } from "./card-meta";
 import type { CardMetaOptions } from "./card-meta";
@@ -922,7 +923,7 @@ export class Inspector {
         0.92
       );
     } catch {
-      new Notice("Library: this video will not give up a frame");
+      new Notice(`${appName()}: this video will not give up a frame`);
     }
   }
 

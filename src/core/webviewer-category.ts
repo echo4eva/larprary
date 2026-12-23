@@ -1,3 +1,4 @@
+import { appName } from "./app-name";
 import { folderDepth, folderLeafName, orderFoldersTree } from "./folders";
 import type { ClippingRecord } from "./scan";
 import type { GokoSettings } from "./settings";
@@ -148,6 +149,6 @@ export function describeWebViewerButton(
     saved: false,
     tooltip: record
       ? `In ${homeName} \u2014 click to add to a category`
-      : "Add this page to a Library category",
+      : `Add this page to a ${appName()} category`,
   };
 }

@@ -1,3 +1,4 @@
+import { withAppName } from "./app-name";
 import type { GokoSettings } from "./settings";
 import { COPY, HEADINGS } from "./settings-copy";
 import type { SharedClipTarget } from "./spaces";
@@ -78,10 +79,10 @@ export function guideMarkdown(settings: GuideSettings): string {
   const home = settings.homeGridName;
   // No heading of its own: Obsidian already shows the file's name as the
   // note's title, and a second one under it reads as a mistake.
-  return [
+  const lines = [
     "Library keeps what you save from the web: links, posts, pictures, videos, PDFs and EPUBs. Each one is a note in this vault.",
     "",
-    "Open it from the Library icon in the ribbon, or run **Open library** from the command palette.",
+    "Open it from the Library icon in the ribbon, or run **Library: Open** from the command palette.",
     "",
     "## Save on a phone or tablet",
     "",
@@ -139,5 +140,6 @@ export function guideMarkdown(settings: GuideSettings): string {
     "",
     `You can delete this note. **${COPY.openGuide.button}**, in the command palette and in Library's settings under **${HEADINGS.help}**, writes it again.`,
     "",
-  ].join("\n");
+  ];
+  return withAppName(lines.join("\n"));
 }

@@ -1,3 +1,4 @@
+import { appName } from "./core/app-name";
 import { Modal, Notice, ToggleComponent, setIcon } from "obsidian";
 import type { App } from "obsidian";
 import { detailRow } from "./card-meta";
@@ -103,7 +104,7 @@ export class CategoryModal extends Modal {
       for (const take of this.takeTyped) take();
       const reason = this.opts.validateName(name.value);
       if (reason) {
-        new Notice(`Library: ${reason}`);
+        new Notice(`${appName()}: ${reason}`);
         name.focus();
         return;
       }

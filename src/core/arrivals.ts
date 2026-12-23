@@ -28,6 +28,7 @@
  * does what planArrivals says.
  */
 
+import { appName } from "./app-name";
 import type { NotificationDraft } from "./notifications";
 import type { ClippingRecord } from "./scan";
 import { isDescribed } from "./vision";
@@ -153,6 +154,6 @@ export function arrivalNotification(count: number): NotificationDraft {
 /** What the automatic path says as it starts. */
 export function describingNotice(count: number): string {
   return count === 1
-    ? "Library: describing 1 clipping that arrived while this computer was away"
-    : `Library: describing ${count} clippings that arrived while this computer was away`;
+    ? `${appName()}: describing 1 clipping that arrived while this computer was away`
+    : `${appName()}: describing ${count} clippings that arrived while this computer was away`;
 }

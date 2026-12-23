@@ -1,3 +1,4 @@
+import { appName } from "./core/app-name";
 import { bottomInset } from "./core/insets";
 import { Menu, setIcon, setTooltip } from "obsidian";
 import { DRAG_TYPE, NOTE_LINK_DRAG_TYPE } from "./core/drag";
@@ -89,6 +90,7 @@ export class Sidebar {
   private backdrop: HTMLElement;
   private root: HTMLElement;
   private drawerHead: HTMLElement;
+  private drawerTitle: HTMLElement;
   private list: HTMLElement;
   /** The tablet's fold button, in a strip under the list. */
   private foldBtn: HTMLElement;
@@ -172,7 +174,7 @@ export class Sidebar {
     };
     this.root = container.createDiv({ cls: "goko-sidebar" });
     this.drawerHead = this.root.createDiv({ cls: "goko-sidebar-drawer-head" });
-    this.drawerHead.createSpan({ cls: "goko-sidebar-drawer-title", text: "Library" });
+    this.drawerTitle = this.drawerHead.createSpan({ cls: "goko-sidebar-drawer-title" });
     const closeBtn = this.drawerHead.createEl("button", {
       cls: "goko-sidebar-drawer-close",
       attr: { type: "button", title: "Close sidebar" },
@@ -495,6 +497,7 @@ export class Sidebar {
     // is a thing you sweep your eye across; the inbox is a chore. Putting the
     // chore at the top made the plugin open onto work to be done rather than
     // onto what it is for.
+    this.drawerTitle.setText(appName());
     this.libraryRow(model.all.count);
     this.row(model.home, { home: true });
     if (this.handlers.onPickFromNotes) this.fromNotesRow(this.fromNotesCount);
@@ -607,11 +610,11 @@ export class Sidebar {
     const row = this.list.createEl("button", { cls: "goko-sidebar-row is-system" });
     if (this.showingAll && !this.showingFromNotes && !this.activeSavedViewId) row.addClass("is-on");
     if (this.mode === "icons") {
-      row.setAttribute("title", count > 0 ? `Library (${count})` : "Library");
+      row.setAttribute("title", count > 0 ? `${appName()} (${count})` : appName());
     }
     const glyph = row.createSpan({ cls: "goko-sidebar-glyph" });
     setIcon(glyph, "book-open");
-    row.createSpan({ cls: "goko-sidebar-name", text: "Library" });
+    row.createSpan({ cls: "goko-sidebar-name", text: appName() });
     row.createSpan({ cls: "goko-sidebar-count", text: count > 0 ? String(count) : "" });
     if (this.searching && count === 0) row.addClass("is-none");
     row.onclick = (event) => {

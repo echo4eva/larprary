@@ -1,3 +1,4 @@
+import { appName, usePlainName } from "./core/app-name";
 import {
   MarkdownView,
   Notice,
@@ -225,7 +226,7 @@ export default class GokoPlugin extends Plugin {
    * opened, so running it again costs a read of each note and nothing more.
    */
   async readEveryPdf(): Promise<void> {
-    new Notice("Library: reading PDFs\u2026");
+    new Notice(`${appName()}: reading PDFs\u2026`);
     new Notice(pdfReadReport(await this.capture.readEveryPdf()));
   }
 
@@ -269,6 +270,8 @@ export default class GokoPlugin extends Plugin {
     addIcon(LIBRARY_ICON_ID, LIBRARY_ICON_SVG);
     this.register(() => window.clearTimeout(this.archiveTimer));
     await this.loadSettings();
+    // What Obsidian puts in front of each command, and over the settings.
+    this.manifest.name = appName();
     // After the settings, because it needs the clippings folder to know where
     // to look, and before anything reads a grid.
     await this.syncShared();
@@ -454,8 +457,8 @@ export default class GokoPlugin extends Plugin {
         // empty means nothing arrived, %3A soup means over-encoding.
         new Notice(
           raw
-            ? `Library: no link in the shared text (got "${raw.slice(0, 80)}")`
-            : "Library: the share arrived empty"
+            ? `${appName()}: no link in the shared text (got "${raw.slice(0, 80)}")`
+            : `${appName()}: the share arrived empty`
         );
         return;
       }
@@ -478,13 +481,13 @@ export default class GokoPlugin extends Plugin {
     this.addSettingTab(new GokoSettingTab(this.app, this));
     installRepair(this);
 
-    this.addRibbonIcon(LIBRARY_ICON_ID, "Open library", () => {
+    this.addRibbonIcon(LIBRARY_ICON_ID, `Open ${appName()}`, () => {
       void this.activateView();
     });
 
     this.addCommand({
       id: "open",
-      name: "Open library",
+      name: "Open",
       callback: () => void this.activateView(),
     });
 
@@ -526,7 +529,7 @@ export default class GokoPlugin extends Plugin {
     // everything else.
     this.addCommand({
       id: "open-search",
-      name: "Search Library",
+      name: "Search",
       checkCallback: (checking: boolean) => {
         const view = this.app.workspace.getActiveViewOfType(GokoView);
         if (!view) return false;
@@ -537,11 +540,11 @@ export default class GokoPlugin extends Plugin {
 
     this.addCommand({
       id: "quick-open",
-      name: "Quick-open Library item",
+      name: "Quick-open item",
       callback: () => {
         const records = this.index.records();
         if (records.length === 0) {
-          new Notice("Library: no items saved yet");
+          new Notice(`${appName()}: no items saved yet`);
           return;
         }
         new QuickOpenClippingModal(this.app, records, (rec, external) => {
@@ -565,7 +568,7 @@ export default class GokoPlugin extends Plugin {
 
     this.addCommand({
       id: "open-filter",
-      name: "Open Library filter",
+      name: "Open filter",
       checkCallback: (checking: boolean) => {
         const view = this.app.workspace.getActiveViewOfType(GokoView);
         if (!view) return false;
@@ -576,7 +579,7 @@ export default class GokoPlugin extends Plugin {
 
     this.addCommand({
       id: "manage-tags",
-      name: "Manage Library tags",
+      name: "Manage tags",
       callback: () => {
         void this.activateView().then((view) => view?.openTagManager());
       },
@@ -592,7 +595,7 @@ export default class GokoPlugin extends Plugin {
 
     this.addCommand({
       id: "bulk-export",
-      name: "Export Library",
+      name: "Export",
       callback: () => {
         void this.activateView().then((view) => view?.openBulkExport());
       },
@@ -705,7 +708,7 @@ export default class GokoPlugin extends Plugin {
       name: "Rescan clippings folder",
       callback: () => {
         void this.index.rebuild().then(() => {
-          new Notice("Library: clippings rescanned");
+          new Notice(`${appName()}: clippings rescanned`);
         });
       },
     });
@@ -738,7 +741,7 @@ export default class GokoPlugin extends Plugin {
           filtered: state?.filtered ?? false,
         });
         await navigator.clipboard.writeText(report);
-        new Notice("Library: diagnostics copied to the clipboard");
+        new Notice(`${appName()}: diagnostics copied to the clipboard`);
       },
     });
 
@@ -921,7 +924,7 @@ export default class GokoPlugin extends Plugin {
         await this.app.fileManager.trashFile(still);
       } catch (error) {
         if (this.app.vault.getFileByPath(still.path)) {
-          new Notice(`Library: could not remove ${still.name} (${String(error)})`);
+          new Notice(`${appName()}: could not remove ${still.name} (${String(error)})`);
         }
       }
     }
@@ -957,7 +960,7 @@ export default class GokoPlugin extends Plugin {
         for (const key of stale) this.archiver.cache.delete(key);
         void this.archiver.saveCache();
       }
-      new Notice("Library: no orphaned media to remove");
+      new Notice(`${appName()}: no orphaned media to remove`);
       return;
     }
 
@@ -967,7 +970,7 @@ export default class GokoPlugin extends Plugin {
         for (const key of stale) this.archiver.cache.delete(key);
         await this.archiver.saveCache();
         new Notice(
-          `Library: ${removed} media file${removed === 1 ? "" : "s"} moved to trash`
+          `${appName()}: ${removed} media file${removed === 1 ? "" : "s"} moved to trash`
         );
       })();
     }).open();
@@ -1072,14 +1075,14 @@ export default class GokoPlugin extends Plugin {
         a.click();
         a.remove();
         window.setTimeout(() => URL.revokeObjectURL(url), 1000);
-        new Notice(`Library: exported Web Clipper template for "${label}" (.json downloaded & copied)`);
+        new Notice(`${appName()}: exported Web Clipper template for "${label}" (.json downloaded & copied)`);
         return;
       } catch {
         // Fall through to clipboard-only notice.
       }
     }
 
-    new Notice(`Library: copied Web Clipper template for "${label}" to clipboard`);
+    new Notice(`${appName()}: copied Web Clipper template for "${label}" to clipboard`);
   }
 
   /** Lifted out of its command so the grid's palette can call it too. */
@@ -1100,7 +1103,7 @@ export default class GokoPlugin extends Plugin {
   async migratePlacement(): Promise<void> {
     const pending = this.placement.pendingMigration(this.index.records());
     if (pending.length === 0) {
-      new Notice("Library: every clipping is already in its category's folder");
+      new Notice(`${appName()}: every clipping is already in its category's folder`);
       return;
     }
 
@@ -1116,7 +1119,7 @@ export default class GokoPlugin extends Plugin {
     await this.syncRegistry();
     await this.index.rebuild();
     const notes = moved === 1 ? "1 clipping" : `${moved} clippings`;
-    new Notice(`Library: moved ${notes} into their category folders`);
+    new Notice(`${appName()}: moved ${notes} into their category folders`);
   }
 
   /**
@@ -1139,7 +1142,7 @@ export default class GokoPlugin extends Plugin {
 
   /** Lifted out of its command so the grid's palette can call it too. */
   archiveAllMedia(): void {
-    new Notice("Library: downloading media…");
+    new Notice(`${appName()}: downloading media…`);
     void this.archiver.archiveEverything().then((r) => this.archiver.notifyResult(r));
   }
 
@@ -1181,7 +1184,7 @@ export default class GokoPlugin extends Plugin {
   ): Promise<void> {
     const plan = classifyDrop(files, "");
     if (plan.kind !== "media" && plan.kind !== "unsupported") return;
-    if (plan.skipped.length > 0) new Notice(`Library: ${describeSkipped(plan.skipped)}`);
+    if (plan.skipped.length > 0) new Notice(`${appName()}: ${describeSkipped(plan.skipped)}`);
     if (plan.kind === "unsupported") return;
 
     const grid = destination?.grid ?? "";
@@ -1206,8 +1209,8 @@ export default class GokoPlugin extends Plugin {
     }
     // A single file has said for itself how it went.
     if (!quiet) return;
-    new Notice(`Library: ${done} saved`);
-    if (unsaved.length > 0) new Notice(`Library: ${describeUnsaved(unsaved)}`);
+    new Notice(`${appName()}: ${done} saved`);
+    if (unsaved.length > 0) new Notice(`${appName()}: ${describeUnsaved(unsaved)}`);
   }
 
   private async finishClip(
@@ -1244,7 +1247,7 @@ export default class GokoPlugin extends Plugin {
           if (tags.length > 0) fm.tags = withTags(fm.tags, tags);
         });
       } catch (error) {
-        new Notice(`Library: saved, but could not add its tags (${String(error)})`);
+        new Notice(`${appName()}: saved, but could not add its tags (${String(error)})`);
       }
     }
     await this.index.handleModify(file);
@@ -1356,7 +1359,7 @@ export default class GokoPlugin extends Plugin {
     if (!path) return false;
     const mime = mimeForPath(path);
     if (!mime) {
-      new Notice(`Library: ${titleFromPath(path)} is not a picture or a video`);
+      new Notice(`${appName()}: ${titleFromPath(path)} is not a picture or a video`);
       return true;
     }
 
@@ -1365,7 +1368,7 @@ export default class GokoPlugin extends Plugin {
       const bytes = new Uint8Array(data.buffer, data.byteOffset, data.byteLength);
       await this.capture.captureMedia(new Blob([bytes], { type: mime }), titleFromPath(path), { grid });
     } catch (error) {
-      new Notice(`Library: could not read ${titleFromPath(path)} (${String(error)})`);
+      new Notice(`${appName()}: could not read ${titleFromPath(path)} (${String(error)})`);
     }
     return true;
   }
@@ -1402,7 +1405,7 @@ export default class GokoPlugin extends Plugin {
       try {
         file = await this.app.vault.create(path, guideMarkdown(this.settings));
       } catch (error) {
-        new Notice(`Library: could not write the guide (${String(error)})`);
+        new Notice(`${appName()}: could not write the guide (${String(error)})`);
         return;
       }
     }
@@ -1579,8 +1582,8 @@ export default class GokoPlugin extends Plugin {
         if (failed > 0) {
           new Notice(
             failed === 1
-              ? "Library: 1 link could not be saved and returned to From vault"
-              : `Library: ${failed} links could not be saved and returned to From vault`
+              ? `${appName()}: 1 link could not be saved and returned to From vault`
+              : `${appName()}: ${failed} links could not be saved and returned to From vault`
           );
         }
       }
@@ -1623,7 +1626,7 @@ export default class GokoPlugin extends Plugin {
         if (leaf.view instanceof GokoView) leaf.view.refresh();
       }
       this.webViewerCategoryBar.refreshStates();
-      if (!silent) new Notice(`Library: moved to ${destLabel}`);
+      if (!silent) new Notice(`${appName()}: moved to ${destLabel}`);
       return true;
     }
 
@@ -1644,7 +1647,7 @@ export default class GokoPlugin extends Plugin {
     }
     this.webViewerCategoryBar.refreshStates();
     if (created && !silent) {
-      new Notice(`Library: added to ${destLabel}`);
+      new Notice(`${appName()}: added to ${destLabel}`);
     }
     return Boolean(created);
   }
@@ -1679,7 +1682,7 @@ export default class GokoPlugin extends Plugin {
       if (leaf.view instanceof GokoView) leaf.view.refresh({ immediate: true });
     }
     this.webViewerCategoryBar.refreshStates();
-    new Notice(wasDone ? "Library: marked as reading" : "Library: marked as done");
+    new Notice(wasDone ? `${appName()}: marked as reading` : `${appName()}: marked as done`);
     return true;
   }
 
@@ -1693,14 +1696,14 @@ export default class GokoPlugin extends Plugin {
   ): Promise<boolean> {
     const quote = normalizeQuoteText(rawQuote);
     if (!quote) {
-      if (!silent) new Notice("Library: select text on the page first");
+      if (!silent) new Notice(`${appName()}: select text on the page first`);
       return false;
     }
     const now = Date.now();
     const saved = await this.rewriteItem(id, (text) =>
       appendQuoteToMarkdown(text, quote, color, note, now)
     );
-    if (saved && !silent) new Notice("Library: saved highlight");
+    if (saved && !silent) new Notice(`${appName()}: saved highlight`);
     return saved;
   }
 
@@ -1760,11 +1763,11 @@ export default class GokoPlugin extends Plugin {
         ? await this.removeQuoteFromItem(id, index)
         : await this.removeNoteFromItem(id, index);
     if (!putBack) return false;
-    offerUndo(`Library: deleted 1 ${kind}`, () => {
+    offerUndo(`${appName()}: deleted 1 ${kind}`, () => {
       void putBack()
         .catch(() => false)
         .then((done) => {
-          if (!done) new Notice("Library: could not undo, the clipping has moved or is gone");
+          if (!done) new Notice(`${appName()}: could not undo, the clipping has moved or is gone`);
         });
     });
     return true;
@@ -1877,24 +1880,24 @@ export default class GokoPlugin extends Plugin {
   async saveOfflineCopy(id: string): Promise<boolean> {
     const rec = this.index.get(id);
     if (!rec?.source || !isHttpUrl(rec.source)) {
-      new Notice("Library: this item has no web URL to snapshot");
+      new Notice(`${appName()}: this item has no web URL to snapshot`);
       return false;
     }
     const file = this.app.vault.getAbstractFileByPath(normalizePath(rec.path));
     if (!(file instanceof TFile)) return false;
 
-    const working = new Notice("Library: saving offline copy…", 0);
+    const working = new Notice(`${appName()}: saving offline copy…`, 0);
     try {
       const resp = await requestUrl({ url: rec.source, throw: false });
       if (resp.status < 200 || resp.status >= 400 || !resp.text) {
         working.hide();
-        new Notice(`Library: could not fetch page (HTTP ${resp.status || "error"})`);
+        new Notice(`${appName()}: could not fetch page (HTTP ${resp.status || "error"})`);
         return false;
       }
       const article = await readArticle(resp.text, rec.source);
       if (!article || !article.markdown) {
         working.hide();
-        new Notice("Library: could not extract readable article text from this page");
+        new Notice(`${appName()}: could not extract readable article text from this page`);
         return false;
       }
 
@@ -1923,11 +1926,11 @@ export default class GokoPlugin extends Plugin {
         if (leaf.view instanceof GokoView) leaf.view.refresh({ immediate: true });
       }
       working.hide();
-      new Notice("Library: saved offline copy");
+      new Notice(`${appName()}: saved offline copy`);
       return true;
     } catch {
       working.hide();
-      new Notice("Library: could not save offline copy");
+      new Notice(`${appName()}: could not save offline copy`);
       return false;
     }
   }
@@ -2063,7 +2066,7 @@ export default class GokoPlugin extends Plugin {
       if (!readOk) {
         // Unreadable, or half-written by a sync still in flight. What this
         // device already has beats nothing, and the next save republishes it.
-        new Notice("Library: could not read the shared categories.");
+        new Notice(`${appName()}: could not read the shared categories.`);
         return;
       }
       await this.migrateLegacyLocalShared();
@@ -2222,6 +2225,7 @@ export default class GokoPlugin extends Plugin {
         SHARED_CONFIG_KEYS.some((key) => Object.prototype.hasOwnProperty.call(data, key))
     );
     this.settings = Object.assign({}, DEFAULT_SETTINGS, data ?? {});
+    usePlainName(this.settings.plainName);
     // Read before anything saves, because the first save writes the key and
     // makes every vault look like one that has run this version before. A
     // vault that ran an older one is settled here as shown, so it stays so.

@@ -1,3 +1,4 @@
+import { appName } from "./core/app-name";
 import { App, Notice, TAbstractFile, TFile, TFolder, normalizePath } from "obsidian";
 import type { Placement } from "./core/placement";
 import {
@@ -157,7 +158,7 @@ export class PlacementService {
         }
         moved++;
       } catch (error) {
-        new Notice(`Library: could not move ${file.name} (${String(error)})`);
+        new Notice(`${appName()}: could not move ${file.name} (${String(error)})`);
       }
     }
     return { moved, paths: now };
@@ -200,7 +201,7 @@ export class PlacementService {
         });
         written++;
       } catch (error) {
-        new Notice(`Library: could not move ${path} (${String(error)})`);
+        new Notice(`${appName()}: could not move ${path} (${String(error)})`);
       }
     }
     return written;
@@ -266,7 +267,7 @@ export class PlacementService {
     try {
       await this.app.fileManager.renameFile(source, target);
     } catch (error) {
-      new Notice(`Library: could not rename the ${from} folder (${String(error)})`);
+      new Notice(`${appName()}: could not rename the ${from} folder (${String(error)})`);
     }
   }
 
@@ -280,7 +281,7 @@ export class PlacementService {
     try {
       await this.app.fileManager.renameFile(source, target);
     } catch (error) {
-      new Notice(`Library: could not rename the ${from} folder (${String(error)})`);
+      new Notice(`${appName()}: could not rename the ${from} folder (${String(error)})`);
     }
   }
 
@@ -300,14 +301,14 @@ export class PlacementService {
     if (!source) return false;
     const target = this.folderFor(to.grid, to.folder ?? "");
     if (await this.app.vault.adapter.exists(target)) {
-      new Notice(`Library: there is already a folder at ${target}`);
+      new Notice(`${appName()}: there is already a folder at ${target}`);
       return false;
     }
     try {
       await this.app.fileManager.renameFile(source, target);
       return true;
     } catch (error) {
-      new Notice(`Library: could not move ${source.path} (${String(error)})`);
+      new Notice(`${appName()}: could not move ${source.path} (${String(error)})`);
       return false;
     }
   }
@@ -355,7 +356,7 @@ export class PlacementService {
         await this.app.fileManager.renameFile(note, target);
         landed.push({ from, to: target });
       } catch (error) {
-        new Notice(`Library: could not move ${note.name} out of ${grid} (${String(error)})`);
+        new Notice(`${appName()}: could not move ${note.name} out of ${grid} (${String(error)})`);
       }
     }
 
@@ -364,7 +365,7 @@ export class PlacementService {
     try {
       await this.app.fileManager.trashFile(source);
     } catch (error) {
-      new Notice(`Library: could not remove the ${grid} folder (${String(error)})`);
+      new Notice(`${appName()}: could not remove the ${grid} folder (${String(error)})`);
     }
     return landed;
   }
@@ -381,7 +382,7 @@ export class PlacementService {
       try {
         await this.app.fileManager.renameFile(file, freePath(from, this.takenBeside(from)));
       } catch (error) {
-        new Notice(`Library: could not move ${file.name} back (${String(error)})`);
+        new Notice(`${appName()}: could not move ${file.name} back (${String(error)})`);
       }
     }
   }

@@ -278,6 +278,8 @@ export interface GokoSettings {
    * for how a vault from before the guide is told apart from a new one.
    */
   guideShown: boolean;
+  /** Whether it goes by Library on screen instead of Larprary; see app-name.ts. */
+  plainName: boolean;
   /** Where the Library comes to the front when Obsidian starts. */
   openAtStart: "never" | "mobile" | "always";
   /** Default center layout: Zotero-style compact table, Goko's masonry wall, or the freeform board. */
@@ -376,6 +378,7 @@ export const DEFAULT_SETTINGS: GokoSettings = {
   ffmpegPath: "",
   guideShown: false,
   openAtStart: "never",
+  plainName: false,
   viewMode: "table",
   openWebInViewer: true,
   readerModeDomains: [],

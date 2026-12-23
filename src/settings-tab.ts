@@ -1,3 +1,4 @@
+import { appName, usePlainName, withAppName } from "./core/app-name";
 import { AbstractInputSuggest, App, Notice, Platform, PluginSettingTab, SecretComponent, Setting, setIcon } from "obsidian";
 import type { ButtonComponent, IconName, SettingDefinition, SettingDefinitionItem } from "obsidian";
 import { parseRules } from "./core/rules";
@@ -53,7 +54,7 @@ function words(
   copy: SettingCopy,
   extra?: string
 ): { name: string; desc?: string | DocumentFragment; aliases: string[] } {
-  return { name: copy.name, desc: describe(copy, extra), aliases: copy.aliases };
+  return { name: withAppName(copy.name), desc: describe(copy, extra), aliases: copy.aliases };
 }
 
 /**
@@ -71,16 +72,17 @@ function needsComputer(sentence: string): string | undefined {
  */
 function describe(copy: SettingCopy, extra?: string): string | DocumentFragment | undefined {
   const lines = copy.lines ?? [];
+  const desc = copy.desc && withAppName(copy.desc);
   if (lines.length === 0) {
-    if (!extra) return copy.desc;
-    return copy.desc ? `${copy.desc} ${extra}` : extra;
+    if (!extra) return desc;
+    return desc ? `${desc} ${extra}` : extra;
   }
   return createFragment((fragment) => {
-    if (copy.desc) fragment.createDiv({ cls: "goko-setting-lead", text: copy.desc });
+    if (desc) fragment.createDiv({ cls: "goko-setting-lead", text: desc });
     for (const line of lines) {
       const row = fragment.createDiv({ cls: "goko-setting-line" });
       row.createSpan({ cls: "goko-setting-line-label", text: `${line.label}:` });
-      row.appendText(` ${line.text}`);
+      row.appendText(` ${withAppName(line.text)}`);
     }
     if (extra) fragment.createDiv({ cls: "goko-setting-needs", text: extra });
   });
@@ -453,7 +455,7 @@ export class GokoSettingTab extends PluginSettingTab {
     const status = toolStatus(tool, desktopOs(), override, found);
     el.empty();
     el.toggleClass("is-missing", !status.found);
-    el.createDiv({ text: status.text });
+    el.createDiv({ text: withAppName(status.text) });
     if (status.install) {
       const line = el.createDiv({ text: `${INSTALL_LABEL} ` });
       line.createEl("code", { text: status.install });
@@ -478,13 +480,13 @@ export class GokoSettingTab extends PluginSettingTab {
     const plan = this.installPlanNow();
     if (!plan) return;
     const what = toolList(plan.tools);
-    const working = new Notice(`Library: installing ${what} with ${plan.manager}\u2026`, 0);
+    const working = new Notice(`${appName()}: installing ${what} with ${plan.manager}\u2026`, 0);
     const result = await runInstall(plan);
     working.hide();
-    if (result.ok) new Notice(`Library: ${what} installed`);
+    if (result.ok) new Notice(`${appName()}: ${what} installed`);
     else {
       new Notice(
-        `Library: ${plan.manager} could not install ${what} (${result.detail}). The command under each tool does the same in a terminal.`,
+        `${appName()}: ${plan.manager} could not install ${what} (${result.detail}). The command under each tool does the same in a terminal.`,
         12000
       );
     }
@@ -595,11 +597,11 @@ export class GokoSettingTab extends PluginSettingTab {
     return [
       {
         type: "group",
-        heading: "Library",
+        heading: appName(),
         items: [
           {
             name: "Default view",
-            desc: "Open Library in a compact table or visual wall.",
+            desc: `Open ${appName()} in a compact table or visual wall.`,
             control: {
               type: "dropdown",
               key: "viewMode",
@@ -607,7 +609,12 @@ export class GokoSettingTab extends PluginSettingTab {
             },
           },
           {
-            name: "Open Library when Obsidian starts",
+            name: "Plain name",
+            desc: "Call it Library instead of Larprary. The command palette and the ribbon follow after a restart.",
+            control: { type: "toggle", key: "plainName" },
+          },
+          {
+            name: `Open ${appName()} when Obsidian starts`,
             desc: "Shows it first, in front of the note you had open last.",
             control: {
               type: "dropdown",
@@ -774,7 +781,7 @@ export class GokoSettingTab extends PluginSettingTab {
           ),
           this.buttonRow(COPY.rescan, "refresh-cw", "rescan", async () => {
             await this.plugin.index.rebuild();
-            new Notice("Library: rescanned");
+            new Notice(`${appName()}: rescanned`);
           }),
         ],
       },
@@ -1176,6 +1183,17 @@ export class GokoSettingTab extends PluginSettingTab {
           value === "accent" || value === "custom" ? value : "gray";
         return this.plugin.saveSettings().then(() => {
           this.applyStatusColorsToOpenViews();
+          this.update();
+        });
+      }
+      case "plainName": {
+        settings.plainName = value === true;
+        usePlainName(settings.plainName);
+        this.plugin.manifest.name = appName();
+        return this.plugin.saveSettings().then(() => {
+          for (const leaf of this.app.workspace.getLeavesOfType(VIEW_TYPE_GRID)) {
+            if (leaf.view instanceof GokoView) leaf.view.refresh();
+          }
           this.update();
         });
       }

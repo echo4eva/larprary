@@ -1,3 +1,4 @@
+import { appName } from "./core/app-name";
 import { Menu, Notice, setIcon } from "obsidian";
 import { formatAnnotationTime } from "./core/annotations";
 import type { HeldEntry } from "./core/annotations";
@@ -728,7 +729,7 @@ export function quotesSection(
         notes,
       });
       void navigator.clipboard.writeText(md).then(() => {
-        new Notice("Library: copied quotes & notes as Markdown");
+        new Notice(`${appName()}: copied quotes & notes as Markdown`);
       });
     };
   }

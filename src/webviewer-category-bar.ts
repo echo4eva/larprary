@@ -1,3 +1,4 @@
+import { appName } from "./core/app-name";
 import { Menu, Notice, Platform, TFile, setIcon } from "obsidian";
 import type { App, View, WorkspaceLeaf } from "obsidian";
 import { CategoryModal } from "./category-modal";
@@ -868,7 +869,7 @@ export class WebViewerCategoryBar {
           style: this.handlers.getSettings().annotationExportStyle ?? "blockquote",
         });
         void navigator.clipboard.writeText(md).then(() => {
-          new Notice("Library: copied quotes & notes as Markdown");
+          new Notice(`${appName()}: copied quotes & notes as Markdown`);
         });
       };
 
@@ -1020,7 +1021,7 @@ export class WebViewerCategoryBar {
           .catch(() => false)
           .then((added) => {
             if (added) return;
-            new Notice("Library: could not save the note");
+            new Notice(`${appName()}: could not save the note`);
             tab.drafts.set(url, words);
             showComposer(true);
           });
@@ -1649,7 +1650,7 @@ export class WebViewerCategoryBar {
     if (!tab) return false;
     const url = this.currentUrl(tab) || tab.lastUrl;
     if (!url || !isCategorizableUrl(url)) {
-      new Notice("Library: this page cannot be clipped");
+      new Notice(`${appName()}: this page cannot be clipped`);
       return false;
     }
     const settings = this.handlers.getSettings();
@@ -1671,7 +1672,7 @@ export class WebViewerCategoryBar {
     if (!tab) return false;
     const url = this.currentUrl(tab) || tab.lastUrl;
     if (!url || !this.findRecordForUrl(url)) {
-      new Notice("Library: clip this page first to open its Notes sidebar");
+      new Notice(`${appName()}: clip this page first to open its Notes sidebar`);
       return false;
     }
     tab.sidebarOpen = !tab.sidebarOpen;
@@ -1687,13 +1688,13 @@ export class WebViewerCategoryBar {
     const url = this.currentUrl(tab) || tab.lastUrl;
     const record = url ? this.findRecordForUrl(url) : null;
     if (!record) {
-      new Notice("Library: this page is not in your Library yet");
+      new Notice(`${appName()}: this page is not in your ${appName()} yet`);
       return false;
     }
     const quotes = record.quoteEntries ?? (record.quotes ?? []).map((text) => ({ text }));
     const notes = record.itemNoteEntries ?? (record.itemNotes ?? []).map((text) => ({ text }));
     if (quotes.length === 0 && notes.length === 0) {
-      new Notice("Library: no quotes or notes saved on this page yet");
+      new Notice(`${appName()}: no quotes or notes saved on this page yet`);
       return false;
     }
     const md = formatItemAnnotationsMarkdown({
@@ -1704,7 +1705,7 @@ export class WebViewerCategoryBar {
       style: this.handlers.getSettings().annotationExportStyle ?? "blockquote",
     });
     await navigator.clipboard.writeText(md);
-    new Notice("Library: copied quotes & notes as Markdown");
+    new Notice(`${appName()}: copied quotes & notes as Markdown`);
     return true;
   }
 }

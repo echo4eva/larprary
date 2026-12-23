@@ -3,6 +3,7 @@
  * in Obsidian, even when the Library tab is not open.
  */
 
+import { appName } from "./core/app-name";
 import { App, FuzzySuggestModal } from "obsidian";
 import type { FuzzyMatch } from "obsidian";
 import { domainOf } from "./core/scan";
@@ -20,7 +21,7 @@ export class QuickOpenClippingModal extends FuzzySuggestModal<ClippingRecord> {
     super(app);
     this.records = records;
     this.onPick = onPick;
-    this.setPlaceholder("Quick-open a Library item by title, domain, tag, or quote…");
+    this.setPlaceholder(`Quick-open a ${appName()} item by title, domain, tag, or quote…`);
     this.setInstructions([
       { command: "↑↓", purpose: "navigate" },
       { command: "↵", purpose: "open" },

@@ -4,6 +4,7 @@
  * with the Web Viewer Notes & Quotes sidebar.
  */
 
+import { appName } from "./core/app-name";
 import { App, Menu, Notice, Platform, TFile, View, setIcon } from "obsidian";
 import {
   WEBVIEW_SIDEBAR_DEFAULT,
@@ -194,7 +195,7 @@ export class ReaderNotesSidebar {
   private async saveQuote(raw: string): Promise<boolean> {
     const path = this.opts.getClippingPath();
     if (!path) {
-      new Notice("Library: this file is not linked to a Library item");
+      new Notice(`${appName()}: this file is not linked to a ${appName()} item`);
       return false;
     }
     const text = normalizeQuoteText(raw);
@@ -277,7 +278,7 @@ export class ReaderNotesSidebar {
           style: this.opts.actions.getSettings().annotationExportStyle ?? "blockquote",
         });
         void navigator.clipboard.writeText(md).then(() => {
-          new Notice("Library: copied quotes & notes as Markdown");
+          new Notice(`${appName()}: copied quotes & notes as Markdown`);
         });
       };
 
@@ -366,7 +367,7 @@ export class ReaderNotesSidebar {
     hlBtn.onclick = async (e) => {
       e.stopPropagation();
       const saved = await this.saveSelectionAsQuote();
-      if (!saved) new Notice("Library: select text first to save a quote");
+      if (!saved) new Notice(`${appName()}: select text first to save a quote`);
     };
 
     const noteBtn = quickBar.createEl("button", {
@@ -413,7 +414,7 @@ export class ReaderNotesSidebar {
           .catch(() => false)
           .then((added) => {
             if (added) return this.refresh();
-            new Notice("Library: could not save the note");
+            new Notice(`${appName()}: could not save the note`);
             this.drafts.set(path, words);
             this.noteComposerOpen = true;
             this.paint();
@@ -893,7 +894,7 @@ export class PdfNotesDock {
       const btn = doc.createElement("button");
       btn.type = "button";
       btn.className = "clickable-icon view-action hub-pdf-notes-btn";
-      btn.setAttribute("title", "Toggle Library Notes & Quotes sidebar");
+      btn.setAttribute("title", `Toggle ${appName()} Notes & Quotes sidebar`);
       const iconSpan = btn.createSpan({ cls: "hub-pdf-notes-icon" });
       setIcon(iconSpan, "quote");
       const countEl = btn.createSpan({ cls: "hub-pdf-notes-count" });

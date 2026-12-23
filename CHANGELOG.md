@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `Open Larprary when Obsidian starts`, in settings: never, on phones and
+  tablets, or on every device. It is off by default.
 - On a phone the table is a list: two lines an item, with its icon, title and
   progress over the columns that are switched on. The line above the list says
   the order and changes it. A narrow window, such as half an iPad, gets it too.
@@ -46,11 +48,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- New category opens the category window straight away, with its name, icon,
+  color and subcategories.
+- Everything that lies over the page, such as Columns, Display and a phone's
+  sidebar, is one color, the one Obsidian gives its own menus and windows.
+- On a phone the plus is the size of the More button beside it.
 - Filter, smart views, tags on several items, Rename and the delete windows look
   like the other windows and fit a phone with its keyboard up. The delete windows
   say where things go and whether Undo brings them back.
-- Menus, windows, settings and messages say Library, category and subcategory
-  throughout. The guide and the README are rewritten, and Library opens in front
+- The plugin is called Larprary, in its menus, windows, settings, messages and
+  commands. `Plain name` in settings has it say Library instead.
+- Menus, windows, settings and messages say category and subcategory
+  throughout. The guide and the README are rewritten, and Larprary opens in front
   of the guide the first time.
 - The full-screen viewer, the suggestions on Inbox cards and the button that sets
   a cover have plain backgrounds, and the viewer opens with a short fade.
@@ -61,7 +70,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   you are in.
 - Undoing a move also takes back the tags and the Reference mark the category
   gave.
-- On a phone or a tablet, Library's text follows the text size you have set, as
+- On a phone or a tablet, Larprary's text follows the text size you have set, as
   the rest of Obsidian does. The words on the wall's own cards keep the size
   the card gives them.
 - The tablet table's open row is one level rectangle. The title takes the place
@@ -74,7 +83,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   writes the first one. On the wall the cards beside the tapped one stay where
   they are until then.
 - The tablet's inline details name a card's category only where it is not the
-  place you are already in: always in Library, and in a category for a card that
+  place you are already in: always in Larprary, and in a category for a card that
   is in one of its subcategories.
 - Adding is a `+` everywhere in the details. Tags and other properties with no
   value have the same pill as those with some, instead of `Add…`, and notes and
@@ -123,8 +132,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - On a phone or a tablet, the bars at the top and the table's column names slide
   away as the wall or the table scrolls down, and a small scroll up brings them
   back. They stay while several items are picked or the search field is in use.
-- Library has its own icon, an L-shaped shelf with three books tipping over, in
-  the sidebar, on its tab and in `View in Library`.
+- Larprary has its own icon, an L-shaped shelf with three books tipping over, in
+  the sidebar, on its tab and in `View in Larprary`.
 - On an Extra small wall, a tapped card that ends above its neighbour comes down
   to its details, and the cards above it follow, so there is no empty space
   between the picture and the Open button. They go back when it is closed.
@@ -204,7 +213,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   selected row reads clean.
 - On a tablet, only the selected row in the table carries a three-dot button,
   and tapping the open row again closes it. A quick second tap still opens the
-  item, as a double-tap does. The Library rail has its own icon button at the
+  item, as a double-tap does. The Larprary rail has its own icon button at the
   right of its foot to fold it to icons only and back, since a finger has no
   handle to double-click.
 - On a tablet, the open row's buttons and its block now sit where the row
@@ -219,6 +228,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- On a phone, an opened item's details end above Obsidian's bottom bar. Their
+  last lines were behind it.
+- A YouTube video saved with the Obsidian Web Clipper shows its thumbnail and
+  not only its title, and a video with no large thumbnail shows a smaller one.
+- Switching between Table and Wall no longer moves the buttons beside them, and
+  the color of the picked one fills its half.
 - Editing a note or a quote no longer changes a different one when another device
   has added or removed some.
 - Undo says so when it could not put anything back, and a step that fails twice
@@ -234,7 +249,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Notes typed in the full-screen viewer are saved.
 - One swipe in an EPUB turns one page, not two.
 - Open in browser always goes to the link, and an EPUB or a PDF with a link opens
-  in Library on a phone or a tablet.
+  in Larprary on a phone or a tablet.
 - Every picture of a post can be reached with a swipe in the details.
 - The wall's keys no longer act while you type elsewhere or a window is open.
 - Items hidden by a status are no longer still picked, where Delete took them too.
@@ -243,7 +258,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A saved view opens in the category it was made in, and its number counts what
   it shows.
 - Files dropped into an open subcategory stay there, and what is clipped from
-  Library or From vault goes to the Inbox.
+  Larprary or From vault goes to the Inbox.
 - Changing the tags or the Reference mark of a category that exists is saved.
 - A link goes to the category chosen in the `Clip URL` window, and to the inbox
   when none was, also while a subcategory is open. A picture pasted into that

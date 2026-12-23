@@ -1,3 +1,4 @@
+import { appName } from "./app-name";
 import { MediaCache } from "./cache";
 import { dedupeMedia } from "./normalize";
 import { ClippingRecord } from "./scan";
@@ -32,7 +33,7 @@ export function buildDiagnostics(input: DiagnosticsInput): string {
   const failed = new Map(input.unloadable);
   const lines: string[] = [];
 
-  lines.push(`Library ${input.version} on ${input.platform}`);
+  lines.push(`${appName()} ${input.version} on ${input.platform}`);
   lines.push(`category "${input.activeGrid}" (home "${input.home}")`);
   lines.push(`registered: ${input.registered.join(", ") || "(none)"}`);
   if (input.filtered) lines.push(`NOTE: an ad-hoc filter is active on this wall`);

@@ -1,3 +1,4 @@
+import { appName } from "./core/app-name";
 import { App, Notice, Platform, TFile, normalizePath, requestUrl } from "obsidian";
 import type { ArchiveService } from "./archive-service";
 import { stampsFor } from "./core/dates";
@@ -159,7 +160,7 @@ export class CaptureService {
     try {
       text = await navigator.clipboard.readText();
     } catch {
-      new Notice("Library: could not read the clipboard");
+      new Notice(`${appName()}: could not read the clipboard`);
       return;
     }
     await this.capture(text);
@@ -199,7 +200,7 @@ export class CaptureService {
       await this.app.vault.createBinary(attachment, await blob.arrayBuffer());
     } catch (error) {
       this.onProgress?.(null);
-      new Notice(`Library: could not save the image (${String(error)})`);
+      new Notice(`${appName()}: could not save the image (${String(error)})`);
       return null;
     }
     return attachment;
@@ -222,7 +223,7 @@ export class CaptureService {
     const name = "name" in blob ? String(blob.name) : "";
     const format = formatOf(name, blob.type);
     if (!format) {
-      if (!options.quiet) new Notice("Library: that is not a picture, a video, a PDF or an EPUB");
+      if (!options.quiet) new Notice(`${appName()}: that is not a picture, a video, a PDF or an EPUB`);
       return null;
     }
     const { kind, ext } = format;
@@ -281,7 +282,7 @@ export class CaptureService {
       await this.index.handleModify(file);
     } catch (error) {
       this.onProgress?.(null);
-      new Notice(`Library: could not create the note (${String(error)})`);
+      new Notice(`${appName()}: could not create the note (${String(error)})`);
       return null;
     }
 
@@ -402,7 +403,7 @@ export class CaptureService {
       file = await this.app.vault.create(path, withCreated(withGridKey(body, target), created));
       await this.applyCategoryDefaultsIfNeeded(file, target);
     } catch (error) {
-      if (!options.quiet) new Notice(`Library: could not add the note (${String(error)})`);
+      if (!options.quiet) new Notice(`${appName()}: could not add the note (${String(error)})`);
       return null;
     }
 
@@ -447,7 +448,7 @@ export class CaptureService {
       // Said plainly, because the common way here is a file copied in Finder:
       // that puts a path on the clipboard, not the picture, and "not a link"
       // sent people looking for a URL they never meant to paste.
-      new Notice("Library: nothing to clip. Copy a link or an image (not a file), or drop the file onto the wall.");
+      new Notice(`${appName()}: nothing to clip. Copy a link or an image (not a file), or drop the file onto the wall.`);
       return null;
     }
 
@@ -557,7 +558,7 @@ export class CaptureService {
           archived.sourceVideo
         )
       ) {
-        new Notice("Library: saved, but the source refused to hand over the picture");
+        new Notice(`${appName()}: saved, but the source refused to hand over the picture`);
       }
 
       // The batch owns the bar and says how far through it is; a per-item
@@ -589,7 +590,7 @@ export class CaptureService {
     if (scanAvailable() && !pin && !link?.withheld) {
       const outcome = await this.scanAndSave(url, created, grid, link?.article, quiet);
       if (outcome.ok) return outcome.path;
-      console.warn(`Library: scan of ${url} failed (${outcome.reason})`);
+      console.warn(`${appName()}: scan of ${url} failed (${outcome.reason})`);
     }
     return this.saveBare(link ?? bareLink(url), bareNotice(link), created, grid, quiet);
   }
@@ -1064,7 +1065,7 @@ export class CaptureService {
       await this.applyCategoryDefaultsIfNeeded(file, grid);
       return file;
     } catch (error) {
-      new Notice(`Library: could not create the note (${String(error)})`);
+      new Notice(`${appName()}: could not create the note (${String(error)})`);
       return null;
     }
   }

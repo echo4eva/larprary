@@ -3,6 +3,7 @@
  * the Library, and exporting items as Markdown, CSV, BibTeX, or CSL JSON.
  */
 
+import { appName } from "./core/app-name";
 import { App, Modal, Notice, Platform, ToggleComponent, setIcon } from "obsidian";
 import { detailRow } from "./card-meta";
 import type { AnnotationExportStyle } from "./core/export-annotations";
@@ -203,7 +204,7 @@ export class BulkExportModal extends Modal {
         ? `Selected items (${records.length})`
         : this.exportScope === "view"
           ? this.opts.viewLabel
-          : "Library";
+          : appName();
     switch (this.format) {
       case "markdown":
         return {
@@ -238,7 +239,7 @@ export class BulkExportModal extends Modal {
     contentEl.empty();
     contentEl.addClass("goko-edit");
     this.modalEl.addClass("goko-edit-modal");
-    this.setTitle("Export Library");
+    this.setTitle(`Export ${appName()}`);
 
     const { selectedRecords, viewRecords, allRecords } = this.opts;
     pillsRow<ExportScope>(
@@ -295,7 +296,7 @@ export class BulkExportModal extends Modal {
     saveBtn.onclick = async () => {
       const { text, ext } = this.buildPayload();
       const stamp = new Date().toISOString().slice(0, 10);
-      const filename = `Library export ${stamp}.${ext}`;
+      const filename = `${appName()} export ${stamp}.${ext}`;
       this.close();
       await this.opts.onSaveToVault(filename, text);
     };
@@ -309,7 +310,7 @@ export class BulkExportModal extends Modal {
       const { text } = this.buildPayload();
       await navigator.clipboard.writeText(text);
       const count = this.targetRecords().length;
-      new Notice(`Library: copied ${count} ${count === 1 ? "item" : "items"} to clipboard`);
+      new Notice(`${appName()}: copied ${count} ${count === 1 ? "item" : "items"} to clipboard`);
       this.close();
     };
   }

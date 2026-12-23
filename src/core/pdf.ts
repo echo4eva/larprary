@@ -12,6 +12,7 @@
  * the media cache knows.
  */
 
+import { appName } from "./app-name";
 import { extensionOf } from "./formats";
 import { dedupeMedia } from "./normalize";
 import type { ClippingRecord } from "./scan";
@@ -168,15 +169,15 @@ export interface PdfTally {
  * reader is back.
  */
 export function pdfReadReport({ read, waiting, total }: PdfTally): string {
-  if (total === 0) return "Library: no PDFs in the library";
+  if (total === 0) return `${appName()}: no PDFs in the library`;
   const already = total - read - waiting;
   if (waiting === 0) {
-    return `Library: read ${read} of ${total} PDFs${already > 0 ? " (the rest were read already)" : ""}`;
+    return `${appName()}: read ${read} of ${total} PDFs${already > 0 ? " (the rest were read already)" : ""}`;
   }
   const done = already > 0 ? ` (${already} read already)` : "";
   const left = waiting === 1 ? "1 is" : `${waiting} are`;
   return (
-    `Library: read ${read} of ${total} PDFs${done}; ${left} left for a later run, ` +
+    `${appName()}: read ${read} of ${total} PDFs${done}; ${left} left for a later run, ` +
     "because Obsidian's built-in PDF reader would not load"
   );
 }

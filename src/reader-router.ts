@@ -1,3 +1,4 @@
+import { appName } from "./core/app-name";
 import { Notice, Platform, TFile, normalizePath } from "obsidian";
 import type { App } from "obsidian";
 import { epubPathOf, itemKindBadge, readPdfPage } from "./core/reading";
@@ -91,7 +92,7 @@ export async function openInWebViewer(
 export async function openNoteAtLine(app: App, notePath: string, line: number): Promise<void> {
   const file = app.vault.getAbstractFileByPath(normalizePath(notePath));
   if (!(file instanceof TFile)) {
-    new Notice("Library: source note no longer exists");
+    new Notice(`${appName()}: source note no longer exists`);
     return;
   }
   const leaf = app.workspace.getLeaf("tab");
@@ -176,7 +177,7 @@ export async function openHubItem(
   const noteFile = app.vault.getAbstractFileByPath(normalizePath(rec.path));
   if (noteFile instanceof TFile) {
     if (isOffline && rec.source) {
-      new Notice("Library: offline — opened saved note");
+      new Notice(`${appName()}: offline — opened saved note`);
     }
     await app.workspace.getLeaf("tab").openFile(noteFile);
     return;

@@ -5,7 +5,7 @@ describe("LibraryNotices", () => {
   it("has a notice for the first failure", () => {
     const notices = new LibraryNotices();
     expect(notices.failed("pdfjs")).toBe(
-      "Library: could not load Obsidian's built-in PDF reader, so PDF covers and text will not be read"
+      "Larprary: could not load Obsidian's built-in PDF reader, so PDF covers and text will not be read"
     );
   });
 
@@ -43,10 +43,10 @@ describe("LibraryNotices", () => {
     const notices = new LibraryNotices();
     for (const library of ["pdfjs", "readability"] as const) {
       const notice = notices.failed(library) ?? "";
-      expect(notice.startsWith("Library: ")).toBe(true);
+      expect(notice.startsWith("Larprary: ")).toBe(true);
       // Sentence case: after the prefix, nothing is capitalised but the
       // names that are always capitalised.
-      const words = notice.slice("Library: ".length).split(" ");
+      const words = notice.slice("Larprary: ".length).split(" ");
       const capitalised = words.filter((word) => /^[A-Z]/.test(word));
       expect(capitalised.every((word) => /^(Obsidian's|PDF)$/.test(word))).toBe(true);
     }

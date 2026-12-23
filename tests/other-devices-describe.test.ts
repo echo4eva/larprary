@@ -236,7 +236,7 @@ describe("arrivalNotification", () => {
 
 describe("describingNotice", () => {
   it("says how many the automatic path is describing, and why", () => {
-    expect(describingNotice(14)).toBe("Library: describing 14 clippings that arrived while this computer was away");
-    expect(describingNotice(1)).toBe("Library: describing 1 clipping that arrived while this computer was away");
+    expect(describingNotice(14)).toBe("Larprary: describing 14 clippings that arrived while this computer was away");
+    expect(describingNotice(1)).toBe("Larprary: describing 1 clipping that arrived while this computer was away");
   });
 });
