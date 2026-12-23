@@ -4,11 +4,11 @@ import { inlineColumns } from "./core/inline-layout";
 /**
  * The inspector's controls, in the table, under the row they belong to.
  *
- * D1 "Picture left, controls right": on a tablet the 320pt column costs the
- * table a third of its width to describe a row that is on screen anyway, so the
+ * D1 "Picture left, controls right": a 320pt column costs the
+ * table a good part of its width to describe a row that is on screen anyway, so the
  * block opens under that row across the visible pane instead.
  *
- * D2 "In its row, not held over it": on a tablet the block stays where the flow
+ * D2 "In its row, not held over it": the block stays where the flow
  * puts it, under the row it describes, and scrolls away with the table rather
  * than holding its place under the header while the rows move behind it. It
  * must still not be rebuilt while a field in it has the caret. Those two rules
@@ -39,7 +39,6 @@ export class InlineInspector {
   private body: HTMLElement | null = null;
   private held: TileModel | null = null;
   private width = 0;
-  private maxHeight = 0;
   private top = 0;
   private left = 0;
   private measured = 0;
@@ -106,18 +105,6 @@ export class InlineInspector {
   }
 
   /**
-   * The ceiling a pinned block must fit under; zero leaves it as tall as its
-   * content, which is what an in-flow tablet block wants so the table scrolls
-   * past all of it without a second scroll inside.
-   */
-  setMaxHeight(height: number): void {
-    this.maxHeight = height;
-    if (!this.root) return;
-    if (height > 0) this.root.style.maxHeight = `${Math.round(height)}px`;
-    else this.root.style.removeProperty("max-height");
-  }
-
-  /**
    * Shows one card, or repaints the block if it is already about that card.
    *
    * A repaint while a field has the caret is skipped rather than queued: the
@@ -135,7 +122,6 @@ export class InlineInspector {
       this.root = this.scroller.createDiv({ cls: "goko-inspector goko-inline-inspector" });
       this.body = this.root.createDiv({ cls: "goko-inspector-body" });
       this.setWidth(this.width);
-      this.setMaxHeight(this.maxHeight);
       this.place(this.top, this.left);
       this.watch();
     }
@@ -146,11 +132,11 @@ export class InlineInspector {
   /**
    * Moves the block on its own, for the scroll step.
    *
-   * Both axes are one transform: vertical for the pinned or in-flow top,
+   * Both axes are one transform: vertical for the slot it stands in,
    * horizontal for the pane's `scrollLeft` so the block stays at the left of
    * what is visible when the table scrolls sideways. Only the transform: the
-   * width and the ceiling are the table's measure and do not change between
-   * two scroll steps, and reading them again here would put a layout on the
+   * width is the table's measure and does not change between two scroll
+   * steps, and reading it again here would put a layout on the
    * frame the person is scrolling.
    */
   place(top: number, left: number): void {

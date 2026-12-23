@@ -6632,13 +6632,13 @@ tr.hub-inline-slot td {
 }
 
 /* ── The inspector in the table's own row ───────────────────────────────────
-   D1 "Picture left, controls right": on a tablet the panel stands under the
+   D1 "Picture left, controls right": the panel stands under the
    row it describes, across the visible pane rather than the table (which can
    be wider and scroll sideways), with the preview card on the left, the
    actions beside it, and everything that is written about the card on the
    right.
 
-   D2 "Pinned while it is open": it is one element outside the list the virtual
+   D2 "In its row": it is one element outside the list the virtual
    window rebuilds, placed by a transform. Scrolling moves it and nothing
    inside it is rebuilt, so a caret in a field stays where it is put. The slot
    it stands in is what tells the rows below to start lower. */

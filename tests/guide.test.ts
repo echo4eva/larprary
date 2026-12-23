@@ -131,7 +131,7 @@ describe("guideMarkdown", () => {
       .filter((line) => /^\d+\. /.test(line));
     expect(steps.map((line) => line.slice(0, 3))).toEqual(["1. ", "2. ", "3. ", "4. "]);
     expect(steps.join("\n")).toContain("**Get URLs from Input**");
-    expect(steps[steps.length - 1]).toContain("`obsidian://goko?url=`");
+    expect(steps[steps.length - 1]).toContain("`obsidian://larprary?url=`");
   });
 
   it("gives a domain rule example that the rules parser accepts", () => {

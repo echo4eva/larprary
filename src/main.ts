@@ -440,7 +440,13 @@ export default class GokoPlugin extends Plugin {
           readerAnnotationActions
         )
     );
-    this.registerExtensions(["epub"], VIEW_TYPE_EPUB);
+    // Obsidian throws when another plugin already opens .epub files, which
+    // would stop this one from loading at all. That plugin keeps the files.
+    try {
+      this.registerExtensions(["epub"], VIEW_TYPE_EPUB);
+    } catch (error) {
+      console.warn("Larprary: another plugin already opens EPUB files.", error);
+    }
     this.registerEvent(
       this.app.workspace.on("active-leaf-change", (leaf) => {
         this.progressTracker.attachToLeaf(leaf);
@@ -461,7 +467,7 @@ export default class GokoPlugin extends Plugin {
       this.webViewerCategoryBar.syncAll();
       this.pdfNotesDock.syncWorkspace();
     });
-    // obsidian://goko?url=… — the share-sheet route in. An iOS Shortcut
+    // obsidian://larprary?url=… — the share-sheet route in. An iOS Shortcut
     // hands the shared link straight here, so clipping from another app
     // never touches the clipboard. Prose around the link is tolerated
     // because share sheets send captions, not bare URLs.
@@ -492,7 +498,7 @@ export default class GokoPlugin extends Plugin {
         view?.pickGridAndClip(url);
       });
     };
-    this.registerObsidianProtocolHandler("goko", handleClipUri);
+    this.registerObsidianProtocolHandler("larprary", handleClipUri);
 
     this.addSettingTab(new GokoSettingTab(this.app, this));
     installRepair(this);
@@ -907,9 +913,25 @@ export default class GokoPlugin extends Plugin {
     if (file.extension === "md" || !this.app.workspace.layoutReady) return;
     const exists = (path: string): boolean =>
       this.app.vault.getFileByPath(normalizePath(path)) !== null;
+    // Taken before anything is awaited, while the index still has the old path.
+    const covered =
+      oldPath === null ? [] : this.index.records().filter((record) => record.cover === oldPath);
     // First, so that the notes read below find the entry, and its still, at
     // the new place and have nothing to draw.
     if (oldPath !== null) await this.archiver.followMove(oldPath, file.path);
+    // Obsidian keeps links up to date when a file moves, but `cover:` is a
+    // plain path to it, so that one is ours to correct.
+    for (const { path } of covered) {
+      const note = this.app.vault.getFileByPath(path);
+      if (!note) continue;
+      try {
+        await this.app.fileManager.processFrontMatter(note, (fm: Record<string, unknown>) => {
+          fm.cover = file.path;
+        });
+      } catch (error) {
+        new Notice(`${appName()}: could not update the cover of ${note.basename} (${String(error)})`);
+      }
+    }
     for (const path of notesToReread(this.index.records(), file, oldPath, exists)) {
       const note = this.app.vault.getFileByPath(path);
       if (!note) continue;

@@ -40,7 +40,7 @@ describe("buildDiagnostics", () => {
   it("shows a dropped cover with its media and cache state", () => {
     const signature = buildTiles([onimusha], new MediaCache())[0].signature;
     const report = buildDiagnostics({ ...base(), unloadable: [["Clippings/O.md", signature]] });
-    expect(report).toContain('DROPPED: "Clippings/O.md"');
+    expect(report).toContain('NO PICTURE: "Clippings/O.md"');
     expect(report).toContain("media video https://www.youtube.com/embed/VK4FwpKMBho [no cache entry]");
     expect(report).toContain("media image Attachments/Clippings/32814825d7a3-maxresdefault.jpg [no cache entry]");
   });

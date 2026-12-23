@@ -121,6 +121,8 @@ export class Sidebar {
   /** Mobile / narrow slide-over drawer state (never shifts layout width). */
   private drawerMode = false;
   private drawerOpen = false;
+  /** How far down the list was when it was last on screen. */
+  private scrolledTo = 0;
   /** The drawer was opened by a carried card, so it shuts when the card is let go. */
   private openedByLift = false;
   /** Where a carried card is over the rail, and the frame that scrolls for it. */
@@ -420,7 +422,15 @@ export class Sidebar {
     }, 0);
   }
 
+  /** Notes how far down the list is, unless it is away and has no say in it. */
+  private notePlace(): void {
+    if (this.list.childElementCount > 0 && this.list.clientHeight > 0) this.scrolledTo = this.list.scrollTop;
+  }
+
   private apply(knownWidth?: number): void {
+    // Before anything here can put the rail away, which empties the list: a
+    // phone's drawer shuts on every pick, and should open where it was left.
+    if (this.shown) this.notePlace();
     const paneWidth = knownWidth ?? this.container.getBoundingClientRect().width;
     // Hidden background tab: keep open/closed rail width intact so switching back is instant,
     // while still updating counts/rows in place if data changed in the background.
@@ -487,6 +497,7 @@ export class Sidebar {
   private render(): void {
     const model = this.model;
     if (!model) return;
+    this.notePlace();
     this.list.empty();
     // A row that is gone is gone: a lift in flight holds its own element, and
     // the map is about the rows that exist now.
@@ -518,6 +529,7 @@ export class Sidebar {
       for (const view of model.views) this.row(view, {});
       for (const saved of this.savedViews) this.savedViewRow(saved);
     }
+    if (this.scrolledTo > 0) this.list.scrollTop = this.scrolledTo;
   }
 
   /** Updates the saved Bases filter views shown in the rail. */

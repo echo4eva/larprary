@@ -1,11 +1,39 @@
 # Changelog
 
-All notable changes to Goko are documented here.
+All notable changes to Larprary are documented here.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+
+## [1.2.7] - 2026-12-23
+
+### Changed
+
+- The plugin's ID is now `larprary`, so its folder is `plugins/larprary`. To
+  keep your settings, turn the old plugin off, move `data.json` and
+  `cache.json` there from `plugins/content-hub`, and only then turn Larprary on.
+- The link that saves from another app is now `obsidian://larprary?url=…`. A
+  Shortcut that opens `obsidian://goko?url=…` needs the new address.
+- On a computer, clicking a row in the table opens its details in place under
+  it, as on the wall and on a tablet, and the panel at the side no longer takes
+  its width from the columns. Clicking the row again, or
+  Escape, closes them.
+
+### Fixed
+
+- Larprary loads when Goko, or another plugin that opens EPUB files, is on too.
+- The list of categories stays where you scrolled it. On a phone it went back
+  to the top each time a category was picked, and on a computer when it was
+  collapsed and opened again.
+- An item whose picture could not be loaded was missing from the wall while its
+  category still counted it. It now shows as a card with its words.
+- A cover you set or snipped is found again after its folder is moved, and the
+  note's `cover` is updated when its file is moved or renamed in Obsidian.
+- An item saved on one device had no video on another when the file never
+  reached it, as with one too large for Obsidian Sync. With `Download videos`
+  on, the other device waits ten minutes and then downloads the video itself.
 
 ## [1.2.6] - 2026-12-23
 

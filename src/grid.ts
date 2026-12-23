@@ -3834,7 +3834,7 @@ export class GridRenderer {
     // resourceUrl gives "" for a vault path it has no file for, which is what
     // an attachment written moments ago looks like until the file registry
     // catches up. Mounting that sets src="" and fires error, and the tile is
-    // then dropped as a broken cover for the whole session — over a race the
+    // then left without its picture for the whole session — over a race the
     // next paint wins. Leave the signature unstamped so there is a next paint,
     // and let the view decide how long to keep waiting.
     if (!original && model.kind !== "note") {

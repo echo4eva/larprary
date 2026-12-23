@@ -80,6 +80,9 @@ const CACHE_FILE = "cache.json";
 /** Long enough to read a sentence that ends in what to do about it. */
 const PROBLEM_NOTICE_MS = 10000;
 
+/** How long a video that a synced note names has to follow it. */
+const ARRIVAL_MS = 10 * 60_000;
+
 /** Where a video problem goes: straight to a toast, or into a pass's pile. */
 export type ProblemSink = (problem: VideoProblem) => void;
 
@@ -749,8 +752,12 @@ export class ArchiveService {
       const gone = own.embedded ? this.cache.byRemoved(own.file) : undefined;
       if (gone?.failed === VIDEO_REMOVED && !retryFailed) return;
       if (!gone) {
-        if (own.embedded) this.adoptLocalFile(own.key, own.file, "video");
-        return;
+        if (!own.embedded) return;
+        if (this.app.vault.getFileByPath(normalizePath(own.file))) {
+          this.adoptLocalFile(own.key, own.file, "video");
+          return;
+        }
+        if (!retryFailed && this.mayStillArrive(record.path, own.file)) return;
       }
     }
     const post = this.postOf(record);
@@ -761,6 +768,26 @@ export class ArchiveService {
       post,
       report,
     });
+  }
+
+  /** Files a note names that were not in the vault, and whether their time is up. */
+  private awaited = new Map<string, boolean>();
+
+  /**
+   * Whether a video the note names may yet be delivered. Sync brings the note
+   * first, but it leaves out files over its size limit, so some never come:
+   * the note is looked at once more, and then the video is downloaded here.
+   */
+  private mayStillArrive(note: string, file: string): boolean {
+    const isOverdue = this.awaited.get(file);
+    if (isOverdue !== undefined) return !isOverdue;
+    this.awaited.set(file, false);
+    window.setTimeout(() => {
+      this.awaited.set(file, true);
+      const record = this.index.get(note);
+      if (record && this.settings().archiveOnCreate) void this.archiveRecord(record);
+    }, ARRIVAL_MS);
+    return true;
   }
 
   /** Posts asked for their video since Obsidian started; see archiveXVideo. */

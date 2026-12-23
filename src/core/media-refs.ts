@@ -52,7 +52,7 @@ export function isPluginOwned(name: string): boolean {
  * The clippings to read again because a file has just appeared in the vault
  * or moved, by note path.
  *
- * An embed is recorded as the path its link led to when the note was read.
+ * An embed or a cover is recorded as the path it led to when the note was read.
  * A link that names a file alone still leads to it after it moves, so
  * Obsidian has no reason to touch the note, and the recorded path would go
  * on pointing where the file was: the card lost its picture or its video
@@ -73,7 +73,9 @@ export function notesToReread(
     url === file.path ||
     (basename(url).toLowerCase() === name && !exists(url));
   return records
-    .filter((record) => record.media.some((media) => !isRemote(media.url) && names(media.url)))
+    .filter((record) =>
+      [record.cover, ...record.media.map((media) => media.url)].some((url) => url && !isRemote(url) && names(url))
+    )
     .map((record) => record.path);
 }
 

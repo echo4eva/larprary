@@ -215,7 +215,7 @@ import type { LayoutTier } from "./core/tier";
 import { COPY, PLAY_LABELS } from "./core/settings-copy";
 import { installPinchPeek } from "./pinch-peek";
 
-export const VIEW_TYPE_GRID = "goko";
+export const VIEW_TYPE_GRID = "larprary";
 
 /** Dash and gap for the drop frame, in pixels, before they are rounded to fit
     the perimeter. Small: the frame is the size of the pane, and dashes big
@@ -461,8 +461,8 @@ export class GokoView extends ItemView {
   private aimDropAtCover: (aimed: boolean) => void = () => {};
   /**
    * Covers that failed to load, keyed by note path and remembered by
-   * signature. Recording the signature is what lets a clipping return once
-   * archiving gives it a different, working cover.
+   * signature. Those clippings show their words. Recording the signature is
+   * what brings the picture back once archiving gives a different, working one.
    */
   private unloadable = new Map<string, string>();
   /**
@@ -1398,6 +1398,13 @@ export class GokoView extends ItemView {
           this.tableView.exitSelectionMode();
           return;
         }
+        // In a field of the details, Escape is the field's.
+        const inField = (event.target as HTMLElement | null)?.closest("input, textarea, [contenteditable='true']");
+        if (this.tableView?.isVisible && !inField && this.tableView.closeRow()) {
+          event.preventDefault();
+          event.stopPropagation();
+          return;
+        }
         if (!this.tableView?.isVisible && (this.grid?.isSelectionMode || (this.grid?.selectedIds().length ?? 0) > 1)) {
           event.preventDefault();
           event.stopPropagation();
@@ -1548,7 +1555,7 @@ export class GokoView extends ItemView {
       this.refresh();
       // A remote cover that will not load is usually a host refusing to be
       // hotlinked, and the archiver fetches without a referrer and gets it.
-      // So rather than leaving the card gone until the background pass comes
+      // So rather than leaving the card on its words until the background pass comes
       // round, that pass is asked for now, for this one. The archiver's own
       // change event brings the card back with the local file.
       // Not with downloads turned off: then nothing is fetched that was not
@@ -4000,21 +4007,15 @@ export class GokoView extends ItemView {
     // A rotation or a split changes the tier mid-session, and the block is
     // what the tier decides: the panel moves between the row and the column
     // without anything else being asked.
-    this.syncInlineInspector(paneWidth);
+    this.syncInlineInspector();
   }
 
   /**
    * Who draws the inspector on this pane: the table's row block, the wall's
-   * joined-blob inline inspector, or the side column. The table's block is
-   * for touch; with a mouse its details stay in the column.
+   * joined-blob inline inspector, or, in From Notes, the side column.
    */
-  private syncInlineInspector(paneWidth?: number): void {
-    const width = paneWidth ?? this.contentEl.getBoundingClientRect().width;
-    const touch = paneTier(width) !== "desktop";
-    const inTable =
-      !this.showingFromNotes &&
-      this.plugin.settings.viewMode === "table" &&
-      touch;
+  private syncInlineInspector(): void {
+    const inTable = !this.showingFromNotes && this.plugin.settings.viewMode === "table";
     const inWall = this.wallBlobIsTheInspector();
     this.tableView?.setInlineInspector(inTable ? this.paintInlineInspector : null);
     this.grid?.setWallInlineInspector(inWall ? this.paintInlineWallInspector : null, {
@@ -4081,9 +4082,8 @@ export class GokoView extends ItemView {
   private paintSidebar(tiles: TileModel[]): void {
     if (!this.sidebar) return;
     // While searching, every count is a count of matches, so the rail says
-    // where in the library they are. Counted from tiles rather than records,
-    // so a count never includes a card whose cover cannot be drawn. A phone
-    // has no rail to show them on, and a tablet has the rail.
+    // where in the library they are. A phone has no rail to show them on, and
+    // a tablet has the rail.
     const matched = this.search && this.currentTier() !== "phone" ? this.libraryMatchTiles() : null;
     const model = sidebarModel({
       records: matched ? matched.map((tile) => tile.record) : this.plugin.index.records(),

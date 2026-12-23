@@ -174,10 +174,11 @@ describe("buildTiles", () => {
     expect(tile.filePath).toBe("");
   });
 
-  it("omits a record whose current cover is known to fail", () => {
+  it("shows a clipping whose cover will not load as its own words", () => {
     const signature = buildTiles([combolands], new MediaCache())[0].signature;
     const failed = new Map([["Clippings/C.md", signature]]);
-    expect(buildTiles([combolands], new MediaCache(), failed)).toEqual([]);
+    const tiles = buildTiles([combolands], new MediaCache(), failed);
+    expect(tiles.map((tile) => [tile.id, tile.kind])).toEqual([["Clippings/C.md", "note"]]);
   });
 
   it("brings a clipping back once its cover changes", () => {
@@ -459,7 +460,7 @@ describe("page covers", () => {
     const seen: string[] = [];
     for (;;) {
       const [tile] = buildTiles([youtube], new MediaCache(), failed);
-      if (!tile) break;
+      if (tile.kind === "note") break;
       seen.push(tile.filePath.split("/").pop() ?? "");
       failed.set(tile.id, tile.signature);
     }
