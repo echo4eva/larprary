@@ -38,6 +38,22 @@ export function knownHostThumbnail(pageUrl: string): ThumbnailCandidate | null {
   };
 }
 
+const HOST_THUMBNAIL = /^(https:\/\/img\.youtube\.com\/vi\/[^/]+)\/([^/]+)\.jpg$/;
+const HOST_SIZES = ["oar2", "maxresdefault", "hq720", "hqdefault"];
+
+/**
+ * The smaller sizes of a video's thumbnail, for one that turned out not to
+ * exist at the size it was asked for. Empty for every other address.
+ */
+export function smallerThumbnails(url: string): string[] {
+  const [, base, name] = HOST_THUMBNAIL.exec(url) ?? [];
+  const at = HOST_SIZES.indexOf(name ?? "");
+  if (at < 0) return [];
+  return HOST_SIZES.slice(at + 1)
+    .filter((size) => size !== "maxresdefault")
+    .map((size) => `${base}/${size}.jpg`);
+}
+
 const META_TAG = /<meta\b[^>]*>/gi;
 const META_KEY = /\b(?:property|name)\s*=\s*["']([^"']+)["']/i;
 const META_CONTENT = /\bcontent\s*=\s*["']([^"']*)["']/i;

@@ -401,6 +401,29 @@ describe("page covers", () => {
     );
   });
 
+  it("shows the thumbnail of a video the Web Clipper wrote as a picture", () => {
+    const page = "https://www.youtube.com/watch?v=BZZoL_IoBZs";
+    const clipped = scanClipping("Clippings/V.md", { title: "V", source: page }, `![](${page})`);
+    // What an older version left behind after asking the page for a picture.
+    const cache = cacheWith([[page, { file: "", failed: "unexpected content type text/html" }]]);
+    expect(cache.has(page)).toBe(false);
+    expect(buildTiles([clipped], cache)[0].filePath).toContain("maxresdefault.jpg");
+    const saved = cacheWith([[page, { file: "yt.jpg", width: 480, height: 360 }]]);
+    expect(buildTiles([clipped], saved)[0].filePath).toBe("yt.jpg");
+  });
+
+  it("tries a smaller thumbnail when one does not load, and gives up after the last", () => {
+    const failed = new Map<string, string>();
+    const seen: string[] = [];
+    for (;;) {
+      const [tile] = buildTiles([youtube], new MediaCache(), failed);
+      if (!tile) break;
+      seen.push(tile.filePath.split("/").pop() ?? "");
+      failed.set(tile.id, tile.signature);
+    }
+    expect(seen).toEqual(["maxresdefault.jpg", "hq720.jpg", "hqdefault.jpg"]);
+  });
+
   it("prefers the archived page cover over the remote thumbnail", () => {
     const cache = cacheWith([
       [

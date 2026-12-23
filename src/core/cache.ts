@@ -62,6 +62,9 @@ export class MediaCache {
         failed: "a video host's page, archived as media by an older version",
       };
     }
+    // An older archiver also asked such a page for a picture and wrote its HTML
+    // down as a failure, under the key the page's thumbnail is saved by.
+    if (!entry.file && entry.failed?.includes("text/html") && knownHostThumbnail(entry.key)) return;
     this.dropped.delete(entry.key);
     const previous = this.entriesByKey.get(entry.key);
     if (previous?.file && previous.file !== entry.file) this.entriesByFile.delete(previous.file);

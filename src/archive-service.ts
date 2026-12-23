@@ -486,6 +486,10 @@ export class ArchiveService {
     const canonical = dedupeMedia(record.media).filter((m) => {
       // An embedded file in the vault is already archived by definition.
       if (!/^https?:\/\//i.test(m.url)) return false;
+      // A video named by its page is a document and not a file: what came back
+      // was HTML, and the failure was written down as the page's own, which
+      // also kept its thumbnail from being fetched below.
+      if (knownHostThumbnail(m.url)) return false;
       // When full video downloads are off, skip remote videos so only images/thumbnails are saved.
       if (!downloadVideos && m.kind === "video") return false;
       const entry = this.cache.get(m.key);

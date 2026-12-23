@@ -2,7 +2,7 @@ import type { MediaCache } from "./cache";
 import { extensionOf, isRenderable, isVector, kindForExtension } from "./formats";
 import { dedupeMedia, normalizeUrl, sourceVideoKeyFor } from "./normalize";
 import type { CanonicalMedia } from "./normalize";
-import { knownHostThumbnail } from "./page-cover";
+import { knownHostThumbnail, smallerThumbnails } from "./page-cover";
 import { needsAdopting } from "./preview-route";
 import type { ClippingRecord } from "./scan";
 import { watchedOnYoutube } from "./youtube";
@@ -351,12 +351,14 @@ export function coverForMedia(item: CanonicalMedia, cache: MediaCache): MediaOut
   // Before the cache gets a say: a known host's page URL is never playable,
   // whatever an old cache claims to have archived for it (see MediaCache.index
   // for the poisoned shape this guards against).
-  if (item.kind === "video") {
-    const known = knownHostThumbnail(item.url);
-    if (known) return { kind: "page-thumbnail", url: known.url };
+  // Obsidian's Web Clipper writes a video as a picture whose address is its
+  // page, so a picture is asked too. Its thumbnail is saved under that address.
+  const entry = cache.get(item.key);
+  const known = knownHostThumbnail(item.url);
+  if (known && !(item.kind === "image" && entry?.file)) {
+    return { kind: "page-thumbnail", url: known.url };
   }
 
-  const entry = cache.get(item.key);
   // A recorded failure means the ref is bad at the source too, so there is
   // no point falling back to its remote URL.
   if (entry?.failed) return SKIP;
@@ -536,9 +538,21 @@ export function buildTiles(
     // A clipping with no picture used to be dropped here, which meant the
     // note existed in the vault and nowhere else. It gets a tile of its own
     // words instead.
-    const cover = pickCover(record, cache) ?? noteCover(record);
-    const signature = signatureOf(cover, record);
-    if (failedSignatures?.get(record.path) === signature) continue;
+    let cover = pickCover(record, cache) ?? noteCover(record);
+    let signature = signatureOf(cover, record);
+    const failed = failedSignatures?.get(record.path);
+    if (failed && cover.remote) {
+      // Not every video has a thumbnail at every size: past the one that did
+      // not load, the next is tried.
+      const sizes = [cover.filePath, ...smallerThumbnails(cover.filePath)];
+      const at = sizes.findIndex((filePath) => signatureOf({ ...cover, filePath }, record) === failed);
+      if (at >= 0) {
+        if (at === sizes.length - 1) continue;
+        cover = { ...cover, filePath: sizes[at + 1] };
+        signature = signatureOf(cover, record);
+      }
+    }
+    if (failed === signature) continue;
     tiles.push({ id: record.path, record, signature, ...cover });
   }
 
