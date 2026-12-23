@@ -6365,6 +6365,7 @@ export class GokoView extends ItemView {
       {
         icon: "folder-input",
         label: "Nest inside\u2026",
+        divider: !this.holdsFolders(gridKey, entry.name),
         submenu: nestTargets,
       },
       {
@@ -6595,50 +6596,45 @@ export class GokoView extends ItemView {
     label: string,
     message: string
   ): Promise<void> {
-    // Read before anything is written: afterwards they answer to the new place.
-    const carried = moves.map((move) => ({
-      ...move,
-      members: this.byFolders ? [] : this.clippingsWithin(move.from),
-    }));
-    const paths = carried.flatMap(({ members }) => members.map((record) => record.path));
-    const placement = this.placementOf(paths);
-    let gone: typeof carried = [];
-
-    const moveDirectory = (from: ViewPlace, to: ViewPlace): Promise<boolean> =>
-      this.plugin.placement.relocate(
-        { grid: this.gridNameFor(from.grid), folder: from.folder },
-        { grid: this.gridNameFor(to.grid), folder: to.folder }
-      );
-    const apply = async (): Promise<void> => {
-      gone = [];
-      for (const move of carried) {
-        this.carryPlaces(move.from, move.to);
-        if (this.byFolders && !(await moveDirectory(move.from, move.to))) {
-          this.carryPlaces(move.to, move.from);
-          continue;
-        }
-        gone.push(move);
+    // There and back alike, with what is in each one now: a clipping filed in
+    // it since the move comes back too, and one taken out stays out. None is
+    // marked or tagged on the way, so there is nothing else to put back.
+    const travel = async (list: readonly FolderMove[]): Promise<FolderMove[]> => {
+      // Read before anything is written: afterwards they answer to the new place.
+      const going = list.map((move) => ({
+        ...move,
+        members: this.byFolders ? [] : this.clippingsWithin(move.from),
+      }));
+      const gone: typeof going = [];
+      for (const move of going) {
+        const { from, to } = move;
+        this.carryPlaces(from, to);
+        const moved =
+          !this.byFolders ||
+          (await this.plugin.placement.relocate(
+            { grid: this.gridNameFor(from.grid), folder: from.folder },
+            { grid: this.gridNameFor(to.grid), folder: to.folder }
+          ));
+        if (moved) gone.push(move);
+        else this.carryPlaces(to, from);
       }
       await this.plugin.saveSettings();
       for (const { members, from, to } of gone) await this.refile(members, from, to);
       this.refresh();
+      return gone.map(({ from, to }) => ({ from, to }));
     };
 
-    await apply();
+    const gone = await travel(moves);
     if (gone.length === 0) return;
     this.remember(
       {
         label,
         undo: async () => {
-          for (const { from, to } of [...gone].reverse()) {
-            this.carryPlaces(to, from);
-            if (this.byFolders) await moveDirectory(to, from);
-          }
-          await this.plugin.saveSettings();
-          await this.restorePlacement(placement, paths);
-          this.refresh();
+          await travel(gone.map(({ from, to }) => ({ from: to, to: from })).reverse());
         },
-        redo: apply,
+        redo: async () => {
+          await travel(gone);
+        },
       },
       message
     );
@@ -7372,8 +7368,10 @@ export class GokoView extends ItemView {
    * `placement` are where they were, which in folder mode no longer names a
    * file. Returns where they are after this, for the redo that may follow.
    *
-   * A category can mark and tag what is moved into it, on the way there and
-   * on the way back alike, so where either does, that is put back as well.
+   * A category can mark and tag what is moved into it. Nothing is marked on
+   * the way back, and where the category they are in now did, what it wrote
+   * over is put back as well. Where it did not, their status and tags are
+   * whatever they were made since, and are left alone.
    */
   private async restorePlacement(
     placement: PlacedClipping[],
@@ -7388,8 +7386,8 @@ export class GokoView extends ItemView {
     for (let i = 0; i < placement.length; i++) {
       const { grid, folder, had } = placement[i];
       const from = this.plugin.index.get(now[i]);
-      const marked = marks(grid, folder) || !from || marks(from.grid, from.folder);
-      const result = await this.assign([now[i]], grid.trim() || home, folder.trim());
+      const marked = !from || marks(from.grid, from.folder);
+      const result = await this.assign([now[i]], grid.trim() || home, folder.trim(), false);
       now[i] = result.paths[0] ?? now[i];
       const file = marked ? this.app.vault.getFileByPath(now[i]) : null;
       if (!file) continue;
@@ -8596,8 +8594,6 @@ export class GokoView extends ItemView {
     const asFolder = { grid: gridKey, folder: name };
     const asGrid = { grid: leaf, folder: "" };
     const members = this.byFolders ? [] : this.clippingsWithin(asFolder);
-    const paths = members.map((record) => record.path);
-    const placement = this.placementOf(paths);
     const open = this.openFolder
       ? carriedPlace({ grid: this.gridKey(), folder: this.openFolder }, asFolder, asGrid)
       : null;
@@ -8639,13 +8635,15 @@ export class GokoView extends ItemView {
       {
         label: `Make ${leaf} a category`,
         undo: async () => {
+          // What is in it now, read while it is still a category.
+          const back = this.byFolders ? [] : this.clippingsWithin(asGrid);
           defineAsFolder();
           const now = this.plugin.settings;
           const following = now.activeGrid === leaf;
           if (following) now.activeGrid = inParent.grid;
           await this.plugin.saveSettings();
           if (this.byFolders) await this.plugin.placement.relocate({ grid: leaf }, inParent);
-          await this.restorePlacement(placement, paths);
+          await this.refile(back, asGrid, asFolder);
           if (following) this.spaceBar?.setActive(this.activeGrid());
           this.refresh();
         },
@@ -8682,22 +8680,18 @@ export class GokoView extends ItemView {
 
     const folder = demotedFolder(grid, into);
     const members = membersOf(this.plugin.index.records(), name).map((r) => r.path);
-    const placement = this.placementOf(members);
-    const wasGrids = [...settings.grids];
-    const wasFolders = [...settings.folders];
+    const index = settings.grids.indexOf(grid);
     const wasStage = settings.gridTileSizes[name];
-    const wasActive = settings.activeGrid;
 
     const last = settings.folders.filter((f) => f.grid === into).at(-1)?.name ?? null;
     const anchor = beside?.folder ?? last;
-    const nextFolders = insertBeside(
+    settings.folders = insertBeside(
       settings.folders,
       folder,
       (f) => f.grid === into && f.name === anchor,
       beside?.folder ? beside.after : true
     );
-    settings.folders.splice(0, settings.folders.length, ...nextFolders);
-    settings.grids.splice(settings.grids.indexOf(grid), 1);
+    settings.grids.splice(index, 1);
     delete settings.gridTileSizes[name];
     const inside = settings.activeGrid === name;
     if (inside) settings.activeGrid = into;
@@ -8706,14 +8700,20 @@ export class GokoView extends ItemView {
     this.carryPlaces(asGrid, asFolder);
     await this.plugin.saveSettings();
 
+    const defineAsGrid = (): void => {
+      const now = this.plugin.settings;
+      // Out of the list first, or it would be carried as one of its own.
+      now.folders = now.folders.filter((f) => f.grid !== into || f.name !== name);
+      now.grids.splice(Math.min(index, now.grids.length), 0, grid);
+      if (wasStage !== undefined) now.gridTileSizes[name] = wasStage;
+      this.carryPlaces(asFolder, asGrid);
+    };
+
     if (this.byFolders) {
       const moved = await this.plugin.placement.relocate({ grid: name }, { grid: into, folder: name });
       if (!moved) {
-        this.carryPlaces(asFolder, asGrid);
-        settings.grids.splice(0, settings.grids.length, ...wasGrids);
-        settings.folders.splice(0, settings.folders.length, ...wasFolders);
-        if (wasStage !== undefined) settings.gridTileSizes[name] = wasStage;
-        settings.activeGrid = wasActive;
+        defineAsGrid();
+        if (inside) this.plugin.settings.activeGrid = name;
         await this.plugin.saveSettings();
         this.refresh();
         return;
@@ -8732,24 +8732,23 @@ export class GokoView extends ItemView {
       {
         label: `Make ${name} a subcategory`,
         undo: async () => {
-          settings.grids.splice(0, settings.grids.length, ...wasGrids);
-          settings.folders.splice(0, settings.folders.length, ...wasFolders);
-          if (wasStage !== undefined) settings.gridTileSizes[name] = wasStage;
-          this.carryPlaces(asFolder, asGrid);
+          // What is in it now, read while it is still a subcategory.
+          const back = this.byFolders ? [] : this.clippingsWithin(asFolder);
+          defineAsGrid();
           // Back onto the grid itself if the wall had followed it into the
           // folder it became, rather than left inside a folder that is gone.
-          const following = settings.activeGrid === into && this.openFolder === name;
+          const now = this.plugin.settings;
+          const following = now.activeGrid === into && this.openFolder === name;
           if (following) {
-            settings.activeGrid = name;
+            now.activeGrid = name;
             this.openFolder = null;
             this.spaceBar?.setFolder(null);
           }
           await this.plugin.saveSettings();
           if (this.byFolders) {
             await this.plugin.placement.relocate({ grid: into, folder: name }, { grid: name });
-          } else {
-            await this.restorePlacement(placement, members);
           }
+          await this.refile(back, asFolder, asGrid);
           if (following) this.spaceBar?.setActive(this.activeGrid());
           this.refresh();
         },
