@@ -440,7 +440,13 @@ export default class GokoPlugin extends Plugin {
           readerAnnotationActions
         )
     );
-    this.registerExtensions(["epub"], VIEW_TYPE_EPUB);
+    // Obsidian throws when another plugin already opens .epub files, which
+    // would stop this one from loading at all. That plugin keeps the files.
+    try {
+      this.registerExtensions(["epub"], VIEW_TYPE_EPUB);
+    } catch (error) {
+      console.warn("Larprary: another plugin already opens EPUB files.", error);
+    }
     this.registerEvent(
       this.app.workspace.on("active-leaf-change", (leaf) => {
         this.progressTracker.attachToLeaf(leaf);
@@ -461,7 +467,7 @@ export default class GokoPlugin extends Plugin {
       this.webViewerCategoryBar.syncAll();
       this.pdfNotesDock.syncWorkspace();
     });
-    // obsidian://goko?url=… — the share-sheet route in. An iOS Shortcut
+    // obsidian://larprary?url=… — the share-sheet route in. An iOS Shortcut
     // hands the shared link straight here, so clipping from another app
     // never touches the clipboard. Prose around the link is tolerated
     // because share sheets send captions, not bare URLs.
@@ -492,7 +498,7 @@ export default class GokoPlugin extends Plugin {
         view?.pickGridAndClip(url);
       });
     };
-    this.registerObsidianProtocolHandler("goko", handleClipUri);
+    this.registerObsidianProtocolHandler("larprary", handleClipUri);
 
     this.addSettingTab(new GokoSettingTab(this.app, this));
     installRepair(this);

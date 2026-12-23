@@ -1,10 +1,10 @@
 {
-  "id": "content-hub",
+  "id": "larprary",
   "name": "Larprary",
-  "version": "1.2.6",
+  "version": "1.2.7",
   "minAppVersion": "1.13.0",
-  "description": "Zotero-style compact content hub and unified reader (web links, articles, PDFs, EPUBs, images, videos) with reading progress tracking and a From Notes feed. Fork of Goko.",
-  "author": "Jericho (fork of Goko by Artem Levchenko)",
-  "authorUrl": "https://github.com/artem-levchenko/obsidian-goko",
+  "description": "Save links, posts, videos, PDFs and EPUBs as plain notes in your vault, then browse, read and annotate them in a table or on a visual wall.",
+  "author": "echo4eva",
+  "authorUrl": "https://github.com/echo4eva",
   "isDesktopOnly": false
 }

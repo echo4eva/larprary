@@ -32,7 +32,7 @@ By hand, download `main.js`, `manifest.json` and `styles.css` from the
 them in:
 
 ```
-<your vault>/.obsidian/plugins/content-hub/
+<your vault>/.obsidian/plugins/larprary/
 ```
 
 Then turn on **Larprary** under **Settings → Community plugins**.
@@ -64,13 +64,13 @@ settings. Some sites also need the [optional tools](#optional-tools).
 
 ### From a phone's share sheet
 
-Larprary answers `obsidian://goko?url=…`, so an iOS Shortcut can save from any
+Larprary answers `obsidian://larprary?url=…`, so an iOS Shortcut can save from any
 app. In the Shortcuts app, make one named **Save to Larprary**:
 
 1. Turn on **Show in Share Sheet** and let it receive URLs.
 2. Add **Get URLs from Input**.
 3. Add **URL Encode** on the result.
-4. Add **Open URLs** with `obsidian://goko?url=` followed by the encoded text.
+4. Add **Open URLs** with `obsidian://larprary?url=` followed by the encoded text.
 
 Text around the link is fine. **Shared links go to** in the settings picks the
 category.
@@ -94,8 +94,7 @@ hide, reorder and sort by. The wall shows each item as its own picture, at its
 own proportions; **Display** sets the tile size, the order and what the cards
 show.
 
-On a phone or a tablet, tap an item to open its details in place. On a
-computer they open in a panel on the right. There you can change the title,
+Click or tap an item to open its details in place. There you can change the title,
 status, category and tags, and add notes and quotes.
 
 A status says where you are with an item: **Unread**, **Reading**, **Seen**,
@@ -228,8 +227,13 @@ and a computer that opens the same vault downloads the rest.
 ## Privacy
 
 Larprary has no server, analytics or telemetry. It connects to the sites you
-clip, to `api.fxtwitter.com` for posts on X, and to an AI provider if you set
-one up. **Use community media resolvers** in the settings turns the X one off.
+clip, to `api.fxtwitter.com` for posts on X, to `www.tnktok.com` when TikTok
+refuses a video, and to an AI provider if you set one up. **Use community media
+resolvers** in the settings turns those two off.
+
+Outside your vault, it only runs programs already on your computer: `yt-dlp`,
+`ffmpeg`, and Claude Code if you pick it. **Install** runs Homebrew or winget,
+and only when you press it. Phones and tablets run none of these.
 
 The full policy is in [PRIVACY.md](PRIVACY.md).
 

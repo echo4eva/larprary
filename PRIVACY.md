@@ -1,6 +1,6 @@
 # Privacy Policy — Larprary
 
-_Last updated: 24 September 2026_
+_Last updated: 23 December 2026_
 
 Larprary is an Obsidian plugin. It runs entirely on the device it is installed
 on and writes only into that device's Obsidian vault.
@@ -104,4 +104,4 @@ with its history visible.
 
 ## Contact
 
-Artem Levchenko — artik320@gmail.com
+[Open an issue](https://github.com/echo4eva/larprary/issues) on GitHub.

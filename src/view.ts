@@ -215,7 +215,7 @@ import type { LayoutTier } from "./core/tier";
 import { COPY, PLAY_LABELS } from "./core/settings-copy";
 import { installPinchPeek } from "./pinch-peek";
 
-export const VIEW_TYPE_GRID = "goko";
+export const VIEW_TYPE_GRID = "larprary";
 
 /** Dash and gap for the drop frame, in pixels, before they are rounded to fit
     the perimeter. Small: the frame is the size of the pane, and dashes big
