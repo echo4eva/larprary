@@ -682,18 +682,23 @@ export function buildTiles(
     let cover = pickCover(record, cache) ?? noteCover(record);
     let signature = signatureOf(cover, record);
     const failed = failedSignatures?.get(record.path);
+    let broken = failed === signature;
     if (failed && cover.remote) {
       // Not every video has a thumbnail at every size: past the one that did
       // not load, the next is tried.
       const sizes = [cover.filePath, ...smallerThumbnails(cover.filePath)];
       const at = sizes.findIndex((filePath) => signatureOf({ ...cover, filePath }, record) === failed);
-      if (at >= 0) {
-        if (at === sizes.length - 1) continue;
+      broken = at === sizes.length - 1;
+      if (at >= 0 && !broken) {
         cover = { ...cover, filePath: sizes[at + 1] };
         signature = signatureOf(cover, record);
       }
     }
-    if (failed === signature) continue;
+    // The sidebar counts this clipping, so it has to be here to be found.
+    if (broken) {
+      cover = noteCover(record);
+      signature = signatureOf(cover, record);
+    }
     tiles.push({ id: record.path, record, signature, ...cover, ...quotedPicture(record, cache, cover) });
   }
 

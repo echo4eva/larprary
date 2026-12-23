@@ -170,6 +170,13 @@ describe("notesToReread", () => {
     ]);
   });
 
+  it("reads again a note whose cover was moved", () => {
+    const note = clipping({ path: "Clippings/Site.md", cover: "old/scan.png" });
+    const file = { path: "library/old/scan.png", name: "scan.png" };
+    expect(notesToReread([note], file, "old/scan.png", () => false)).toEqual(["Clippings/Site.md"]);
+    expect(notesToReread([note], { path: "x/other.png", name: "other.png" }, null, () => false)).toEqual([]);
+  });
+
   it("reads again a note whose embed named the file alone before it arrived", () => {
     const note = embeds("Clippings/Walk.md", "walk.mov");
     expect(notesToReread([note], moved, null, () => false)).toEqual(["Clippings/Walk.md"]);

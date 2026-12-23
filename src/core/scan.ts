@@ -357,7 +357,7 @@ export const NOTE_KEY = "note";
 export const SUMMARY_KEY = "summary";
 
 /**
- * The vault path of the file a wikilink in the note opens, as Obsidian
+ * The vault path of the file a link or cover in the note names, as Obsidian
  * resolves it, or null when it names nothing in the vault. Passed in, since
  * only Obsidian knows which files the vault holds.
  */
@@ -508,7 +508,10 @@ export function scanClipping(
     .concat(" ", flattened.slice(0, BODY_BUDGET).toLowerCase());
   const excerpt = flattened.slice(0, EXCERPT_BUDGET);
 
-  const cover = str(frontmatter.cover);
+  // Resolved as an embed is: the written path goes stale when the folder it
+  // names moves, and Obsidian still finds the file by the end of it.
+  const written = str(frontmatter.cover);
+  const cover = written && !isRemote(written) ? (resolve?.(written) ?? written) : written;
   const grid = str(frontmatter.grid);
   const folder = str(frontmatter.folder);
 

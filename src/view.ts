@@ -461,8 +461,8 @@ export class GokoView extends ItemView {
   private aimDropAtCover: (aimed: boolean) => void = () => {};
   /**
    * Covers that failed to load, keyed by note path and remembered by
-   * signature. Recording the signature is what lets a clipping return once
-   * archiving gives it a different, working cover.
+   * signature. Those clippings show their words. Recording the signature is
+   * what brings the picture back once archiving gives a different, working one.
    */
   private unloadable = new Map<string, string>();
   /**
@@ -1555,7 +1555,7 @@ export class GokoView extends ItemView {
       this.refresh();
       // A remote cover that will not load is usually a host refusing to be
       // hotlinked, and the archiver fetches without a referrer and gets it.
-      // So rather than leaving the card gone until the background pass comes
+      // So rather than leaving the card on its words until the background pass comes
       // round, that pass is asked for now, for this one. The archiver's own
       // change event brings the card back with the local file.
       // Not with downloads turned off: then nothing is fetched that was not
@@ -4082,9 +4082,8 @@ export class GokoView extends ItemView {
   private paintSidebar(tiles: TileModel[]): void {
     if (!this.sidebar) return;
     // While searching, every count is a count of matches, so the rail says
-    // where in the library they are. Counted from tiles rather than records,
-    // so a count never includes a card whose cover cannot be drawn. A phone
-    // has no rail to show them on, and a tablet has the rail.
+    // where in the library they are. A phone has no rail to show them on, and
+    // a tablet has the rail.
     const matched = this.search && this.currentTier() !== "phone" ? this.libraryMatchTiles() : null;
     const model = sidebarModel({
       records: matched ? matched.map((tile) => tile.record) : this.plugin.index.records(),

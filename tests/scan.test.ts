@@ -344,6 +344,15 @@ describe("scanClipping wikilink embeds that name the file alone", () => {
   });
 });
 
+it("finds a cover whose folder has moved, and leaves an address or a missing file alone", () => {
+  const moved = (link: string): string | null =>
+    link === "attachments/scan 1.png" ? "library/attachments/scan 1.png" : null;
+  const coverOf = (cover: string): string => scanClipping("Clippings/C.md", { cover }, "", moved).cover;
+  expect(coverOf("attachments/scan 1.png")).toBe("library/attachments/scan 1.png");
+  expect(coverOf("attachments/gone.png")).toBe("attachments/gone.png");
+  expect(coverOf("https://example.com/p.png")).toBe("https://example.com/p.png");
+});
+
 describe("scanClipping embeds written as markdown links", () => {
   // The vault as Obsidian answers for a note in Clippings/: a bare name, a
   // path from the root, and a path relative to the note.

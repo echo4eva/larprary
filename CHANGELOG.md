@@ -19,6 +19,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The list of categories stays where you scrolled it. On a phone it went back
   to the top each time a category was picked, and on a computer when it was
   collapsed and opened again.
+- An item whose picture could not be loaded was missing from the wall while its
+  category still counted it. It now shows as a card with its words.
+- A cover you set or snipped is found again after its folder is moved.
 
 ## [1.2.6] - 2026-12-23
 

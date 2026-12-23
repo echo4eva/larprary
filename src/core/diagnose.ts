@@ -65,7 +65,7 @@ export function buildDiagnostics(input: DiagnosticsInput): string {
     const dropped = failed.get(record.path) === tile.signature;
     const shape = `${tile.kind} ${tile.remote ? "remote" : "local"} ${tile.filePath}`;
     if (dropped) {
-      lines.push(`DROPPED: "${record.path}" cover failed to load: ${shape}`);
+      lines.push(`NO PICTURE: "${record.path}" cover failed to load: ${shape}`);
       describeMedia(record, input.cache, lines);
     } else {
       lines.push(`ok: "${record.path}" -> ${shape}`);
