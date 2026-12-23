@@ -57,6 +57,7 @@ import { hashUrl } from "./core/hash";
 import { dedupeMedia, normalizeUrl, sourceVideoKeyFor } from "./core/normalize";
 import { pinimgStandIn } from "./core/pinterest";
 import { isOpaque } from "./core/alpha";
+import type { ResolvedLink } from "./core/resolve";
 import { fxApiUrl, isThreadsUrl, parseFxTweet, supportsSourceDownload, xStatus } from "./core/resolve";
 import { youtubeDurationCap } from "./core/youtube";
 import { sniffVideoUrl } from "./sniff";
@@ -697,11 +698,42 @@ export class ArchiveService {
       if (own.embedded) this.adoptLocalFile(own.key, own.file, "video");
       return;
     }
+    if (await this.archiveXVideo(record.source, retryFailed)) return;
     await this.downloadSourceVideoFor(record.source, retryFailed, {
       ...this.sourceVideoLimits(record.source),
       title: record.title,
       report,
     });
+  }
+
+  /** X posts asked for their video since Obsidian started; see archiveXVideo. */
+  private askedX = new Set<string>();
+
+  /**
+   * The video of an X post that a note names no video for, which is every one
+   * the Web Clipper writes: it saves a post's pictures and leaves its video
+   * out. Asked of the resolver, as a link clipped here is, so a phone gets it
+   * too. True when there is nothing left for yt-dlp to do.
+   *
+   * Once a session, because an address that failed is not written down (see
+   * downloadPageVideo) and a video over the size limit would otherwise be
+   * downloaded again on every pass.
+   */
+  private async archiveXVideo(source: string, retryFailed: boolean): Promise<boolean> {
+    const status = xStatus(source);
+    if (!status || !this.settings().useResolvers) return false;
+    const key = sourceVideoKeyFor(source);
+    const existing = this.cache.get(key);
+    if (existing?.file) return true;
+    if (!retryFailed && (this.askedX.has(key) || (existing?.failed && !isDeviceLimit(existing.failed)))) return false;
+    this.askedX.add(key);
+
+    const post = await this.readXPost(status, source, true);
+    if (!post) return false;
+    const video = post.media.find((item) => item.kind === "video");
+    if (video) return (await this.downloadPageVideo(source, video.url)) !== null;
+    this.cache.mergeOutcome({ key, kind: "video", failed: "the post has no video" });
+    return true;
   }
 
   /**
@@ -1249,11 +1281,21 @@ export class ArchiveService {
     if (outcome) this.cache.mergeOutcome(outcome);
   }
 
-  /** Grabs the first photo or video thumbnail for an X/Twitter clipping (e.g. from Web Clipper). */
+  /** The first picture of an X post, or its video's still. */
   private async fetchXCover(
     status: { user: string; id: string },
     sourceUrl: string
   ): Promise<string | null> {
+    const post = await this.readXPost(status, sourceUrl, false);
+    return post?.media.find((item) => item.kind === "image")?.url ?? null;
+  }
+
+  /** What the resolver says of an X post, or null when it could not be asked. */
+  private async readXPost(
+    status: { user: string; id: string },
+    sourceUrl: string,
+    downloadVideos: boolean
+  ): Promise<ResolvedLink | null> {
     try {
       const response = await requestUrl({
         url: fxApiUrl(status),
@@ -1262,9 +1304,7 @@ export class ArchiveService {
         throw: false,
       });
       if (response.status < 200 || response.status >= 300) return null;
-      const parsed = parseFxTweet(response.json, sourceUrl, { downloadVideos: false });
-      const firstImage = parsed?.media.find((m) => m.kind === "image");
-      return firstImage?.url ?? null;
+      return parseFxTweet(response.json, sourceUrl, { downloadVideos });
     } catch {
       return null;
     }

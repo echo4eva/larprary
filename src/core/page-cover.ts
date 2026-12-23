@@ -183,7 +183,10 @@ export function needsPageCover(
   // An SVG does not count: tile.ts puts the page's own picture ahead of one,
   // since an SVG in a page is far more often a logo, an icon or a badge than
   // the thing the page is about.
+  // Nor does a picture from a reply or a quoted post: the page's own comes
+  // first there too.
   return !dedupeMedia(record.media).some((media) => {
+    if (media.aside) return false;
     const file = archivedFile(media.key);
     return file !== undefined && !isVector(extensionOf(file));
   });

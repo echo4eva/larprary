@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { MediaCache } from "../src/core/cache";
+import { needsPageCover } from "../src/core/page-cover";
 import { scanClipping } from "../src/core/scan";
 import {
   COMPACT_COLUMN,
@@ -376,6 +377,47 @@ describe("remote covers before archiving", () => {
   it("shows a clipping with no media at all as words", () => {
     const empty = scanClipping("Clippings/E.md", { title: "E" }, "no media here");
     expect(buildTiles([empty], new MediaCache())[0].kind).toBe("note");
+  });
+});
+
+describe("what the Web Clipper saves around a post", () => {
+  const source = "https://x.com/someone/status/1234567890";
+  const reply = "---\n\n## Comments\n\n> **Other @other** · 2026-12-22\n> \n> ![](https://pbs.twimg.com/media/reply.jpg)\n";
+  const scan = (body: string, from = source) => scanClipping("Clippings/P.md", { title: "P", source: from }, body);
+
+  it("does not show a reply's picture as the post's", () => {
+    const record = scan(`Words.\n\n${reply}`);
+    expect(buildTiles([record], new MediaCache())[0].kind).toBe("note");
+    expect(tilesForRecord(record, new MediaCache())).toEqual([]);
+    expect(needsPageCover(record, (key) => (key.includes("reply") ? "saved.jpg" : undefined))).toBe(true);
+    // The post's own still, once it is saved.
+    const cache = cacheWith([[source, { file: "still.jpg", width: 1280, height: 720 }]]);
+    expect(buildTiles([record], cache)[0].filePath).toBe("still.jpg");
+  });
+
+  it("does so on other sites, and leaves the post's own pictures alone", () => {
+    const record = scan(`![](https://a.example/own.jpg)\n\n${reply}`, "https://www.reddit.com/r/a/comments/b");
+    expect(tilesForRecord(record, new MediaCache()).map((tile) => tile.filePath)).toEqual(["https://a.example/own.jpg"]);
+    expect(mediaCount(record)).toBe(0);
+  });
+
+  it("counts a picture you add under the replies as the clipping's", () => {
+    const record = scan(`${reply}\n![](https://a.example/mine.jpg)\n\n## Notes\n\n![](https://a.example/two.jpg)`);
+    expect(mediaCount(record)).toBe(2);
+  });
+
+  it("shows a quoted post's picture only when the post has none", () => {
+    const record = scan("Words.\n\n> **Q @q**\n> \n> ![](https://a.example/q1.jpg)\n> ![](https://a.example/q2.jpg)\n");
+    expect(buildTiles([record], new MediaCache())[0].filePath).toBe("https://a.example/q1.jpg");
+    expect(tilesForRecord(record, new MediaCache())).toHaveLength(2);
+    const cache = cacheWith([[source, { file: "still.jpg", width: 1280, height: 720 }]]);
+    expect(buildTiles([record], cache)[0].filePath).toBe("still.jpg");
+    expect(tilesForRecord(record, cache)).toEqual([]);
+  });
+
+  it("leaves a quoted picture in an article alone", () => {
+    const record = scan("> ![](https://a.example/q1.jpg)", "https://a.example/article");
+    expect(record.media[0].aside).toBeUndefined();
   });
 });
 

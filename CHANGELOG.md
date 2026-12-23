@@ -232,6 +232,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- A post saved with the Obsidian Web Clipper is shown by its own picture, or the
+  still of its video, and not by a picture from the replies saved under it. A
+  post it quotes stands in only when it has none of its own.
+- With `Download videos` on, the video of an X post saved with the Web Clipper is
+  downloaded on a phone and a tablet too. The Web Clipper leaves it out.
 - On a phone, the message that says how far a clip has come is above Obsidian's
   bottom bar and no longer under it.
 - A post on X that is only words keeps its author, title and text. It was saved

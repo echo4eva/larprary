@@ -1,5 +1,5 @@
 import type { CacheEntry } from "./cache";
-import type { MediaRef } from "./scan";
+import type { Aside, MediaRef } from "./scan";
 
 export interface CanonicalMedia {
   key: string;
@@ -8,6 +8,8 @@ export interface CanonicalMedia {
   alt: string;
   widthHint?: number;
   heightHint?: number;
+  /** See MediaRef. */
+  aside?: Aside;
   /** Alternate URLs to try, in order, when `url` is unavailable. */
   fallbacks?: string[];
 }
@@ -95,20 +97,21 @@ export function normalizeUrl(url: string): string {
 
 export function dedupeMedia(refs: MediaRef[]): CanonicalMedia[] {
   const order: string[] = [];
-  const best = new Map<string, { ref: MediaRef; alt: string }>();
+  const best = new Map<string, { ref: MediaRef; alt: string; aside?: Aside }>();
 
   for (const ref of refs) {
     const key = normalizeUrl(ref.url);
     const existing = best.get(key);
     if (!existing) {
       order.push(key);
-      best.set(key, { ref, alt: ref.alt });
+      best.set(key, { ref, alt: ref.alt, aside: ref.aside });
       continue;
     }
+    if (!ref.aside) existing.aside = undefined;
     // Keep the largest rendition's URL, but the alt text we saw first: the
     // first occurrence is the one written in prose, later ones are markup.
     if ((ref.widthHint ?? 0) > (existing.ref.widthHint ?? 0)) {
-      best.set(key, { ref, alt: existing.alt });
+      best.set(key, { ...existing, ref });
     }
   }
 
@@ -121,6 +124,7 @@ export function dedupeMedia(refs: MediaRef[]): CanonicalMedia[] {
       alt: entry.alt,
       widthHint: entry.ref.widthHint,
       heightHint: entry.ref.heightHint,
+      ...(entry.aside && { aside: entry.aside }),
     };
   });
 }

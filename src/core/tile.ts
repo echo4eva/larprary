@@ -417,6 +417,18 @@ function handCover(record: ClippingRecord, cache: MediaCache): Cover | null {
   return { ...remoteCover(cover, kind), remote };
 }
 
+/** What a clipping holds that is its own, without its replies or a post it quotes. */
+function ownMedia(record: ClippingRecord): CanonicalMedia[] {
+  return dedupeMedia(record.media).filter((item) => !item.aside);
+}
+
+function quotedCovers(record: ClippingRecord, cache: MediaCache): Cover[] {
+  return dedupeMedia(record.media).flatMap((item) => {
+    const outcome = item.aside === "quote" ? coverForMedia(item, cache) : SKIP;
+    return outcome.kind === "cover" && !outcome.cover.isVector ? [outcome.cover] : [];
+  });
+}
+
 /**
  * The clipping's own moving picture, wherever it lives, or null.
  *
@@ -434,7 +446,7 @@ function movingCover(record: ClippingRecord, cache: MediaCache): Cover | null {
     }
   }
 
-  for (const item of dedupeMedia(record.media)) {
+  for (const item of ownMedia(record)) {
     const outcome = coverForMedia(item, cache);
     if (outcome.kind === "cover" && outcome.cover.kind === "video") return outcome.cover;
   }
@@ -479,7 +491,7 @@ function pickCover(record: ClippingRecord, cache: MediaCache): Cover | null {
     }
   }
 
-  const media: CanonicalMedia[] = dedupeMedia(record.media);
+  const media: CanonicalMedia[] = ownMedia(record);
 
   // A known video host's page URL (a YouTube /embed/, say) is a document,
   // not a stream: a <video> pointed at it can only error, and the wall then
@@ -518,7 +530,11 @@ function pickCover(record: ClippingRecord, cache: MediaCache): Cover | null {
     }
   }
 
-  return pageThumbnail ? remoteCover(pageThumbnail, "image") : drawn;
+  // A post with nothing of its own to show is shown by the post it quotes.
+  // Never by a reply, which says nothing about what was clipped.
+  return pageThumbnail
+    ? remoteCover(pageThumbnail, "image")
+    : (drawn ?? quotedCovers(record, cache)[0] ?? null);
 }
 
 /**
@@ -587,18 +603,21 @@ export function tilesForRecord(
   cache: MediaCache
 ): TileModel[] {
   const tiles: TileModel[] = [];
-  const vectors = pickCover(record, cache)?.isVector === true;
+  const front = pickCover(record, cache);
+  const add = (cover: Cover): void => {
+    tiles.push({ id: record.path, record, signature: signatureOf(cover, record), ...cover });
+  };
 
-  for (const item of dedupeMedia(record.media)) {
+  for (const item of ownMedia(record)) {
     const outcome = coverForMedia(item, cache);
     if (outcome.kind !== "cover") continue;
-    if (outcome.cover.isVector && !vectors) continue;
-    tiles.push({
-      id: record.path,
-      record,
-      signature: signatureOf(outcome.cover, record),
-      ...outcome.cover,
-    });
+    if (outcome.cover.isVector && front?.isVector !== true) continue;
+    add(outcome.cover);
+  }
+  // A quoted post's pictures are the reel only where one of them is the cover.
+  if (tiles.length === 0) {
+    const quoted = quotedCovers(record, cache);
+    if (quoted.some((cover) => cover.filePath === front?.filePath)) quoted.forEach(add);
   }
 
   return tiles;
@@ -613,7 +632,7 @@ export function tilesForRecord(
  * one for the ordinary case, so the caller's test is a truthiness check.
  */
 export function mediaCount(record: ClippingRecord): number {
-  const count = dedupeMedia(record.media).length;
+  const count = ownMedia(record).length;
   return count > 1 ? count : 0;
 }
 
