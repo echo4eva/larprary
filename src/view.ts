@@ -775,6 +775,7 @@ export class GokoView extends ItemView {
         onGridMenu: (grid, x, y) => this.openRailGridMenu(grid, x, y),
         onFolderMenu: (grid, folder, x, y) => this.openRailFolderMenu(grid, folder, x, y),
         onCreateGrid: (name) => this.createGridNamed(name),
+        onNewSmartView: () => this.newSmartView(),
         onOpenCreateGridModal: () => this.promptNewGrid(),
         onDrop: (ids, grid, folder) => void this.moveTo(ids, grid, folder),
         onDropNoteLinks: (urls, grid, folder) =>

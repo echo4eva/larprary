@@ -1,4 +1,4 @@
-import { setIcon, setTooltip } from "obsidian";
+import { Menu, setIcon, setTooltip } from "obsidian";
 import { DRAG_TYPE, NOTE_LINK_DRAG_TYPE } from "./core/drag";
 import type { RailDrop, RailItem, SidebarGrid, SidebarMode, SidebarModel } from "./core/sidebar";
 import {
@@ -60,6 +60,7 @@ export interface SidebarHandlers {
    * field to be fixed rather than vanishing.
    */
   onCreateGrid: (name: string) => Promise<boolean>;
+  onNewSmartView: () => void;
   /** Optional modal trigger for creating a new category when in icons-only mode. */
   onOpenCreateGridModal?: () => void;
   /** Clippings dropped onto a row. */
@@ -601,8 +602,25 @@ export class Sidebar {
           this.setMode("expanded");
           this.handlers.onModeChange?.("expanded");
         }
-        this.creating = { value: "" };
-        this.render();
+        const name = (): void => {
+          this.creating = { value: "" };
+          this.render();
+        };
+        if (!this.drawerMode) {
+          name();
+          return;
+        }
+        // A finger has no right click, which is where a pointer finds the other one.
+        const menu = new Menu();
+        menu.addItem((item) => item.setTitle("New category").setIcon("folder-plus").onClick(name));
+        menu.addItem((item) =>
+          item
+            .setTitle("New smart view")
+            .setIcon("wand-2")
+            .onClick(() => this.handlers.onNewSmartView())
+        );
+        const rect = add.getBoundingClientRect();
+        menu.showAtPosition({ x: rect.left, y: rect.bottom + 4 }, add.doc);
       };
       return;
     }
