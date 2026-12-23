@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.2.6] - 2026-12-23
+
 ### Added
 
 - A post on X that quotes another shows both: what was said, and under it the
@@ -355,6 +357,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   few there are, and small copies of the pictures further down are made while
   the wall is left alone.
 - Opening the library reads several notes at once.
+- Renaming or moving a category takes the rules that file a site into it, the
+  saved filters on it and the inbox's suggestions along. They kept the old name
+  and stopped working.
 - On a phone or a tablet, the wall shows small copies of large pictures, kept
   on that device and never in the vault. Full screen, and pinching a picture on
   the wall, still show the file itself.
