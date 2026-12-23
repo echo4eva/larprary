@@ -1,5 +1,6 @@
 import { Menu, Notice, setIcon } from "obsidian";
 import { formatAnnotationTime } from "./core/annotations";
+import type { HeldEntry } from "./core/annotations";
 import { formatItemAnnotationsMarkdown } from "./core/export-annotations";
 import { facetLabel } from "./core/filter";
 import type { NoteEntry } from "./core/notes";
@@ -55,16 +56,16 @@ export interface MetaWrites {
   onEditTitle?: (id: string, title: string) => void;
   /** Appends a quote under `## Quotes` in the clipping note. */
   onAddQuote?: (id: string, quote: string, color?: QuoteColor, note?: string) => void;
-  /** Updates a saved quote's highlight color and/or note by index. */
-  onUpdateQuote?: (id: string, index: number, patch: { color?: QuoteColor; note?: string }) => void;
-  /** Removes a saved quote by index from `## Quotes`. */
-  onRemoveQuote?: (id: string, index: number) => void;
+  /** Updates a saved quote's highlight color and/or note. */
+  onUpdateQuote?: (id: string, held: HeldEntry, patch: { color?: QuoteColor; note?: string }) => void;
+  /** Removes a saved quote from `## Quotes`. */
+  onRemoveQuote?: (id: string, held: HeldEntry) => void;
   /** Appends a standalone note card under `## Notes`. */
   onAddItemNote?: (id: string, note: string) => void;
-  /** Updates a standalone note card under `## Notes` by index. */
-  onUpdateItemNote?: (id: string, index: number, note: string) => void;
-  /** Removes a standalone note card under `## Notes` by index. */
-  onRemoveItemNote?: (id: string, index: number) => void;
+  /** Updates a standalone note card under `## Notes`. */
+  onUpdateItemNote?: (id: string, held: HeldEntry, note: string) => void;
+  /** Removes a standalone note card under `## Notes`. */
+  onRemoveItemNote?: (id: string, held: HeldEntry) => void;
 }
 
 export interface MetaSource {
@@ -567,6 +568,7 @@ export function itemNoteCard(
     attr: { rows: "1", "aria-label": `Note ${idx + 1}` },
   });
   let held = entry.text;
+  const holding = (): HeldEntry => ({ text: held, createdAt: entry.createdAt, index: idx });
   area.value = held;
   const fit = (): void => {
     area.setCssProps({ height: "auto" });
@@ -587,10 +589,11 @@ export function itemNoteCard(
       fit();
       return;
     }
+    const was = holding();
     held = next;
     area.value = next;
     fit();
-    writes.onUpdateItemNote?.(model.id, idx, next);
+    writes.onUpdateItemNote?.(model.id, was, next);
   };
   area.oninput = () => fit();
   area.onblur = () => commit(true);
@@ -671,7 +674,7 @@ export function itemNoteCard(
     setIcon(rmBtn, "trash-2");
     rmBtn.onclick = (e) => {
       e.stopPropagation();
-      writes.onRemoveItemNote?.(model.id, idx);
+      writes.onRemoveItemNote?.(model.id, holding());
     };
   }
   return card;
@@ -784,6 +787,7 @@ export function quoteCard(
   writes: MetaWrites,
   options?: CardMetaOptions
 ): HTMLElement {
+  const quote: HeldEntry = { text: entry.text, createdAt: entry.createdAt, index: idx };
   const card = list.createDiv({ cls: options?.quoteCardClass ?? "hub-quote-card" });
   card.style.setProperty("--hub-q-color", quoteColorCssVar(entry.color));
   card.createDiv({ cls: "hub-quote-text", text: entry.text });
@@ -822,7 +826,7 @@ export function quoteCard(
       area.value = next;
       if (!next) noteHost.empty();
       else fit();
-      writes.onUpdateQuote?.(model.id, idx, { note: next });
+      writes.onUpdateQuote?.(model.id, quote, { note: next });
     };
     area.onclick = (e) => e.stopPropagation();
     area.oninput = () => fit();
@@ -892,7 +896,7 @@ export function quoteCard(
             .setTitle(quoteColorLabel(color))
             .setIcon("circle")
             .setChecked(current === color)
-            .onClick(() => writes.onUpdateQuote?.(model.id, idx, { color }));
+            .onClick(() => writes.onUpdateQuote?.(model.id, quote, { color }));
           const iconEl = (item as unknown as { iconEl?: HTMLElement }).iconEl;
           if (iconEl) iconEl.style.color = quoteColorCssVar(color);
         });
@@ -929,7 +933,7 @@ export function quoteCard(
     setIcon(rmBtn, "trash-2");
     rmBtn.onclick = (e) => {
       e.stopPropagation();
-      writes.onRemoveQuote?.(model.id, idx);
+      writes.onRemoveQuote?.(model.id, quote);
     };
   }
   return card;

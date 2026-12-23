@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import {
   buildAnnotationStream,
   clampWebViewerSidebarWidth,
+  editNoteInMarkdown,
+  editQuoteInMarkdown,
   formatAnnotationTime,
   locateEntry,
 } from "../src/core/annotations";
@@ -134,6 +136,33 @@ describe("finding an entry again after the list changed", () => {
 
   it("keeps to the place shown when two are the same", () => {
     expect(locateEntry([a, a], a, 1)).toBe(1);
+  });
+
+  it("rewrites the note a card holds, not the one now in its place", () => {
+    const md = "## Notes\n\n- From elsewhere <!-- ts:3 -->\n\n- Mine <!-- ts:4 -->\n";
+    const out = editNoteInMarkdown(md, { text: "Mine", createdAt: 4, index: 0 }, "Mine, longer", 9);
+    expect(extractNoteEntriesFromMarkdown(out)).toEqual([
+      { text: "From elsewhere", createdAt: 3 },
+      { text: "Mine, longer", createdAt: 4 },
+    ]);
+  });
+
+  it("keeps the words of a note that went as a new one", () => {
+    const md = "## Notes\n\n- From elsewhere <!-- ts:3 -->\n";
+    const out = editNoteInMarkdown(md, { text: "Mine", createdAt: 4, index: 0 }, "Mine, longer", 9);
+    expect(extractNoteEntriesFromMarkdown(out)).toEqual([
+      { text: "From elsewhere", createdAt: 3 },
+      { text: "Mine, longer", createdAt: 9 },
+    ]);
+  });
+
+  it("leaves the other quotes alone when the one a card holds is gone", () => {
+    const md = "## Quotes\n\n> Another <!-- ts:3 -->\n";
+    const gone = { text: "Gone", createdAt: 4, index: 0 };
+    expect(editQuoteInMarkdown(md, gone, { color: "red" }, 9)).toBe(md);
+    const out = editQuoteInMarkdown(md, gone, { note: "About it" }, 9);
+    expect(extractQuoteEntriesFromMarkdown(out)).toEqual([{ text: "Another", createdAt: 3 }]);
+    expect(extractNoteEntriesFromMarkdown(out)).toEqual([{ text: "About it", createdAt: 9 }]);
   });
 });
 

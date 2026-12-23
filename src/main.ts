@@ -16,13 +16,14 @@ import {
 import { readArticle } from "./article";
 import { todayISO } from "./core/dates";
 import { splitFrontmatter } from "./core/scan";
+import { editNoteInMarkdown, editQuoteInMarkdown, entryAt } from "./core/annotations";
+import type { EntryPlace } from "./core/annotations";
 import {
   appendNoteToMarkdown,
   extractNoteEntriesFromMarkdown,
   insertNoteInMarkdown,
   normalizeItemNote,
   removeNoteFromMarkdown,
-  updateNoteInMarkdown,
 } from "./core/notes";
 import {
   appendQuoteToMarkdown,
@@ -30,7 +31,6 @@ import {
   insertQuoteInMarkdown,
   normalizeQuoteText,
   removeQuoteFromMarkdown,
-  updateQuoteInMarkdown,
 } from "./core/quotes";
 import type { QuoteColor } from "./core/quotes";
 import { buildDiagnostics } from "./core/diagnose";
@@ -1682,35 +1682,34 @@ export default class GokoPlugin extends Plugin {
       if (!silent) new Notice("Library: select text on the page first");
       return false;
     }
-    const file = this.app.vault.getAbstractFileByPath(normalizePath(id));
-    if (!(file instanceof TFile)) return false;
-    const existing = await this.app.vault.read(file);
-    const updated = appendQuoteToMarkdown(existing, quote, color, note, Date.now());
-    await this.app.vault.modify(file, updated);
-    await this.index.handleModify(file);
-    for (const leaf of this.app.workspace.getLeavesOfType(VIEW_TYPE_GRID)) {
-      if (leaf.view instanceof GokoView) leaf.view.refresh({ immediate: true });
-    }
-    this.webViewerCategoryBar.refreshStates();
-    if (!silent) new Notice("Library: saved highlight");
-    return true;
+    const now = Date.now();
+    const saved = await this.rewriteItem(id, (text) =>
+      appendQuoteToMarkdown(text, quote, color, note, now)
+    );
+    if (saved && !silent) new Notice("Library: saved highlight");
+    return saved;
   }
 
-  /** Updates the highlight color and/or personal note of a saved quote by index. */
+  /** Updates the highlight color and/or personal note of a saved quote. */
   async updateQuoteOnItem(
     id: string,
-    index: number,
+    place: EntryPlace,
     patch: { color?: QuoteColor; note?: string }
   ): Promise<boolean> {
-    return this.rewriteItem(id, (text) => updateQuoteInMarkdown(text, index, patch));
+    const now = Date.now();
+    return this.rewriteItem(id, (text) => editQuoteInMarkdown(text, place, patch, now));
   }
 
-  /** Removes a saved quote by index. Returns what puts it back, or null if nothing went. */
-  async removeQuoteFromItem(id: string, index: number): Promise<(() => Promise<unknown>) | null> {
+  /** Removes a saved quote. Returns what puts it back, or null if nothing went. */
+  async removeQuoteFromItem(id: string, place: EntryPlace): Promise<(() => Promise<boolean>) | null> {
+    let at = -1;
     return this.removeFromItem(
       id,
-      (text) => removeQuoteFromMarkdown(text, index),
-      (text, was) => insertQuoteInMarkdown(text, index, extractQuoteEntriesFromMarkdown(was)[index])
+      (text) => {
+        at = entryAt(extractQuoteEntriesFromMarkdown(text), place);
+        return removeQuoteFromMarkdown(text, at);
+      },
+      (text, was) => insertQuoteInMarkdown(text, at, extractQuoteEntriesFromMarkdown(was)[at])
     );
   }
 
@@ -1725,7 +1724,9 @@ export default class GokoPlugin extends Plugin {
     id: string,
     remove: (text: string) => string,
     insert: (text: string, was: string) => string
-  ): Promise<(() => Promise<unknown>) | null> {
+  ): Promise<(() => Promise<boolean>) | null> {
+    const file = this.app.vault.getFileByPath(normalizePath(id));
+    if (!file) return null;
     let was = "";
     let left = "";
     const removed = await this.rewriteItem(id, (text) => {
@@ -1754,14 +1755,23 @@ export default class GokoPlugin extends Plugin {
     return true;
   }
 
-  /** Rewrites a clipping's text and repaints what shows it. False when nothing changed. */
+  /**
+   * Rewrites a clipping's text and repaints what shows it. False when nothing
+   * changed.
+   *
+   * Read and written in one go: of two edits made in quick succession, the
+   * second has to find what the first one left.
+   */
   private async rewriteItem(id: string, edit: (text: string) => string): Promise<boolean> {
     const file = this.app.vault.getAbstractFileByPath(normalizePath(id));
     if (!(file instanceof TFile)) return false;
-    const existing = await this.app.vault.read(file);
-    const updated = edit(existing);
-    if (updated === existing) return false;
-    await this.app.vault.modify(file, updated);
+    let changed = false;
+    await this.app.vault.process(file, (text) => {
+      const updated = edit(text);
+      changed = updated !== text;
+      return updated;
+    });
+    if (!changed) return false;
     await this.index.handleModify(file);
     for (const leaf of this.app.workspace.getLeavesOfType(VIEW_TYPE_GRID)) {
       if (leaf.view instanceof GokoView) leaf.view.refresh({ immediate: true });
@@ -1804,30 +1814,26 @@ export default class GokoPlugin extends Plugin {
   async addNoteToItem(id: string, rawNote: string): Promise<boolean> {
     const clean = normalizeItemNote(rawNote);
     if (!clean) return false;
-    const file = this.app.vault.getAbstractFileByPath(normalizePath(id));
-    if (!(file instanceof TFile)) return false;
-    const existing = await this.app.vault.read(file);
-    const updated = appendNoteToMarkdown(existing, clean, Date.now());
-    await this.app.vault.modify(file, updated);
-    await this.index.handleModify(file);
-    for (const leaf of this.app.workspace.getLeavesOfType(VIEW_TYPE_GRID)) {
-      if (leaf.view instanceof GokoView) leaf.view.refresh({ immediate: true });
-    }
-    this.webViewerCategoryBar.refreshStates();
-    return true;
+    const now = Date.now();
+    return this.rewriteItem(id, (text) => appendNoteToMarkdown(text, clean, now));
   }
 
-  /** Updates a standalone note card under `## Notes` by index. */
-  async updateNoteOnItem(id: string, index: number, rawNote: string): Promise<boolean> {
-    return this.rewriteItem(id, (text) => updateNoteInMarkdown(text, index, rawNote));
+  /** Updates a standalone note card under `## Notes`. */
+  async updateNoteOnItem(id: string, place: EntryPlace, rawNote: string): Promise<boolean> {
+    const now = Date.now();
+    return this.rewriteItem(id, (text) => editNoteInMarkdown(text, place, rawNote, now));
   }
 
-  /** Removes a note card by index. Returns what puts it back, or null if nothing went. */
-  async removeNoteFromItem(id: string, index: number): Promise<(() => Promise<unknown>) | null> {
+  /** Removes a note card. Returns what puts it back, or null if nothing went. */
+  async removeNoteFromItem(id: string, place: EntryPlace): Promise<(() => Promise<boolean>) | null> {
+    let at = -1;
     return this.removeFromItem(
       id,
-      (text) => removeNoteFromMarkdown(text, index),
-      (text, was) => insertNoteInMarkdown(text, index, extractNoteEntriesFromMarkdown(was)[index])
+      (text) => {
+        at = entryAt(extractNoteEntriesFromMarkdown(text), place);
+        return removeNoteFromMarkdown(text, at);
+      },
+      (text, was) => insertNoteInMarkdown(text, at, extractNoteEntriesFromMarkdown(was)[at])
     );
   }
 

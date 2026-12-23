@@ -1,6 +1,7 @@
 import { Menu, Notice, Platform, setIcon } from "obsidian";
 import { chipLabel, detailRow, paintCardMeta, paintTitleField } from "./card-meta";
 import type { CardMetaOptions } from "./card-meta";
+import type { HeldEntry } from "./core/annotations";
 import {
   INSPECTOR_MAX,
   INSPECTOR_MIN,
@@ -96,16 +97,16 @@ export interface InspectorHandlers {
   onEditTitle?: (id: string, title: string) => void;
   /** Append a quote under `## Quotes` in the clipping's Markdown note. */
   onAddQuote?: (id: string, quote: string, color?: QuoteColor, note?: string) => void;
-  /** Update a saved quote's highlight color and/or note by index. */
-  onUpdateQuote?: (id: string, index: number, patch: { color?: QuoteColor; note?: string }) => void;
-  /** Remove a saved quote by index from `## Quotes`. */
-  onRemoveQuote?: (id: string, index: number) => void;
+  /** Update a saved quote's highlight color and/or note. */
+  onUpdateQuote?: (id: string, held: HeldEntry, patch: { color?: QuoteColor; note?: string }) => void;
+  /** Remove a saved quote from `## Quotes`. */
+  onRemoveQuote?: (id: string, held: HeldEntry) => void;
   /** Append a standalone note card under `## Notes`. */
   onAddItemNote?: (id: string, note: string) => void;
-  /** Update a standalone note card under `## Notes` by index. */
-  onUpdateItemNote?: (id: string, index: number, note: string) => void;
-  /** Remove a standalone note card under `## Notes` by index. */
-  onRemoveItemNote?: (id: string, index: number) => void;
+  /** Update a standalone note card under `## Notes`. */
+  onUpdateItemNote?: (id: string, held: HeldEntry, note: string) => void;
+  /** Remove a standalone note card under `## Notes`. */
+  onRemoveItemNote?: (id: string, held: HeldEntry) => void;
   /** Check whether a domain is opted into Web Viewer Reader Mode. */
   isReaderModeForDomain?: (domain: string) => boolean;
   /** Toggle Web Viewer Reader Mode opt-in for a domain. */

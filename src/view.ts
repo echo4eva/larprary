@@ -73,6 +73,7 @@ import { resolveLook } from "./core/look";
 import { slotCandidates, surveyProperties } from "./core/facet-catalog";
 import type { GridLook, ResolvedLook } from "./core/look";
 import { History } from "./core/history";
+import type { HeldEntry } from "./core/annotations";
 import type { HistoryEntry } from "./core/history";
 import type { QuoteColor } from "./core/quotes";
 import type { FolderSpace, FolderTileModel, FolderWidth } from "./core/folders";
@@ -4848,15 +4849,15 @@ export class GokoView extends ItemView {
       onEditTitle: (id: string, title: string) => void this.setTitle(id, title),
       onAddQuote: (id: string, quote: string, color?: QuoteColor, note?: string) =>
         void this.plugin.addQuoteToItem(id, quote, false, color, note),
-      onUpdateQuote: (id: string, index: number, patch: { color?: QuoteColor; note?: string }) =>
-        void this.plugin.updateQuoteOnItem(id, index, patch),
-      onRemoveQuote: (id: string, index: number) =>
-        void this.removeAnnotation("quote", () => this.plugin.removeQuoteFromItem(id, index)),
+      onUpdateQuote: (id: string, held: HeldEntry, patch: { color?: QuoteColor; note?: string }) =>
+        void this.plugin.updateQuoteOnItem(id, held, patch),
+      onRemoveQuote: (id: string, held: HeldEntry) =>
+        void this.removeAnnotation("quote", () => this.plugin.removeQuoteFromItem(id, held)),
       onAddItemNote: (id: string, note: string) => void this.plugin.addNoteToItem(id, note),
-      onUpdateItemNote: (id: string, index: number, note: string) =>
-        void this.plugin.updateNoteOnItem(id, index, note),
-      onRemoveItemNote: (id: string, index: number) =>
-        void this.removeAnnotation("note", () => this.plugin.removeNoteFromItem(id, index)),
+      onUpdateItemNote: (id: string, held: HeldEntry, note: string) =>
+        void this.plugin.updateNoteOnItem(id, held, note),
+      onRemoveItemNote: (id: string, held: HeldEntry) =>
+        void this.removeAnnotation("note", () => this.plugin.removeNoteFromItem(id, held)),
     };
   }
 
