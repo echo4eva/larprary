@@ -39,6 +39,10 @@ social media means instagram, x, threads, bluesky, reddit, pixiv, tiktok, pinter
 - import a pile of links or your bookmarks, and export to markdown, csv or zotero
 - use the same larprary on any desktop, tablet or phone that has sync
 
+![the same stuff as a table, with one book opened in place](media/table.jpg)
+
+<p align="center"><img src="media/phone.jpg" width="280" alt="the wall on a phone"></p>
+
 ## install
 
 you need Obsidian 1.13 or newer.
