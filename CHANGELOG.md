@@ -23,6 +23,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   category still counted it. It now shows as a card with its words.
 - A cover you set or snipped is found again after its folder is moved, and the
   note's `cover` is updated when its file is moved or renamed in Obsidian.
+- An item saved on one device had no video on another when the file never
+  reached it, as with one too large for Obsidian Sync. With `Download videos`
+  on, the other device waits ten minutes and then downloads the video itself.
 
 ## [1.2.6] - 2026-12-23
 

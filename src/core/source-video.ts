@@ -26,9 +26,10 @@ function basename(path: string): string {
  *
  * An embed counts whether or not its file is there yet: sync can deliver the
  * note ahead of the video, and a pass that ran in between would download what
- * was already on its way. A remote video counts only once it is archived. A
- * failed download, or an address nothing has fetched, leaves the post without
- * its video, and yt-dlp is then the one way left to get it.
+ * was already on its way. How long to wait for it is the caller's to say. A
+ * remote video counts only once it is archived. A failed download, or an
+ * address nothing has fetched, leaves the post without its video, and yt-dlp
+ * is then the one way left to get it.
  *
  * The slot itself does not count. A reel's video fetched from its page is
  * written there and embedded by that name, and finding it stays the job of
