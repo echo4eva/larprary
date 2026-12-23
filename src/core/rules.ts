@@ -38,6 +38,12 @@ export interface ParsedRules {
 const COMMENT = /^\s*(#|\/\/)/;
 
 /**
+ * Splits before each `key:` that starts a new assignment. The lookahead keeps
+ * the key with its value rather than eating it as the separator.
+ */
+export const RULE_PARTS = /,\s*(?=[A-Za-z0-9_-]+\s*:)/;
+
+/**
  * Splits a rule line into its pattern and its assignments.
  *
  * The pattern is the first token; everything after the first run of
@@ -54,9 +60,7 @@ function parseLine(text: string, line: number): DomainRule | { reason: string } 
   if (!/^(\*\.)?[a-z0-9.-]+$/.test(pattern)) return { reason: "domain is not a host name" };
 
   const rest = trimmed.slice(gap).trim();
-  // Split before each `key:` that starts a new assignment. The lookahead keeps
-  // the key with its value rather than eating it as the separator.
-  const parts = rest.split(/,\s*(?=[A-Za-z0-9_-]+\s*:)/);
+  const parts = rest.split(RULE_PARTS);
   const annotation: Annotation = {};
 
   for (const part of parts) {

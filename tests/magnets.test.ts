@@ -9,6 +9,7 @@ import {
   proposeNewGrid,
   isAggregator,
   learnableRule,
+  repointRules,
   nameWords,
   proposeGrids,
   scoreGrid,
@@ -414,5 +415,29 @@ describe("proposeNewGrid", () => {
     // Three of four cards in the vault are typography, but all three are in
     // the pile: nothing filed says the tag is general.
     expect(proposeNewGrid(pile, pile, [], TAG_KEYS)?.tag).toBe("typography");
+  });
+});
+
+describe("repointRules", () => {
+  const at = (grid: string, folder = ""): { grid: string; folder: string } => ({ grid, folder });
+
+  it("has rules follow a renamed category and leaves every other line as it was typed", () => {
+    const text = "# grid: Design\nbehance.net   grid: Design, folder: Posters, categories: a, b\r\na.example  grid: Designs\nb.example grid: Design\n";
+    expect(repointRules(text, at("Design"), at("Art"))).toBe(
+      "# grid: Design\nbehance.net   grid: Art, folder: Posters, categories: a, b\r\na.example  grid: Designs\nb.example grid: Art\n"
+    );
+  });
+
+  it("adds and drops the subcategory as a place moves, and comes back", () => {
+    const line = "behance.net  grid: Posters";
+    const moved = repointRules(line, at("Posters"), at("Design", "Posters"));
+    expect(moved).toBe("behance.net  grid: Design, folder: Posters");
+    expect(repointRules(moved, at("Design", "Posters"), at("Posters"))).toBe(line);
+  });
+
+  it("carries a name with a comma in it", () => {
+    expect(repointRules("a.example  grid: Food, folder: Soups", at("Food"), at("Food, drink"))).toBe(
+      "a.example  grid: Food, drink, folder: Soups"
+    );
   });
 });

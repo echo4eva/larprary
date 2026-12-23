@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 
-import type { SavedBasesView, ViewPlace } from "../src/core/bases-filter";
+import type { BasesOperator, SavedBasesView, ViewPlace } from "../src/core/bases-filter";
 import type { FolderSpace } from "../src/core/folders";
-import { carriedPlace, repointViews, standingPlace } from "../src/core/saved-views";
+import { carriedPlace, repointFilter, repointViews, standingPlace } from "../src/core/saved-views";
 
 const view = (place?: ViewPlace): SavedBasesView => ({
   id: "sv",
@@ -50,7 +50,7 @@ describe("carriedPlace", () => {
 
 describe("repointViews", () => {
   const go = (place: ViewPlace, from: ViewPlace, to: ViewPlace): ViewPlace | undefined =>
-    repointViews([view(place)], from, to)[0].place;
+    repointViews([view(place)], from, to, "Inbox")[0].place;
 
   it("follows a renamed category, with the subcategory the view is in", () => {
     expect(go(at("Craft", "Papers/AI"), at("Craft"), at("Making"))).toEqual(at("Making", "Papers/AI"));
@@ -72,6 +72,31 @@ describe("repointViews", () => {
   it("leaves a view elsewhere, or in a name that only begins the same, as it is", () => {
     const from = at("Craft", "Papers");
     const views = [view(at("Craft", "Papers old")), view(at("Work", "Papers")), view(at("Craft")), view()];
-    expect(repointViews(views, from, at("Work", "Texts"))).toEqual(views);
+    expect(repointViews(views, from, at("Work", "Texts"), "Inbox")).toEqual(views);
+  });
+});
+
+describe("repointFilter", () => {
+  const go = (value: string, from: ViewPlace, to: ViewPlace, op: BasesOperator = "is"): string =>
+    repointFilter({ match: "all", rules: [{ id: "r", field: "category", op, value }] }, from, to, "Inbox").rules[0]
+      .value;
+
+  it("follows a renamed category, with its subcategories, whatever the case it was typed in", () => {
+    expect(go("craft", at("Craft"), at("Making"))).toBe("Making");
+    expect(go("Craft / Papers/AI", at("Craft"), at("Making"), "is-not")).toBe("Making / Papers/AI");
+    expect(go("Craft / Papers/AI", at("Craft", "Papers"), at("Craft", "Texts"))).toBe("Craft / Texts/AI");
+  });
+
+  it("follows a subcategory that became a category, and one of the inbox", () => {
+    expect(go("Craft / Papers", at("Craft", "Papers"), at("Papers"))).toBe("Papers");
+    expect(go("Drafts", at("", "Drafts"), at("", "Sketches"))).toBe("Sketches");
+    expect(go("Inbox", at("Inbox"), at("Later"))).toBe("Later");
+  });
+
+  it("leaves other categories, pieces of text and other properties alone", () => {
+    expect(go("Crafts", at("Craft"), at("Making"))).toBe("Crafts");
+    expect(go("Craft", at("Craft"), at("Making"), "contains")).toBe("Craft");
+    const tags = { match: "all" as const, rules: [{ id: "r", field: "tags" as const, op: "contains" as const, value: "Craft" }] };
+    expect(repointFilter(tags, at("Craft"), at("Making"), "Inbox")).toBe(tags);
   });
 });

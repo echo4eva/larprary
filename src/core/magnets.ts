@@ -15,8 +15,10 @@
  * Pure: view.ts builds the profiles from the index and lays the islands out.
  */
 
-import { applyRules } from "./rules";
+import { RULE_PARTS, applyRules, parseRules } from "./rules";
 import type { DomainRule } from "./rules";
+import type { ViewPlace } from "./bases-filter";
+import { carriedPlace } from "./saved-views";
 import { domainOf } from "./scan";
 import type { ClippingRecord } from "./scan";
 
@@ -452,6 +454,34 @@ export function appendRule(text: string, line: string): string {
   if (already) return text;
   const body = text.trimEnd();
   return body ? `${body}\n${line}\n` : `${line}\n`;
+}
+
+/**
+ * The rules text with every rule that files into a category or subcategory
+ * following it to where a rename or a move took it. The category is given by
+ * its name, the inbox's included, since that is what a rule spells out. Lines
+ * about anything else, comments among them, stay exactly as they were typed.
+ */
+export function repointRules(text: string, from: ViewPlace, to: ViewPlace): string {
+  const { rules } = parseRules(text);
+  if (rules.length === 0) return text;
+  const lines = text.split("\n");
+  for (const rule of rules) {
+    const grid = rule.annotation[GRID_KEY]?.[0];
+    if (!grid) continue;
+    const next = carriedPlace({ grid, folder: rule.annotation[FOLDER_KEY]?.[0] ?? "" }, from, to);
+    if (!next) continue;
+    const raw = lines[rule.line - 1];
+    const head = /^\s*\S+\s+/.exec(raw)?.[0] ?? "";
+    const others = raw
+      .slice(head.length)
+      .trim()
+      .split(RULE_PARTS)
+      .filter((part) => ![GRID_KEY, FOLDER_KEY].includes(part.slice(0, part.indexOf(":")).trim()));
+    const where = [`${GRID_KEY}: ${next.grid}`, ...(next.folder ? [`${FOLDER_KEY}: ${next.folder}`] : [])];
+    lines[rule.line - 1] = `${head}${[...where, ...others].join(", ")}${raw.endsWith("\r") ? "\r" : ""}`;
+  }
+  return lines.join("\n");
 }
 
 /** A grid the undecided pile seems to be asking for. */

@@ -121,7 +121,7 @@ import {
   type SavedBasesView,
   type ViewPlace,
 } from "./core/bases-filter";
-import { carriedPlace, repointViews, standingPlace } from "./core/saved-views";
+import { carriedPlace, repointFilter, repointViews, standingPlace } from "./core/saved-views";
 import { changeTags } from "./core/tag-suggest";
 import type { TagLists } from "./core/tag-suggest";
 import { FilterModal } from "./bases-filter";
@@ -200,6 +200,7 @@ import {
   folderProfile,
   gridProfile,
   learnableRule,
+  repointRules,
   proposeGrids,
   proposeNewGrid,
 } from "./core/magnets";
@@ -4149,6 +4150,29 @@ export class GokoView extends ItemView {
     return place.folder ? here.filter((record) => record.folder.trim() === place.folder) : here;
   }
 
+  /** A place with the inbox by its name, as rules and suggestions have it. */
+  private namedPlace(place: ViewPlace): ViewPlace {
+    return { grid: this.gridNameFor(place.grid), folder: place.folder };
+  }
+
+  /**
+   * What spells a place out by name follows it: the saved filters, the one on
+   * the wall, the site rules, and the inbox suggestions moved by hand.
+   */
+  private carryNames(from: ViewPlace, to: ViewPlace): void {
+    const settings = this.plugin.settings;
+    const home = settings.homeGridName;
+    const was = this.namedPlace(from);
+    const now = this.namedPlace(to);
+    settings.savedFilters = repointViews(settings.savedFilters ?? [], from, to, home);
+    this.basesFilter = repointFilter(this.basesFilter, from, to, home);
+    settings.domainRules = repointRules(settings.domainRules ?? "", was, now);
+    for (const [path, place] of this.overrides) {
+      const next = carriedPlace(place, was, now);
+      if (next) this.overrides.set(path, next);
+    }
+  }
+
   /**
    * Has everything that names a category or a subcategory follow it where a
    * rename or a move took it: the subcategories in it, the views saved in it
@@ -4162,7 +4186,7 @@ export class GokoView extends ItemView {
       entry.grid = next.grid;
       entry.name = next.folder;
     }
-    settings.savedFilters = repointViews(settings.savedFilters ?? [], from, to);
+    this.carryNames(from, to);
     // On another category than the wall's it is no longer here to be open,
     // and the repaint shows the category whole.
     if (!this.openFolder || to.grid !== from.grid) return;
@@ -8497,6 +8521,8 @@ export class GokoView extends ItemView {
       was = { name: settings.homeGridName, icon: settings.homeGridIcon };
       settings.homeGridName = next.name;
       settings.homeGridIcon = next.icon;
+      // Its key stays "", so only what calls it by name has to follow.
+      if (next.name !== from) this.carryNames({ grid: from, folder: "" }, { grid: next.name, folder: "" });
     } else {
       const entry = settings.grids.find((grid) => grid.name === from);
       if (!entry) return;
