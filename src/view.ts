@@ -2240,7 +2240,7 @@ export class GokoView extends ItemView {
       ...folders.map((folder) => ({
         icon: folder.icon,
         label: folder.name,
-        onSelect: () => void this.moveToFolder(ids, folder.name),
+        onSelect: () => void this.moveTo(ids, this.activeGrid().name, folder.name),
       })),
       {
         icon: "folder-plus",
@@ -3155,7 +3155,7 @@ export class GokoView extends ItemView {
         remove: (ids) => this.confirmDelete(ids),
         switchGrid: (name) => this.activate(name),
         newGrid: () => this.promptNewGrid(),
-        moveToFolder: (ids, folder) => void this.moveToFolder(ids, folder),
+        moveToFolder: (ids, folder) => void this.moveTo(ids, this.activeGrid().name, folder),
         newFolder: (seed) => this.promptNewFolder(seed),
         openFolder: (name) => this.enterFolder(name),
         undo: () => void this.undo(),
@@ -7186,20 +7186,41 @@ export class GokoView extends ItemView {
     };
   }
 
+  /**
+   * Moves clippings to a category, or into a subcategory of it. The menus,
+   * the palette, a drop on the sidebar, on a folder on the wall and of the
+   * Library's own files onto it all come here, so one ends as another does.
+   */
   private async moveTo(ids: string[], target: string, folder = ""): Promise<void> {
+    // Named by where they land, which for a drop onto a folder's row is the
+    // folder rather than the grid it sits on.
+    const where = folder || target;
+    const home = this.plugin.settings.homeGridName;
+    const registered = this.registered();
+    // Already there is not a move, and not a write.
+    const going = ids.filter((id) => {
+      const record = this.plugin.index.get(id);
+      return (
+        !record ||
+        effectiveGrid(record, home, registered) !== target ||
+        record.folder.trim() !== folder
+      );
+    });
+    if (going.length === 0) {
+      this.grid?.clearSelection();
+      new Notice(`Library: already in ${where}`);
+      return;
+    }
     // Read before the move: the wall repaints as the notes leave.
     const fromInbox = this.isInbox();
-    const before = this.placementOf(ids);
-    const result = await this.assign(ids, target, folder);
+    const before = this.placementOf(going);
+    const result = await this.assign(going, target, folder);
     const moved = result.moved;
     // Where the notes are now. In folder mode a move is a rename, so the ids
     // this was called with stop naming anything the moment it returns, and
     // undo and redo have to follow the notes rather than the paths.
     let current = result.paths;
     this.grid?.clearSelection();
-    // Named by where they landed, which for a drop onto a folder's row is the
-    // folder rather than the grid it sits on.
-    const where = folder || target;
     this.remember(
       {
         label: `Move to ${where}`,
@@ -7216,7 +7237,7 @@ export class GokoView extends ItemView {
     );
     // Filing from the inbox is the moment a rule can be learned: you have just
     // said where something from that site goes.
-    if (fromInbox) this.offerRule(ids, target, folder);
+    if (fromInbox) this.offerRule(result.paths, target, folder);
   }
 
   /** Where each clipping sits now, raw, so a move can be taken back. */
@@ -7842,39 +7863,6 @@ export class GokoView extends ItemView {
     this.spaceBar?.setFolder(null);
   }
 
-  private async moveToFolder(ids: string[], name: string): Promise<void> {
-    const folder = this.foldersHere().find((f) => f.name === name);
-    if (!folder) return;
-    // Already there is not a move, and not a write.
-    const paths = ids.filter((id) => this.plugin.index.get(id)?.folder.trim() !== name);
-    const before = this.placementOf(paths);
-    const grid = this.activeGrid().name;
-    const result = paths.length > 0 ? await this.assign(paths, grid, name) : null;
-    const moved = result?.moved ?? 0;
-    let current = result?.paths ?? [];
-    this.grid?.clearSelection();
-    const message =
-      moved === 1
-        ? `Library: 1 clipping moved to ${name}`
-        : `Library: ${moved} clippings moved to ${name}`;
-    if (paths.length === 0) {
-      new Notice(message);
-      return;
-    }
-    this.remember(
-      {
-        label: `Move to ${name}`,
-        undo: async () => {
-          current = await this.restorePlacement(before, current);
-        },
-        redo: async () => {
-          current = (await this.assign(current, grid, name)).paths;
-        },
-      },
-      message
-    );
-  }
-
   /**
    * The folders the selection holds, in wall order, or none when it holds
    * clippings. Read from the wall's own list rather than from the ids, so a
@@ -8085,7 +8073,7 @@ export class GokoView extends ItemView {
   private promptNewFolder(seed: string[]): void {
     if (!this.canFile()) return;
     this.openNestedCategoryModal(this.folderGridKey(), "", undefined, (created) => {
-      if (seed.length > 0) void this.moveToFolder(seed, created.name);
+      if (seed.length > 0) void this.moveTo(seed, this.activeGrid().name, created.name);
       this.refresh();
       // Folders lead the wall, so a new one is at the top; go there, or
       // it was made somewhere you cannot see, and light it as it lands.
