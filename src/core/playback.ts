@@ -123,6 +123,37 @@ export function retryDelay(tries: number): number | null {
   return tries < MAX_RETRIES ? 300 * 2 ** tries : null;
 }
 
+/* On touch: how often a scroll is followed, in milliseconds, and how far it
+   may have come since for a video to be started in the middle of it. */
+const FOLLOW_MS = 150;
+const FLING_PX = 240;
+
+/* On touch: the most that move at once. A phone or tablet has only so many
+   video decoders to share, and past them none of the new ones start. */
+const TOUCH_MAX = 12;
+
+/* A video that says it plays and stands still is stuck after this long: soon
+   once it has a frame to go on to, later while it may still be loading. */
+const STALLED_MS = 700;
+const LOADING_MS = 2500;
+
+/** What a video was seen doing, and since when. */
+export interface Progress {
+  time: number;
+  since: number;
+}
+
+/** Follows a playing video's clock: what to remember, and whether it is stuck. */
+export function followProgress(
+  seen: Progress | undefined,
+  time: number,
+  loaded: boolean,
+  now: number
+): { seen: Progress; stuck: boolean } {
+  if (!seen || seen.time !== time) return { seen: { time, since: now }, stuck: false };
+  return { seen, stuck: now - seen.since >= (loaded ? STALLED_MS : LOADING_MS) };
+}
+
 type Playable = HTMLVideoElement | HTMLImageElement;
 
 /**
@@ -136,6 +167,10 @@ type Playable = HTMLVideoElement | HTMLImageElement;
  * A GIF in an img tag cannot be paused, so stopping it means swapping the
  * src back to its still thumbnail; playing it means swapping in the
  * original. Video uses preload="none" until it nears the viewport.
+ *
+ * On touch a video holds its file only while it plays. One that keeps it
+ * keeps a decoder too, and scrolled past enough of them a phone or tablet
+ * has none left: the next says it is playing and never shows a frame.
  */
 export class PlaybackController {
   private observer: IntersectionObserver | null = null;
@@ -153,6 +188,10 @@ export class PlaybackController {
   /** How often each has been started again since anyone last touched the app. */
   private tries = new Map<HTMLVideoElement, number>();
   private startedAt = new Map<HTMLVideoElement, number>();
+  private progress = new Map<HTMLVideoElement, Progress>();
+  private watch = 0;
+  private followTimer = 0;
+  private followedTop = 0;
   private timers = new Set<number>();
   /** The document listened to, since the wall may move to another window. */
   private readonly doc: Document;
@@ -160,10 +199,7 @@ export class PlaybackController {
   constructor(
     private root: HTMLElement,
     enabled: boolean,
-    /* No cap: a video in frame plays. The rootMargin means offscreen tiles
-       are only ever preloaded, never played, so this bounds itself to what
-       is actually on screen. */
-    private maxConcurrent = Number.POSITIVE_INFINITY
+    private touch = false
   ) {
     this.enabled = enabled;
 
@@ -172,13 +208,13 @@ export class PlaybackController {
         for (const entry of entries) {
           const element = entry.target as Playable;
           this.ratios.set(element, entry.intersectionRatio);
-          if (entry.intersectionRatio > 0 && element instanceof HTMLVideoElement) {
+          if (entry.intersectionRatio > 0 && element instanceof HTMLVideoElement && !this.waitsForPlay(element)) {
             if (element.preload === "none") element.preload = "metadata";
             const pending = element.dataset.src;
             if (pending && !element.src) element.src = pending;
           }
         }
-        this.schedule();
+        this.follow();
       },
       { root, rootMargin: PRELOAD_MARGIN, threshold: [0, 0.25, 0.5, 0.75, 1] }
     );
@@ -225,7 +261,9 @@ export class PlaybackController {
     this.tries.set(video, tries + 1);
     const timer = window.setTimeout(() => {
       this.timers.delete(timer);
-      if (this.wanted.has(video) && video.isConnected && video.paused) this.play(video);
+      if (!this.wanted.has(video) || !video.isConnected) return;
+      if (video.error) this.startOver(video);
+      else if (video.paused) this.play(video);
     }, delay);
     this.timers.add(timer);
   }
@@ -297,8 +335,57 @@ export class PlaybackController {
    * then comes into view.
    */
   follow(): void {
-    if (this.enabled) this.schedule();
+    if (!this.enabled) return;
+    if (!this.touch) {
+      this.schedule();
+      return;
+    }
+    if (this.followTimer) return;
+    this.followTimer = window.setTimeout(() => {
+      this.followTimer = 0;
+      this.schedule();
+    }, FOLLOW_MS);
   }
+
+  /** On touch a video is fetched to be played, unless its file is what sizes or draws its card. */
+  private waitsForPlay(video: HTMLVideoElement): boolean {
+    return this.touch && video.poster !== "" && Boolean(video.dataset.src) && !video.dataset.sizing;
+  }
+
+  /** Lets go of a video's file, and its decoder with it. The card shows its picture. */
+  private unload(video: HTMLVideoElement): void {
+    if (!video.hasAttribute("src")) return;
+    video.removeAttribute("src");
+    video.load();
+  }
+
+  /** Playing again would go on from where it is stuck, so its file is read afresh. */
+  private startOver(video: HTMLVideoElement): void {
+    if (this.waitsForPlay(video)) this.unload(video);
+    else video.load();
+    this.play(video);
+  }
+
+  /** Starts again whatever says it plays and stands still. */
+  private checkProgress = (): void => {
+    if (this.wanted.size === 0) {
+      window.clearInterval(this.watch);
+      this.watch = 0;
+      return;
+    }
+    const now = performance.now();
+    for (const video of this.wanted) {
+      if (video.paused) continue;
+      const { seen, stuck } = followProgress(this.progress.get(video), video.currentTime, video.readyState >= 3, now);
+      this.progress.set(video, seen);
+      if (!stuck) continue;
+      this.progress.delete(video);
+      const tries = this.tries.get(video) ?? 0;
+      if (tries >= MAX_RETRIES) continue;
+      this.tries.set(video, tries + 1);
+      this.startOver(video);
+    }
+  };
 
   observe(element: Playable): void {
     if (this.ratios.has(element)) return;
@@ -320,15 +407,22 @@ export class PlaybackController {
         this.observer?.unobserve(element);
         this.ratios.delete(element);
         if (element instanceof HTMLVideoElement) {
-          this.wanted.delete(element);
-          this.tries.delete(element);
+          this.letGo(element);
           this.startedAt.delete(element);
+          if (this.touch) this.unload(element);
         }
         // Tiles are pooled, so the element the pointer was over can be taken
         // out from under it by a repaint rather than by the pointer leaving.
         this.hovered.delete(element);
       }
     }
+  }
+
+  /** No longer wanted: whatever it was refused or stuck on starts from nothing next time. */
+  private letGo(video: HTMLVideoElement): void {
+    this.wanted.delete(video);
+    this.tries.delete(video);
+    this.progress.delete(video);
   }
 
   private play(element: Playable, fromStart = false): void {
@@ -338,6 +432,7 @@ export class PlaybackController {
       // where apply() runs on every scroll.
       if (fromStart && element.currentTime > 0) element.currentTime = 0;
       this.wanted.add(element);
+      if (!this.watch) this.watch = window.setInterval(this.checkProgress, 350);
       // In view before the observer had its say: a jump down the wall.
       if (!element.src && element.dataset.src) element.src = element.dataset.src;
       if (element.paused) {
@@ -360,8 +455,13 @@ export class PlaybackController {
 
   private stop(element: Playable): void {
     if (element instanceof HTMLVideoElement) {
-      this.wanted.delete(element);
+      this.letGo(element);
       if (!element.paused) element.pause();
+      if (this.waitsForPlay(element)) {
+        delete element.dataset.played;
+        this.unload(element);
+        return;
+      }
       if (
         showsPosterAgain({
           poster: element.poster,
@@ -412,10 +512,20 @@ export class PlaybackController {
       };
     });
 
-    const playing = new Set(choosePlaying(candidates, this.maxConcurrent));
+    const playing = new Set(choosePlaying(candidates, this.touch ? TOUCH_MAX : Number.POSITIVE_INFINITY));
+    // Those leaving first, so what they held is free for those arriving.
+    elements.forEach((element, index) => {
+      if (!playing.has(String(index))) this.stop(element);
+    });
+    const top = this.root.scrollTop;
+    const flung = this.touch && Math.abs(top - this.followedTop) > FLING_PX;
+    this.followedTop = top;
+    if (flung) {
+      this.follow();
+      return;
+    }
     elements.forEach((element, index) => {
       if (playing.has(String(index))) this.play(element);
-      else this.stop(element);
     });
   }
 
@@ -445,6 +555,9 @@ export class PlaybackController {
     this.wanted.clear();
     this.tries.clear();
     this.startedAt.clear();
+    this.progress.clear();
+    window.clearInterval(this.watch);
+    window.clearTimeout(this.followTimer);
     if (this.frame) window.cancelAnimationFrame(this.frame);
     this.observer?.disconnect();
     this.observer = null;

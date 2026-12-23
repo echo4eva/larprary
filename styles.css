@@ -2246,6 +2246,22 @@ body.is-mobile .goko-rule-strip button.goko-rule-strip-no {
   -webkit-user-drag: none;
 }
 
+/* A picture under two fingers, over everything until they let go. */
+.goko-pinched {
+  position: fixed;
+  z-index: var(--layer-tooltip);
+  max-width: none;
+  transform-origin: 0 0;
+  border-radius: var(--radius-m);
+  box-shadow: var(--shadow-l);
+  pointer-events: none;
+}
+
+.goko-tile .is-pinched,
+.goko-inspector-image.is-pinched {
+  visibility: hidden;
+}
+
 /* Quiet bottom-right background work pill (modeled after Obsidian Sync) */
 .goko-progress {
   position: absolute;

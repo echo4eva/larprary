@@ -338,6 +338,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Where `Download videos` was on already, the videos of older items were never
   fetched. They are now, once, without those that were deleted on purpose.
 - `Copy diagnostics` says what each video on the wall is doing.
+- On a phone or a tablet, videos further down the wall stood still until
+  `Play videos` was switched away and back. Every video scrolled past stayed
+  loaded until there was no room for the next. Now only those playing are, up to
+  12 at once, and one that gets stuck is started again.
+- On a phone or a tablet, pinching a picture or a video on the wall or in the
+  details enlarges it under your fingers. Letting go puts it back.
+- A file downloaded from a post is named after its artist and the post's ID,
+  such as `mira_demo-1900000000000000001~1a2b3c4d5e6f.jpg`. The code at the end
+  tells the pictures of one post apart. It works for X, Instagram, Threads,
+  TikTok, Bluesky, pixiv, Reddit, YouTube, Pinterest, Tumblr, DeviantArt,
+  ArtStation, Mastodon and others. Files already downloaded keep their names.
 
 ## [1.2.5] - 2026-12-15
 

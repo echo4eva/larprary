@@ -3840,9 +3840,13 @@ export class GridRenderer {
       else video.dataset.src = original;
 
       if (model.provisional) {
+        video.dataset.sizing = "1";
         video.addEventListener(
           "loadedmetadata",
-          () => this.measure(model.id, video.videoWidth, video.videoHeight),
+          () => {
+            delete video.dataset.sizing;
+            this.measure(model.id, video.videoWidth, video.videoHeight);
+          },
           { once: true }
         );
       }

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   choosePlaying,
+  followProgress,
   retryDelay,
   showsPosterAgain,
   visibilityAction,
@@ -189,5 +190,21 @@ describe("retryDelay", () => {
   it("waits longer each time, and then leaves it", () => {
     const delays = Array.from({ length: 6 }, (_, tries) => retryDelay(tries));
     expect(delays).toEqual([300, 600, 1200, 2400, 4800, null]);
+  });
+});
+
+describe("followProgress", () => {
+  it("calls a video with a frame to go on to stuck sooner than one still loading", () => {
+    const { seen, stuck } = followProgress(undefined, 0, true, 1000);
+    expect(stuck).toBe(false);
+    expect(followProgress(seen, 0, true, 1600).stuck).toBe(false);
+    expect(followProgress(seen, 0, true, 1700).stuck).toBe(true);
+    expect(followProgress(seen, 0, false, 3400).stuck).toBe(false);
+    expect(followProgress(seen, 0, false, 3500).stuck).toBe(true);
+  });
+
+  it("starts over whenever the clock moves, back to the start of a loop as well", () => {
+    const { seen } = followProgress({ time: 7.9, since: 0 }, 0.1, true, 5000);
+    expect(followProgress(seen, 0.1, true, 5600).stuck).toBe(false);
   });
 });

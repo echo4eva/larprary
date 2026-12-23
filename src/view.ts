@@ -211,6 +211,7 @@ import { NO_MODIFIERS, openChoice } from "./core/open-choice";
 import { paneTier } from "./tier";
 import type { LayoutTier } from "./core/tier";
 import { COPY, PLAY_LABELS } from "./core/settings-copy";
+import { installPinchPeek } from "./pinch-peek";
 
 export const VIEW_TYPE_GRID = "goko";
 
@@ -583,7 +584,7 @@ export class GokoView extends ItemView {
     };
     const wall = this.grid.viewportEl;
     this.registerDomEvent(wall, "scroll", () => this.tableView?.followScroll(wall), { passive: true });
-    this.playback = new PlaybackController(this.grid.viewportEl, this.look().autoplayVideo);
+    this.playback = new PlaybackController(this.grid.viewportEl, this.look().autoplayVideo, Platform.isMobile);
 
     // Out of the pointer's way but for its buttons, so a drop, a pan or a
     // right-click on an empty wall still reaches the wall underneath.
@@ -1116,6 +1117,7 @@ export class GokoView extends ItemView {
      * scrolling by even the appearance of intent.
      */
     this.registerDomEvent(this.contentEl, "touchstart", () => {}, { passive: true });
+    if (Platform.isMobile) this.register(installPinchPeek(this.contentEl));
 
     // The phone's folded bar closes when a tap lands anywhere else, which is
     // what every menu on the platform does. Capture, so it still fires for a
