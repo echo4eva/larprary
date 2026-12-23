@@ -890,6 +890,7 @@ export class GokoView extends ItemView {
       // questions the same way: a hidden Inspector is no block either.
       getInspectorHidden: () => this.inspector?.isHidden ?? false,
       onInlineRelease: () => this.inspector?.releaseInline(),
+      onInlineMore: (model, x, y) => this.inspector?.showInlineMore(model, x, y),
       onOpenQuotes: (id) => {
         this.tableSelectedIds = [id];
         const found = this.findModel(id);

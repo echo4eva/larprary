@@ -66,14 +66,20 @@ export type PrimaryAction =
   | { kind: "browser"; label: string; external: boolean }
   | { kind: "open"; label: string };
 
+export type MoreRowId = "reader-mode" | "note" | "offline" | "file" | "delete";
+
 export interface MoreRow {
-  id: "reader-mode" | "note" | "offline" | "file";
+  id: MoreRowId;
   icon: string;
   label: string;
   /** Set on a row that is a switch. */
   checked?: boolean;
   /** The domain a reader mode row switches. */
   host?: string;
+  /** Draw a divider rule immediately above this menu item. */
+  separatorBefore?: boolean;
+  /** Style this menu item as destructive (red). */
+  destructive?: boolean;
 }
 
 export interface ActionPlan {
@@ -84,23 +90,32 @@ export interface ActionPlan {
   more: MoreRow[];
 }
 
-export function planDetailActions(facts: ActionFacts): ActionPlan {
+/** The facts the big Open button is decided from. */
+export type PrimaryFacts = Pick<ActionFacts, "tier" | "source" | "inVault">;
+
+/**
+ * The one big button: what a tap opens, and what the label calls it.
+ *
+ * Kept apart from the rest of the plan so a caller that only draws that button
+ * (the tablet's row pill) does not have to invent facts about the More menu.
+ */
+export function planPrimaryAction(facts: PrimaryFacts): PrimaryAction {
   const touch = facts.tier !== "desktop";
   const linked = facts.source !== "";
   const app = touch && linked ? nativeAppFor(facts.source) : null;
+  if (!linked || (touch && facts.inVault)) return { kind: "open", label: "Open" };
+  if (app) return { kind: "app", app, label: `Open in ${app.label}` };
+  return {
+    kind: "browser",
+    label: watchedOnYoutube(facts.source) ? "Open on YouTube" : "Open in browser",
+    external: touch,
+  };
+}
 
-  let primary: PrimaryAction;
-  if (!linked || (touch && facts.inVault)) {
-    primary = { kind: "open", label: "Open" };
-  } else if (app) {
-    primary = { kind: "app", app, label: `Open in ${app.label}` };
-  } else {
-    primary = {
-      kind: "browser",
-      label: watchedOnYoutube(facts.source) ? "Open on YouTube" : "Open in browser",
-      external: touch,
-    };
-  }
+export function planDetailActions(facts: ActionFacts): ActionPlan {
+  const touch = facts.tier !== "desktop";
+  const linked = facts.source !== "";
+  const primary = planPrimaryAction(facts);
 
   const more: MoreRow[] = [];
   more.push({ id: "note", icon: "file-text", label: "Open note" });
@@ -135,4 +150,35 @@ export function planDetailActions(facts: ActionFacts): ActionPlan {
     read: !touch && linked,
     more,
   };
+}
+
+/**
+ * The label on the selected tablet row's Open button.
+ *
+ * The row names the destination the same way the panel's big button does
+ * ("Open in browser", "Open in X", "Open in Substack"), and the globe icon is
+ * the one every pill uses.
+ */
+export function inlineRowOpenLabel(facts: PrimaryFacts): string {
+  return planPrimaryAction(facts).label;
+}
+
+/**
+ * The More menu on a selected tablet row.
+ *
+ * The expanded block under the row carries details only, so Delete moves here
+ * from the block's foot: it is the last row, behind a rule, and still asks to
+ * confirm. Everything above it is the panel's own More menu unchanged.
+ */
+export function planInlineRowMore(facts: ActionFacts): MoreRow[] {
+  return [
+    ...planDetailActions(facts).more,
+    {
+      id: "delete",
+      icon: "trash-2",
+      label: "Delete",
+      separatorBefore: true,
+      destructive: true,
+    },
+  ];
 }

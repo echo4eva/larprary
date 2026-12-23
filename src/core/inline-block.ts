@@ -1,4 +1,8 @@
+import type { ReadingStatus } from "./reading";
 import type { LayoutTier } from "./tier";
+
+/** Selected row height in pixels on a tablet when expanded. */
+export const TABLET_OPEN_ROW_HEIGHT = 52;
 
 /**
  * Whether the table carries the inspector in the row it belongs to.
@@ -50,4 +54,142 @@ export function showsInlineBlock(facts: InlineBlockFacts): boolean {
  */
 export function pinsInlineBlock(tier: LayoutTier): boolean {
   return tier !== "tablet";
+}
+
+/**
+ * Whether the selected row carries the tablet Open button and More button.
+ *
+ * Moves Open and More onto the selected row in the tablet table so the
+ * expanded block beneath it stays details-only.
+ */
+export function showsTabletRowBar(facts: InlineBlockFacts): boolean {
+  return showsInlineBlock(facts);
+}
+
+/**
+ * Whether a row carries its own More button.
+ *
+ * On a tablet only the picked row does: a three-dot button on every row was
+ * noise the finger had to read past, and the picked row is the one the menu
+ * is about. Elsewhere every row keeps it.
+ */
+export function showsRowMore(tier: LayoutTier, selected: boolean): boolean {
+  return tier !== "tablet" || selected;
+}
+
+/** A second tap this soon after the one that opened a row is half of a double-tap. */
+export const RETAP_GUARD_MS = 450;
+
+export interface RetapFacts {
+  /** The row's block and bar are open: the tablet's picked row. */
+  rowOpen: boolean;
+  /** The tapped row is the open one. */
+  tappedOpenRow: boolean;
+  /** A shift, command, control or alt key rode the tap. */
+  modified: boolean;
+  /** Milliseconds since this row was opened by a tap. */
+  sinceOpened: number;
+}
+
+/**
+ * Whether tapping the open row shuts it again.
+ *
+ * Not within a double-tap's reach of the tap that opened it: a double-tap
+ * opens the item, and its first half must not close what its second half
+ * is about to use.
+ */
+export function retapClosesRow(facts: RetapFacts): boolean {
+  return (
+    facts.rowOpen &&
+    facts.tappedOpenRow &&
+    !facts.modified &&
+    facts.sinceOpened >= RETAP_GUARD_MS
+  );
+}
+
+/**
+ * Whether the inline Status section displays the progress bar under the pills.
+ *
+ * Only shown while status is Reading; hidden for Unread, Seen, Done, Reference,
+ * and unset statuses.
+ */
+export function showsInlineReadingBar(status: ReadingStatus): boolean {
+  return status === "reading";
+}
+
+export interface QuoteSlice<T> {
+  visible: T[];
+  hiddenCount: number;
+  toggleLabel: string;
+}
+
+/**
+ * Limits inline quotes to the first card until expanded when more than one
+ * quote exists.
+ */
+export function sliceInlineQuotes<T>(entries: readonly T[], expanded: boolean): QuoteSlice<T> {
+  if (entries.length <= 1 || expanded) {
+    return {
+      visible: [...entries],
+      hiddenCount: 0,
+      toggleLabel: entries.length > 1 ? "Show less" : "",
+    };
+  }
+  return {
+    visible: [entries[0]],
+    hiddenCount: entries.length - 1,
+    toggleLabel: `Show all ${entries.length}`,
+  };
+}
+
+export interface RowCell {
+  /** The cell's column class, e.g. "hub-col-added". */
+  key: string;
+  /** Right edge of the cell, in the same coordinates as `buttonsLeft`. */
+  right: number;
+}
+
+/** Columns the row bar never hides: the checkbox and the title name the row. */
+const NEVER_COVERED = new Set(["hub-col-check", "hub-col-title"]);
+
+/**
+ * The columns whose contents the row bar's Open and More buttons sit on.
+ *
+ * The buttons run from `buttonsLeft` to the pane's right edge, so any cell
+ * that reaches past `buttonsLeft` is under them. Its contents are hidden
+ * whole rather than left half-visible beside a button.
+ */
+export function coveredCells(cells: readonly RowCell[], buttonsLeft: number): string[] {
+  return cells
+    .filter((cell) => !NEVER_COVERED.has(cell.key) && cell.right > buttonsLeft)
+    .map((cell) => cell.key);
+}
+
+/** Width of the handle on the Reading bar, in pixels. */
+export const READING_HANDLE = 20;
+
+/** Progress moves in steps of five, as the panel's slider does. */
+const PROGRESS_STEP = 5;
+
+/**
+ * The percentage a finger at `clientX` means on the Reading bar.
+ *
+ * The handle's centre follows the finger, so the bar's usable run is its
+ * width less one handle: its left edge is 0% and its right edge is 100%.
+ */
+export function progressFromPointer(
+  clientX: number,
+  left: number,
+  width: number,
+  handle: number = READING_HANDLE
+): number {
+  if (width <= handle) return 0;
+  const raw = ((clientX - left - handle / 2) / (width - handle)) * 100;
+  return Math.max(0, Math.min(100, Math.round(raw / PROGRESS_STEP) * PROGRESS_STEP));
+}
+
+/** The status a dragged-to percentage settles on: 0 is unread, 100 is done. */
+export function statusForProgress(pct: number): ReadingStatus {
+  if (pct >= 100) return "done";
+  return pct > 0 ? "reading" : "unread";
 }

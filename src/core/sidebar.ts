@@ -153,6 +153,16 @@ export function nextSidebarMode(mode: SidebarMode): SidebarMode {
   return "expanded";
 }
 
+/**
+ * What the rail's own fold button does: icons only from the full rail, and
+ * back to the full rail from icons only or from nothing. The collapsed
+ * state stays with the toolbar's toggle, so this button never hides the rail
+ * it is on.
+ */
+export function foldedRailMode(mode: SidebarMode): SidebarMode {
+  return mode === "expanded" ? "icons" : "expanded";
+}
+
 /** Resolves stored mode with backwards-compatible fallback to legacy sidebarHidden. */
 export function resolveSidebarMode(
   saved: SidebarMode | undefined,

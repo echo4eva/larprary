@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { nativeAppFor, planDetailActions } from "../src/core/detail-actions";
+import { inlineRowOpenLabel, nativeAppFor, planDetailActions, planInlineRowMore } from "../src/core/detail-actions";
 import type { ActionFacts } from "../src/core/detail-actions";
 
 function facts(over: Partial<ActionFacts> = {}): ActionFacts {
@@ -154,5 +154,64 @@ describe("planDetailActions: the More menu", () => {
       );
     expect(row(false)).toMatchObject({ label: "Always use Reader Mode for example.com", checked: false, host: "example.com" });
     expect(row(true)?.checked).toBe(true);
+  });
+});
+
+describe("inlineRowOpenLabel", () => {
+  it("names the same destination as the panel's big button on a tablet", () => {
+    expect(inlineRowOpenLabel({ tier: "tablet", source: "https://example.com/post", inVault: false })).toBe(
+      "Open in browser"
+    );
+    expect(inlineRowOpenLabel({ tier: "tablet", source: "https://x.com/user/status/1", inVault: false })).toBe(
+      "Open in X"
+    );
+    expect(
+      inlineRowOpenLabel({ tier: "tablet", source: "https://someone.substack.com/p/post", inVault: false })
+    ).toBe("Open in Substack");
+    expect(inlineRowOpenLabel({ tier: "tablet", source: "https://example.com/post", inVault: true })).toBe(
+      "Open"
+    );
+    expect(inlineRowOpenLabel({ tier: "tablet", source: "", inVault: false })).toBe("Open");
+  });
+
+  it("keeps the desktop rule for the same facts", () => {
+    expect(inlineRowOpenLabel({ tier: "desktop", source: "https://x.com/user/status/1", inVault: false })).toBe(
+      "Open in browser"
+    );
+    expect(inlineRowOpenLabel({ tier: "desktop", source: "https://example.com/post", inVault: true })).toBe(
+      "Open in browser"
+    );
+  });
+});
+
+describe("planInlineRowMore", () => {
+  it("puts Delete at the end of the More menu as destructive with a separator above it", () => {
+    const rows = planInlineRowMore(facts({ tier: "tablet", canReveal: false }));
+    expect(rows.map((row) => row.id)).toEqual(["note", "offline", "file", "delete"]);
+    expect(rows[rows.length - 1]).toEqual({
+      id: "delete",
+      icon: "trash-2",
+      label: "Delete",
+      separatorBefore: true,
+      destructive: true,
+    });
+  });
+
+  it("leaves every other row as planDetailActions gives it", () => {
+    for (const over of [
+      { tier: "tablet" as const, hasFile: false },
+      { tier: "tablet" as const, source: "" },
+      { tier: "desktop" as const },
+    ]) {
+      const base = planDetailActions(facts(over)).more;
+      expect(planInlineRowMore(facts(over)).slice(0, base.length)).toEqual(base);
+    }
+    expect(planInlineRowMore(facts({ tier: "desktop" })).map((row) => row.id)).toEqual([
+      "note",
+      "offline",
+      "file",
+      "reader-mode",
+      "delete",
+    ]);
   });
 });

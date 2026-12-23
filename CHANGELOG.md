@@ -7,6 +7,34 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- On a tablet, selecting a row in the table now places the labelled Open
+  button and More button, both rounded rectangles like the toolbar's Clip URL,
+  at the right edge of the selected row, moves Delete into the More menu
+  behind a rule, and makes the expanded block a two-column details view with
+  Notes and the first quote under the thumbnail (with "Show all" when there
+  are more), uniform 64×24 status pills with 44 pt tap areas, and a Reading-
+  only progress bar beneath them with a handle to drag it, since a tablet has
+  no side panel. Quotes in that block keep copy and remove; the edit-note and
+  highlight-colour buttons are gone, and a quote's note reads as text.
+  Whatever columns the Open and More buttons sit on show nothing, so the
+  selected row reads clean.
+- On a tablet, only the selected row in the table carries a three-dot button,
+  and tapping the open row again closes it. A quick second tap still opens the
+  item, as a double-tap does. The Library rail has its own button at the foot
+  to fold it to icons only and back, since a finger has no handle to
+  double-click.
+- On a tablet, the open row's buttons and its block now sit where the row
+  really is, rather than where a count of rows put them, which drifted a dozen
+  points off further down a list. The More button no longer touches the pane's
+  edge.
+- On a tablet, the table's column handles are a finger wide, entirely inside
+  their header and drawn as a visible grip; the old ones were 7 px with half
+  hidden under the next header. The table's rows pan up and down only, so a
+  swipe that wanders sideways no longer slides the list; a table wider than
+  the pane is moved by dragging its header.
+
 
 ## [1.2.5] - 2026-12-15
 

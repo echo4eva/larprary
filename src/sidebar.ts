@@ -8,6 +8,7 @@ import {
   SIDEBAR_SNAP_ICONS,
   clampSidebarWidth,
   dropZone,
+  foldedRailMode,
   offersInto,
   railDrop,
   sidebarModeVisible,
@@ -80,6 +81,8 @@ export class Sidebar {
   private root: HTMLElement;
   private drawerHead: HTMLElement;
   private list: HTMLElement;
+  /** The tablet's fold button, in a strip under the list. */
+  private foldBtn: HTMLElement;
   private handle: HTMLElement;
   private model: SidebarModel | null = null;
   private active = "";
@@ -167,6 +170,20 @@ export class Sidebar {
       this.closeDrawer();
     };
     this.list = this.root.createDiv({ cls: "goko-sidebar-list" });
+    // A finger has no handle to double-click and no tooltip to find the
+    // toolbar's toggle by, so on a tablet the rail carries its own fold
+    // button. It is shown by the tablet tier alone (see apply).
+    const foot = this.root.createDiv({ cls: "goko-sidebar-foot" });
+    this.foldBtn = foot.createEl("button", {
+      cls: "goko-sidebar-fold",
+      attr: { type: "button" },
+    });
+    this.foldBtn.onclick = (e) => {
+      e.stopPropagation();
+      const next = foldedRailMode(this.mode);
+      this.setMode(next);
+      this.handlers.onModeChange?.(next);
+    };
     this.handle = this.root.createDiv({ cls: "goko-sidebar-handle" });
     this.handle.setAttribute("aria-hidden", "true");
     this.installResize();
@@ -405,6 +422,11 @@ export class Sidebar {
     this.root.toggleClass("is-drawer", drawer);
     this.root.toggleClass("is-showing", shown);
     this.root.toggleClass("is-compact", compact);
+    // Tablet only: a phone's rail is a drawer with its own close button, and a
+    // desktop's has the toolbar toggle and the edge to double-click.
+    const tablet = !drawer && paneTier(paneWidth) === "tablet";
+    this.root.toggleClass("is-tablet", tablet);
+    this.paintFold();
     this.backdrop.toggleClass("is-showing", drawer && shown);
     this.root.style.width = targetRootWidth;
     // What the wall/table is inset by. Zero when the rail is away or overlaid as a mobile drawer.
@@ -412,6 +434,16 @@ export class Sidebar {
     if (shown) this.render();
     else this.list.empty();
     if (changed && !drawer) this.handlers.onLayout();
+  }
+
+  /** Names the fold button for what it will do next. */
+  private paintFold(): void {
+    const icons = this.mode === "icons";
+    const label = icons ? "Expand sidebar" : "Icons only";
+    this.foldBtn.empty();
+    setIcon(this.foldBtn, icons ? "panel-left-open" : "panel-left-close");
+    if (!icons) this.foldBtn.createSpan({ cls: "goko-sidebar-fold-label", text: label });
+    this.foldBtn.setAttribute("aria-label", label);
   }
 
   private render(): void {

@@ -1,5 +1,18 @@
 import { describe, expect, it } from "vitest";
-import { pinsInlineBlock, showsInlineBlock } from "../src/core/inline-block";
+import {
+  TABLET_OPEN_ROW_HEIGHT,
+  coveredCells,
+  RETAP_GUARD_MS,
+  pinsInlineBlock,
+  progressFromPointer,
+  showsInlineBlock,
+  retapClosesRow,
+  showsInlineReadingBar,
+  showsRowMore,
+  showsTabletRowBar,
+  sliceInlineQuotes,
+  statusForProgress,
+} from "../src/core/inline-block";
 
 const ONE_ROW = {
   tier: "tablet" as const,
@@ -59,5 +72,148 @@ describe("pinsInlineBlock", () => {
     for (const tier of ["phone", "tablet", "desktop"] as const) {
       if (showsInlineBlock({ ...ONE_ROW, tier })) expect(pinsInlineBlock(tier)).toBe(false);
     }
+  });
+});
+
+describe("showsTabletRowBar", () => {
+  it("matches the tablet inline expanded row and uses the 52pt selected height", () => {
+    expect(TABLET_OPEN_ROW_HEIGHT).toBe(52);
+    expect(showsTabletRowBar(ONE_ROW)).toBe(true);
+    expect(showsTabletRowBar({ ...ONE_ROW, tier: "desktop" })).toBe(false);
+    expect(showsTabletRowBar({ ...ONE_ROW, tier: "phone" })).toBe(false);
+    expect(showsTabletRowBar({ ...ONE_ROW, selectionCount: 2 })).toBe(false);
+    expect(showsTabletRowBar({ ...ONE_ROW, selectionMode: true })).toBe(false);
+    expect(showsTabletRowBar({ ...ONE_ROW, inspectorHidden: true })).toBe(false);
+  });
+});
+
+describe("showsInlineReadingBar", () => {
+  it("shows the bar only when status is reading", () => {
+    expect(showsInlineReadingBar("reading")).toBe(true);
+    for (const status of ["none", "unread", "seen", "done", "reference"] as const) {
+      expect(showsInlineReadingBar(status)).toBe(false);
+    }
+  });
+});
+
+describe("sliceInlineQuotes", () => {
+  it("returns all entries without a toggle when 0 or 1 quote exists", () => {
+    expect(sliceInlineQuotes([], false)).toEqual({ visible: [], hiddenCount: 0, toggleLabel: "" });
+    expect(sliceInlineQuotes(["q1"], false)).toEqual({
+      visible: ["q1"],
+      hiddenCount: 0,
+      toggleLabel: "",
+    });
+  });
+
+  it("shows only the first quote and a Show all N label when collapsed", () => {
+    expect(sliceInlineQuotes(["q1", "q2", "q3"], false)).toEqual({
+      visible: ["q1"],
+      hiddenCount: 2,
+      toggleLabel: "Show all 3",
+    });
+  });
+
+  it("shows all quotes and a Show less label when expanded", () => {
+    expect(sliceInlineQuotes(["q1", "q2", "q3"], true)).toEqual({
+      visible: ["q1", "q2", "q3"],
+      hiddenCount: 0,
+      toggleLabel: "Show less",
+    });
+  });
+});
+
+describe("coveredCells", () => {
+  const cells = [
+    { key: "hub-col-check", right: 40 },
+    { key: "hub-col-title", right: 500 },
+    { key: "hub-col-source", right: 640 },
+    { key: "hub-col-progress", right: 820 },
+    { key: "hub-col-added", right: 940 },
+  ];
+
+  it("hides every column that reaches under the buttons", () => {
+    expect(coveredCells(cells, 760)).toEqual(["hub-col-progress", "hub-col-added"]);
+  });
+
+  it("hides a column that is only partly under the buttons", () => {
+    expect(coveredCells(cells, 819)).toEqual(["hub-col-progress", "hub-col-added"]);
+  });
+
+  it("leaves a column that ends exactly where the buttons begin", () => {
+    expect(coveredCells(cells, 820)).toEqual(["hub-col-added"]);
+  });
+
+  it("never hides the checkbox or the title, even on a very narrow pane", () => {
+    expect(coveredCells(cells, 0)).toEqual([
+      "hub-col-source",
+      "hub-col-progress",
+      "hub-col-added",
+    ]);
+  });
+});
+
+describe("progressFromPointer", () => {
+  // A 300 px bar whose handle is 20 px wide runs 280 px, starting 10 px in.
+  it("maps the ends of the bar to 0 and 100", () => {
+    expect(progressFromPointer(100 + 10, 100, 300, 20)).toBe(0);
+    expect(progressFromPointer(100 + 290, 100, 300, 20)).toBe(100);
+  });
+
+  it("clamps a finger that slides past either end", () => {
+    expect(progressFromPointer(0, 100, 300, 20)).toBe(0);
+    expect(progressFromPointer(900, 100, 300, 20)).toBe(100);
+  });
+
+  it("snaps to steps of five", () => {
+    expect(progressFromPointer(100 + 10 + 140, 100, 300, 20)).toBe(50);
+    expect(progressFromPointer(100 + 10 + 143, 100, 300, 20)).toBe(50);
+    expect(progressFromPointer(100 + 10 + 150, 100, 300, 20)).toBe(55);
+  });
+
+  it("reads 0 when the bar is no wider than its handle", () => {
+    expect(progressFromPointer(50, 0, 20, 20)).toBe(0);
+  });
+});
+
+describe("statusForProgress", () => {
+  it("settles 0 as unread, 100 as done and anything between as reading", () => {
+    expect(statusForProgress(0)).toBe("unread");
+    expect(statusForProgress(5)).toBe("reading");
+    expect(statusForProgress(95)).toBe("reading");
+    expect(statusForProgress(100)).toBe("done");
+  });
+});
+
+describe("showsRowMore", () => {
+  it("gives a tablet's picked row the button and no other row", () => {
+    expect(showsRowMore("tablet", true)).toBe(true);
+    expect(showsRowMore("tablet", false)).toBe(false);
+  });
+
+  it("leaves a phone's and a desktop's rows as they were", () => {
+    expect(showsRowMore("phone", false)).toBe(true);
+    expect(showsRowMore("desktop", false)).toBe(true);
+  });
+});
+
+describe("retapClosesRow", () => {
+  const TAP = { rowOpen: true, tappedOpenRow: true, modified: false, sinceOpened: RETAP_GUARD_MS };
+
+  it("closes the open row when it is tapped again", () => {
+    expect(retapClosesRow(TAP)).toBe(true);
+  });
+
+  it("waits out a double-tap, which opens the item instead", () => {
+    expect(retapClosesRow({ ...TAP, sinceOpened: RETAP_GUARD_MS - 1 })).toBe(false);
+  });
+
+  it("does nothing when no row is open or another row is tapped", () => {
+    expect(retapClosesRow({ ...TAP, rowOpen: false })).toBe(false);
+    expect(retapClosesRow({ ...TAP, tappedOpenRow: false })).toBe(false);
+  });
+
+  it("leaves a modified tap to range and open handling", () => {
+    expect(retapClosesRow({ ...TAP, modified: true })).toBe(false);
   });
 });

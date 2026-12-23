@@ -6632,33 +6632,35 @@ tr.hub-inline-slot td {
 }
 
 /* Breakpoints live in core/inline-layout.ts and arrive as this attribute.
-   Three columns mirror the board's proportions: a quarter for the preview
-   card, a fifth for the actions, the rest for the written metadata. */
+   On a tablet the expanded block is two columns: thumbnail, notes and quotes
+   on the left, status and properties on the right. */
 .goko-inline-inspector[data-inline-cols="three"] .goko-inline-row {
-  grid-template-columns: minmax(190px, 24%) minmax(200px, 22%) minmax(0, 1fr);
-  grid-template-areas: "cover actions meta";
+  grid-template-columns: minmax(220px, 30%) minmax(0, 1fr);
+  grid-template-areas: "cover meta";
 }
 
-/* Below 700px of inner width the metadata drops under the card and buttons
-   at full pane width, where its pills and fields are not squeezed. */
 .goko-inline-inspector[data-inline-cols="two"] .goko-inline-row {
-  grid-template-columns: minmax(190px, 0.9fr) minmax(200px, 1fr);
-  grid-template-areas:
-    "cover actions"
-    "meta meta";
+  grid-template-columns: minmax(200px, 34%) minmax(0, 1fr);
+  grid-template-areas: "cover meta";
 }
 
 .goko-inline-inspector[data-inline-cols="one"] .goko-inline-row {
   grid-template-columns: minmax(0, 1fr);
   grid-template-areas:
     "cover"
-    "actions"
     "meta";
 }
 
 .goko-inline-cover {
   grid-area: cover;
   min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.goko-inline-cover .goko-detail-field {
+  margin-bottom: 0;
 }
 
 /* The preview is a card that fills its column: the saved cover art (for a
@@ -6687,27 +6689,287 @@ tr.hub-inline-slot td {
   object-fit: cover;
 }
 
-.goko-inline-actions {
-  grid-area: actions;
-  min-width: 0;
-}
-
-/* The column is wide enough for every button's full label; never clip one to
-   an ellipsis as a way of fitting. */
-.goko-inline-actions .goko-inspector-btn-label {
-  overflow: visible;
-  text-overflow: clip;
-}
-
-/* The block is already a column of parts, so the actions only have to stop
-   asking for the panel's own bottom margin. */
-.goko-inline-inspector .goko-inspector-bar {
-  margin-bottom: 0;
-}
-
 .goko-inline-meta {
   grid-area: meta;
   min-width: 0;
+}
+
+/* Selected tablet row: 52pt tall with the Open pill and More button pinned
+   flush with the pane's right edge. */
+.goko-view .hub-row.goko-tablet-open-row {
+  height: 52px;
+}
+
+/* A column the Open and More buttons sit on shows nothing, so the row reads
+   clean. The table marks which cells those are; see hideCoveredCells. */
+.goko-view .hub-row.goko-tablet-open-row .goko-cell-covered > * {
+  visibility: hidden;
+}
+
+/* The row bar carries its own Open pill and More button, so the title cell's
+   small Open would be a second Open on the same row. */
+.goko-view .hub-row.goko-tablet-open-row .hub-row-more-btn,
+.goko-view .hub-row.goko-tablet-open-row .hub-open-btn {
+  display: none;
+}
+
+.goko-row-bar {
+  position: absolute;
+  inset: 0 auto auto 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  height: 52px;
+  pointer-events: none;
+  box-sizing: border-box;
+  will-change: transform;
+}
+
+.goko-row-bar-actions {
+  display: inline-flex;
+  align-items: center;
+  align-self: stretch;
+  gap: 6px;
+  padding-left: 18px;
+  /* Not quite flush: a button's border on the pane's last pixel is clipped. */
+  padding-right: 8px;
+  background: linear-gradient(
+    to right,
+    transparent,
+    color-mix(in srgb, var(--interactive-accent) 14%, var(--background-primary)) 18px
+  );
+  /* The fade bleeds over the row's own cells; only the two buttons take taps. */
+  pointer-events: none;
+}
+
+.goko-view button.goko-row-open-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  /* Border box and a border of its own colour: Open and More sit side by side
+     and must be exactly as tall, with or without a visible border. */
+  box-sizing: border-box;
+  height: var(--touch-size-m, 44px);
+  min-height: var(--touch-size-m, 44px);
+  margin: 0;
+  padding: 0 16px;
+  border: 1px solid var(--interactive-accent);
+  /* A rounded rectangle like the toolbar's Clip URL: that shape means "press
+     this", so the row's Open and More share it and the status pills do not. */
+  border-radius: 6px;
+  background: var(--interactive-accent);
+  background-image: none;
+  box-shadow: none;
+  color: var(--text-on-accent);
+  font-family: inherit;
+  font-size: var(--font-ui-small, 13px);
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  pointer-events: auto;
+}
+
+.goko-view button.goko-row-open-button:hover {
+  background: color-mix(in srgb, var(--interactive-accent) 88%, var(--background-primary));
+}
+
+.goko-row-open-glyph {
+  display: inline-flex;
+  flex: 0 0 auto;
+}
+
+.goko-row-open-glyph .svg-icon {
+  width: 16px;
+  height: 16px;
+}
+
+.goko-view button.goko-row-more-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  width: var(--touch-size-m, 44px);
+  min-width: var(--touch-size-m, 44px);
+  height: var(--touch-size-m, 44px);
+  min-height: var(--touch-size-m, 44px);
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--background-modifier-border);
+  border-radius: 6px;
+  background: var(--background-primary);
+  background-image: none;
+  box-shadow: none;
+  color: var(--text-normal);
+  cursor: pointer;
+  pointer-events: auto;
+}
+
+.goko-view button.goko-row-more-button:hover {
+  background: var(--background-modifier-hover);
+}
+
+.goko-view button.goko-row-more-button .svg-icon {
+  width: 18px;
+  height: 18px;
+}
+
+/* Tablet inline Status card: five equal 64x24 pills with 44pt tap areas and a
+   4pt Reading-only progress bar spanning first pill to last pill. */
+.goko-row-reading {
+  margin: 0 0 12px;
+  padding: 10px;
+  border-radius: 6px;
+  border: 1px solid var(--background-modifier-border);
+  background: var(--background-primary);
+}
+
+.goko-row-reading-label {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text-muted);
+  margin-bottom: 6px;
+}
+
+.goko-row-reading-track-wrap {
+  display: inline-flex;
+  flex-direction: column;
+  width: fit-content;
+  max-width: 100%;
+}
+
+.goko-row-pills {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  /* When the pills wrap, a 20 pt row gap lets each pill's 44 pt tap area
+     (10 pt above and below the pill) stop where its neighbour's begins,
+     instead of covering the bottom of the pill above. */
+  gap: 20px 6px;
+}
+
+.goko-view button.goko-row-status-pill {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  flex: 0 0 64px;
+  width: 64px;
+  height: 24px;
+  min-height: 24px;
+  margin: 0;
+  /* "Reference" is nine characters at 11.5px; 2px sides leave it room at 64 wide. */
+  padding: 0 2px;
+  font-family: inherit;
+  font-size: 11.5px;
+  font-weight: 500;
+  line-height: 1;
+  white-space: nowrap;
+  border-radius: 12px;
+  border: 1px solid var(--background-modifier-border);
+  background: var(--background-secondary);
+  background-image: none;
+  box-shadow: none;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+.goko-view button.goko-row-status-pill::after {
+  content: "";
+  position: absolute;
+  inset: -10px 0;
+}
+
+.goko-view button.goko-row-status-pill.is-active {
+  background: var(--interactive-accent);
+  color: var(--text-on-accent);
+  border-color: transparent;
+  font-weight: 600;
+}
+
+/* The Reading bar's touch strip: 32 pt tall, with 6 pt more above and below
+   from ::after, so a finger has 44 pt to land on while the bar stays 4 pt. The
+   strip starts 16 pt under the pills so its reach stops where theirs ends. */
+.goko-row-slider {
+  position: relative;
+  width: 100%;
+  height: 32px;
+  margin-top: 16px;
+  cursor: pointer;
+  user-select: none;
+  /* The bar sits inside the scrolling table: a vertical swipe that starts on it
+     still scrolls, and only a sideways drag sets the progress. */
+  touch-action: pan-y;
+  box-sizing: border-box;
+}
+
+.goko-row-slider::after {
+  content: "";
+  position: absolute;
+  inset: -6px 0;
+}
+
+.goko-row-slider:focus-visible {
+  outline: 2px solid var(--hub-st-reading-fill, var(--color-orange));
+  outline-offset: 2px;
+}
+
+.goko-row-progress {
+  position: absolute;
+  top: 14px;
+  left: 0;
+  right: 0;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--background-modifier-border);
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.goko-row-slider-handle {
+  position: absolute;
+  top: 6px;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  border: 2px solid var(--hub-st-reading-fill, var(--color-orange));
+  background: var(--background-primary);
+  box-sizing: border-box;
+  pointer-events: none;
+}
+
+.goko-row-slider.is-dragging .goko-row-slider-handle {
+  background: var(--hub-st-reading-fill, var(--color-orange));
+}
+
+.goko-row-progress-fill {
+  height: 100%;
+  border-radius: 2px;
+  background: var(--hub-st-reading-fill, var(--color-orange));
+}
+
+.goko-view button.goko-row-quotes-toggle {
+  display: inline-flex;
+  align-items: center;
+  min-height: 32px;
+  margin: 4px 0 0;
+  padding: 4px 0;
+  border: none;
+  background: transparent;
+  background-image: none;
+  box-shadow: none;
+  color: var(--text-accent);
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.goko-view button.goko-row-quotes-toggle:hover {
+  text-decoration: underline;
 }
 
 .hub-row:hover {
@@ -8716,7 +8978,8 @@ button.hub-quotes-add-btn:hover {
   margin-top: 6px;
 }
 
-.hub-quote-card {
+.hub-quote-card,
+.goko-row-quote {
   position: relative;
   padding: 8px 10px 7px 26px;
   border-radius: 6px;
@@ -8724,7 +8987,8 @@ button.hub-quotes-add-btn:hover {
   background: var(--background-secondary);
 }
 
-.hub-quote-card::before {
+.hub-quote-card::before,
+.goko-row-quote::before {
   content: "\201C";
   position: absolute;
   top: 4px;
@@ -8760,6 +9024,17 @@ textarea.hub-quote-note-input {
   resize: none;
   overflow: hidden;
   outline: none;
+}
+
+/* A quote's note in the tablet's expanded row: the same look as the text box
+   it replaces, but plain text. */
+.goko-row-quote-note {
+  color: var(--text-muted);
+  font-family: var(--font-interface);
+  font-size: 12px;
+  line-height: 1.4;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 
 textarea.hub-quote-note-input::placeholder {
@@ -9130,6 +9405,8 @@ button.hub-wv-quotes-save:hover {
 .hub-wv-quote-card:focus-within .hub-card-icon-actions,
 .hub-quote-card:hover .hub-card-icon-actions,
 .hub-quote-card:focus-within .hub-card-icon-actions,
+.goko-row-quote:hover .hub-card-icon-actions,
+.goko-row-quote:focus-within .hub-card-icon-actions,
 .hub-item-note-card:hover .hub-card-icon-actions,
 .hub-item-note-card:focus-within .hub-card-icon-actions {
   opacity: 1;
@@ -11080,4 +11357,83 @@ body.is-mobile .hub-status-pill {
     overflow-y: auto;
     -webkit-overflow-scrolling: touch;
   }
+}
+
+/* The tablet's fold button: the rail's own way to icons only, since a finger
+   has no edge to double-click. Tablet tier only; see Sidebar.apply. */
+.goko-sidebar-foot {
+  display: none;
+  flex: 0 0 auto;
+  padding: 6px;
+  border-top: 1px solid var(--background-modifier-border);
+}
+
+.goko-sidebar.is-tablet .goko-sidebar-foot {
+  display: flex;
+}
+
+.goko-sidebar button.goko-sidebar-fold {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 44px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  box-shadow: none;
+  color: var(--text-muted);
+  font-size: var(--font-ui-small);
+}
+
+.goko-sidebar button.goko-sidebar-fold:hover {
+  background: var(--background-modifier-hover);
+  color: var(--text-normal);
+}
+
+.goko-sidebar button.goko-sidebar-fold svg {
+  width: 16px;
+  height: 16px;
+  flex: 0 0 auto;
+}
+
+.goko-sidebar.is-compact button.goko-sidebar-fold {
+  justify-content: center;
+  padding: 0;
+}
+
+/* ── Tablet touch: the table pans one way at a time, and its columns resize ──
+   A finger swiping up never travels perfectly straight, and a table wider
+   than the pane then drifted sideways with it. The rows pan vertically only;
+   the header, which is not rows, still pans both ways, so a wide table is
+   moved by its header. */
+body.is-tablet .hub-table tbody,
+body.is-tablet .goko-inline-inspector,
+body.is-tablet .goko-row-bar {
+  touch-action: pan-y;
+}
+
+/* The resize handle was 7 px wide, and half of it lay under the next column's
+   header, which paints over it: a finger had about 4 px to find. It is now a
+   finger's width, wholly inside its own header, with a grip you can see. */
+body.is-tablet .hub-col-resizer {
+  right: 0;
+  width: 32px;
+}
+
+body.is-tablet .hub-col-resizer::after {
+  top: 8px;
+  bottom: 8px;
+  left: auto;
+  right: 10px;
+  width: 3px;
+  border-radius: 2px;
+  background: var(--background-modifier-border-hover);
+}
+
+body.is-tablet .hub-col-resizer.is-resizing::after {
+  top: 0;
+  bottom: 0;
+  background: var(--interactive-accent);
 }
