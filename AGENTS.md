@@ -109,12 +109,11 @@ vault — that is how grids once lost their icons and order on every launch.
 **`minAppVersion` stays at 1.13.0** or above: the settings tab uses
 `SettingDefinition`, which first appears there.
 
-**A second Obsidian for testing** (macOS) runs with its own `HOME`, its own
-`--user-data-dir` and `--use-mock-keychain`, opened in the background
-(`open -g`). Obsidian rebinds `~/.obsidian-cli.sock` under `HOME` at start-up
-and would take it from the instance already running; an empty `HOME` without
-the mock keychain makes Electron ask to reset the login keychain; a focused
-window catches whatever is being typed or dictated.
+**A real Obsidian for testing** (the maintainer's Mac) is `obsidian-test`: `start
+dist`, then `eval '<JavaScript>'`, `shot <file.png>` and `stop`. It has an
+empty vault and no window. Never start `Obsidian.app` itself for a test: it
+comes to the front of whatever is being done, catches what is being typed, and
+takes `~/.obsidian-cli.sock` from the instance in use.
 
 **Phone checks.** To see what the phone clips on its own, keep the desktop app
 closed — otherwise the desktop finishes the downloads and hides the gap.
