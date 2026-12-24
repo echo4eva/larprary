@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.2.9] - 2026-12-23
+
 ### Fixed
 
 - Moving the mouse over the wall no longer makes cards flicker: a card's picture
