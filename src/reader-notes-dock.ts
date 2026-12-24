@@ -81,21 +81,19 @@ export class ReaderNotesSidebar {
     this.sidebarWidth = clampWebViewerSidebarWidth(
       opts.actions.getSettings().webViewerSidebarWidth
     );
-    const doc = opts.host.doc;
-    this.el = doc.createElement("aside");
-    this.el.className = "hub-wv-quotes-sidebar hub-reader-notes-sidebar";
+    this.el = createEl("aside", {
+      cls: "hub-wv-quotes-sidebar hub-reader-notes-sidebar",
+    });
     this.el.style.width = `${this.sidebarWidth}px`;
     this.el.setCssProps({ display: "none" });
 
-    const resizeHandle = doc.createElement("div");
-    resizeHandle.className = "hub-wv-resize-handle";
-    resizeHandle.setAttribute("title", "Drag to resize (double-click to reset)");
-    this.el.appendChild(resizeHandle);
+    const resizeHandle = this.el.createDiv({
+      cls: "hub-wv-resize-handle",
+      attr: { title: "Drag to resize (double-click to reset)" },
+    });
     this.bindResize(resizeHandle);
 
-    this.bodyEl = doc.createElement("div");
-    this.bodyEl.className = "hub-wv-sidebar-body";
-    this.el.appendChild(this.bodyEl);
+    this.bodyEl = this.el.createDiv({ cls: "hub-wv-sidebar-body" });
     this.guard = new FieldGuard(this.bodyEl, () => this.paint(), {
       kept: [".hub-wv-note-draft", ".hub-wv-quotes-search"],
       scroller: ".hub-wv-quotes-list",
@@ -891,14 +889,14 @@ export class PdfNotesDock {
         view.containerEl.querySelector<HTMLElement>(".view-content") ?? view.containerEl;
       if (!actionsHost || !contentHost) return;
 
-      const btn = doc.createElement("button");
-      btn.type = "button";
-      btn.className = "clickable-icon view-action hub-pdf-notes-btn";
-      btn.setAttribute("title", `Toggle ${appName()} Notes & Quotes sidebar`);
+      const btn = actionsHost.createEl("button", {
+        cls: "clickable-icon view-action hub-pdf-notes-btn",
+        attr: { type: "button", title: `Toggle ${appName()} Notes & Quotes sidebar` },
+        prepend: true,
+      });
       const iconSpan = btn.createSpan({ cls: "hub-pdf-notes-icon" });
       setIcon(iconSpan, "quote");
       const countEl = btn.createSpan({ cls: "hub-pdf-notes-count" });
-      actionsHost.prepend(btn);
 
       if (doc.defaultView?.getComputedStyle(contentHost).position === "static") {
         contentHost.setCssProps({ position: "relative" });

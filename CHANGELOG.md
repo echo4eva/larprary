@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.2.8] - 2026-12-23
+
+### Changed
+
+- The styles no longer use `!important`, and the code no longer uses what
+  Obsidian's plugin review warns about. Nothing looks or works differently, with
+  one exception: a book you haven't saved to Larprary opens once at its start.
+- Each release's files now carry GitHub's proof of the source they were built
+  from.
+
 ## [1.2.7] - 2026-12-23
 
 ### Changed
