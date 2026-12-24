@@ -25,6 +25,10 @@ export function canonicalLinkKey(url: string): string {
     parsed.hostname = parsed.hostname.replace(/^www\./i, "");
     parsed.hash = "";
     parsed.pathname = parsed.pathname.replace(/\/+$/, "") || "/";
+    // A post on X with one of its pictures open has an address of its own.
+    if (/^((mobile\.)?twitter|(mobile\.)?x)\.com$/i.test(parsed.hostname)) {
+      parsed.pathname = parsed.pathname.replace(/(\/status\/\d+)\/(photo|video)\/\d+$/, "$1");
+    }
     for (const key of [...parsed.searchParams.keys()]) {
       if (/^(utm_|fbclid|gclid|ref$|mc_)/i.test(key)) parsed.searchParams.delete(key);
     }

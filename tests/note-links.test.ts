@@ -61,6 +61,13 @@ describe("From Notes external link extraction", () => {
     expect(matchesScanFolders("Work/todo.md", ["Daily", "Reading/Notes"])).toBe(false);
   });
 
+  it("knows a post on X by its address with one of its pictures or videos open", () => {
+    const post = canonicalLinkKey("https://x.com/someone/status/1234567890123456789");
+    expect(canonicalLinkKey("https://x.com/someone/status/1234567890123456789/photo/2")).toBe(post);
+    expect(canonicalLinkKey("https://x.com/someone/status/1234567890123456789/video/1/")).toBe(post);
+    expect(canonicalLinkKey("https://example.com/status/12/photo/1")).toBe("https://example.com/status/12/photo/1");
+  });
+
   it("archives and restores note links by canonical URL key without duplicates", () => {
     const archived = archiveNoteLinkKeys(
       [],
