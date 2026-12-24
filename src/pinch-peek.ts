@@ -96,6 +96,7 @@ export function installPinchPeek(root: HTMLElement): () => void {
     stopDrawing = () => {};
     lifted?.remove();
     media?.removeClass("is-pinched");
+    media?.previousElementSibling?.removeClass("is-under-pinch");
     lifted = null;
     media = null;
     start = null;
@@ -143,6 +144,7 @@ export function installPinchPeek(root: HTMLElement): () => void {
       objectPosition: look.objectPosition,
     });
     found.addClass("is-pinched");
+    found.previousElementSibling?.addClass("is-under-pinch");
     const pair = fingers(event);
     start = { camera, span: pinchSpan(...pair), midpoint: pinchMidpoint(...pair) };
   };

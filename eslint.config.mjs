@@ -11,7 +11,7 @@ export default defineConfig([
     languageOptions: {
       parserOptions: {
         projectService: {
-          allowDefaultProject: ["eslint.config.*", "vitest.config.ts"],
+          allowDefaultProject: ["eslint.config.*", "stylelint.config.*", "vitest.config.ts"],
         },
       },
     },

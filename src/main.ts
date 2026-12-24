@@ -1,5 +1,6 @@
 import { appName, useBoringName } from "./core/app-name";
 import {
+  ItemView,
   MarkdownView,
   Notice,
   ObsidianProtocolData,
@@ -458,7 +459,9 @@ export default class GokoPlugin extends Plugin {
     // setViewState turns them into "webviewer" / "pdf" / "markdown".
     this.registerEvent(
       this.app.workspace.on("layout-change", () => {
-        this.progressTracker.attachToLeaf(this.app.workspace.activeLeaf);
+        this.progressTracker.attachToLeaf(
+          this.app.workspace.getActiveViewOfType(ItemView)?.leaf ?? null
+        );
         this.webViewerCategoryBar.syncAll();
         this.pdfNotesDock.syncWorkspace();
       })
@@ -1112,10 +1115,9 @@ export default class GokoPlugin extends Plugin {
       try {
         const blob = new Blob([json], { type: "application/json" });
         const url = URL.createObjectURL(blob);
-        const a = activeDocument.createElement("a");
+        const a = activeDocument.body.createEl("a");
         a.href = url;
         a.download = filename;
-        activeDocument.body.appendChild(a);
         a.click();
         a.remove();
         window.setTimeout(() => URL.revokeObjectURL(url), 1000);

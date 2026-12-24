@@ -171,44 +171,38 @@ export class WebViewerCategoryBar {
       .querySelectorAll<HTMLElement>("[data-hub-wv-cat-btn], [data-hub-wv-quotes-sidebar]")
       .forEach((el) => el.remove());
 
-    const doc = view.containerEl.doc;
-    const bar = doc.createElement("div");
-    bar.className = "hub-wv-bar";
-    bar.setAttribute("data-hub-wv-cat-btn", "true");
+    const bar = createDiv({
+      cls: "hub-wv-bar",
+      attr: { "data-hub-wv-cat-btn": "true" },
+    });
 
-    const button = doc.createElement("button");
-    button.type = "button";
-    button.className = "hub-wv-cat-btn";
+    const button = bar.createEl("button", { cls: "hub-wv-cat-btn", attr: { type: "button" } });
     const iconEl = button.createSpan({ cls: "hub-wv-cat-icon" });
     const labelEl = button.createSpan({ cls: "hub-wv-cat-label" });
-    bar.appendChild(button);
 
-    const quoteBtn = doc.createElement("button");
-    quoteBtn.type = "button";
-    quoteBtn.className = "hub-wv-action-btn hub-wv-quote-btn is-hidden";
-    quoteBtn.setAttribute("title", "Save selected text as quote, or toggle Notes sidebar");
+    const quoteBtn = bar.createEl("button", {
+      cls: "hub-wv-action-btn hub-wv-quote-btn is-hidden",
+      attr: { type: "button", title: "Save selected text as quote, or toggle Notes sidebar" },
+    });
     const quoteIconEl = quoteBtn.createSpan({ cls: "hub-wv-quote-icon" });
     setIcon(quoteIconEl, "quote");
     const quoteCountEl = quoteBtn.createSpan({ cls: "hub-wv-quote-count" });
-    bar.appendChild(quoteBtn);
 
-    const doneBtn = doc.createElement("button");
-    doneBtn.type = "button";
-    doneBtn.className = "hub-wv-action-btn is-hidden";
-    doneBtn.setAttribute("title", "Mark as done");
+    const doneBtn = bar.createEl("button", {
+      cls: "hub-wv-action-btn is-hidden",
+      attr: { type: "button", title: "Mark as done" },
+    });
     setIcon(doneBtn, "check");
-    bar.appendChild(doneBtn);
 
-    const sidebar = doc.createElement("aside");
-    sidebar.className = "hub-wv-quotes-sidebar";
-    sidebar.setAttribute("data-hub-wv-quotes-sidebar", "true");
-    const resizeHandle = doc.createElement("div");
-    resizeHandle.className = "hub-wv-resize-handle";
-    resizeHandle.setAttribute("title", "Drag to resize (double-click to reset)");
-    sidebar.appendChild(resizeHandle);
-    const sidebarBody = doc.createElement("div");
-    sidebarBody.className = "hub-wv-sidebar-body";
-    sidebar.appendChild(sidebarBody);
+    const sidebar = createEl("aside", {
+      cls: "hub-wv-quotes-sidebar",
+      attr: { "data-hub-wv-quotes-sidebar": "true" },
+    });
+    const resizeHandle = sidebar.createDiv({
+      cls: "hub-wv-resize-handle",
+      attr: { title: "Drag to resize (double-click to reset)" },
+    });
+    const sidebarBody = sidebar.createDiv({ cls: "hub-wv-sidebar-body" });
 
     const initialWidth = clampWebViewerSidebarWidth(this.handlers.getSettings().webViewerSidebarWidth);
     sidebar.style.width = `${initialWidth}px`;
@@ -579,11 +573,10 @@ export class WebViewerCategoryBar {
     try {
       const doc = tab.view.containerEl.doc;
       const win = tab.view.containerEl.win;
-      const probe = doc.createElement("span");
+      const probe = doc.body.createSpan();
       probe.setCssProps({ position: "absolute" });
       probe.setCssProps({ visibility: "hidden" });
       probe.style.color = cssVar;
-      doc.body.appendChild(probe);
       const computed = win.getComputedStyle(probe).color;
       probe.remove();
       return computed;
