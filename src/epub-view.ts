@@ -198,7 +198,7 @@ export class EpubReaderView extends FileView {
     this.app.workspace.onLayoutReady(() => this.fitPane());
 
     this.registerDomEvent(this.contentEl.doc, "keydown", (event: KeyboardEvent) => {
-      if (this.app.workspace.activeLeaf !== this.leaf) return;
+      if (this.app.workspace.getActiveViewOfType(FileView) !== this) return;
       this.handleReaderKey(event);
     });
   }
@@ -243,7 +243,9 @@ export class EpubReaderView extends FileView {
       const bytes = await this.app.vault.readBinary(file);
       const bookFile = new File([bytes], file.name, { type: "application/epub+zip" });
 
-      const el = this.stageEl.doc.createElement("foliate-view") as FoliateViewElement;
+      const el = createEl(
+        "foliate-view" as keyof HTMLElementTagNameMap
+      ) as unknown as FoliateViewElement;
       el.className = "hub-foliate";
       this.stageEl.empty();
       this.stageEl.appendChild(el);
@@ -465,18 +467,11 @@ export class EpubReaderView extends FileView {
   }
 
   private readFallbackCfi(filePath: string): string {
-    try {
-      return window.localStorage.getItem(`content-hub:epub-cfi:${filePath}`) ?? "";
-    } catch {
-      return "";
-    }
+    const cfi: unknown = this.app.loadLocalStorage(`goko-epub-cfi:${filePath}`);
+    return typeof cfi === "string" ? cfi : "";
   }
 
   private saveFallbackCfi(filePath: string, cfi: string): void {
-    try {
-      window.localStorage.setItem(`content-hub:epub-cfi:${filePath}`, cfi);
-    } catch {
-      // Ignore private-mode storage errors.
-    }
+    this.app.saveLocalStorage(`goko-epub-cfi:${filePath}`, cfi);
   }
 }

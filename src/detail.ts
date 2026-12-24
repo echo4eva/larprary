@@ -329,6 +329,7 @@ export class DetailView {
 
     this.root = this.container.createDiv({ cls: "goko-detail" });
     this.root.toggleClass("is-sheet", this.sheet);
+    this.container.toggleClass("has-lightbox", !this.sheet);
     this.guard = new FieldGuard(
       this.root,
       () => {
@@ -1266,6 +1267,7 @@ export class DetailView {
     this.guard = null;
     this.root?.remove();
     this.root = null;
+    this.container.removeClass("has-lightbox");
     this.stage = null;
     this.layer = null;
     this.steps = [];

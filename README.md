@@ -1,3 +1,5 @@
+# Larprary
+
 <p align="center"><img src="media/logo.svg" width="360" alt="larprary"></p>
 
 <h3 align="center">your sea of information</h3>
@@ -65,13 +67,10 @@ phone
 
 needs Obsidian 1.13 or newer.
 
-1. install **BRAT** from **Settings → Community plugins → Browse**
-2. in **Settings → BRAT**, press **Add beta plugin** and paste `echo4eva/larprary`
-
-BRAT updates it for you.
+go to **Settings → Community plugins → Browse** in Obsidian, search for larprary, install it and enable it. or press **Add to Obsidian** on [its page](https://community.obsidian.md/plugins/larprary).
 
 <details>
-<summary>without BRAT</summary>
+<summary>by hand</summary>
 
 put `main.js`, `manifest.json` and `styles.css` from the [latest release](https://github.com/echo4eva/larprary/releases/latest) in `<your vault>/.obsidian/plugins/larprary/`, then turn on **Larprary** in **Settings → Community plugins**. you have to update it yourself.
 

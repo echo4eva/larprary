@@ -11,7 +11,7 @@ This file is for anyone changing the code, human or agent.
 ```bash
 npm ci              # install
 npm test            # vitest, every test in tests/
-npm run lint        # eslint with the official Obsidian rules
+npm run lint        # eslint and stylelint with the official Obsidian rules
 npm run build       # tsc --noEmit, then a production bundle into dist/
 npm run dev         # watch; set VAULT_PLUGIN_DIR to write into a vault's plugin folder
 ```
@@ -136,9 +136,9 @@ closed — otherwise the desktop finishes the downloads and hides the gap.
    deleted on GitHub, so without `--atomic` a rejected `main` would leave the
    version spent on a commit `main` never gets.
 4. Pushing the tag publishes the release: `.github/workflows/release.yml`
-   tests the tag, builds it and uploads the files. Do not create the release or
-   upload a build by hand; the workflow replaces the files a minute later, and
-   `attest.yml` fails on the ones it finds first. When it is done, put the
+   tests the tag, builds it, attests `main.js` and `styles.css` and uploads the
+   files. Do not create the release or upload a build by hand; the workflow
+   replaces the files a minute later. When it is done, put the
    changelog section in as notes, each bullet on one line (GitHub keeps the
    line breaks of release notes):
 
@@ -152,9 +152,9 @@ closed — otherwise the desktop finishes the downloads and hides the gap.
    Obsidian and the directory take the version from `manifest.json` on `main`
    and the files from the release with that tag; until the release is up, an
    update finds nothing to download.
-5. Check that the published `main.js` and `styles.css` match a clean build of
-   the tag. `attest.yml` does this for a release published by a person, not for
-   one the workflow publishes.
+5. Check the published files' proof: download them and run
+   `gh attestation verify main.js --repo echo4eva/larprary`, and the same for
+   `styles.css`.
 
 ## Style
 

@@ -1,3 +1,9 @@
+/* :not(#goko) is there for its weight and excludes nothing: no element has that
+   id. The rules that carry it reset what Obsidian and its themes give every
+   button, field and pane, and have to win whatever classes a theme uses. It is
+   weaker than a style set from code: to beat one of those, use min-width and
+   max-width, or style the child. */
+
 /* A pixel of Library's text. On a phone or a tablet it follows the text size,
    Obsidian's and the device's, as Obsidian's own rows do. At the usual size
    it is one pixel. It stops at 1.3, where rows of a fixed height are full. */
@@ -164,26 +170,32 @@ body.is-mobile {
 
   position: relative;
   height: 100%;
-  padding: 0 !important;
-  /* Override Obsidian's .workspace-leaf-content .view-content { overflow: auto }
-     so the outer Obsidian pane never spawns a duplicate scrollbar alongside the table. */
-  overflow: clip !important;
-  overflow-x: clip !important;
-  overflow-y: clip !important;
   background: var(--background-primary);
   display: flex;
   flex-direction: column;
 }
 
+.goko-view:not(#goko) {
+  padding: 0;
+  /* Override Obsidian's .workspace-leaf-content .view-content { overflow: auto }
+     so the outer Obsidian pane never spawns a duplicate scrollbar alongside the table. */
+  overflow: clip;
+  overflow-x: clip;
+  overflow-y: clip;
+}
+
 .workspace-leaf-content .view-content.goko-view {
-  overflow: clip !important;
-  overflow-x: clip !important;
-  overflow-y: clip !important;
-  padding: 0 !important;
   width: 100%;
   max-width: 100%;
   min-width: 0;
   box-sizing: border-box;
+}
+
+.workspace-leaf-content .view-content.goko-view:not(#goko) {
+  overflow: clip;
+  overflow-x: clip;
+  overflow-y: clip;
+  padding: 0;
 }
 
 /* Obsidian carries the theme on the body, so the panels follow it with no
@@ -1157,7 +1169,7 @@ body.goko-resizing {
   transition: opacity 120ms ease;
 }
 
-.goko-still:has(+ .is-pinched) {
+.goko-still.is-under-pinch {
   visibility: hidden;
 }
 
@@ -1577,24 +1589,24 @@ body.goko-resizing {
 /* Same reason as the tips: a tapped card would keep its hover state, and
    the pills it reveals, long after the finger had gone. */
 @media (hover: hover) {
-  /* Clip the bottom 24px of the media (safely behind the >=36px solid caption bar) so
+  /* Cover the bottom 24px of the media (safely behind the >=36px solid caption bar) so
      bright thumbnail pixels cannot anti-alias or bleed around the bottom rounded corners.
-     Only once the bar is solid: clipped while it was still fading in, the picture lost
+     Only once the bar is solid: covered while it was still fading in, the picture lost
      its foot first and the card flashed an empty strip. An animation, since a change
-     from no clip at all is not one a transition can hold back. */
-  .goko-tile:hover .goko-frame:has(.goko-caption) {
+     from no mask at all is not one a transition can hold back. */
+  .goko-tile:hover .goko-frame.has-caption {
     background: var(--background-primary);
   }
 
-  .goko-tile:hover .goko-frame:has(.goko-caption) .goko-media,
-  .goko-tile:hover .goko-frame:has(.goko-caption) .goko-reel-clip {
+  .goko-tile:hover .goko-frame.has-caption .goko-media,
+  .goko-tile:hover .goko-frame.has-caption .goko-reel-clip {
     animation: goko-tuck 1ms linear 120ms forwards;
   }
 
   @keyframes goko-tuck {
     from,
     to {
-      clip-path: inset(0 0 24px 0);
+      mask: linear-gradient(#000, #000) 0 0 / 100% calc(100% - 24px) no-repeat;
     }
   }
 
@@ -1649,8 +1661,8 @@ body.goko-resizing {
     transition-delay: 420ms;
   }
 
-  .goko-viewport.is-tiny .goko-tile:hover .goko-frame:has(.goko-caption) .goko-media,
-  .goko-viewport.is-tiny .goko-tile:hover .goko-frame:has(.goko-caption) .goko-reel-clip {
+  .goko-viewport.is-tiny .goko-tile:hover .goko-frame.has-caption .goko-media,
+  .goko-viewport.is-tiny .goko-tile:hover .goko-frame.has-caption .goko-reel-clip {
     animation-delay: 540ms;
   }
 
@@ -2377,25 +2389,28 @@ body.is-mobile .goko-rule-strip button.goko-rule-strip-no {
 }
 
 .goko-progress button.goko-progress-stop {
-  height: 20px !important;
-  min-height: 20px !important;
-  padding: 0 7px !important;
   margin-left: 2px;
-  border: 1px solid var(--background-modifier-border) !important;
-  border-radius: var(--radius-s) !important;
-  background: var(--modal-background) !important;
-  box-shadow: none !important;
-  color: var(--text-muted) !important;
-  font-family: var(--font-interface) !important;
-  font-size: calc(11 * var(--goko-px, 1px)) !important;
-  line-height: 1 !important;
   cursor: pointer;
   flex-shrink: 0;
 }
 
-.goko-progress button.goko-progress-stop:hover {
-  background: var(--background-modifier-hover) !important;
-  color: var(--text-normal) !important;
+.goko-progress button.goko-progress-stop:not(#goko) {
+  height: 20px;
+  min-height: 20px;
+  padding: 0 7px;
+  border: 1px solid var(--background-modifier-border);
+  border-radius: var(--radius-s);
+  background: var(--modal-background);
+  box-shadow: none;
+  color: var(--text-muted);
+  font-family: var(--font-interface);
+  font-size: calc(11 * var(--goko-px, 1px));
+  line-height: 1;
+}
+
+.goko-progress button.goko-progress-stop:not(#goko):hover {
+  background: var(--background-modifier-hover);
+  color: var(--text-normal);
 }
 
 .goko-progress-track {
@@ -2683,9 +2698,9 @@ body.is-mobile .goko-notice-offer button.goko-notice-action {
 /* The wall's own controls stand alone rather than inside a bar, so there is
    no padding to clear and the offset above would leave a visible gap between
    the label and the button it belongs to. */
-.goko-spacebar .goko-tip,
-.goko-actionbar .goko-tip {
-  display: none !important;
+.goko-spacebar .goko-tip:not(#goko),
+.goko-actionbar .goko-tip:not(#goko) {
+  display: none;
 }
 
 /* Read, never drawn. Carries a control's accessible name where an aria-label
@@ -2983,7 +2998,7 @@ body.is-mobile .goko-notice-offer button.goko-notice-action {
 
 /* Obsidian fades the foot of a phone's screen out, and the wall shows through
    whatever lies over it there. */
-body.is-phone .goko-view:has(> .goko-detail:not(.is-sheet)) :is(.goko-viewport, .hub-table-scroller) {
+body.is-phone .goko-view.has-lightbox :is(.goko-viewport, .hub-table-scroller) {
   visibility: hidden;
 }
 
@@ -4849,28 +4864,32 @@ button.goko-detail-chip.is-add:hover {
    as a whole: a button reset to look like a value until pointed at. */
 .goko-detail-field.is-note button.goko-detail-value,
 .goko-detail-field.is-note .goko-detail-value {
-  display: block !important;
-  justify-content: flex-start !important;
   box-sizing: border-box;
   width: calc(100% + 12px);
-  height: auto !important;
-  min-height: 0 !important;
   margin: -3px -6px;
-  padding: 3px 6px !important;
-  border: none !important;
   border-radius: var(--goko-inner-radius, 6px);
-  background: transparent !important;
-  background-image: none !important;
-  box-shadow: none !important;
   color: var(--text-normal);
-  font-family: var(--font-interface) !important;
   font-size: calc(13 * var(--goko-px, 1px));
   font-weight: 400;
   line-height: 1.45;
-  white-space: pre-wrap !important;
-  text-align: left !important;
   cursor: pointer;
   transition: background-color 120ms ease, color 120ms ease;
+}
+
+.goko-detail-field.is-note button.goko-detail-value:not(#goko),
+.goko-detail-field.is-note .goko-detail-value:not(#goko) {
+  display: block;
+  justify-content: flex-start;
+  height: auto;
+  min-height: 0;
+  padding: 3px 6px;
+  border: none;
+  background: transparent;
+  background-image: none;
+  box-shadow: none;
+  font-family: var(--font-interface);
+  white-space: pre-wrap;
+  text-align: left;
 }
 
 .goko-detail-field.is-note .goko-detail-value:hover {
@@ -4893,12 +4912,10 @@ button.goko-detail-chip.is-add:hover {
   width: 100%;
   margin: 0;
   padding: 4px 6px;
-  border: none !important;
   border-radius: var(--goko-inner-radius, 6px);
   background: var(--background-modifier-hover);
   box-shadow: inset 0 0 0 1px var(--interactive-accent);
   color: var(--text-normal);
-  font-family: var(--font-interface) !important;
   font-size: calc(13 * var(--goko-px, 1px));
   line-height: 1.45;
   resize: none;
@@ -4906,17 +4923,25 @@ button.goko-detail-chip.is-add:hover {
   outline: none;
 }
 
+.goko-detail-note:not(#goko) {
+  border: none;
+  font-family: var(--font-interface);
+}
+
 /* Inline note textarea: flush plain text + placeholder at rest, focused box in place. */
 textarea.goko-detail-note.is-inline {
   width: calc(100% + 12px);
   margin: -3px -6px;
-  padding: 3px 6px !important;
-  min-height: 0 !important;
-  background: transparent !important;
-  box-shadow: none !important;
-  text-align: left !important;
   cursor: text;
   transition: background-color 120ms ease, box-shadow 120ms ease;
+}
+
+textarea.goko-detail-note.is-inline:not(#goko) {
+  padding: 3px 6px;
+  min-height: 0;
+  background: transparent;
+  box-shadow: none;
+  text-align: left;
 }
 
 textarea.goko-detail-note.is-inline::placeholder {
@@ -4924,13 +4949,13 @@ textarea.goko-detail-note.is-inline::placeholder {
   font-style: italic;
 }
 
-textarea.goko-detail-note.is-inline:hover {
-  background: var(--background-modifier-hover) !important;
+textarea.goko-detail-note.is-inline:not(#goko):hover {
+  background: var(--background-modifier-hover);
 }
 
-textarea.goko-detail-note.is-inline:focus {
-  background: var(--background-modifier-hover) !important;
-  box-shadow: inset 0 0 0 1px var(--interactive-accent) !important;
+textarea.goko-detail-note.is-inline:not(#goko):focus {
+  background: var(--background-modifier-hover);
+  box-shadow: inset 0 0 0 1px var(--interactive-accent);
 }
 
 /* ── The panel of card details ──────────────────────────────────────────────
@@ -5296,10 +5321,10 @@ textarea.goko-detail-note.is-inline:focus {
    Centred on the wall rather than on the pane: the rail takes width off the
    left, and the details panel, while it is open, off the right. */
 
-.goko-dock {
+.goko-dock:not(#goko) {
   /* Replaced by the unified top nav & status bar in both Table and Wall modes
      so Clip, Search, Filter, Wall settings, and Select never appear twice. */
-  display: none !important;
+  display: none;
 }
 
 /* One surface, drawn twice. Both bars are the same box; what differs is which
@@ -6223,11 +6248,11 @@ body.is-mobile .goko-view button.goko-inspector-grab::after {
    Content Hub (Goko Fork): Zotero Compact Table, Completion, and EPUB Reader
    ========================================================================== */
 
-.goko-view.is-hub-table .goko-viewport,
-.goko-view.is-hub-table .goko-dock,
-.goko-view.is-hub-table .goko-wall-empty,
-.goko-view.is-hub-table .goko-search-empty {
-  display: none !important;
+.goko-view.is-hub-table .goko-viewport:not(#goko),
+.goko-view.is-hub-table .goko-dock:not(#goko),
+.goko-view.is-hub-table .goko-wall-empty:not(#goko),
+.goko-view.is-hub-table .goko-search-empty:not(#goko) {
+  display: none;
 }
 
 .hub-table-root {
@@ -6265,9 +6290,9 @@ body.is-mobile .goko-view button.goko-inspector-grab::after {
 }
 
 /* Navigation between categories and nested subcategories happens via the left sidebar. */
-.goko-view button.goko-folder-back,
-.goko-view button.goko-folder-back.is-open {
-  display: none !important;
+.goko-view button.goko-folder-back:not(#goko),
+.goko-view button.goko-folder-back.is-open:not(#goko) {
+  display: none;
 }
 
 /* Wall view click-selection mode visual indicators */
@@ -6375,12 +6400,15 @@ body.is-mobile .goko-view button.goko-inspector-grab::after {
   height: 28px;
   width: 100%;
   min-width: 0;
-  padding: 0 10px 0 28px !important;
-  font-size: calc(12 * var(--goko-px, 1px)) !important;
   border-radius: 5px;
   border: 1px solid var(--background-modifier-border);
   background: var(--background-primary);
   color: var(--text-normal);
+}
+
+.hub-search-input:not(#goko) {
+  padding: 0 10px 0 28px;
+  font-size: calc(12 * var(--goko-px, 1px));
 }
 
 .hub-btn {
@@ -6488,20 +6516,20 @@ body.is-mobile .goko-view button.goko-inspector-grab::after {
   margin-left: auto;
 }
 
-.hub-filter-danger:hover {
-  color: var(--text-error) !important;
-  border-color: color-mix(in srgb, var(--text-error) 45%, var(--background-modifier-border)) !important;
+.hub-filter-danger:not(#goko):hover {
+  color: var(--text-error);
+  border-color: color-mix(in srgb, var(--text-error) 45%, var(--background-modifier-border));
 }
 
 @media (max-width: 640px) {
-  .hub-cols-popover,
-  .hub-folder-picker {
-    max-width: calc(100vw - 16px) !important;
+  .hub-cols-popover:not(#goko),
+  .hub-folder-picker:not(#goko) {
+    max-width: calc(100vw - 16px);
   }
-  .hub-folder-picker {
-    right: 8px !important;
-    left: 8px !important;
-    width: auto !important;
+  .hub-folder-picker:not(#goko) {
+    right: 8px;
+    left: 8px;
+    width: auto;
   }
 }
 
@@ -6583,10 +6611,10 @@ body.is-mobile .goko-view button.goko-inspector-grab::after {
   background: var(--interactive-accent);
 }
 
-body.hub-col-resizing,
-body.hub-col-resizing * {
-  cursor: col-resize !important;
-  user-select: none !important;
+body.hub-col-resizing:not(#goko),
+body.hub-col-resizing:not(#goko) * {
+  cursor: col-resize;
+  user-select: none;
 }
 
 .hub-th.is-sorted {
@@ -6611,16 +6639,23 @@ body.hub-col-resizing * {
 
 tr.hub-vspacer,
 tr.hub-vspacer:hover {
-  border: none !important;
-  background: transparent !important;
   pointer-events: none;
 }
 
+tr.hub-vspacer:not(#goko),
+tr.hub-vspacer:not(#goko):hover {
+  border: none;
+  background: transparent;
+}
+
 tr.hub-vspacer td {
-  padding: 0 !important;
-  border: none !important;
   line-height: 0;
   font-size: 0;
+}
+
+tr.hub-vspacer:not(#goko) td {
+  padding: 0;
+  border: none;
 }
 
 .hub-vspacer-fill {
@@ -7277,8 +7312,6 @@ tr.hub-inline-slot td {
   font-weight: 600;
   border-radius: 4px;
   border: 1px solid var(--background-modifier-border);
-  background: var(--background-primary) !important;
-  color: var(--text-normal) !important;
   cursor: pointer;
   opacity: 0;
   pointer-events: none;
@@ -7287,13 +7320,18 @@ tr.hub-inline-slot td {
     background-color 120ms ease,
     border-color 120ms ease,
     color 120ms ease;
-  box-shadow: none !important;
 }
 
-.hub-table-root button.hub-open-btn:hover {
-  background: var(--interactive-accent) !important;
-  border-color: var(--interactive-accent) !important;
-  color: var(--text-on-accent) !important;
+.hub-table-root button.hub-open-btn:not(#goko) {
+  background: var(--background-primary);
+  color: var(--text-normal);
+  box-shadow: none;
+}
+
+.hub-table-root button.hub-open-btn:not(#goko):hover {
+  background: var(--interactive-accent);
+  border-color: var(--interactive-accent);
+  color: var(--text-on-accent);
 }
 
 .hub-row:hover .hub-open-btn,
@@ -7391,16 +7429,19 @@ button.hub-progress-bar-btn {
   align-items: center;
   width: 100%;
   max-width: 92px;
-  height: 18px !important;
-  min-height: 18px !important;
-  padding: 0 !important;
   margin: 0;
-  border: none !important;
   border-radius: 4px;
-  background: transparent !important;
-  background-image: none !important;
-  box-shadow: none !important;
   cursor: pointer;
+}
+
+button.hub-progress-bar-btn:not(#goko) {
+  height: 18px;
+  min-height: 18px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  background-image: none;
+  box-shadow: none;
 }
 
 button.hub-progress-bar-btn .hub-progress-track {
@@ -7542,16 +7583,19 @@ button.hub-note-filter-btn {
   justify-content: center;
   width: 20px;
   height: 20px;
-  padding: 0 !important;
-  border: none !important;
   border-radius: 4px;
-  background: transparent !important;
-  box-shadow: none !important;
   color: var(--text-faint);
   opacity: 0;
   flex: 0 0 auto;
   cursor: pointer;
   transition: opacity 100ms ease, color 120ms ease, background-color 120ms ease;
+}
+
+button.hub-note-filter-btn:not(#goko) {
+  padding: 0;
+  border: none;
+  background: transparent;
+  box-shadow: none;
 }
 
 .hub-row:hover button.hub-note-filter-btn,
@@ -7562,8 +7606,12 @@ button.hub-note-filter-btn.is-active {
 
 button.hub-note-filter-btn:hover,
 button.hub-note-filter-btn.is-active {
-  background: var(--background-modifier-hover) !important;
   color: var(--text-accent);
+}
+
+button.hub-note-filter-btn:not(#goko):hover,
+button.hub-note-filter-btn.is-active:not(#goko) {
+  background: var(--background-modifier-hover);
 }
 
 button.hub-note-filter-btn svg {
@@ -7581,6 +7629,7 @@ button.hub-note-filter-btn svg {
 .hub-folder-picker {
   position: absolute;
   z-index: 60;
+  right: var(--goko-picker-right, 12px);
   width: 290px;
   max-height: 360px;
   display: flex;
@@ -7622,15 +7671,18 @@ button.hub-note-filter-btn svg {
   flex: 1;
   min-width: 0;
   width: 100%;
-  height: 28px !important;
-  padding: 0 8px 0 26px !important;
-  font-family: var(--font-interface) !important;
-  font-size: calc(12 * var(--goko-px, 1px)) !important;
-  border-radius: var(--radius-s, 4px) !important;
-  border: 1px solid var(--background-modifier-border) !important;
-  background: transparent !important;
-  color: var(--text-normal) !important;
-  box-shadow: none !important;
+}
+
+.hub-folder-picker .hub-fp-search:not(#goko) {
+  height: 28px;
+  padding: 0 8px 0 26px;
+  font-family: var(--font-interface);
+  font-size: calc(12 * var(--goko-px, 1px));
+  border-radius: var(--radius-s, 4px);
+  border: 1px solid var(--background-modifier-border);
+  background: transparent;
+  color: var(--text-normal);
+  box-shadow: none;
 }
 
 .hub-fp-chips {
@@ -7729,19 +7781,22 @@ button.hub-note-filter-btn svg {
 .hub-fp-clear-btn {
   display: none;
   flex-shrink: 0;
-  height: 22px !important;
-  min-height: 22px !important;
-  padding: 0 7px !important;
-  border: none !important;
   border-radius: var(--radius-s);
-  background: transparent !important;
-  background-image: none !important;
-  box-shadow: none !important;
-  color: var(--text-muted) !important;
   font-family: var(--font-interface);
-  font-size: calc(11 * var(--goko-px, 1px)) !important;
   font-weight: 500;
   cursor: pointer;
+}
+
+.hub-fp-clear-btn:not(#goko) {
+  height: 22px;
+  min-height: 22px;
+  padding: 0 7px;
+  border: none;
+  background: transparent;
+  background-image: none;
+  box-shadow: none;
+  color: var(--text-muted);
+  font-size: calc(11 * var(--goko-px, 1px));
 }
 
 .hub-fp-clear-btn.is-visible {
@@ -7749,9 +7804,9 @@ button.hub-note-filter-btn svg {
   align-items: center;
 }
 
-.hub-fp-clear-btn:hover {
-  background: var(--background-modifier-hover) !important;
-  color: var(--text-normal) !important;
+.hub-fp-clear-btn:not(#goko):hover {
+  background: var(--background-modifier-hover);
+  color: var(--text-normal);
 }
 
 .hub-fp-empty {
@@ -7769,19 +7824,22 @@ button.hub-note-filter-btn svg {
   font-weight: 600;
   border-radius: 4px;
   border: 1px solid var(--background-modifier-border);
-  background: var(--background-primary) !important;
-  color: var(--text-normal) !important;
   cursor: pointer;
   transition:
     opacity 120ms ease,
     background-color 120ms ease,
     border-color 120ms ease,
     color 120ms ease;
-  box-shadow: none !important;
 }
 
-.hub-table-root button.hub-save-btn.is-saved-link {
-  color: var(--color-green, #16a34a) !important;
+.hub-table-root button.hub-save-btn:not(#goko) {
+  background: var(--background-primary);
+  color: var(--text-normal);
+  box-shadow: none;
+}
+
+.hub-table-root button.hub-save-btn.is-saved-link:not(#goko) {
+  color: var(--color-green, #16a34a);
 }
 
 .hub-table-root button.hub-row-icon-btn {
@@ -7789,8 +7847,11 @@ button.hub-note-filter-btn svg {
   align-items: center;
   justify-content: center;
   width: 24px;
-  padding: 0 !important;
-  color: var(--text-muted) !important;
+}
+
+.hub-table-root button.hub-row-icon-btn:not(#goko) {
+  padding: 0;
+  color: var(--text-muted);
 }
 
 .hub-table-root button.hub-row-icon-btn .svg-icon {
@@ -7805,16 +7866,19 @@ button.hub-note-filter-btn svg {
   justify-content: center;
   width: 24px;
   height: 24px;
-  padding: 0 !important;
   border: 1px solid transparent;
   border-radius: var(--radius-s);
-  background: transparent !important;
-  background-image: none !important;
-  box-shadow: none !important;
-  color: var(--text-faint) !important;
   cursor: pointer;
   flex-shrink: 0;
   transition: background-color 120ms ease, color 120ms ease, border-color 120ms ease;
+}
+
+.hub-table-root button.hub-archive-btn:not(#goko) {
+  padding: 0;
+  background: transparent;
+  background-image: none;
+  box-shadow: none;
+  color: var(--text-faint);
 }
 
 .hub-table-root button.hub-archive-btn .svg-icon {
@@ -7822,22 +7886,22 @@ button.hub-note-filter-btn svg {
   height: 14px;
 }
 
-.hub-table-root button.hub-archive-btn:hover {
-  background: var(--background-modifier-hover) !important;
-  color: var(--text-normal) !important;
+.hub-table-root button.hub-archive-btn:not(#goko):hover {
+  background: var(--background-modifier-hover);
+  color: var(--text-normal);
 }
 
-.hub-table-root button.hub-archive-btn.is-active,
-.hub-table-root button.hub-archive-btn.is-target {
-  background: var(--interactive-accent) !important;
-  border-color: var(--interactive-accent) !important;
-  color: var(--text-on-accent) !important;
+.hub-table-root button.hub-archive-btn.is-active:not(#goko),
+.hub-table-root button.hub-archive-btn.is-target:not(#goko) {
+  background: var(--interactive-accent);
+  border-color: var(--interactive-accent);
+  color: var(--text-on-accent);
 }
 
-.hub-table-root button.hub-save-btn:hover {
-  background: var(--interactive-accent) !important;
-  border-color: var(--interactive-accent) !important;
-  color: var(--text-on-accent) !important;
+.hub-table-root button.hub-save-btn:not(#goko):hover {
+  background: var(--interactive-accent);
+  border-color: var(--interactive-accent);
+  color: var(--text-on-accent);
 }
 
 .hub-empty {
@@ -7879,9 +7943,12 @@ button.hub-note-filter-btn svg {
 /* Table multi-selection column & status bar readout */
 .hub-col-check {
   width: 28px;
-  padding-left: 10px !important;
-  padding-right: 2px !important;
   text-align: center;
+}
+
+.hub-col-check:not(#goko) {
+  padding-left: 10px;
+  padding-right: 2px;
 }
 
 .hub-row-check {
@@ -7922,8 +7989,11 @@ button.hub-note-filter-btn svg {
 .hub-title-input {
   width: 100%;
   box-sizing: border-box;
-  font-family: var(--font-interface) !important;
-  font-size: calc(13 * var(--goko-px, 1px)) !important;
+}
+
+.hub-title-input:not(#goko) {
+  font-family: var(--font-interface);
+  font-size: calc(13 * var(--goko-px, 1px));
 }
 
 .hub-props-footer {
@@ -8928,9 +8998,12 @@ body.is-phone .goko-edit-option {
 }
 
 .hub-col-check-box {
-  margin: 0 !important;
   flex-shrink: 0;
   cursor: pointer;
+}
+
+.hub-col-check-box:not(#goko) {
+  margin: 0;
 }
 
 .hub-col-opt-label {
@@ -9024,9 +9097,9 @@ body.is-phone .goko-edit-option {
   font-size: calc(13 * var(--goko-px, 1px));
 }
 
-.is-phone button.hub-display-seg-btn {
-  height: 34px !important;
-  font-size: calc(13 * var(--goko-px, 1px)) !important;
+.is-phone button.hub-display-seg-btn:not(#goko) {
+  height: 34px;
+  font-size: calc(13 * var(--goko-px, 1px));
 }
 
 .is-phone .hub-display-select.dropdown,
@@ -9089,23 +9162,23 @@ body.is-phone .goko-edit-option {
 }
 
 /* Strong Obsidian accent highlight when dragging an item over a category/nested category */
-.goko-sidebar button.goko-sidebar-row.is-target,
-.goko-sidebar button.goko-sidebar-add.is-target,
-.goko-sidebar button.goko-sidebar-row.is-drop-into {
-  background: var(--interactive-accent) !important;
-  color: var(--text-on-accent) !important;
-  box-shadow: none !important;
-  outline: none !important;
+.goko-sidebar button.goko-sidebar-row.is-target:not(#goko),
+.goko-sidebar button.goko-sidebar-add.is-target:not(#goko),
+.goko-sidebar button.goko-sidebar-row.is-drop-into:not(#goko) {
+  background: var(--interactive-accent);
+  color: var(--text-on-accent);
+  box-shadow: none;
+  outline: none;
 }
 
-.goko-sidebar button.goko-sidebar-row.is-target .goko-sidebar-glyph,
-.goko-sidebar button.goko-sidebar-add.is-target .goko-sidebar-glyph,
-.goko-sidebar button.goko-sidebar-row.is-target .goko-sidebar-name,
-.goko-sidebar button.goko-sidebar-row.is-target .goko-sidebar-count,
-.goko-sidebar button.goko-sidebar-row.is-drop-into .goko-sidebar-glyph,
-.goko-sidebar button.goko-sidebar-row.is-drop-into .goko-sidebar-name,
-.goko-sidebar button.goko-sidebar-row.is-drop-into .goko-sidebar-count {
-  color: var(--text-on-accent) !important;
+.goko-sidebar button.goko-sidebar-row.is-target .goko-sidebar-glyph:not(#goko) svg,
+.goko-sidebar button.goko-sidebar-add.is-target .goko-sidebar-glyph:not(#goko) svg,
+.goko-sidebar button.goko-sidebar-row.is-target .goko-sidebar-name:not(#goko),
+.goko-sidebar button.goko-sidebar-row.is-target .goko-sidebar-count:not(#goko),
+.goko-sidebar button.goko-sidebar-row.is-drop-into .goko-sidebar-glyph:not(#goko) svg,
+.goko-sidebar button.goko-sidebar-row.is-drop-into .goko-sidebar-name:not(#goko),
+.goko-sidebar button.goko-sidebar-row.is-drop-into .goko-sidebar-count:not(#goko) {
+  color: var(--text-on-accent);
 }
 
 .goko-sidebar-row.is-folder.is-nested-deep {
@@ -9113,37 +9186,37 @@ body.is-phone .goko-edit-option {
 }
 
 /* Unify inspector & detail panel typography with Obsidian's clean UI font (override Goko's monospace) */
-.goko-inspector,
-.goko-inspector .goko-detail-label,
-.goko-inspector .goko-detail-value,
-.goko-inspector .goko-detail-link,
-.goko-inspector .goko-detail-chip,
-.goko-inspector .goko-detail-add,
-.goko-inspector .goko-detail-empty,
-.goko-inspector .goko-detail-input,
-.goko-inspector .goko-detail-textarea,
-.goko-inspector textarea,
-.goko-inspector .goko-inspector-summary,
-.goko-inspector .goko-inspector-fact,
-.goko-inspector .goko-inspector-place,
-.goko-detail .goko-detail-label,
-.goko-detail .goko-detail-value {
-  font-family: var(--font-interface) !important;
+.goko-inspector:not(#goko),
+.goko-inspector .goko-detail-label:not(#goko),
+.goko-inspector .goko-detail-value:not(#goko),
+.goko-inspector .goko-detail-link:not(#goko),
+.goko-inspector .goko-detail-chip:not(#goko),
+.goko-inspector .goko-detail-add:not(#goko),
+.goko-inspector .goko-detail-empty:not(#goko),
+.goko-inspector .goko-detail-input:not(#goko),
+.goko-inspector .goko-detail-textarea:not(#goko),
+.goko-inspector:not(#goko) textarea,
+.goko-inspector .goko-inspector-summary:not(#goko),
+.goko-inspector .goko-inspector-fact:not(#goko),
+.goko-inspector .goko-inspector-place:not(#goko),
+.goko-detail .goko-detail-label:not(#goko),
+.goko-detail .goko-detail-value:not(#goko) {
+  font-family: var(--font-interface);
 }
 
 /* Clean sentence-case labels in both left and right sidebars (normalized 12px scale) */
-.goko-sidebar .goko-sidebar-caption,
-.goko-inspector .goko-inspector-count,
-.goko-inspector .goko-inspector-summary,
-.goko-inspector .goko-detail-label,
-.goko-detail .goko-detail-label,
-.hub-epub-toc-head {
-  text-transform: none !important;
-  letter-spacing: normal !important;
-  font-size: calc(12 * var(--goko-px, 1px)) !important;
-  font-weight: 500 !important;
-  line-height: 1.35 !important;
-  color: var(--text-muted) !important;
+.goko-sidebar .goko-sidebar-caption:not(#goko),
+.goko-inspector .goko-inspector-count:not(#goko),
+.goko-inspector .goko-inspector-summary:not(#goko),
+.goko-inspector .goko-detail-label:not(#goko),
+.goko-detail .goko-detail-label:not(#goko),
+.hub-epub-toc-head:not(#goko) {
+  text-transform: none;
+  letter-spacing: normal;
+  font-size: calc(12 * var(--goko-px, 1px));
+  font-weight: 500;
+  line-height: 1.35;
+  color: var(--text-muted);
 }
 
 /* Editable inspector title: regular wrapping text at rest, subtle hover cue */
@@ -9151,21 +9224,12 @@ body.is-phone .goko-edit-option {
   display: block;
   box-sizing: border-box;
   width: 100%;
-  height: auto !important;
   min-height: 0;
   margin: -3px -6px;
   padding: 3px 6px;
-  border: none !important;
   border-radius: var(--radius-s);
-  background: transparent !important;
-  background-image: none !important;
-  box-shadow: none !important;
-  color: var(--text-normal) !important;
-  font-family: var(--font-interface) !important;
-  font-size: calc(13 * var(--goko-px, 1px)) !important;
   font-weight: 500;
   line-height: 1.45;
-  white-space: normal !important;
   overflow-wrap: anywhere;
   word-break: break-word;
   text-align: left;
@@ -9173,42 +9237,57 @@ body.is-phone .goko-edit-option {
   transition: background-color 120ms ease;
 }
 
-.goko-detail-field.is-title .goko-detail-value:hover {
-  background: var(--background-modifier-hover) !important;
+.goko-detail-field.is-title .goko-detail-value:not(#goko) {
+  height: auto;
+  border: none;
+  background: transparent;
+  background-image: none;
+  box-shadow: none;
+  color: var(--text-normal);
+  font-family: var(--font-interface);
+  font-size: calc(13 * var(--goko-px, 1px));
+  white-space: normal;
+}
+
+.goko-detail-field.is-title .goko-detail-value:not(#goko):hover {
+  background: var(--background-modifier-hover);
 }
 
 .goko-detail-field.is-title textarea.hub-title-input {
   display: block;
   box-sizing: border-box;
   width: calc(100% + 12px);
-  min-height: 0 !important;
   margin: -3px -6px;
-  padding: 3px 6px !important;
-  border: 1px solid var(--interactive-accent) !important;
   border-radius: var(--radius-s);
-  background: var(--background-primary) !important;
-  color: var(--text-normal) !important;
-  font-family: var(--font-interface) !important;
-  font-size: calc(13 * var(--goko-px, 1px)) !important;
-  font-weight: 500 !important;
-  line-height: 1.45 !important;
-  white-space: pre-wrap !important;
   overflow-wrap: anywhere;
   word-break: break-word;
   overflow: hidden;
   resize: none;
-  box-shadow: none !important;
+}
+
+.goko-detail-field.is-title textarea.hub-title-input:not(#goko) {
+  min-height: 0;
+  padding: 3px 6px;
+  border: 1px solid var(--interactive-accent);
+  background: var(--background-primary);
+  color: var(--text-normal);
+  font-family: var(--font-interface);
+  font-size: calc(13 * var(--goko-px, 1px));
+  font-weight: 500;
+  line-height: 1.45;
+  white-space: pre-wrap;
+  box-shadow: none;
 }
 
 /* Normalized 13px value scale across Title, Source, Summary, Note, and inputs */
-.goko-inspector .goko-detail-value,
-.goko-inspector .goko-detail-field.is-note .goko-detail-value,
-.goko-inspector .goko-detail-link,
-.goko-inspector .goko-detail-note,
-.goko-inspector textarea,
-.goko-inspector input[type="text"] {
-  font-size: calc(13 * var(--goko-px, 1px)) !important;
-  line-height: 1.45 !important;
+.goko-inspector .goko-detail-value:not(#goko),
+.goko-inspector .goko-detail-field.is-note .goko-detail-value:not(#goko),
+.goko-inspector .goko-detail-link:not(#goko),
+.goko-inspector .goko-detail-note:not(#goko),
+.goko-inspector:not(#goko) textarea,
+.goko-inspector:not(#goko) input[type="text"] {
+  font-size: calc(13 * var(--goko-px, 1px));
+  line-height: 1.45;
 }
 
 .goko-inspector .goko-detail-note {
@@ -9217,12 +9296,12 @@ body.is-phone .goko-edit-option {
 }
 
 /* Normalized 12px chip, pill, and file-fact scale */
-.goko-inspector .goko-detail-chip,
-.goko-inspector .goko-inspector-fact,
-.goko-inspector .goko-inspector-fact-label,
-.goko-inspector .goko-inspector-fact-value {
-  font-size: calc(12 * var(--goko-px, 1px)) !important;
-  line-height: 1.35 !important;
+.goko-inspector .goko-detail-chip:not(#goko),
+.goko-inspector .goko-inspector-fact:not(#goko),
+.goko-inspector .goko-inspector-fact-label:not(#goko),
+.goko-inspector .goko-inspector-fact-value:not(#goko) {
+  font-size: calc(12 * var(--goko-px, 1px));
+  line-height: 1.35;
 }
 
 /* Built-in foliate-js EPUB Reader View */
@@ -9230,11 +9309,14 @@ body.is-phone .goko-edit-option {
   display: flex;
   flex-direction: column;
   height: 100%;
-  padding: 0 !important;
-  /* The page ends above Obsidian's navbar, or the home indicator without one. */
-  padding-bottom: var(--goko-bottom-inset, env(safe-area-inset-bottom, 0px)) !important;
   overflow: hidden;
   background: var(--background-primary);
+}
+
+.hub-epub-view:not(#goko) {
+  padding: 0;
+  /* The page ends above Obsidian's navbar, or the home indicator without one. */
+  padding-bottom: var(--goko-bottom-inset, env(safe-area-inset-bottom, 0px));
 }
 
 .hub-epub-bar {
@@ -9443,46 +9525,46 @@ body.is-mobile .hub-epub-toc-item {
 }
 
 /* Native Obsidian 1-to-1 popup sizing and dim (override Goko's heavy scrim & bulky menu rows) */
-.goko-menu-backdrop {
-  background: transparent !important;
-  backdrop-filter: none !important;
+.goko-menu-backdrop:not(#goko) {
+  background: transparent;
+  backdrop-filter: none;
 }
 
-.goko-menu {
-  min-width: 196px !important;
-  padding: 4px !important;
-  border-radius: var(--radius-m) !important;
-  background: var(--modal-background) !important;
-  border: 1px solid var(--background-modifier-border) !important;
-  box-shadow: var(--shadow-s) !important;
-  backdrop-filter: none !important;
+.goko-menu:not(#goko) {
+  min-width: 196px;
+  padding: 4px;
+  border-radius: var(--radius-m);
+  background: var(--modal-background);
+  border: 1px solid var(--background-modifier-border);
+  box-shadow: var(--shadow-s);
+  backdrop-filter: none;
 }
 
-.goko-menu-item {
-  gap: 8px !important;
-  padding: 5px 8px !important;
-  min-height: 26px !important;
-  font-family: var(--font-interface) !important;
-  font-size: var(--font-ui-small, 13px) !important;
-  border-radius: var(--radius-s) !important;
-  color: var(--text-normal) !important;
+.goko-menu-item:not(#goko) {
+  gap: 8px;
+  padding: 5px 8px;
+  min-height: 26px;
+  font-family: var(--font-interface);
+  font-size: var(--font-ui-small, 13px);
+  border-radius: var(--radius-s);
+  color: var(--text-normal);
 }
 
-.goko-menu-item:hover,
-.goko-menu-item.is-active,
-.goko-menu-item.is-open-parent {
-  background: var(--background-modifier-hover) !important;
+.goko-menu-item:not(#goko):hover,
+.goko-menu-item.is-active:not(#goko),
+.goko-menu-item.is-open-parent:not(#goko) {
+  background: var(--background-modifier-hover);
 }
 
-.goko-menu-glyph svg,
-.goko-menu-arrow svg {
-  width: 14px !important;
-  height: 14px !important;
+.goko-menu-glyph:not(#goko) svg,
+.goko-menu-arrow:not(#goko) svg {
+  width: 14px;
+  height: 14px;
 }
 
-.goko-menu-sep {
-  margin: 4px 0 !important;
-  background: var(--background-modifier-border) !important;
+.goko-menu-sep:not(#goko) {
+  margin: 4px 0;
+  background: var(--background-modifier-border);
 }
 
 /* Web Viewer toolbar "Add to category" + Done/Quote companion bar */
@@ -9494,8 +9576,8 @@ body.is-mobile .hub-epub-toc-item {
   flex-shrink: 0;
 }
 
-.hub-wv-bar.is-hidden {
-  display: none !important;
+.hub-wv-bar.is-hidden:not(#goko) {
+  display: none;
 }
 
 .hub-wv-bar.is-floating {
@@ -9513,44 +9595,50 @@ button.hub-wv-cat-btn {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  height: 26px !important;
-  min-height: 26px !important;
   margin: 0;
-  padding: 0 9px !important;
-  border: 1px solid var(--background-modifier-border) !important;
-  border-radius: var(--radius-s) !important;
-  background: var(--background-primary) !important;
-  background-image: none !important;
-  box-shadow: none !important;
-  color: var(--text-normal) !important;
-  font-family: var(--font-interface) !important;
-  font-size: calc(12 * var(--goko-px, 1px)) !important;
-  font-weight: 500 !important;
-  line-height: 1 !important;
-  white-space: nowrap !important;
   flex-shrink: 0;
   cursor: pointer;
   transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease;
+}
+
+button.hub-wv-cat-btn:not(#goko) {
+  height: 26px;
+  min-height: 26px;
+  padding: 0 9px;
+  border: 1px solid var(--background-modifier-border);
+  border-radius: var(--radius-s);
+  background: var(--background-primary);
+  background-image: none;
+  box-shadow: none;
+  color: var(--text-normal);
+  font-family: var(--font-interface);
+  font-size: calc(12 * var(--goko-px, 1px));
+  font-weight: 500;
+  line-height: 1;
+  white-space: nowrap;
 }
 
 button.hub-wv-action-btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 26px !important;
-  height: 26px !important;
-  min-height: 26px !important;
   margin: 0;
-  padding: 0 !important;
-  border: 1px solid var(--background-modifier-border) !important;
-  border-radius: var(--radius-s) !important;
-  background: var(--background-primary) !important;
-  background-image: none !important;
-  box-shadow: none !important;
-  color: var(--text-muted) !important;
   flex-shrink: 0;
   cursor: pointer;
   transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease;
+}
+
+button.hub-wv-action-btn:not(#goko) {
+  width: 26px;
+  height: 26px;
+  min-height: 26px;
+  padding: 0;
+  border: 1px solid var(--background-modifier-border);
+  border-radius: var(--radius-s);
+  background: var(--background-primary);
+  background-image: none;
+  box-shadow: none;
+  color: var(--text-muted);
 }
 
 button.hub-wv-action-btn .svg-icon {
@@ -9558,52 +9646,52 @@ button.hub-wv-action-btn .svg-icon {
   height: 13px;
 }
 
-button.hub-wv-action-btn:hover {
-  background: var(--interactive-accent) !important;
-  border-color: var(--interactive-accent) !important;
-  color: var(--text-on-accent) !important;
+button.hub-wv-action-btn:not(#goko):hover {
+  background: var(--interactive-accent);
+  border-color: var(--interactive-accent);
+  color: var(--text-on-accent);
 }
 
-button.hub-wv-action-btn.is-done {
-  border-color: color-mix(in srgb, var(--color-green) 50%, var(--background-modifier-border)) !important;
-  background: color-mix(in srgb, var(--color-green) 14%, var(--background-primary)) !important;
-  color: var(--color-green) !important;
+button.hub-wv-action-btn.is-done:not(#goko) {
+  border-color: color-mix(in srgb, var(--color-green) 50%, var(--background-modifier-border));
+  background: color-mix(in srgb, var(--color-green) 14%, var(--background-primary));
+  color: var(--color-green);
 }
 
-button.hub-wv-action-btn.is-done:hover {
-  background: var(--color-green) !important;
-  border-color: var(--color-green) !important;
-  color: var(--text-on-accent) !important;
+button.hub-wv-action-btn.is-done:not(#goko):hover {
+  background: var(--color-green);
+  border-color: var(--color-green);
+  color: var(--text-on-accent);
 }
 
-button.hub-wv-action-btn.is-hidden {
-  display: none !important;
+button.hub-wv-action-btn.is-hidden:not(#goko) {
+  display: none;
 }
 
-button.hub-wv-cat-btn:hover:not(:disabled) {
-  background: var(--interactive-accent) !important;
-  border-color: var(--interactive-accent) !important;
-  color: var(--text-on-accent) !important;
+button.hub-wv-cat-btn:not(#goko):hover:not(:disabled) {
+  background: var(--interactive-accent);
+  border-color: var(--interactive-accent);
+  color: var(--text-on-accent);
 }
 
-button.hub-wv-cat-btn:hover:not(:disabled) .hub-wv-cat-icon {
-  color: var(--text-on-accent) !important;
+button.hub-wv-cat-btn:hover:not(:disabled) .hub-wv-cat-icon:not(#goko) svg {
+  color: var(--text-on-accent);
 }
 
-button.hub-wv-cat-btn.is-saved {
-  border-color: color-mix(in srgb, var(--interactive-accent) 42%, var(--background-modifier-border)) !important;
-  background: color-mix(in srgb, var(--interactive-accent) 10%, var(--background-primary)) !important;
-  color: var(--text-normal) !important;
+button.hub-wv-cat-btn.is-saved:not(#goko) {
+  border-color: color-mix(in srgb, var(--interactive-accent) 42%, var(--background-modifier-border));
+  background: color-mix(in srgb, var(--interactive-accent) 10%, var(--background-primary));
+  color: var(--text-normal);
 }
 
-button.hub-wv-cat-btn.is-saved:hover:not(:disabled) {
-  background: var(--interactive-accent) !important;
-  border-color: var(--interactive-accent) !important;
-  color: var(--text-on-accent) !important;
+button.hub-wv-cat-btn.is-saved:not(#goko):hover:not(:disabled) {
+  background: var(--interactive-accent);
+  border-color: var(--interactive-accent);
+  color: var(--text-on-accent);
 }
 
-button.hub-wv-cat-btn.is-hidden {
-  display: none !important;
+button.hub-wv-cat-btn.is-hidden:not(#goko) {
+  display: none;
 }
 
 button.hub-wv-cat-btn:disabled {
@@ -9616,7 +9704,10 @@ button.hub-wv-cat-btn.is-floating {
   top: 10px;
   right: 14px;
   z-index: 20;
-  box-shadow: var(--shadow-s) !important;
+}
+
+button.hub-wv-cat-btn.is-floating:not(#goko) {
+  box-shadow: var(--shadow-s);
 }
 
 .hub-wv-cat-icon {
@@ -9662,29 +9753,32 @@ button.hub-wv-cat-btn.is-busy .hub-wv-cat-icon .svg-icon {
   display: inline-flex;
   align-items: center;
   gap: 3px;
-  height: 19px !important;
-  min-height: 19px !important;
-  padding: 0 5px !important;
-  border: 1px solid var(--background-modifier-border) !important;
-  border-radius: 4px !important;
-  background: var(--background-primary) !important;
-  background-image: none !important;
-  box-shadow: none !important;
-  color: var(--text-muted) !important;
-  font-family: var(--font-interface) !important;
-  font-size: calc(11 * var(--goko-px, 1px)) !important;
-  font-weight: 600 !important;
   font-variant-numeric: tabular-nums;
-  line-height: 1 !important;
   flex-shrink: 0;
   cursor: pointer;
   transition: background-color 120ms ease, color 120ms ease, border-color 120ms ease;
 }
 
-.hub-table-root button.hub-quote-badge:hover {
-  background: var(--interactive-accent) !important;
-  border-color: var(--interactive-accent) !important;
-  color: var(--text-on-accent) !important;
+.hub-table-root button.hub-quote-badge:not(#goko) {
+  height: 19px;
+  min-height: 19px;
+  padding: 0 5px;
+  border: 1px solid var(--background-modifier-border);
+  border-radius: 4px;
+  background: var(--background-primary);
+  background-image: none;
+  box-shadow: none;
+  color: var(--text-muted);
+  font-family: var(--font-interface);
+  font-size: calc(11 * var(--goko-px, 1px));
+  font-weight: 600;
+  line-height: 1;
+}
+
+.hub-table-root button.hub-quote-badge:not(#goko):hover {
+  background: var(--interactive-accent);
+  border-color: var(--interactive-accent);
+  color: var(--text-on-accent);
 }
 
 .hub-quote-badge-icon {
@@ -9743,22 +9837,25 @@ button.hub-wv-cat-btn.is-busy .hub-wv-cat-icon .svg-icon {
 }
 
 button.hub-quotes-add-btn {
-  padding: 1px 5px !important;
-  height: auto !important;
-  min-height: 0 !important;
-  border: none !important;
   border-radius: 4px;
-  background: transparent !important;
-  box-shadow: none !important;
-  color: var(--text-accent) !important;
-  font-family: var(--font-interface) !important;
-  font-size: calc(11.5 * var(--goko-px, 1px)) !important;
-  font-weight: 500 !important;
   cursor: pointer;
 }
 
-button.hub-quotes-add-btn:hover {
-  background: var(--background-modifier-hover) !important;
+button.hub-quotes-add-btn:not(#goko) {
+  padding: 1px 5px;
+  height: auto;
+  min-height: 0;
+  border: none;
+  background: transparent;
+  box-shadow: none;
+  color: var(--text-accent);
+  font-family: var(--font-interface);
+  font-size: calc(11.5 * var(--goko-px, 1px));
+  font-weight: 500;
+}
+
+button.hub-quotes-add-btn:not(#goko):hover {
+  background: var(--background-modifier-hover);
 }
 
 /* One character, at the size of the plus beside it in the details, with a
@@ -9766,8 +9863,11 @@ button.hub-quotes-add-btn:hover {
 button.hub-quotes-add-btn.goko-quotes-plus {
   position: relative;
   min-width: 22px;
-  font-size: calc(14 * var(--goko-px, 1px)) !important;
   line-height: 16px;
+}
+
+button.hub-quotes-add-btn.goko-quotes-plus:not(#goko) {
+  font-size: calc(14 * var(--goko-px, 1px));
 }
 
 button.hub-quotes-add-btn.goko-quotes-plus::after {
@@ -9778,9 +9878,9 @@ button.hub-quotes-add-btn.goko-quotes-plus::after {
 
 /* In the tablet's inline details the accent is for Open and the status that is
    set. Adding and copying are there to be found, not to ask for attention. */
-.goko-wall-lane button.hub-quotes-add-btn,
-.goko-notes-open button.hub-quotes-add-btn {
-  color: var(--text-faint) !important;
+.goko-wall-lane button.hub-quotes-add-btn:not(#goko),
+.goko-notes-open button.hub-quotes-add-btn:not(#goko) {
+  color: var(--text-faint);
 }
 
 .hub-quote-composer {
@@ -9826,20 +9926,23 @@ textarea.hub-quote-note-input {
   display: block;
   box-sizing: border-box;
   width: calc(100% + 12px);
-  min-height: 22px !important;
   margin: -2px -6px;
-  padding: 2px 5px !important;
-  border: 1px solid transparent !important;
   border-radius: var(--radius-s);
-  background: transparent !important;
-  box-shadow: none !important;
   color: var(--text-muted);
-  font-family: var(--font-interface) !important;
-  font-size: calc(12 * var(--goko-px, 1px)) !important;
-  line-height: 1.4 !important;
   resize: none;
   overflow: hidden;
   outline: none;
+}
+
+textarea.hub-quote-note-input:not(#goko) {
+  min-height: 22px;
+  padding: 2px 5px;
+  border: 1px solid transparent;
+  background: transparent;
+  box-shadow: none;
+  font-family: var(--font-interface);
+  font-size: calc(12 * var(--goko-px, 1px));
+  line-height: 1.4;
 }
 
 /* A quote's note in the tablet's expanded row: the same look as the text box
@@ -9859,20 +9962,29 @@ textarea.hub-quote-note-input::placeholder {
 }
 
 textarea.hub-quote-note-input:hover {
-  background: var(--background-modifier-hover) !important;
   color: var(--text-normal);
+}
+
+textarea.hub-quote-note-input:not(#goko):hover {
+  background: var(--background-modifier-hover);
 }
 
 textarea.hub-quote-note-input:focus {
-  background: var(--background-primary) !important;
-  border-color: var(--interactive-accent) !important;
   color: var(--text-normal);
 }
 
+textarea.hub-quote-note-input:not(#goko):focus {
+  background: var(--background-primary);
+  border-color: var(--interactive-accent);
+}
+
 .hub-quote-color-btn {
-  display: inline-flex !important;
   align-items: center;
   gap: 4px;
+}
+
+.hub-quote-color-btn:not(#goko) {
+  display: inline-flex;
 }
 
 .hub-quote-color-dot {
@@ -9924,29 +10036,32 @@ textarea.hub-item-note-input {
   display: block;
   box-sizing: border-box;
   width: calc(100% + 10px);
-  min-height: 22px !important;
   margin: -2px -5px;
-  padding: 2px 4px !important;
-  border: 1px solid transparent !important;
   border-radius: var(--radius-s);
-  background: transparent !important;
-  box-shadow: none !important;
   color: var(--text-normal);
-  font-family: var(--font-interface) !important;
-  font-size: calc(12.5 * var(--goko-px, 1px)) !important;
-  line-height: 1.45 !important;
   resize: none;
   overflow: hidden;
   outline: none;
 }
 
-textarea.hub-item-note-input:hover {
-  background: var(--background-modifier-hover) !important;
+textarea.hub-item-note-input:not(#goko) {
+  min-height: 22px;
+  padding: 2px 4px;
+  border: 1px solid transparent;
+  background: transparent;
+  box-shadow: none;
+  font-family: var(--font-interface);
+  font-size: calc(12.5 * var(--goko-px, 1px));
+  line-height: 1.45;
 }
 
-textarea.hub-item-note-input:focus {
-  background: var(--background-primary) !important;
-  border-color: var(--interactive-accent) !important;
+textarea.hub-item-note-input:not(#goko):hover {
+  background: var(--background-modifier-hover);
+}
+
+textarea.hub-item-note-input:not(#goko):focus {
+  background: var(--background-primary);
+  border-color: var(--interactive-accent);
 }
 
 .hub-quote-text {
@@ -9966,25 +10081,28 @@ textarea.hub-item-note-input:focus {
 }
 
 button.hub-quote-action-btn {
-  padding: 0 !important;
-  height: auto !important;
-  min-height: 0 !important;
-  border: none !important;
-  background: transparent !important;
-  box-shadow: none !important;
-  color: var(--text-faint) !important;
-  font-family: var(--font-interface) !important;
-  font-size: calc(11 * var(--goko-px, 1px)) !important;
-  font-weight: 500 !important;
   cursor: pointer;
 }
 
-button.hub-quote-action-btn:hover {
-  color: var(--text-normal) !important;
+button.hub-quote-action-btn:not(#goko) {
+  padding: 0;
+  height: auto;
+  min-height: 0;
+  border: none;
+  background: transparent;
+  box-shadow: none;
+  color: var(--text-faint);
+  font-family: var(--font-interface);
+  font-size: calc(11 * var(--goko-px, 1px));
+  font-weight: 500;
 }
 
-button.hub-quote-action-btn.is-remove:hover {
-  color: var(--text-error) !important;
+button.hub-quote-action-btn:not(#goko):hover {
+  color: var(--text-normal);
+}
+
+button.hub-quote-action-btn.is-remove:not(#goko):hover {
+  color: var(--text-error);
 }
 
 .hub-quote-dot {
@@ -9994,9 +10112,12 @@ button.hub-quote-action-btn.is-remove:hover {
 
 /* Web Viewer toolbar Quote button with count + active state */
 button.hub-wv-quote-btn.has-count {
-  width: auto !important;
-  padding: 0 7px !important;
   gap: 4px;
+}
+
+button.hub-wv-quote-btn.has-count:not(#goko) {
+  width: auto;
+  padding: 0 7px;
 }
 
 .hub-wv-quote-icon {
@@ -10017,19 +10138,20 @@ button.hub-wv-quote-btn.has-count {
   display: none;
 }
 
-button.hub-wv-quote-btn.is-active {
-  background: var(--interactive-accent) !important;
-  border-color: var(--interactive-accent) !important;
-  color: var(--text-on-accent) !important;
+button.hub-wv-quote-btn.is-active:not(#goko) {
+  background: var(--interactive-accent);
+  border-color: var(--interactive-accent);
+  color: var(--text-on-accent);
 }
 
 /* D10: Docked right Notes & Quotes sidebar inside Obsidian Web Viewer */
-.hub-wv-sidebar-rel {
-  position: relative !important;
+.hub-wv-sidebar-rel:not(#goko) {
+  position: relative;
 }
 
-.hub-wv-resizing webview {
-  pointer-events: none !important;
+/* The page, whose own pointer events would swallow the drag. */
+.hub-wv-resizing > :not(.hub-wv-quotes-sidebar, #goko) {
+  pointer-events: none;
 }
 
 .hub-wv-quotes-sidebar {
@@ -10110,26 +10232,29 @@ button.hub-wv-quotes-close {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 24px !important;
-  height: 24px !important;
-  min-height: 24px !important;
-  padding: 0 !important;
-  border: none !important;
-  border-radius: var(--radius-s) !important;
-  background: transparent !important;
-  box-shadow: none !important;
-  color: var(--text-muted) !important;
   cursor: pointer;
 }
 
-button.hub-wv-quotes-close:hover {
-  background: var(--background-modifier-hover) !important;
-  color: var(--text-normal) !important;
+button.hub-wv-quotes-close:not(#goko) {
+  width: 24px;
+  height: 24px;
+  min-height: 24px;
+  padding: 0;
+  border: none;
+  border-radius: var(--radius-s);
+  background: transparent;
+  box-shadow: none;
+  color: var(--text-muted);
 }
 
-button.hub-wv-quotes-close.is-active {
-  background: color-mix(in srgb, var(--interactive-accent) 14%, transparent) !important;
-  color: var(--interactive-accent) !important;
+button.hub-wv-quotes-close:not(#goko):hover {
+  background: var(--background-modifier-hover);
+  color: var(--text-normal);
+}
+
+button.hub-wv-quotes-close.is-active:not(#goko) {
+  background: color-mix(in srgb, var(--interactive-accent) 14%, transparent);
+  color: var(--interactive-accent);
 }
 
 button.hub-wv-quotes-close svg {
@@ -10143,27 +10268,30 @@ button.hub-wv-quotes-save {
   justify-content: center;
   gap: 5px;
   width: 100%;
-  height: 28px !important;
-  min-height: 28px !important;
-  padding: 0 10px !important;
-  border: 1px solid var(--background-modifier-border) !important;
-  border-radius: var(--radius-s) !important;
-  background: var(--background-secondary) !important;
-  background-image: none !important;
-  box-shadow: none !important;
-  color: var(--text-normal) !important;
-  font-family: var(--font-interface) !important;
-  font-size: calc(12 * var(--goko-px, 1px)) !important;
-  font-weight: 500 !important;
   cursor: pointer;
   flex-shrink: 0;
   transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease;
 }
 
-button.hub-wv-quotes-save:hover {
-  background: var(--interactive-accent) !important;
-  border-color: var(--interactive-accent) !important;
-  color: var(--text-on-accent) !important;
+button.hub-wv-quotes-save:not(#goko) {
+  height: 28px;
+  min-height: 28px;
+  padding: 0 10px;
+  border: 1px solid var(--background-modifier-border);
+  border-radius: var(--radius-s);
+  background: var(--background-secondary);
+  background-image: none;
+  box-shadow: none;
+  color: var(--text-normal);
+  font-family: var(--font-interface);
+  font-size: calc(12 * var(--goko-px, 1px));
+  font-weight: 500;
+}
+
+button.hub-wv-quotes-save:not(#goko):hover {
+  background: var(--interactive-accent);
+  border-color: var(--interactive-accent);
+  color: var(--text-on-accent);
 }
 
 .hub-wv-quotes-save-icon {
@@ -10230,30 +10358,33 @@ button.hub-wv-quotes-save:hover {
 }
 
 button.hub-card-icon-btn {
-  display: inline-flex !important;
   align-items: center;
   justify-content: center;
-  width: 22px !important;
-  height: 22px !important;
-  min-height: 22px !important;
-  padding: 0 !important;
-  border: none !important;
-  border-radius: 4px !important;
-  background: transparent !important;
-  box-shadow: none !important;
-  color: var(--text-faint) !important;
   cursor: pointer;
   transition: background-color 100ms ease, color 100ms ease;
 }
 
-button.hub-card-icon-btn:hover {
-  background: var(--background-modifier-hover) !important;
-  color: var(--text-normal) !important;
+button.hub-card-icon-btn:not(#goko) {
+  display: inline-flex;
+  width: 22px;
+  height: 22px;
+  min-height: 22px;
+  padding: 0;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  box-shadow: none;
+  color: var(--text-faint);
 }
 
-button.hub-card-icon-btn.is-remove:hover {
-  background: color-mix(in srgb, var(--text-error) 14%, transparent) !important;
-  color: var(--text-error) !important;
+button.hub-card-icon-btn:not(#goko):hover {
+  background: var(--background-modifier-hover);
+  color: var(--text-normal);
+}
+
+button.hub-card-icon-btn.is-remove:not(#goko):hover {
+  background: color-mix(in srgb, var(--text-error) 14%, transparent);
+  color: var(--text-error);
 }
 
 button.hub-card-icon-btn svg {
@@ -10311,23 +10442,26 @@ button.hub-card-icon-btn svg {
 }
 
 button.hub-wv-hl-dot {
-  width: 18px !important;
-  height: 18px !important;
-  min-height: 18px !important;
-  padding: 0 !important;
-  border: 2px solid transparent !important;
-  border-radius: 50% !important;
-  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.14) !important;
   cursor: pointer;
   transition: transform 100ms ease, box-shadow 120ms ease;
+}
+
+button.hub-wv-hl-dot:not(#goko) {
+  width: 18px;
+  height: 18px;
+  min-height: 18px;
+  padding: 0;
+  border: 2px solid transparent;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.14);
 }
 
 button.hub-wv-hl-dot:hover {
   transform: scale(1.12);
 }
 
-button.hub-wv-hl-dot.is-selected {
-  box-shadow: 0 0 0 2px var(--background-primary), 0 0 0 3.5px var(--text-normal) !important;
+button.hub-wv-hl-dot.is-selected:not(#goko) {
+  box-shadow: 0 0 0 2px var(--background-primary), 0 0 0 3.5px var(--text-normal);
 }
 
 /* Header actions + compact icon+text Highlight & Note row in Web Viewer sidebar */
@@ -10345,33 +10479,36 @@ button.hub-wv-hl-dot.is-selected {
 }
 
 button.hub-wv-quick-btn {
-  display: inline-flex !important;
   align-items: center;
   justify-content: center;
   gap: 6px;
-  height: 28px !important;
-  min-height: 28px !important;
-  padding: 0 10px !important;
-  border-radius: var(--radius-s) !important;
-  border: 1px solid var(--background-modifier-border) !important;
-  background: var(--background-secondary) !important;
-  box-shadow: none !important;
-  color: var(--text-normal) !important;
-  font-family: var(--font-interface) !important;
-  font-size: calc(12 * var(--goko-px, 1px)) !important;
-  font-weight: 500 !important;
   cursor: pointer;
   transition: background-color 110ms ease, border-color 110ms ease, color 110ms ease;
 }
 
-button.hub-wv-quick-btn:hover {
-  background: var(--background-modifier-hover) !important;
+button.hub-wv-quick-btn:not(#goko) {
+  display: inline-flex;
+  height: 28px;
+  min-height: 28px;
+  padding: 0 10px;
+  border-radius: var(--radius-s);
+  border: 1px solid var(--background-modifier-border);
+  background: var(--background-secondary);
+  box-shadow: none;
+  color: var(--text-normal);
+  font-family: var(--font-interface);
+  font-size: calc(12 * var(--goko-px, 1px));
+  font-weight: 500;
 }
 
-button.hub-wv-quick-btn.is-active {
-  background: color-mix(in srgb, var(--interactive-accent) 12%, var(--background-primary)) !important;
-  border-color: var(--interactive-accent) !important;
-  color: var(--interactive-accent) !important;
+button.hub-wv-quick-btn:not(#goko):hover {
+  background: var(--background-modifier-hover);
+}
+
+button.hub-wv-quick-btn.is-active:not(#goko) {
+  background: color-mix(in srgb, var(--interactive-accent) 12%, var(--background-primary));
+  border-color: var(--interactive-accent);
+  color: var(--interactive-accent);
 }
 
 .hub-wv-quick-icon {
@@ -10394,18 +10531,21 @@ button.hub-wv-quick-btn.is-active {
 }
 
 button.hub-wv-composer-save {
-  height: 24px !important;
-  min-height: 24px !important;
-  padding: 0 10px !important;
-  border: none !important;
-  border-radius: var(--radius-s) !important;
-  background: var(--interactive-accent) !important;
-  box-shadow: none !important;
-  color: var(--text-on-accent) !important;
-  font-family: var(--font-interface) !important;
-  font-size: calc(11.5 * var(--goko-px, 1px)) !important;
-  font-weight: 500 !important;
   cursor: pointer;
+}
+
+button.hub-wv-composer-save:not(#goko) {
+  height: 24px;
+  min-height: 24px;
+  padding: 0 10px;
+  border: none;
+  border-radius: var(--radius-s);
+  background: var(--interactive-accent);
+  box-shadow: none;
+  color: var(--text-on-accent);
+  font-family: var(--font-interface);
+  font-size: calc(11.5 * var(--goko-px, 1px));
+  font-weight: 500;
 }
 
 button.hub-wv-composer-save:hover {
@@ -10422,21 +10562,24 @@ button.hub-wv-composer-save:hover {
 
 input.hub-wv-quotes-search {
   width: 100%;
-  height: 26px !important;
-  min-height: 26px !important;
-  padding: 0 8px !important;
-  border-radius: var(--radius-s) !important;
-  border: 1px solid var(--background-modifier-border) !important;
-  background: var(--background-secondary) !important;
-  color: var(--text-normal) !important;
-  font-family: var(--font-interface) !important;
-  font-size: calc(12 * var(--goko-px, 1px)) !important;
-  box-shadow: none !important;
 }
 
-input.hub-wv-quotes-search:focus {
-  border-color: var(--interactive-accent) !important;
-  background: var(--background-primary) !important;
+input.hub-wv-quotes-search:not(#goko) {
+  height: 26px;
+  min-height: 26px;
+  padding: 0 8px;
+  border-radius: var(--radius-s);
+  border: 1px solid var(--background-modifier-border);
+  background: var(--background-secondary);
+  color: var(--text-normal);
+  font-family: var(--font-interface);
+  font-size: calc(12 * var(--goko-px, 1px));
+  box-shadow: none;
+}
+
+input.hub-wv-quotes-search:not(#goko):focus {
+  border-color: var(--interactive-accent);
+  background: var(--background-primary);
 }
 
 .hub-wv-quotes-filters {
@@ -10449,29 +10592,32 @@ input.hub-wv-quotes-search:focus {
 }
 
 button.hub-wv-filter-pill {
-  height: 21px !important;
-  min-height: 21px !important;
-  padding: 0 7px !important;
-  border-radius: 10px !important;
-  border: 1px solid var(--background-modifier-border) !important;
-  background: transparent !important;
-  box-shadow: none !important;
-  color: var(--text-muted) !important;
-  font-family: var(--font-interface) !important;
-  font-size: calc(11 * var(--goko-px, 1px)) !important;
-  font-weight: 500 !important;
   cursor: pointer;
 }
 
-button.hub-wv-filter-pill:hover {
-  background: var(--background-modifier-hover) !important;
-  color: var(--text-normal) !important;
+button.hub-wv-filter-pill:not(#goko) {
+  height: 21px;
+  min-height: 21px;
+  padding: 0 7px;
+  border-radius: 10px;
+  border: 1px solid var(--background-modifier-border);
+  background: transparent;
+  box-shadow: none;
+  color: var(--text-muted);
+  font-family: var(--font-interface);
+  font-size: calc(11 * var(--goko-px, 1px));
+  font-weight: 500;
 }
 
-button.hub-wv-filter-pill.is-active {
-  background: var(--interactive-accent) !important;
-  border-color: transparent !important;
-  color: var(--text-on-accent) !important;
+button.hub-wv-filter-pill:not(#goko):hover {
+  background: var(--background-modifier-hover);
+  color: var(--text-normal);
+}
+
+button.hub-wv-filter-pill.is-active:not(#goko) {
+  background: var(--interactive-accent);
+  border-color: transparent;
+  color: var(--text-on-accent);
 }
 
 .hub-wv-filter-colors {
@@ -10484,18 +10630,21 @@ button.hub-wv-filter-pill.is-active {
 }
 
 button.hub-wv-filter-dot {
-  width: 12px !important;
-  height: 12px !important;
-  min-height: 12px !important;
-  padding: 0 !important;
-  border: none !important;
-  border-radius: 50% !important;
-  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.16) !important;
   cursor: pointer;
 }
 
-button.hub-wv-filter-dot.is-active {
-  box-shadow: 0 0 0 1.5px var(--background-primary), 0 0 0 3px var(--text-normal) !important;
+button.hub-wv-filter-dot:not(#goko) {
+  width: 12px;
+  height: 12px;
+  min-height: 12px;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.16);
+}
+
+button.hub-wv-filter-dot.is-active:not(#goko) {
+  box-shadow: 0 0 0 1.5px var(--background-primary), 0 0 0 3px var(--text-normal);
 }
 
 /* Notes tab composer in Web Viewer sidebar */
@@ -10511,22 +10660,25 @@ textarea.hub-wv-note-draft {
   box-sizing: border-box;
   width: 100%;
   min-height: 48px;
-  padding: 6px 8px !important;
-  border-radius: var(--radius-s) !important;
-  border: 1px solid var(--background-modifier-border) !important;
-  background: var(--background-secondary) !important;
-  color: var(--text-normal) !important;
-  font-family: var(--font-interface) !important;
-  font-size: calc(12.5 * var(--goko-px, 1px)) !important;
-  line-height: 1.45 !important;
   resize: none;
-  box-shadow: none !important;
   outline: none;
 }
 
-textarea.hub-wv-note-draft:focus {
-  border-color: var(--interactive-accent) !important;
-  background: var(--background-primary) !important;
+textarea.hub-wv-note-draft:not(#goko) {
+  padding: 6px 8px;
+  border-radius: var(--radius-s);
+  border: 1px solid var(--background-modifier-border);
+  background: var(--background-secondary);
+  color: var(--text-normal);
+  font-family: var(--font-interface);
+  font-size: calc(12.5 * var(--goko-px, 1px));
+  line-height: 1.45;
+  box-shadow: none;
+}
+
+textarea.hub-wv-note-draft:not(#goko):focus {
+  border-color: var(--interactive-accent);
+  background: var(--background-primary);
 }
 
 .hub-wv-quote-card:hover {
@@ -10657,25 +10809,28 @@ textarea.hub-wv-note-draft:focus {
   justify-content: center;
   width: 26px;
   height: 26px;
-  padding: 0 !important;
   /* The symbol, not the box around it, lines up with the pills below and stands
      as far from the heading as the heading does from the count. */
   margin: 0 -5px 0 -6px;
-  border: 0 !important;
   border-radius: var(--radius-s);
-  background: transparent !important;
-  color: var(--text-faint) !important;
   cursor: pointer;
   flex-shrink: 0;
-  box-shadow: none !important;
+}
+
+.hub-sidebar-toggle-btn:not(#goko) {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text-faint);
+  box-shadow: none;
 }
 
 .has-rail-fold .hub-sidebar-toggle-btn {
   display: none;
 }
 
-.hub-sidebar-toggle-btn:hover {
-  background: var(--background-modifier-hover) !important;
+.hub-sidebar-toggle-btn:not(#goko):hover {
+  background: var(--background-modifier-hover);
 }
 
 .hub-sidebar-toggle-btn svg {
@@ -10691,11 +10846,11 @@ textarea.hub-wv-note-draft:focus {
   padding: 10px 4px 16px;
 }
 
-.goko-sidebar.is-compact .goko-sidebar-name,
-.goko-sidebar.is-compact .goko-sidebar-count,
-.goko-sidebar.is-compact .goko-sidebar-twist,
-.goko-sidebar.is-compact .goko-sidebar-elbow {
-  display: none !important;
+.goko-sidebar.is-compact .goko-sidebar-name:not(#goko),
+.goko-sidebar.is-compact .goko-sidebar-count:not(#goko),
+.goko-sidebar.is-compact .goko-sidebar-twist:not(#goko),
+.goko-sidebar.is-compact .goko-sidebar-elbow:not(#goko) {
+  display: none;
 }
 
 /* Too narrow for the words, so a caption is only the space between its group
@@ -10712,10 +10867,16 @@ textarea.hub-wv-note-draft:focus {
 .goko-sidebar.is-compact button.goko-sidebar-row.is-nested-deep {
   width: 34px;
   height: 32px;
-  padding: 0 !important;
   justify-content: center;
   gap: 0;
   border-radius: 6px;
+}
+
+.goko-sidebar.is-compact button.goko-sidebar-row:not(#goko),
+.goko-sidebar.is-compact button.goko-sidebar-add:not(#goko),
+.goko-sidebar.is-compact button.goko-sidebar-row.is-folder:not(#goko),
+.goko-sidebar.is-compact button.goko-sidebar-row.is-nested-deep:not(#goko) {
+  padding: 0;
 }
 
 .goko-sidebar.is-compact button.goko-sidebar-row.is-folder .goko-sidebar-glyph svg {
@@ -10749,28 +10910,31 @@ textarea.hub-wv-note-draft:focus {
 }
 
 button.hub-display-seg-btn {
-  height: 24px !important;
-  min-height: 24px !important;
-  padding: 0 !important;
-  border: 0 !important;
-  border-radius: 4px !important;
-  background: transparent !important;
-  color: var(--text-muted) !important;
-  font-family: var(--font-interface) !important;
-  font-size: calc(11.5 * var(--goko-px, 1px)) !important;
-  font-weight: 500 !important;
-  box-shadow: none !important;
   cursor: pointer;
 }
 
-button.hub-display-seg-btn:hover {
-  color: var(--text-normal) !important;
-  background: var(--background-modifier-hover) !important;
+button.hub-display-seg-btn:not(#goko) {
+  height: 24px;
+  min-height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--text-muted);
+  font-family: var(--font-interface);
+  font-size: calc(11.5 * var(--goko-px, 1px));
+  font-weight: 500;
+  box-shadow: none;
 }
 
-button.hub-display-seg-btn.is-active {
-  background: var(--interactive-accent) !important;
-  color: var(--text-on-accent) !important;
+button.hub-display-seg-btn:not(#goko):hover {
+  color: var(--text-normal);
+  background: var(--background-modifier-hover);
+}
+
+button.hub-display-seg-btn.is-active:not(#goko) {
+  background: var(--interactive-accent);
+  color: var(--text-on-accent);
 }
 
 .hub-display-select-row {
@@ -10798,8 +10962,11 @@ button.hub-display-seg-btn.is-active {
 
 .hub-status-colors-setting {
   flex-direction: column;
-  align-items: stretch !important;
   gap: 10px;
+}
+
+.hub-status-colors-setting:not(#goko) {
+  align-items: stretch;
 }
 
 .hub-status-colors-setting .setting-item-control {
@@ -10876,34 +11043,40 @@ button.hub-display-seg-btn.is-active {
   justify-content: center;
   width: 20px;
   height: 20px;
-  padding: 0 !important;
-  border-radius: 50% !important;
-  border: 1px solid rgba(0, 0, 0, 0.16) !important;
-  box-shadow: none !important;
   cursor: pointer;
   transition: transform 90ms ease;
+}
+
+.hub-sc-swatch:not(#goko) {
+  padding: 0;
+  border-radius: 50%;
+  border: 1px solid rgba(0, 0, 0, 0.16);
+  box-shadow: none;
 }
 
 .hub-sc-swatch:hover {
   transform: scale(1.14);
 }
 
-.hub-sc-swatch.is-selected {
-  box-shadow: 0 0 0 2px var(--background-secondary), 0 0 0 3.5px var(--text-normal) !important;
+.hub-sc-swatch.is-selected:not(#goko) {
+  box-shadow: 0 0 0 2px var(--background-secondary), 0 0 0 3.5px var(--text-normal);
 }
 
-.hub-sc-swatch.is-gray {
-  background: var(--text-muted) !important;
+.hub-sc-swatch.is-gray:not(#goko) {
+  background: var(--text-muted);
 }
 
-.hub-sc-swatch.is-accent {
-  background: var(--interactive-accent) !important;
+.hub-sc-swatch.is-accent:not(#goko) {
+  background: var(--interactive-accent);
 }
 
 .hub-sc-swatch.is-custom {
   background: var(--background-primary);
-  border-color: var(--background-modifier-border) !important;
   color: var(--text-muted);
+}
+
+.hub-sc-swatch.is-custom:not(#goko) {
+  border-color: var(--background-modifier-border);
 }
 
 .hub-sc-swatch.is-custom svg {
@@ -10922,15 +11095,21 @@ button.hub-display-seg-btn.is-active {
   padding: 0 8px;
   font-size: calc(11.5 * var(--goko-px, 1px));
   color: var(--text-muted);
-  background: transparent !important;
-  border: 0 !important;
-  box-shadow: none !important;
   cursor: pointer;
+}
+
+.hub-sc-reset:not(#goko) {
+  background: transparent;
+  border: 0;
+  box-shadow: none;
 }
 
 .hub-sc-reset:hover {
   color: var(--text-normal);
-  background: var(--background-modifier-hover) !important;
+}
+
+.hub-sc-reset:not(#goko):hover {
+  background: var(--background-modifier-hover);
 }
 
 /* ── Audit #2: Quiet More menu button, Shortcuts & Rename modals, EPUB/PDF Notes dock ── */
@@ -10941,20 +11120,26 @@ button.hub-display-seg-btn.is-active {
   justify-content: center;
   width: 26px;
   height: 26px;
-  padding: 0 !important;
-  border: 0 !important;
   border-radius: 6px;
-  background: transparent !important;
-  box-shadow: none !important;
   color: var(--text-muted);
   cursor: pointer;
   flex-shrink: 0;
   transition: background 100ms ease, color 100ms ease;
 }
 
+.hub-more-btn:not(#goko) {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
 .hub-more-btn:hover {
-  background: var(--background-modifier-hover) !important;
   color: var(--text-normal);
+}
+
+.hub-more-btn:not(#goko):hover {
+  background: var(--background-modifier-hover);
 }
 
 .hub-more-btn svg {
@@ -11045,18 +11230,18 @@ body.is-mobile .hub-epub-view .hub-reader-notes-sidebar {
 
 /* No room for the page beside the notes, so they take the pane. */
 .hub-reader-notes-sidebar.is-cover {
-  width: 100% !important;
-  min-width: 0;
-  max-width: none;
+  /* Between them these outrank the width a drag has set on the element. */
+  min-width: 100%;
+  max-width: 100%;
   border-left: 0;
   box-shadow: none;
 }
 
 /* There the page and its selection are out of sight, so there is nothing for
    Highlight to save; a selection on the page brings its own button. */
-.hub-reader-notes-sidebar.is-cover .hub-wv-resize-handle,
-.hub-reader-notes-sidebar.is-cover .goko-quick-highlight {
-  display: none !important;
+.hub-reader-notes-sidebar.is-cover .hub-wv-resize-handle:not(#goko),
+.hub-reader-notes-sidebar.is-cover .goko-quick-highlight:not(#goko) {
+  display: none;
 }
 
 .hub-reader-notes-sidebar.is-cover .hub-wv-quick-actions {
@@ -11108,9 +11293,9 @@ body.is-mobile .hub-reader-notes-sidebar .hub-wv-head-actions {
   margin-right: -12px;
 }
 
-body.is-mobile .hub-reader-notes-sidebar button.hub-wv-quotes-close {
-  width: 44px !important;
-  height: 44px !important;
+body.is-mobile .hub-reader-notes-sidebar button.hub-wv-quotes-close:not(#goko) {
+  width: 44px;
+  height: 44px;
 }
 
 body.is-mobile .hub-reader-notes-sidebar button.hub-wv-quotes-close svg {
@@ -11118,26 +11303,30 @@ body.is-mobile .hub-reader-notes-sidebar button.hub-wv-quotes-close svg {
   height: 20px;
 }
 
-body.is-mobile .hub-reader-notes-sidebar button.hub-wv-quick-btn,
-body.is-mobile .hub-reader-notes-sidebar .hub-wv-composer-foot button,
-body.is-mobile .hub-reader-notes-sidebar input.hub-wv-quotes-search {
-  height: 44px !important;
-  font-size: calc(15 * var(--goko-px, 1px)) !important;
+body.is-mobile .hub-reader-notes-sidebar button.hub-wv-quick-btn:not(#goko),
+body.is-mobile .hub-reader-notes-sidebar .hub-wv-composer-foot:not(#goko) button,
+body.is-mobile .hub-reader-notes-sidebar input.hub-wv-quotes-search:not(#goko) {
+  height: 44px;
+  font-size: calc(15 * var(--goko-px, 1px));
 }
 
-body.is-mobile .hub-reader-notes-sidebar button.hub-wv-filter-pill {
-  height: 44px !important;
-  padding: 0 14px !important;
-  border-radius: 22px !important;
-  font-size: calc(14 * var(--goko-px, 1px)) !important;
+body.is-mobile .hub-reader-notes-sidebar button.hub-wv-filter-pill:not(#goko) {
+  height: 44px;
+  padding: 0 14px;
+  border-radius: 22px;
+  font-size: calc(14 * var(--goko-px, 1px));
 }
 
 /* The colour dots stay dots; what a thumb can press reaches past them. */
 body.is-mobile .hub-reader-notes-sidebar button.hub-wv-filter-dot,
 body.is-mobile .hub-reader-notes-sidebar button.hub-wv-hl-dot {
   position: relative;
-  width: 24px !important;
-  height: 24px !important;
+}
+
+body.is-mobile .hub-reader-notes-sidebar button.hub-wv-filter-dot:not(#goko),
+body.is-mobile .hub-reader-notes-sidebar button.hub-wv-hl-dot:not(#goko) {
+  width: 24px;
+  height: 24px;
 }
 
 body.is-mobile .hub-reader-notes-sidebar .hub-wv-filter-colors {
@@ -11153,9 +11342,9 @@ body.is-mobile .hub-reader-notes-sidebar button.hub-wv-hl-dot::after {
 }
 
 /* The full screen's note and quote cards are the same cards. */
-body.is-mobile :is(.hub-reader-notes-sidebar, .goko-detail-meta) button.hub-card-icon-btn {
-  width: 44px !important;
-  height: 44px !important;
+body.is-mobile :is(.hub-reader-notes-sidebar, .goko-detail-meta) button.hub-card-icon-btn:not(#goko) {
+  width: 44px;
+  height: 44px;
 }
 
 body.is-mobile :is(.hub-reader-notes-sidebar, .goko-detail-meta) button.hub-card-icon-btn svg {
@@ -11205,8 +11394,9 @@ body.is-mobile .hub-reader-notes-sidebar .hub-wv-quotes-empty {
   bottom: 0;
   left: 0;
   z-index: 45;
-  width: min(292px, 84vw) !important;
-  max-width: 84vw;
+  /* Between them these outrank the width a drag has set on the element. */
+  min-width: min(292px, 84vw);
+  max-width: min(292px, 84vw);
   background: var(--mobile-sidebar-background, var(--modal-background));
   border-right: 1px solid var(--background-modifier-border);
   box-shadow: 10px 0 28px rgba(0, 0, 0, 0.24);
@@ -11256,18 +11446,24 @@ body.is-mobile .hub-reader-notes-sidebar .hub-wv-quotes-empty {
   justify-content: center;
   width: 44px;
   height: 44px;
-  padding: 0 !important;
-  border: 0 !important;
   border-radius: 8px;
-  background: transparent !important;
-  box-shadow: none !important;
   color: var(--text-muted);
   cursor: pointer;
 }
 
+.goko-sidebar-drawer-close:not(#goko) {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
 .goko-sidebar-drawer-close:hover {
-  background: var(--background-modifier-hover) !important;
   color: var(--text-normal);
+}
+
+.goko-sidebar-drawer-close:not(#goko):hover {
+  background: var(--background-modifier-hover);
 }
 
 .goko-sidebar.is-drawer .goko-sidebar-row,
@@ -11324,19 +11520,25 @@ body.is-mobile .hub-reader-notes-sidebar .hub-wv-quotes-empty {
   justify-content: center;
   width: 28px;
   height: 28px;
-  padding: 0 !important;
-  border: 0 !important;
   border-radius: 6px;
-  background: transparent !important;
-  box-shadow: none !important;
   color: var(--text-muted);
   cursor: pointer;
   flex-shrink: 0;
 }
 
+.hub-row-more-btn:not(#goko) {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
 .hub-row-more-btn:hover {
-  background: var(--background-modifier-hover) !important;
   color: var(--text-normal);
+}
+
+.hub-row-more-btn:not(#goko):hover {
+  background: var(--background-modifier-hover);
 }
 
 .hub-row-more-btn svg {
@@ -11346,20 +11548,20 @@ body.is-mobile .hub-reader-notes-sidebar .hub-wv-quotes-empty {
 
 /* Touch devices (phones & tablets): reveal hover-only controls so nothing is hidden behind mouse hover */
 @media (hover: none) {
-  .hub-row .hub-open-btn,
-  .hub-row .hub-save-btn,
-  .hub-row .hub-row-more-btn {
-    opacity: 1 !important;
-    pointer-events: auto !important;
+  .hub-row .hub-open-btn:not(#goko),
+  .hub-row .hub-save-btn:not(#goko),
+  .hub-row .hub-row-more-btn:not(#goko) {
+    opacity: 1;
+    pointer-events: auto;
   }
 
   .hub-row .hub-row-more-btn {
     display: inline-flex;
   }
 
-  .hub-card-icon-actions {
-    opacity: 1 !important;
-    pointer-events: auto !important;
+  .hub-card-icon-actions:not(#goko) {
+    opacity: 1;
+    pointer-events: auto;
   }
 }
 
@@ -11376,27 +11578,30 @@ body.is-mobile .hub-row .hub-save-btn {
 }
 
 body.is-mobile .hub-row .hub-row-more-btn {
-  opacity: 1 !important;
-  pointer-events: auto !important;
   display: inline-flex;
 }
 
-body.is-mobile .hub-card-icon-actions {
-  opacity: 1 !important;
-  pointer-events: auto !important;
+body.is-mobile .hub-row .hub-row-more-btn:not(#goko) {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+body.is-mobile .hub-card-icon-actions:not(#goko) {
+  opacity: 1;
+  pointer-events: auto;
 }
 
 /* Prevent iOS Safari viewport zoom when tapping text inputs */
-body.is-mobile .hub-search-input,
-body.is-mobile .hub-wv-quotes-search,
-body.is-mobile .hub-wv-note-draft,
-body.is-mobile .hub-item-note-input,
-body.is-mobile .hub-quote-note-input,
-body.is-mobile .goko-detail input,
-body.is-mobile .goko-detail textarea,
-body.is-mobile .goko-inspector input,
-body.is-mobile .goko-inspector textarea {
-  font-size: max(16px, calc(16 * var(--goko-px, 1px))) !important;
+body.is-mobile .hub-search-input:not(#goko),
+body.is-mobile .hub-wv-quotes-search:not(#goko),
+body.is-mobile .hub-wv-note-draft:not(#goko),
+body.is-mobile .hub-item-note-input:not(#goko),
+body.is-mobile .hub-quote-note-input:not(#goko),
+body.is-mobile .goko-detail:not(#goko) input,
+body.is-mobile .goko-detail:not(#goko) textarea,
+body.is-mobile .goko-inspector:not(#goko) input,
+body.is-mobile .goko-inspector:not(#goko) textarea {
+  font-size: max(16px, calc(16 * var(--goko-px, 1px)));
 }
 
 body.is-mobile .hub-search-input {
@@ -11418,7 +11623,10 @@ body.is-mobile .hub-toolbar-left .hub-sidebar-toggle-btn.is-place {
   order: 1;
   width: 24px;
   margin: 0;
-  color: var(--text-muted) !important;
+}
+
+body.is-mobile .hub-toolbar-left .hub-sidebar-toggle-btn.is-place:not(#goko) {
+  color: var(--text-muted);
 }
 
 body.is-mobile .hub-filter-pill {
@@ -11461,8 +11669,10 @@ body.is-mobile .hub-status-pill {
   display: none;
 }
 
+/* The search and its tools are moved out of here, to a row of their own. */
 .is-list-mode .hub-toolbar-right {
-  display: contents;
+  flex: none;
+  flex-wrap: nowrap;
 }
 
 .is-list-mode .hub-search-wrap {
@@ -11673,8 +11883,8 @@ body.is-mobile .hub-status-pill {
   width: 44px;
 }
 
-.goko-list .hub-row td.hub-col-check {
-  padding: 0 0 0 14px !important;
+.goko-list .hub-row td.hub-col-check:not(#goko) {
+  padding: 0 0 0 14px;
 }
 
 .goko-list .hub-row-check {
@@ -11896,8 +12106,8 @@ body.is-tablet .hub-col-resizer.is-resizing::after {
     box-shadow: none;
   }
 
-  .goko-tile.has-wall-inspector:hover .goko-frame:has(.goko-caption) .goko-media,
-  .goko-tile.has-wall-inspector:hover .goko-frame:has(.goko-caption) .goko-reel-clip {
+  .goko-tile.has-wall-inspector:hover .goko-frame.has-caption .goko-media,
+  .goko-tile.has-wall-inspector:hover .goko-frame.has-caption .goko-reel-clip {
     animation: none;
   }
 
@@ -12081,7 +12291,10 @@ body:not(.is-mobile) .goko-view .goko-wall-actions button.goko-wall-more-button 
   flex: none;
   max-width: 50%;
   margin: 0;
-  line-height: 22px !important;
+}
+
+.goko-detail-row-property .goko-detail-label:not(#goko) {
+  line-height: 22px;
 }
 
 .goko-detail-row-property .goko-detail-chips {
