@@ -433,8 +433,8 @@ export class Inspector {
     const typing =
       (this.body.contains(active) || Boolean(this.inlineHost?.contains(active))) &&
       (active.isContentEditable ||
-        active instanceof HTMLTextAreaElement ||
-        active instanceof HTMLInputElement);
+        active.instanceOf(HTMLTextAreaElement) ||
+        active.instanceOf(HTMLInputElement));
     return typing;
   }
 

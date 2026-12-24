@@ -208,6 +208,8 @@ export class HubTableView {
   private searchInput: HTMLInputElement;
   /** Beside the search on a phone: the buttons that end the status bar elsewhere. */
   private toolsEl: HTMLElement;
+  private searchWrap: HTMLElement;
+  private toolbarRight: HTMLElement;
   private tableSegBtn: HTMLButtonElement;
   private wallSegBtn: HTMLButtonElement;
   private scroller: HTMLElement;
@@ -331,6 +333,8 @@ export class HubTableView {
 
     const right = this.toolbar.createDiv({ cls: "hub-toolbar-right" });
     const searchWrap = right.createDiv({ cls: "hub-search-wrap" });
+    this.toolbarRight = right;
+    this.searchWrap = searchWrap;
     const searchIcon = searchWrap.createSpan({ cls: "hub-search-icon" });
     setIcon(searchIcon, "search");
     this.searchInput = searchWrap.createEl("input", {
@@ -1104,7 +1108,7 @@ export class HubTableView {
       (parseFloat(style.paddingRight) || 0) -
       2;
     if (available <= 0) return;
-    const context = input.doc.createElement("canvas").getContext("2d");
+    const context = createEl("canvas").getContext("2d");
     if (!context) return;
     context.font = `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
     const widthOf = (text: string): number => context.measureText(text).width;
@@ -1401,11 +1405,23 @@ export class HubTableView {
     );
   }
 
+  /** A list has the search and its tools in a row under the other buttons. */
+  private placeSearch(list: boolean): void {
+    const host = list ? this.toolbar : this.toolbarRight;
+    if (this.searchWrap.parentElement === host) return;
+    // Moving an element takes the focus out of it.
+    const typing = this.searchInput.doc.activeElement === this.searchInput;
+    if (list) host.append(this.searchWrap, this.toolsEl);
+    else host.prepend(this.searchWrap, this.toolsEl);
+    if (typing) this.searchInput.focus({ preventScroll: true });
+  }
+
   private drawStatusBar(): void {
     this.statusBar.empty();
     this.toolsEl.empty();
     const list = this.listMode();
     this.root.toggleClass("is-list-mode", list);
+    this.placeSearch(list);
     const tools = list ? this.toolsEl : this.statusBar;
     if (this.barScroll.hidden && this.barsInUse()) this.showBars();
     const picking = this.isPicking();
@@ -2416,7 +2432,7 @@ export class HubTableView {
     state.start = win.start;
     state.end = win.end;
 
-    const nextBody = this.root.doc.createElement("tbody");
+    const nextBody = createEl("tbody");
     if (win.topPad > 0) {
       this.appendSpacerRows(nextBody, win.topPad, state.colSpan);
     }
@@ -4080,7 +4096,10 @@ export class HubTableView {
     const rect = anchor.getBoundingClientRect();
     const rootRect = this.root.getBoundingClientRect();
     pop.style.top = `${Math.round(rect.bottom - rootRect.top + 6)}px`;
-    pop.style.right = `${Math.max(12, Math.round(rootRect.right - rect.right))}px`;
+    pop.style.setProperty(
+      "--goko-picker-right",
+      `${Math.max(12, Math.round(rootRect.right - rect.right))}px`
+    );
 
     const allFolders = this.handlers.getVaultFolders();
     const selected = new Set<string>(this.handlers.getScanFolders());

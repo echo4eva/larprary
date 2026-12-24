@@ -1,3 +1,5 @@
+# Larprary
+
 <p align="center"><img src="media/logo.svg" width="360" alt="larprary"></p>
 
 <h3 align="center">your sea of information</h3>

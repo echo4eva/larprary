@@ -897,7 +897,9 @@ export class GridRenderer {
     // A card of words already says it, in its own type on its own sheet.
     const titled = this.tileTitle && model.kind !== "note" && !model.record.post;
     meta.toggleClass("has-fade", titled || badges.length > 0);
-    if (badges.length === 0 && !titled) return;
+    const captioned = titled || badges.length > 0;
+    meta.closest(".goko-frame")?.classList.toggle("has-caption", captioned);
+    if (!captioned) return;
 
     // Solid hover bar along the foot of the card: category-tinted tags above the title.
     const block = meta.createDiv({ cls: "goko-caption" });
