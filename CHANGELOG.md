@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- The note a new vault gets is called **How to use Larprary**, not "Goko — start
+  here", and is much shorter.
+
 ## [1.2.9] - 2026-12-23
 
 ### Fixed

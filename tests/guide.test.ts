@@ -1,8 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { GUIDE_PATH, guideMarkdown, guideOwed, guideStep } from "../src/core/guide";
+import { guideMarkdown, guideOwed, guidePath, guideStep } from "../src/core/guide";
 import type { GuideSettings } from "../src/core/guide";
 import { DEFAULT_SETTINGS } from "../src/core/settings";
-import { parseRules } from "../src/core/rules";
 import { COPY, HEADINGS } from "../src/core/settings-copy";
 
 const defaults: GuideSettings = {
@@ -63,9 +62,9 @@ describe("guideStep", () => {
   });
 });
 
-describe("GUIDE_PATH", () => {
+describe("guidePath", () => {
   it("sits at the root of the vault, out of the clippings folder", () => {
-    expect(GUIDE_PATH).not.toContain("/");
+    expect(guidePath()).not.toContain("/");
   });
 });
 
@@ -91,18 +90,18 @@ describe("guideMarkdown", () => {
   it("drops stray slashes, and says so plainly when a folder is the vault root", () => {
     const text = guideMarkdown({ ...defaults, clippingsFolder: "/Saved/", attachmentFolder: "" });
     expect(text).toContain("`Saved`");
-    expect(text).toContain("Pictures and videos go to the root of the vault.");
+    expect(text).toContain("pics and vids: the root of the vault");
   });
 
   it("says where a shared clip lands under each setting", () => {
     expect(guideMarkdown({ ...defaults, sharedClipTarget: "last-opened" })).toContain(
-      "Shared links go to the category you last had open."
+      "what you share goes to the category you last had open."
     );
     expect(guideMarkdown({ ...defaults, sharedClipTarget: "home", homeGridName: "Inbox" })).toContain(
-      "Shared links go to Inbox."
+      "what you share goes to Inbox."
     );
     expect(guideMarkdown({ ...defaults, sharedClipTarget: "ask" })).toContain(
-      "Shared links go to the category you pick each time."
+      "what you share goes to the category you pick each time."
     );
   });
 
@@ -111,12 +110,8 @@ describe("guideMarkdown", () => {
     // Read from the settings' own copy, so a row renamed there cannot leave
     // the guide sending people to a label that no longer exists.
     for (const name of [
-      COPY.clippingsFolder.name,
-      COPY.attachmentFolder.name,
       COPY.sharedClipTarget.name,
       COPY.downloadVideos.name,
-      COPY.domainRules.name,
-      COPY.useResolvers.name,
       COPY.openGuide.button,
       HEADINGS.tools,
       HEADINGS.help,
@@ -132,16 +127,5 @@ describe("guideMarkdown", () => {
     expect(steps.map((line) => line.slice(0, 3))).toEqual(["1. ", "2. ", "3. ", "4. "]);
     expect(steps.join("\n")).toContain("**Get URLs from Input**");
     expect(steps[steps.length - 1]).toContain("`obsidian://larprary?url=`");
-  });
-
-  it("gives a domain rule example that the rules parser accepts", () => {
-    const line = guideMarkdown(defaults)
-      .split("\n")
-      .find((entry) => entry.includes("**Domain rules**")) ?? "";
-    const example = /`([^`\n]+)`/.exec(line)?.[1] ?? "";
-    expect(example).not.toBe("");
-    const parsed = parseRules(example);
-    expect(parsed.errors).toEqual([]);
-    expect(parsed.rules).toHaveLength(1);
   });
 });
