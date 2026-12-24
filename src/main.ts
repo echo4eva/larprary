@@ -56,7 +56,7 @@ import { QuickOpenClippingModal } from "./quick-open-modal";
 import { openHubItem } from "./reader-router";
 import { tilesForRecord } from "./core/tile";
 import { GokoSettings, DEFAULT_SETTINGS, LEGACY_KEY_SECRET } from "./core/settings";
-import { GUIDE_PATH, guideMarkdown, guideOwed, guideStep } from "./core/guide";
+import { guideMarkdown, guideOwed, guidePath, guideStep } from "./core/guide";
 import { isStage } from "./core/density";
 import { settledRules } from "./core/rules";
 import { describesOnLanding, isArrivalMode } from "./core/arrivals";
@@ -1522,7 +1522,7 @@ export default class GokoPlugin extends Plugin {
    * is the one in front, whatever Obsidian does with a tab opened quietly.
    */
   private async handOverGuide(): Promise<void> {
-    const exists = this.app.vault.getFileByPath(normalizePath(GUIDE_PATH)) !== null;
+    const exists = this.app.vault.getFileByPath(normalizePath(guidePath())) !== null;
     if (guideStep(this.guideDue, exists) === "none") return;
     this.guideDue = false;
     this.settings.guideShown = true;
@@ -1538,7 +1538,7 @@ export default class GokoPlugin extends Plugin {
    * rather than opened twice.
    */
   async openGuide(): Promise<void> {
-    const path = normalizePath(GUIDE_PATH);
+    const path = normalizePath(guidePath());
     let file = this.app.vault.getFileByPath(path);
     if (!file) {
       try {
