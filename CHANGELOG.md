@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- Saving a post to a subcategory from Obsidian's browser with one of its
+  pictures open puts it there. It went to the category instead, picking the
+  subcategory again did nothing, and the button kept saying it wasn't saved.
+
 ## [1.2.10] - 2026-12-23
 
 ### Changed

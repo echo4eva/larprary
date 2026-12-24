@@ -1769,26 +1769,30 @@ export default class GokoPlugin extends Plugin {
       return true;
     }
 
-    await this.capture.capture(url, gridName, { quiet: true });
-    const created = findMatch();
-    if (created && folderName) {
-      const moved = await this.placement.move([created.path], gridName, folderName);
-      const nextPath = moved.paths[0] ?? created.path;
-      const file = this.app.vault.getAbstractFileByPath(normalizePath(nextPath));
-      if (file instanceof TFile) await this.index.handleModify(file);
-    }
-    if (created) {
-      const createdFile = this.app.vault.getAbstractFileByPath(normalizePath(created.path));
-      if (createdFile instanceof TFile) void this.noteLinks.onFileChanged(createdFile);
+    // By the note it made and not by the address: a post is saved under its
+    // own address, whichever of its others was open.
+    let path = await this.capture.capture(url, gridName, { quiet: true });
+    if (path) {
+      // It is elsewhere when the address turned out to be a post already saved.
+      const home = this.settings.homeGridName;
+      const at = this.index.get(path);
+      if (folderName || at?.folder || (at?.grid || home) !== (gridName || home)) {
+        path = (await this.placement.move([path], gridName, folderName)).paths[0] ?? path;
+      }
+      const file = this.app.vault.getFileByPath(normalizePath(path));
+      if (file) {
+        await this.index.handleModify(file);
+        void this.noteLinks.onFileChanged(file);
+      }
     }
     for (const leaf of this.app.workspace.getLeavesOfType(VIEW_TYPE_GRID)) {
       if (leaf.view instanceof GokoView) leaf.view.refresh();
     }
     this.webViewerCategoryBar.refreshStates();
-    if (created && !silent) {
+    if (path && !silent) {
       new Notice(`${appName()}: added to ${destLabel}`);
     }
-    return Boolean(created);
+    return path !== null;
   }
 
   private findClippingByUrl(url: string) {
