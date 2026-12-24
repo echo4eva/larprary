@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- Moving the mouse over the wall no longer makes cards flicker: a card's picture
+  stays whole until its title has faded in over it, where the foot of it used to
+  go blank first.
+
 ## [1.2.8] - 2026-12-23
 
 ### Changed
