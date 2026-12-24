@@ -43,6 +43,10 @@ works with instagram, x, threads, bluesky, reddit, pixiv, tiktok, pinterest and 
 
 ## pics
 
+wall
+
+![wall on a computer](media/wall-desktop.jpg)
+
 table
 
 ![table](media/table.jpg)
